@@ -28,9 +28,26 @@ export interface CommandContext {
   rng: () => number;
 }
 
+/**
+ * Dice a command threw (a potion, Second Wind, a hit die), for the roll dock: title, total,
+ * breakdown and tag like every other roll. The same fields as the roll stage's `SimpleRoll`.
+ */
+export interface CommandRoll {
+  kind: 'healing' | 'hit-die' | 'dice';
+  title: string;
+  total: number;
+  /** Breakdown text without markup: "2d4[4+4] + 2 → HP 50/70". */
+  detail: string;
+  tag: string;
+  tone: 'crit' | 'fail' | 'info' | '';
+  rolls: { label: string; sides: number; rolls: number[]; total: number }[];
+}
+
 export interface CommandOutcome {
   text: string;
   kind?: LogKind;
+  /** Set by commands that roll dice; `dispatch` hands it back to the caller. */
+  roll?: CommandRoll;
 }
 
 export interface Command {

@@ -3,32 +3,30 @@ import type { RollOutlook } from '../view/controller';
 import type { DamageSpec } from '../view/types';
 import { signed } from '../session/dice';
 
-/** How many d20s a roll uses right now, and which way it keeps. */
-export function Pool({ outlook, showLabel = true }: { outlook: RollOutlook; showLabel?: boolean }) {
-  const text = outlook.pool === 1 ? '1d20' : `${outlook.pool}d20`;
-  const why = outlook.canceled
-    ? `Advantage (${outlook.adv.join(', ')}) and disadvantage (${outlook.dis.join(', ')}) cancel`
-    : outlook.mode === 'adv'
-      ? `Advantage: ${outlook.adv.join(', ')}. Keep the highest.`
-      : outlook.mode === 'dis'
-        ? `Disadvantage: ${outlook.dis.join(', ')}. Keep the lowest.`
-        : 'One d20';
+export function poolReason(o: RollOutlook): string {
+  if (o.canceled) return `Advantage (${o.adv.join(', ')}) and disadvantage (${o.dis.join(', ')}) cancel: one d20`;
+  if (o.mode === 'adv') return `Advantage: ${o.adv.join(', ')}. ${o.pool}d20, keep the highest.`;
+  if (o.mode === 'dis') return `Disadvantage: ${o.dis.join(', ')}. 2d20, keep the lowest.`;
+  return 'One d20';
+}
+
+/**
+ * How many d20s a roll uses right now and which way it keeps, as a silhouette: one die, two or
+ * three with an up mark (advantage), two with a down mark (disadvantage).
+ */
+export function Pool({ outlook, showLabel = false }: { outlook: RollOutlook; showLabel?: boolean }) {
   return (
-    <span className="pool" data-mode={outlook.mode} title={why}>
+    <span className="pool" data-mode={outlook.mode} title={poolReason(outlook)}>
       {Array.from({ length: outlook.pool }, (_, i) => (
         <i key={i} className="pool__die" />
       ))}
-      {showLabel && (
-        <span className="pool__label">
-          {text}
-          {outlook.mode === 'adv' ? '↑' : outlook.mode === 'dis' ? '↓' : ''}
-        </span>
-      )}
+      {outlook.mode !== 'normal' && <i className="pool__mark" />}
+      {showLabel && <span className="pool__label">{outlook.pool}d20</span>}
     </span>
   );
 }
 
-/** A damage formula as tokens coloured by what each die is. */
+/** A damage formula as tokens in the ink of what each die is. */
 export function DamageLine({ spec, sneak }: { spec: DamageSpec; sneak?: { dice: number; applies: boolean } }) {
   const first = spec.terms[0];
   return (

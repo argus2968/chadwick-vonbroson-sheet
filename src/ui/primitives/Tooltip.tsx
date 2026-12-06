@@ -1,7 +1,9 @@
 /**
- * Nested rule tooltips. A term opens a card after a short hover; keep hovering and the ring in
- * its corner fills (480 ms) and the card pins. A term inside a card opens another card beside
- * it, up to four deep. Click or Enter on a term pins at once. Escape or a click elsewhere closes.
+ * Nested rule tooltips, as footnote cards. Pointing at a term opens its card after a short pause
+ * and marks the term with the card's number (1, then 1.1 for a card opened from inside card 1).
+ * Keep pointing and the rule under the term and along the top of the card fills (480 ms); when it
+ * is full the card is pinned and sits heavier. Cards open up to four deep, each beside the one
+ * that holds its term. Click or Enter on a term pins at once. Escape or a click elsewhere closes.
  */
 import { createContext, createElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,7 +11,6 @@ import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react
 import { motion } from 'motion/react';
 import clsx from 'clsx';
 import { TERMS } from '../tooltips/terms';
-import { Icon } from '../icons';
 
 const OPEN_MS = 140;
 const LOCK_MS = 480;
@@ -184,7 +185,18 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
       },
     };
   }, [tip.anchor, tip.depth, cards]);
-  const { refs, floatingStyles, isPositioned } = useFloating({
+  const label = Array.from({ length: tip.depth + 1 }, () => '1').join('.');
+  // the term carries its card's number and shows the lock filling, so the two read as one thing
+  useEffect(() => {
+    const a = tip.anchor;
+    a.dataset.note = label;
+    a.dataset.lock = tip.locked ? 'locked' : 'pending';
+    return () => {
+      delete a.dataset.note;
+      delete a.dataset.lock;
+    };
+  }, [tip.anchor, tip.locked, label]);
+  const { refs, floatingStyles, isPositioned, placement } = useFloating({
     elements: { reference: tip.anchor },
     placement: tip.depth === 0 ? 'bottom-start' : 'right-start',
     middleware: [offset(tip.depth === 0 ? 8 : 6), flip({ padding: 12 }), shift({ padding: 12 })],
@@ -205,26 +217,25 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
       <motion.div
         className="tip"
         data-locked={tip.locked}
+        data-depth={tip.depth}
+        data-side={placement.split('-')[0]}
         role="dialog"
         aria-label={entry.title}
-        initial={{ opacity: 0, y: 5 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+        initial={{ opacity: 0, y: 10, rotate: tip.depth % 2 ? 1.4 : -1.4, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 680, damping: 36, mass: 0.7 }}
         onPointerEnter={() => api.tipEnter(tip.depth)}
         onPointerLeave={() => api.tipLeave(tip.depth)}
       >
+        <i className="tip__tie" aria-hidden="true" />
+        <i className="tip__progress" aria-hidden="true" />
         <header className="tip__head">
+          <span className="tip__no">{label}</span>
           <div className="tip__heading">
             <h4 className="tip__title">{entry.title}</h4>
             <p className="tip__tag">{entry.tag}</p>
           </div>
-          <span className="tip__lock" title={tip.locked ? 'Pinned' : 'Keep hovering to pin'}>
-            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-              <circle className="tip__ring-track" cx="10" cy="10" r="8" />
-              <circle className="tip__ring-fill" cx="10" cy="10" r="8" transform="rotate(-90 10 10)" />
-              {tip.locked && <path className="tip__ring-pin" d="M6.4 10.200 9 12.800l4.600-5.200" />}
-            </svg>
-          </span>
+          <span className="tip__state">{tip.locked ? 'Pinned' : 'Hold to pin'}</span>
         </header>
         <DepthCtx.Provider value={tip.depth + 1}>
           <div className="tip__body">
@@ -237,11 +248,8 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
           )}
         </DepthCtx.Provider>
         <footer className="tip__foot">
-          <span>{tip.locked ? 'Pinned' : 'Keep hovering to pin'}</span>
-          <span className="tip__depth" aria-label={`Level ${tip.depth + 1} of ${MAX_DEPTH}`}>
-            {Array.from({ length: MAX_DEPTH }, (_, i) => (
-              <i key={i} data-on={i <= tip.depth} />
-            ))}
+          <span>
+            Card {tip.depth + 1} of {MAX_DEPTH}
           </span>
           <button type="button" className="tip__close" onClick={() => api.closeFrom(tip.depth)}>
             Close <kbd>Esc</kbd>
@@ -326,8 +334,4 @@ export function Rich({ text }: { text: string }) {
       else top.children.push(decode(p));
     });
   return <>{stack[0]?.children}</>;
-}
-
-export function PinIcon() {
-  return <Icon name="pin" size={12} />;
 }

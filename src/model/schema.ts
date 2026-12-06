@@ -463,6 +463,7 @@ export const characterSchema = z.object({
     sneakAttackOn: z.boolean(),
     critNext: z.boolean(),
     clockworkArmed: z.boolean(),
+    concentrationCheck: z.object({ dc: z.number(), damage: z.number() }).nullable().optional(),
   }),
   movement: z.object({
     mode: z.enum(['foot', 'boots', 'pegasus']),

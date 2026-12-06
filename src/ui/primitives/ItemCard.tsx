@@ -1,39 +1,51 @@
+import { useDraggable } from '@dnd-kit/react';
+import clsx from 'clsx';
+import { motion } from 'motion/react';
 import type { ItemView } from '../view/types';
 import { Icon, itemIcon } from '../icons';
+import { useImages } from '../session/images';
 
-const lb = (n: number) => `${Math.round(n * 100) / 100} lb`;
+export const lb = (n: number) => `${Math.round(n * 100) / 100} lb`;
 
-interface Props {
+/** The mark for an item: its uploaded picture if it has one, otherwise the drawn icon for its kind. */
+export function ItemMark({ item, size = 16 }: { item: ItemView; size?: number }) {
+  const src = useImages((s) => s.items[item.id]);
+  return src ? <img src={src} alt="" width={size} height={size} draggable={false} /> : <Icon name={itemIcon(item.name, item.kind)} size={size} />;
+}
+
+interface FaceProps {
   item: ItemView;
   /** Small label before the sub line, e.g. the slot name. */
   label?: string;
-  selected?: boolean;
-  onSelect(id: string): void;
+  /** 'shared': the mark travels to the item's detail when it opens. 'none': it is there now. */
+  mark?: 'shared' | 'plain' | 'none';
 }
 
-/** One item, one card: name, quantity, weight, rarity, attunement. Draggable between locations. */
-export function ItemCard({ item, label, selected, onSelect }: Props) {
+/** What an item card shows. Used in place and for the copy that follows the pointer while dragging. */
+export function ItemFace({ item, label, mark = 'plain' }: FaceProps) {
   const total = item.weight === undefined ? null : item.weight * item.qty;
-  const movable = item.where.at !== 'skin';
   return (
-    <button
-      type="button"
-      className="item"
-      aria-selected={selected}
-      draggable={movable}
-      onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', item.id);
-        e.dataTransfer.effectAllowed = 'move';
-      }}
-      onClick={() => onSelect(item.id)}
-    >
+    <>
       <span className="item__icon">
-        <Icon name={itemIcon(item.id, item.kind)} size={15} />
+        {mark === 'shared' && (
+          <motion.span layoutId={`item-mark-${item.id}`} className="item__mark" transition={{ type: 'spring', stiffness: 520, damping: 40 }}>
+            <ItemMark item={item} size={16} />
+          </motion.span>
+        )}
+        {mark === 'plain' && (
+          <span className="item__mark">
+            <ItemMark item={item} size={16} />
+          </span>
+        )}
       </span>
       <span className="item__text">
-        <span className="item__name">
-          {item.qty > 1 && <span className="item__qty">{item.qty}</span>}
-          {item.name}
+        <span className="item__line">
+          <span className="item__name" title={item.name}>
+            {item.qty > 1 && <span className="item__qty">{item.qty}</span>}
+            {item.name}
+          </span>
+          <i className="lead" />
+          <span className="item__wt">{total === null ? '' : lb(total)}</span>
         </span>
         {(label || item.rarity || item.attuned) && (
           <span className="item__sub">
@@ -44,17 +56,29 @@ export function ItemCard({ item, label, selected, onSelect }: Props) {
               </span>
             )}
             {item.attuned && (
-              <span className="item__attune" title="Attuned">
-                <Icon name="attune" size={11} />
+              <span className="item__attune">
+                <Icon name="attune" size={11} /> attuned
               </span>
             )}
           </span>
         )}
       </span>
-      <span className="item__wt">
-        {total === null ? '' : lb(total)}
-        {item.qty > 1 && item.weight !== undefined && <small>{lb(item.weight)} each</small>}
-      </span>
+    </>
+  );
+}
+
+interface Props extends FaceProps {
+  selected?: boolean;
+  onSelect(id: string): void;
+}
+
+/** One item, one card. Drag it to another place; press it to open its detail. */
+export function ItemCard({ item, label, selected, onSelect }: Props) {
+  const fixed = item.where.at === 'skin';
+  const { ref, isDragSource } = useDraggable({ id: item.id, disabled: fixed });
+  return (
+    <button ref={ref} type="button" className={clsx('item', fixed && 'item--fixed')} aria-pressed={!!selected} data-dragging={isDragSource} onClick={() => onSelect(item.id)}>
+      <ItemFace item={item} label={label} mark={selected ? 'none' : 'shared'} />
     </button>
   );
 }

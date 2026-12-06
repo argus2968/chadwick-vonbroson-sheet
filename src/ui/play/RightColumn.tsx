@@ -1,349 +1,217 @@
 import { useState } from 'react';
-import clsx from 'clsx';
-import { AnimatePresence, motion } from 'motion/react';
 import { usePlay } from '../view/PlayContext';
-import type { AmountResult, D20Result } from '../view/controller';
-import { Icon, itemIcon } from '../icons';
+import type { DefenseOption } from '../view/controller';
+import type { ReactionView } from '../view/types';
+import { Icon } from '../icons';
 import { Button } from '../primitives/Button';
+import { DamageLine } from '../primitives/Dice';
+import { ItemMark } from '../primitives/ItemCard';
 import { Section } from '../primitives/Section';
+import { Stamp } from '../primitives/Stamp';
+import { Term } from '../primitives/Tooltip';
 import { describeWhere } from '../session/session';
-import { signed } from '../session/dice';
+import { RollDisc } from './RollDisc';
 
-const land = {
-  initial: { y: -18, opacity: 0, scale: 0.94 },
-  animate: { y: 0, opacity: 1, scale: 1 },
-  transition: { type: 'spring' as const, stiffness: 420, damping: 26, mass: 0.8 },
-};
-
-function D20Roll({ r }: { r: D20Result }) {
-  const { act, view } = usePlay();
-  const attack = r.spec.attack ? view.attacks.find((a) => a.id === r.spec.attack?.id) : undefined;
-  const keptIndex = r.dice.indexOf(r.kept);
-  const why = r.outlook.canceled
-    ? `Advantage (${r.outlook.adv.join(', ')}) and disadvantage (${r.outlook.dis.join(', ')}) cancel`
-    : r.outlook.mode === 'adv'
-      ? `Advantage: ${r.outlook.adv.join(', ')}`
-      : r.outlook.mode === 'dis'
-        ? `Disadvantage: ${r.outlook.dis.join(', ')}`
-        : null;
-  return (
-    <>
-      <div className="lastroll__title">{r.title}</div>
-      <motion.div key={r.seq} className={clsx('num lastroll__total', r.nat20 && 'is-crit', r.nat1 && 'is-fumble')} {...land}>
-        {r.total}
-      </motion.div>
-      <div className="lastroll__dice">
-        {r.dice.map((d, i) => (
-          <motion.span
-            key={`${r.seq}-${i}`}
-            className="die die--d20"
-            data-kept={i === keptIndex}
-            initial={{ rotate: -40, scale: 0.6, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 20, delay: i * 0.05 }}
-          >
-            {d}
-          </motion.span>
-        ))}
-        <span className="lastroll__mod">{signed(r.bonus)}</span>
-      </div>
-      {(why || r.nat20 || r.nat1) && (
-        <div className="lastroll__why">
-          {r.nat20 && <b className="lastroll__flag lastroll__flag--crit">Natural 20: critical hit</b>}
-          {r.nat1 && <b className="lastroll__flag lastroll__flag--fumble">Natural 1</b>}
-          {why && <span>{why}</span>}
-        </div>
-      )}
-      <div className="lastroll__actions">
-        {attack && (
-          <Button variant="solid" onClick={() => act.rollDamage(attack.id)}>
-            {r.nat20 ? 'Roll critical damage' : 'Roll damage'}
-          </Button>
-        )}
-        <CopyButton />
-      </div>
-    </>
-  );
-}
-
-function AmountRoll({ r }: { r: AmountResult }) {
-  const { act, view } = usePlay();
-  const attack = r.attackId ? view.attacks.find((a) => a.id === r.attackId) : undefined;
-  return (
-    <>
-      <div className="lastroll__title">{r.title}</div>
-      <motion.div key={r.seq} className={clsx('num lastroll__total', r.kind === 'healing' && 'is-heal', r.crit && 'is-crit')} {...land}>
-        {r.total}
-      </motion.div>
-      <div className="lastroll__groups">
-        {r.groups.map((g, gi) => (
-          <span key={gi} className="lastroll__group" data-kind={g.kind}>
-            {g.dice.map((d, i) => (
-              <motion.span
-                key={`${r.seq}-${gi}-${i}`}
-                className="die"
-                data-kind={g.kind}
-                initial={{ scale: 0.5, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 22, delay: (gi * 2 + i) * 0.03 }}
-              >
-                {d}
-              </motion.span>
-            ))}
-            <small>
-              {g.dice.length}d{g.sides} {g.label}
-            </small>
-          </span>
-        ))}
-        {r.flat !== 0 && <span className="lastroll__mod">{signed(r.flat)}</span>}
-      </div>
-      {r.crit && (
-        <div className="lastroll__why">
-          <b className="lastroll__flag lastroll__flag--crit">Critical hit: dice doubled</b>
-        </div>
-      )}
-      <div className="lastroll__actions">
-        {r.kind === 'damage' &&
-          attack?.riders?.map((rd) => (
-            <Button key={rd.id} onClick={() => act.rollRider(attack.id, rd.id)} title={rd.label}>
-              {rd.label.split(' ').slice(0, 2).join(' ')}: roll
-            </Button>
-          ))}
-        <CopyButton />
-      </div>
-    </>
-  );
-}
-
-function CopyButton() {
-  const { act } = usePlay();
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      icon={done ? 'check' : 'copy'}
-      onClick={async () => {
-        const ok = await act.copyLastRoll();
-        setDone(ok);
-        if (ok) window.setTimeout(() => setDone(false), 1400);
-      }}
-    >
-      {done ? 'Copied' : 'Copy for DM'}
-    </Button>
-  );
-}
-
-function LastRoll() {
-  const { live } = usePlay();
-  const r = live.lastRoll;
-  return (
-    <section className="lastroll" aria-live="polite" data-kind={r?.kind ?? 'none'}>
-      <header className="sec">
-        <h3 className="caps">Last roll</h3>
-        <span className="sec__rule" />
-      </header>
-      <div className="lastroll__stage">
-        {!r && (
-          <div className="lastroll__empty">
-            <Icon name="d20" size={44} strokeWidth={0.6} />
-            <p>Click any number on the sheet to roll it.</p>
-          </div>
-        )}
-        {r?.kind === 'd20' && <D20Roll r={r} />}
-        {r && r.kind !== 'd20' && <AmountRoll r={r} />}
-      </div>
-    </section>
-  );
-}
-
-function Defend() {
-  const { view, live, act, ac } = usePlay();
+/**
+ * Off your turn: type what the DM rolled, and every reaction shows what it would do and what it
+ * costs before you commit. With nothing typed it is the list of reactions and their sources.
+ */
+function OffTurn() {
+  const { view, live, act, ac, defense, sourceCount } = usePlay();
   const [attackRoll, setAttackRoll] = useState('');
   const [damage, setDamage] = useState('');
   const roll = attackRoll === '' ? null : Number(attackRoll);
   const dmg = damage === '' ? null : Number(damage);
-  const resisted = (n: number) => (live.resistAll ? Math.floor(n / 2) : n);
-  const shieldAc = ac + (live.shieldUp ? 0 : view.vitals.shieldSpellBonus);
-  const hits = roll === null ? null : roll >= ac;
-  const shieldSaves = roll !== null && roll >= ac && roll < shieldAc && !live.shieldUp;
-  const shield = view.reactions.find((r) => r.id === 'shield');
-  const ringShields = (view.pools.find((p) => p.id === 'ring')?.pips ?? []).filter((p, i) => p.label === 'S' && live.ringStored[i]).length;
-  const reactionSpent = live.economy.reaction;
-
-  const done = () => {
+  const def = defense(roll, dmg);
+  const option = (id: string): DefenseOption | undefined => def.options.find((o) => o.id === id);
+  const none = option('none');
+  const clear = () => {
     setAttackRoll('');
     setDamage('');
+    act.setPreview(null);
   };
-  const take = (n: number, note: string) => {
-    act.damage(n, note);
-    done();
+
+  const outcome = (o: DefenseOption | undefined) =>
+    o && o.outcome.kind !== 'take' ? (
+      <span className="react__out" data-kind={o.outcome.kind}>
+        {o.note}: {o.outcome.kind === 'miss' ? 'the attack misses' : 'it still hits'}
+      </span>
+    ) : null;
+
+  const row = (r: ReactionView) => {
+    const attack = r.attackId ? view.attacks.find((a) => a.id === r.attackId) : undefined;
+    const o = option(r.id);
+    const spent = live.economy.reaction;
+    return (
+      <li key={r.id} className="react" data-best={o?.best}>
+        <span className="react__name">
+          {r.term ? (
+            <Term k={r.term} quiet>
+              {r.name}
+            </Term>
+          ) : (
+            r.name
+          )}
+        </span>
+        <div className="react__act">
+          {attack?.toHit ? (
+            <>
+              <button type="button" className="atk__dmg" onClick={() => act.rollDamage(attack.id)} aria-label={`Roll damage for ${attack.name}`}>
+                <DamageLine spec={attack.damage} />
+              </button>
+              <RollDisc spec={attack.toHit} label={`Roll to hit with ${attack.name}`} size="sm" />
+            </>
+          ) : r.sources ? (
+            r.sources.map((s) => {
+              const count = sourceCount(r.id, s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="src"
+                  data-caveat={!!s.caveat}
+                  disabled={count === 0 || spent || !!s.caveat}
+                  aria-label={`${r.name} from ${s.label.toLowerCase()}: ${count} left`}
+                  title={s.caveat ?? `Cast ${r.name} from ${s.label.toLowerCase()}`}
+                  onPointerEnter={() => !s.caveat && act.setPreview({ kind: 'reaction', reactionId: r.id, sourceId: s.id })}
+                  onPointerLeave={() => act.setPreview(null)}
+                  onFocus={() => !s.caveat && act.setPreview({ kind: 'reaction', reactionId: r.id, sourceId: s.id })}
+                  onBlur={() => act.setPreview(null)}
+                  onClick={() => {
+                    act.setPreview(null);
+                    if (o) {
+                      act.resolveDefense(o.id, s.id, dmg);
+                      if (o.outcome.kind === 'miss') clear();
+                    } else act.castReaction(r.id, s.id);
+                  }}
+                >
+                  {s.caveat && <Icon name="bag" size={12} />}
+                  <span className="src__label">{s.label}</span>
+                  {count <= 5 && !s.caveat ? (
+                    <span className="src__pips">
+                      {Array.from({ length: s.count > 5 ? count : s.count }, (_, i) => (
+                        <i key={i} data-spent={i >= count} />
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="src__n">{count}</span>
+                  )}
+                </button>
+              );
+            })
+          ) : o && o.outcome.kind === 'take' ? (
+            <Button
+              size="sm"
+              tone="danger"
+              disabled={spent}
+              onClick={() => {
+                act.resolveDefense(o.id, undefined, dmg);
+                clear();
+              }}
+            >
+              Take <b>{o.outcome.amount}</b>
+            </Button>
+          ) : (
+            <Button size="sm" disabled={spent} onClick={() => act.castReaction(r.id)}>
+              Use
+            </Button>
+          )}
+        </div>
+        {outcome(o) ?? <span className="react__effect">{r.effect}</span>}
+      </li>
+    );
   };
 
   return (
-    <Section label="Defend" meta={live.resistAll ? 'Resistance to all damage' : undefined} className="block defend">
-      <div className="defend__in">
+    <Section label="Off your turn" shape="reaction" meta={live.economy.reaction ? 'Reaction used' : live.resistAll ? 'Resistance to all damage' : undefined} className="offturn">
+      <div className="defend">
         <label>
-          <span className="caps">Attack roll</span>
-          <input className="field" inputMode="numeric" placeholder="0" value={attackRoll} onChange={(e) => setAttackRoll(e.target.value.replace(/\D/g, '').slice(0, 2))} />
+          <span className="caps">
+            Attack roll <kbd>D</kbd>
+          </span>
+          <input className="field" inputMode="numeric" placeholder="vs AC" data-hotkey="d" value={attackRoll} onChange={(e) => setAttackRoll(e.target.value.replace(/\D/g, '').slice(0, 2))} />
         </label>
         <label>
           <span className="caps">Damage</span>
           <input className="field" inputMode="numeric" placeholder="0" value={damage} onChange={(e) => setDamage(e.target.value.replace(/\D/g, '').slice(0, 3))} />
         </label>
-      </div>
-
-      {roll === null && dmg === null && <p className="defend__hint">Enter what the DM rolled. Each reaction shows what it would do.</p>}
-
-      {hits === false && (
-        <p className="defend__verdict defend__verdict--miss">
-          {roll} against AC {ac}: <b>miss</b>
-        </p>
-      )}
-
-      {(hits || (roll === null && dmg !== null)) && (
-        <>
-          {hits && (
-            <p className="defend__verdict">
-              {roll} against AC {ac}: <b>hit</b>
-            </p>
+        <div className="defend__verdict" aria-live="polite">
+          {def.verdict ? (
+            <Stamp tone={def.verdict === 'hit' ? 'danger' : 'buff'} size="sm">
+              {def.verdict === 'hit' ? `Hits AC ${ac}` : `Misses AC ${ac}`}
+            </Stamp>
+          ) : (
+            <span className="defend__hint">AC {ac}</span>
           )}
-          <ul className="defend__opts">
-            {hits && shield && !live.shieldUp && (
-              <li className="defend__opt" data-best={shieldSaves}>
-                <span className="defend__opt-name">
-                  <Icon name="reaction" size={10} /> Shield
-                  <small>
-                    AC {shieldAc}: {shieldSaves ? 'the attack misses' : 'still hits'}
-                  </small>
-                </span>
-                <span className="defend__opt-act">
-                  <Button
-                    size="sm"
-                    count={live.pools.sorc ?? 0}
-                    disabled={reactionSpent || (live.pools.sorc ?? 0) === 0}
-                    onClick={() => {
-                      act.castReaction('shield', 'shield-slot');
-                      if (shieldSaves) done();
-                    }}
-                  >
-                    Slot
-                  </Button>
-                  <Button
-                    size="sm"
-                    count={ringShields}
-                    disabled={reactionSpent || ringShields === 0}
-                    onClick={() => {
-                      act.castReaction('shield', 'shield-ring');
-                      if (shieldSaves) done();
-                    }}
-                  >
-                    Ring
-                  </Button>
-                </span>
-              </li>
-            )}
-            {dmg !== null && (
-              <>
-                <li className="defend__opt">
-                  <span className="defend__opt-name">
-                    <Icon name="reaction" size={10} /> Uncanny Dodge
-                    <small>halve the attack's damage</small>
-                  </span>
-                  <span className="defend__opt-act">
-                    <Button
-                      size="sm"
-                      tone="danger"
-                      disabled={reactionSpent}
-                      onClick={() => {
-                        act.castReaction('uncanny-dodge');
-                        take(Math.floor(resisted(dmg) / 2), 'Uncanny Dodge');
-                      }}
-                    >
-                      Take <b className="defend__num">{Math.floor(resisted(dmg) / 2)}</b>
-                    </Button>
-                  </span>
-                </li>
-                <li className="defend__opt">
-                  <span className="defend__opt-name">
-                    No reaction
-                    <small>{live.resistAll ? 'halved by resistance' : 'full damage'}</small>
-                  </span>
-                  <span className="defend__opt-act">
-                    <Button size="sm" tone="danger" onClick={() => take(resisted(dmg), live.resistAll ? 'resisted' : '')}>
-                      Take <b className="defend__num">{resisted(dmg)}</b>
-                    </Button>
-                  </span>
-                </li>
-              </>
-            )}
-          </ul>
-          {reactionSpent && <p className="defend__hint">Reaction already used this round.</p>}
-        </>
-      )}
-    </Section>
-  );
-}
-
-function Turn() {
-  const { live, act } = usePlay();
-  const marks: { key: 'action' | 'bonus' | 'reaction' | 'sneak'; name: string; icon: string }[] = [
-    { key: 'action', name: 'Action', icon: 'action' },
-    { key: 'bonus', name: 'Bonus', icon: 'bonus' },
-    { key: 'reaction', name: 'Reaction', icon: 'reaction' },
-    { key: 'sneak', name: 'Sneak Attack', icon: 'dagger' },
-  ];
-  return (
-    <Section
-      label="Turn"
-      className="block"
-      meta={
-        <Button size="sm" hotkey="N" onClick={act.newTurn}>
-          New turn
-        </Button>
-      }
-    >
-      <div className="turn">
-        {marks.map((m) => (
-          <button key={m.key} type="button" className="turn__mark" data-used={live.economy[m.key]} aria-pressed={live.economy[m.key]} onClick={() => act.toggleEconomy(m.key)} title={live.economy[m.key] ? `${m.name}: used` : `${m.name}: available`}>
-            <Icon name={m.icon} size={12} />
-            {m.name}
-          </button>
-        ))}
+        </div>
       </div>
+      <ul className="reacts">
+        {view.reactions.map(row)}
+        {none && none.outcome.kind === 'take' && (
+          <li className="react react--none">
+            <span className="react__name">No reaction</span>
+            <div className="react__act">
+              <Button
+                size="sm"
+                tone="danger"
+                onClick={() => {
+                  act.resolveDefense('none', undefined, dmg);
+                  clear();
+                }}
+              >
+                Take <b>{none.outcome.amount}</b>
+              </Button>
+            </div>
+            <span className="react__effect">{none.note}</span>
+          </li>
+        )}
+      </ul>
     </Section>
   );
 }
 
+/** The few items reached for in play. They stay here in every tab. */
 function QuickItems() {
   const { view, live, act } = usePlay();
   const items = view.quickItemIds.map((id) => live.items.find((i) => i.id === id)).filter((i) => i !== undefined);
   return (
-    <Section label="Quick items" className="block">
+    <Section label="Items at hand" meta={<button type="button" className="tool" onClick={() => act.openPanel('inventory')}>All <kbd>I</kbd></button>}>
       <ul className="quick">
         {items.map((it) => {
-          const inContainer = it.where.at === 'container';
+          const heal = it.use?.heal ? { min: it.use.heal.terms.reduce((s, t) => s + t.count, 0) + it.use.heal.flat, max: it.use.heal.terms.reduce((s, t) => s + t.count * t.sides, 0) + it.use.heal.flat } : null;
           return (
             <li key={it.id} className="quick__row" data-empty={it.qty === 0}>
-              <span className="quick__icon">
-                <Icon name={itemIcon(it.id, it.kind)} size={14} />
-              </span>
               <button
                 type="button"
                 className="quick__main"
+                title={it.summary}
                 onClick={() => {
                   act.selectItem(it.id);
-                  if (live.panel !== 'inventory') act.togglePanel('inventory');
+                  act.openPanel('inventory');
                 }}
               >
-                <span className="quick__name">
-                  {it.name} <span className="quick__qty">{it.qty}</span>
+                <span className="quick__icon">
+                  <ItemMark item={it} size={15} />
                 </span>
+                <span className="quick__name">{it.name}</span>
+                <i className="lead" />
                 <span className="quick__where" data-at={it.where.at}>
                   {describeWhere(it, live.items)}
-                  {inContainer ? ': 1 action to retrieve' : ''}
                 </span>
+                <span className="quick__qty">{it.qty}</span>
               </button>
               {it.use && (
-                <Button size="sm" tone="good" disabled={it.qty === 0} onClick={() => act.useItem(it.id)}>
+                <Button
+                  size="sm"
+                  tone="good"
+                  disabled={it.qty === 0}
+                  onPointerEnter={() => heal && it.qty > 0 && act.setPreview({ kind: 'heal', ...heal })}
+                  onPointerLeave={() => heal && act.setPreview(null)}
+                  onClick={() => {
+                    act.setPreview(null);
+                    act.useItem(it.id);
+                  }}
+                >
                   {it.use.label}
                 </Button>
               )}
@@ -355,21 +223,63 @@ function QuickItems() {
   );
 }
 
-function Log() {
-  const { live } = usePlay();
+/** Key features as an index: a name and a few words. The rule card holds the rest. */
+function Features() {
+  const { view, act } = usePlay();
   return (
-    <Section label="Log" className="block log-block">
+    <Section label="Features" meta={<button type="button" className="tool" onClick={() => act.openPanel('features')}>All <kbd>F</kbd></button>}>
+      <dl className="lrows feats">
+        {view.features.map((f) => (
+          <div key={f.name} className="lrow" title={f.source}>
+            <dt>
+              {f.term ? (
+                <Term k={f.term} quiet>
+                  {f.name}
+                </Term>
+              ) : (
+                f.name
+              )}
+            </dt>
+            <i className="lead" />
+            <dd>{f.brief}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+}
+
+function Log() {
+  const { live, act, dmText } = usePlay();
+  const [done, setDone] = useState(false);
+  return (
+    <Section
+      label="Log"
+      meta={
+        <button
+          type="button"
+          className="tool"
+          disabled={!dmText}
+          onClick={async () => {
+            setDone(await act.copyLastRoll());
+            window.setTimeout(() => setDone(false), 1400);
+          }}
+        >
+          <Icon name={done ? 'check' : 'copy'} size={11} />
+          {done ? 'Copied' : 'Copy for DM'} <kbd>M</kbd>
+        </button>
+      }
+      className="logsec"
+    >
       {live.log.length === 0 ? (
         <p className="log__empty">Rolls, damage and changes are listed here.</p>
       ) : (
-        <ol className="log">
-          <AnimatePresence initial={false}>
-            {live.log.slice(0, 12).map((l) => (
-              <motion.li key={l.seq} data-tone={l.tone} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
-                {l.text}
-              </motion.li>
-            ))}
-          </AnimatePresence>
+        <ol className="log" data-flight-target="log">
+          {live.log.slice(0, 9).map((l) => (
+            <li key={l.seq} data-tone={l.tone}>
+              {l.text}
+            </li>
+          ))}
         </ol>
       )}
     </Section>
@@ -378,11 +288,10 @@ function Log() {
 
 export function RightColumn() {
   return (
-    <aside className="col col--right" aria-label="Rolls and turn">
-      <LastRoll />
-      <Defend />
-      <Turn />
+    <aside className="col col--right" aria-label="Reactions, items, features and log">
+      <OffTurn />
       <QuickItems />
+      <Features />
       <Log />
     </aside>
   );

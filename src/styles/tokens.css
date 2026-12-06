@@ -1,99 +1,112 @@
-/* Design tokens. Dark is the default; [data-theme="paper"] is the light theme used for print and daylight. */
+/*
+ * Design tokens. Paper is the default theme: warm printed stock, softened charcoal ink, flat spot
+ * inks. [data-theme="dark"] is matte ink: warm charcoal stock, cream type, the same inks retuned.
+ * The 3D dice tray reads --paper, --paper-deep, --ink, --ink-soft and the four --spot-* names.
+ */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* ground and surfaces: near-black with a cold tint, one step apart */
-  --bg: #090b0f;
-  --surface-1: #0e1117;
-  --surface-2: #131720;
-  --surface-3: #191e29;
-  --surface-hover: #1c2230;
-  --rule: rgba(232, 226, 211, 0.085);
-  --rule-2: rgba(232, 226, 211, 0.17);
+  /* stock */
+  --paper: #f6efdf;
+  --paper-deep: #ece2cb; /* a printed field: inputs, tracks, resting chips */
+  --paper-deeper: #dfd3b7; /* a pressed field */
+  --paper-lift: #fbf6ea; /* a sheet lying on the stock: tooltips, pickers, dragged cards */
 
-  /* ink: ivory */
-  --ink: #ece6d7;
-  --ink-2: #c2bcad;
-  --ink-3: #928d80;
-  --ink-4: #5f5c54;
+  /* ink: softened charcoal, never pure black */
+  --ink: #2b2926;
+  --ink-soft: #5e5850;
+  --ink-faint: #746c5f;
+  --rule: rgba(43, 41, 38, 0.16);
+  --rule-strong: rgba(43, 41, 38, 0.4);
 
-  /* brass: anything clickable or focused, and the Law accents */
-  --brass: #cfa95e;
-  --brass-hi: #ecd092;
-  --brass-lo: #8a7040;
-  --brass-wash: rgba(207, 169, 94, 0.1);
-  --brass-wash-2: rgba(207, 169, 94, 0.18);
+  /* spot inks: flat, muted, each with one meaning */
+  --spot-danger: #c43b15; /* damage, danger, disadvantage */
+  --spot-buff: #2f6f52; /* advantage, healing, things in your favour */
+  --spot-magic: #4c4496; /* magic and concentration */
+  --spot-control: #e4ae2f; /* anything you can press: the highlighter */
+  --control-deep: #cf9620;
 
-  /* oxblood: damage, danger, spent */
-  --ox: #de626e;
-  --ox-deep: #8b2635;
-  --ox-wash: rgba(139, 38, 53, 0.26);
+  /* text on a spot fill */
+  --on-spot: #f6efdf;
+  --on-control: #2b2926;
 
-  /* cold: stealth, shadow, teleport, displacement */
-  --cold: #8dbcdc;
-  --cold-wash: rgba(141, 188, 220, 0.12);
+  /* flat tints, as if printed at a lighter screen */
+  --danger-tint: #f0cdb8;
+  --buff-tint: #cfdcc6;
+  --magic-tint: #d6d1e4;
+  --control-tint: #f3dfa6;
 
-  --good: #8cc7a0;
-  --good-wash: rgba(140, 199, 160, 0.12);
+  /* lift: only for things that are actually above the page */
+  --lift: 0 1px 0 rgba(43, 41, 38, 0.1), 0 10px 22px -8px rgba(43, 41, 38, 0.32), 0 26px 50px -22px rgba(43, 41, 38, 0.3);
+  --lift-drag: 0 2px 0 rgba(43, 41, 38, 0.1), 0 18px 30px -10px rgba(43, 41, 38, 0.42), 0 40px 60px -26px rgba(43, 41, 38, 0.38);
+  --focus: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
 
-  --shadow-float: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 4px 14px rgba(0, 0, 0, 0.45);
-  --focus: 0 0 0 1px var(--bg), 0 0 0 3px var(--brass);
+  /* speckled paper grain: charcoal flecks on the stock */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.17 0 0 0 0 0.16 0 0 0 0 0.15 0 0 0 0.75 -0.33'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* the same flecks in the stock colour, laid over large ink fills so they print slightly unevenly */
+  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.96 0 0 0 0 0.94 0 0 0 0 0.87 0 0 0 0.8 -0.36'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
-  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
-  --font-ui: 'Geist', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  /* a mask for large ink stamps: the ink takes unevenly */
+  --wear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 1.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  --font-display: 'Archivo', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --font-ui: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
   /* type scale */
-  --fs-hero: 76px;
-  --fs-roll: 92px;
-  --fs-stat-xl: 44px;
-  --fs-stat-l: 31px;
-  --fs-stat-m: 21px;
-  --fs-title: 17px;
-  --fs-body: 13px;
+  --fs-hero: 124px; /* hit points */
+  --fs-roll: 132px; /* the last roll */
+  --fs-emblem: 58px; /* armor class */
+  --fs-stat: 54px; /* initiative, speed */
+  --fs-mod: 38px; /* ability modifiers */
+  --fs-head: 20px; /* things you can do */
+  --fs-body: 13.5px;
   --fs-small: 12px;
   --fs-label: 10.5px;
 
-  /* motion */
+  /* motion: weighted, quick, never blocking */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --t-fast: 120ms;
+  --ease-press: cubic-bezier(0.3, 0, 0.2, 1);
+  --t-fast: 110ms;
   --t-med: 200ms;
 
-  --col-left: 286px;
-  --col-right: 336px;
+  --page: 32px;
+  --gutter: 36px;
+  --col-left: 292px;
+  --col-right: 332px;
 }
 
-[data-theme='paper'] {
-  color-scheme: light;
-  --bg: #ece6d8;
-  --surface-1: #f3eee2;
-  --surface-2: #f8f4ea;
-  --surface-3: #fdfbf5;
-  --surface-hover: #efe8d8;
-  --rule: rgba(34, 29, 20, 0.14);
-  --rule-2: rgba(34, 29, 20, 0.3);
+[data-theme='dark'] {
+  color-scheme: dark;
 
-  --ink: #1d1a15;
-  --ink-2: #45403a;
-  --ink-3: #686256;
-  --ink-4: #a29b8a;
+  --paper: #262320;
+  --paper-deep: #1d1b19;
+  --paper-deeper: #151412;
+  --paper-lift: #302c28;
 
-  --brass: #775711;
-  --brass-hi: #54400c;
-  --brass-lo: #b3975a;
-  --brass-wash: rgba(119, 87, 17, 0.09);
-  --brass-wash-2: rgba(119, 87, 17, 0.17);
+  --ink: #eee5d2;
+  --ink-soft: #b9b0a0;
+  --ink-faint: #968e80;
+  --rule: rgba(238, 229, 210, 0.15);
+  --rule-strong: rgba(238, 229, 210, 0.38);
 
-  --ox: #8b2635;
-  --ox-deep: #8b2635;
-  --ox-wash: rgba(139, 38, 53, 0.12);
+  --spot-danger: #e5603a;
+  --spot-buff: #79b592;
+  --spot-magic: #a99ee6;
+  --spot-control: #e4b13a;
+  --control-deep: #f0c558;
 
-  --cold: #275a80;
-  --cold-wash: rgba(39, 90, 128, 0.1);
+  --on-spot: #1d1b19;
+  --on-control: #1d1b19;
 
-  --good: #2a6843;
-  --good-wash: rgba(42, 104, 67, 0.1);
+  --danger-tint: #4a2a20;
+  --buff-tint: #26382e;
+  --magic-tint: #322f4a;
+  --control-tint: #46391a;
 
-  --shadow-float: 0 24px 50px -14px rgba(60, 46, 20, 0.35), 0 3px 10px rgba(60, 46, 20, 0.16);
-  --focus: 0 0 0 1px var(--bg), 0 0 0 3px var(--brass);
+  --lift: 0 1px 0 rgba(238, 229, 210, 0.06) inset, 0 12px 26px -8px rgba(0, 0, 0, 0.6), 0 30px 54px -22px rgba(0, 0, 0, 0.55);
+  --lift-drag: 0 1px 0 rgba(238, 229, 210, 0.08) inset, 0 20px 34px -10px rgba(0, 0, 0, 0.7), 0 44px 64px -26px rgba(0, 0, 0, 0.6);
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.9 0 0 0 0 0.82 0 0 0 0.5 -0.24'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.15 0 0 0 0 0.14 0 0 0 0 0.13 0 0 0 0.7 -0.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }

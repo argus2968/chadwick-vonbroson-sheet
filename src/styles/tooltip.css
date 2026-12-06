@@ -1,53 +1,151 @@
-/* A term: text that opens a rule card */
+/*
+ * Rule tooltips are footnote cards. A term is marked with its card's number; the rule under the
+ * term and along the top of the card fills while the lock timer runs; a pinned card sits heavier.
+ */
 .term {
-  color: inherit;
-  text-decoration: underline dotted var(--brass-lo);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+  position: relative;
   cursor: help;
-  border-radius: 1px;
-  transition:
-    color var(--t-fast) var(--ease-out),
-    background var(--t-fast) var(--ease-out),
-    text-decoration-color var(--t-fast) var(--ease-out);
+  text-decoration: underline dotted var(--ink-faint) 1.5px;
+  text-underline-offset: 3px;
+}
+.term--quiet {
+  text-decoration-color: transparent;
 }
 .term:hover,
-.term:focus-visible {
-  color: var(--brass-hi);
-  text-decoration-color: var(--brass);
-  background: var(--brass-wash);
+.term:focus-visible,
+.term[data-note] {
+  text-decoration: none;
+  background: linear-gradient(var(--spot-control), var(--spot-control)) 0 100% / 100% 0.42em no-repeat;
+  box-shadow: none;
+}
+/* the lock filling under the term, then holding */
+.term[data-lock='pending'] {
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 100% / 0 2px no-repeat,
+    linear-gradient(var(--spot-control), var(--spot-control)) 0 100% / 100% 0.42em no-repeat;
+  animation: term-lock 480ms linear forwards;
+}
+.term[data-lock='locked'] {
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 2px no-repeat,
+    linear-gradient(var(--spot-control), var(--spot-control)) 0 100% / 100% 0.42em no-repeat;
+}
+@keyframes term-lock {
+  to {
+    background-size: 100% 2px, 100% 0.42em;
+  }
+}
+/* the footnote number */
+.term[data-note]::after {
+  content: attr(data-note);
+  position: relative;
+  top: -0.5em;
+  display: inline-block;
+  margin: 0 1px 0 2px;
+  padding: 0 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  font-style: normal;
+  letter-spacing: 0;
+  line-height: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 1;
 }
 .term-plain {
   cursor: help;
 }
-/* names and labels: the rule card is there, the underline only shows on hover */
-.term--quiet {
-  text-decoration-color: transparent;
-}
-.term--quiet:hover,
-.term--quiet:focus-visible {
-  background: transparent;
-}
 
+.tip-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  pointer-events: none;
+}
+.tip-layer > * {
+  pointer-events: auto;
+}
 .tip {
-  width: 344px;
-  max-width: calc(100vw - 24px);
-  background: var(--surface-3);
-  border: 1px solid var(--rule-2);
-  border-top: 2px solid var(--brass-lo);
-  border-radius: 2px;
-  box-shadow: var(--shadow-float);
-  color: var(--ink-2);
-  transition: border-color var(--t-med) var(--ease-out);
+  position: relative;
+  width: 348px;
+  background-color: var(--paper-lift);
+  background-image: var(--grain);
+  color: var(--ink);
+  box-shadow: var(--lift);
+  transition: box-shadow 200ms var(--ease-out);
 }
 .tip[data-locked='true'] {
-  border-top-color: var(--brass-hi);
+  box-shadow: var(--lift-drag), 0 0 0 1.5px var(--ink);
+}
+/* the tie from the card to its term */
+.tip__tie {
+  position: absolute;
+  background: var(--ink);
+}
+.tip[data-side='bottom'] .tip__tie {
+  left: 0;
+  top: -8px;
+  width: 2px;
+  height: 8px;
+}
+.tip[data-side='top'] .tip__tie {
+  left: 0;
+  bottom: -8px;
+  width: 2px;
+  height: 8px;
+}
+.tip[data-side='right'] .tip__tie {
+  left: -6px;
+  top: 22px;
+  width: 6px;
+  height: 2px;
+}
+.tip[data-side='left'] .tip__tie {
+  right: -6px;
+  top: 22px;
+  width: 6px;
+  height: 2px;
+}
+/* the lock: a rule along the top that fills, then holds as a solid band */
+.tip__progress {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 4px;
+  width: 100%;
+  background: var(--ink);
+  transform-origin: 0 50%;
+  animation: tip-lock 480ms linear both;
+}
+.tip[data-locked='true'] .tip__progress {
+  animation: none;
+  height: 6px;
+}
+@keyframes tip-lock {
+  from {
+    transform: scaleX(0);
+  }
 }
 .tip__head {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 13px 14px 10px;
+  gap: 10px;
+  padding: 15px 14px 9px;
+}
+.tip__no {
+  flex: none;
+  min-width: 22px;
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
 }
 .tip__heading {
   flex: 1;
@@ -56,121 +154,78 @@
 .tip__title {
   margin: 0;
   font-family: var(--font-display);
-  font-variation-settings: 'opsz' 36;
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  color: var(--ink);
+  font-weight: 800;
+  font-stretch: 84%;
+  font-size: 19px;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
 }
 .tip__tag {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
+  font-weight: 700;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--ink-3);
-  line-height: 1.35;
+  color: var(--ink-soft);
+  line-height: 1.3;
 }
-.tip__lock {
+.tip__state {
   flex: none;
-  display: inline-flex;
-  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  line-height: 20px;
+  white-space: nowrap;
 }
-.tip__ring-track {
-  fill: none;
-  stroke: var(--rule-2);
-  stroke-width: 1.5;
-}
-.tip__ring-fill {
-  fill: none;
-  stroke: var(--brass);
-  stroke-width: 1.5;
-  stroke-dasharray: 50.27;
-  stroke-dashoffset: 50.27;
-  animation: tip-lock 480ms linear forwards;
-}
-.tip[data-locked='true'] .tip__ring-fill {
-  animation: none;
-  stroke-dashoffset: 0;
-  stroke: var(--brass-hi);
-}
-.tip__ring-pin {
-  fill: none;
-  stroke: var(--brass-hi);
-  stroke-width: 1.5;
-}
-@keyframes tip-lock {
-  to {
-    stroke-dashoffset: 0;
-  }
+.tip[data-locked='true'] .tip__state {
+  color: var(--ink);
 }
 .tip__body {
-  padding: 0 14px 12px;
+  padding: 0 14px 11px;
   font-size: 13px;
-  line-height: 1.52;
+  line-height: 1.5;
 }
-.tip__body strong,
-.tip__note strong {
-  color: var(--ink);
-  font-weight: 600;
+.tip__body strong {
+  font-weight: 750;
 }
-.tip__body code,
-.tip__note code {
+.tip__body code {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--brass-hi);
-}
-.tip__body em,
-.tip__note em {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 1.04em;
 }
 .tip__note {
-  margin: 0 14px 12px;
-  padding: 9px 11px;
-  background: var(--surface-1);
-  border-left: 2px solid var(--ox-deep);
+  margin: 0 14px 11px;
+  padding: 0 0 0 10px;
+  border-left: 3px solid var(--rule-strong);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
+  color: var(--ink-soft);
 }
 .tip__foot {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px 7px 14px;
-  border-top: 1px solid var(--rule);
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 8px 0 14px;
+  border-top: 1px dashed var(--rule-strong);
   font-size: 10.5px;
-  color: var(--ink-3);
-}
-.tip__foot > span:first-child {
-  flex: 1;
-}
-.tip__depth {
-  display: inline-flex;
-  gap: 3px;
-}
-.tip__depth i {
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--ink-4);
-  transform: rotate(45deg);
-}
-.tip__depth i[data-on='true'] {
-  background: var(--brass);
-  border-color: var(--brass);
+  font-weight: 600;
+  color: var(--ink-faint);
 }
 .tip__close {
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 10.5px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
 }
 .tip__close:hover {
-  color: var(--brass-hi);
+  background: var(--spot-control);
+  color: var(--on-control);
 }

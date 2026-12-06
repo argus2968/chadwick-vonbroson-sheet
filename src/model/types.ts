@@ -526,6 +526,18 @@ export interface CombatState {
   critNext: boolean;
   /** Clockwork Amulet armed for the next attack roll. */
   clockworkArmed: boolean;
+  /**
+   * A concentration save that damage has called for and that is not settled yet (the old sheet's
+   * alert under the HP box). Absent or null = none pending. Set by the damage command, cleared when
+   * he keeps or drops concentration.
+   */
+  concentrationCheck?: ConcentrationCheck | null;
+}
+
+/** DC max(10, half the damage taken), PHB p. 203. `damage` is what was taken after halving or quartering. */
+export interface ConcentrationCheck {
+  dc: number;
+  damage: number;
 }
 
 export interface Movement {

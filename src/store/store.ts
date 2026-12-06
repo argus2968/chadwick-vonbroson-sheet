@@ -11,7 +11,7 @@ import { createStore } from 'zustand/vanilla';
 import type { StoreApi } from 'zustand/vanilla';
 import type { Character, LogEntry, LogKind } from '../model/types';
 import { CommandError } from './commands';
-import type { Command, CommandContext } from './commands';
+import type { Command, CommandContext, CommandRoll } from './commands';
 import { browserStorage, loadCharacter, saveCharacter } from './persistence';
 import type { LoadOrigin, StorageLike } from './persistence';
 
@@ -29,7 +29,8 @@ export interface UndoStep {
   inverse: Patch[];
 }
 
-export type DispatchResult = { ok: true; text: string | null } | { ok: false; error: string };
+/** `roll`: the dice the command threw, when it threw any (see CommandOutcome.roll). */
+export type DispatchResult = { ok: true; text: string | null; roll?: CommandRoll } | { ok: false; error: string };
 
 export interface SheetState {
   character: Character;
@@ -86,6 +87,7 @@ export function createSheetStore(options: SheetStoreOptions = {}): StoreApi<Shee
         const ctx: CommandContext = { now: now(), rng };
         let text: string | null = null;
         let kind: LogKind = command.kind;
+        let roll: CommandRoll | null = null;
         let result: readonly [Character, Patch[], Patch[]];
         try {
           result = produceWithPatches(get().character, (draft: Draft<Character>) => {
@@ -94,6 +96,7 @@ export function createSheetStore(options: SheetStoreOptions = {}): StoreApi<Shee
             else if (out) {
               text = out.text;
               if (out.kind) kind = out.kind;
+              if (out.roll) roll = out.roll;
             }
             if (text != null) {
               const entry: LogEntry = { id: logId(ctx.now), at: ctx.now, kind, command: command.name, text };
@@ -110,7 +113,7 @@ export function createSheetStore(options: SheetStoreOptions = {}): StoreApi<Shee
         if (!patches.length) return { ok: true, text: null };
         const step: UndoStep = { command: command.name, text: text ?? command.name, patches, inverse };
         commit(next, { past: [...get().past, step].slice(-UNDO_CAP), future: [] });
-        return { ok: true, text };
+        return roll ? { ok: true, text, roll } : { ok: true, text };
       },
 
       undo() {

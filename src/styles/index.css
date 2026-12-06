@@ -6,28 +6,24 @@
 @import "./play.css" layer(components);
 @import "./panels.css" layer(components);
 @import "./tooltip.css" layer(components);
+@import "./search.css" layer(components);
 @import "./phone.css" layer(components);
 
-/* Tokens mapped into Tailwind so utilities such as bg-surface-2, text-ink-3, font-display work. */
+/* Tokens mapped into Tailwind so utilities such as bg-paper-deep, text-ink-soft, font-display work. */
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface-1: var(--surface-1);
-  --color-surface-2: var(--surface-2);
-  --color-surface-3: var(--surface-3);
-  --color-rule: var(--rule);
-  --color-rule-2: var(--rule-2);
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-paper-deeper: var(--paper-deeper);
+  --color-paper-lift: var(--paper-lift);
   --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-ink-3: var(--ink-3);
-  --color-ink-4: var(--ink-4);
-  --color-brass: var(--brass);
-  --color-brass-hi: var(--brass-hi);
-  --color-ox: var(--ox);
-  --color-cold: var(--cold);
-  --color-good: var(--good);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-rule: var(--rule);
+  --color-danger: var(--spot-danger);
+  --color-buff: var(--spot-buff);
+  --color-magic: var(--spot-magic);
+  --color-control: var(--spot-control);
   --font-display: var(--font-display);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-mono);
-  --radius-xs: 2px;
-  --radius-sm: 3px;
 }

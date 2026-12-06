@@ -44,6 +44,8 @@ export interface DamageSpec {
 
 export interface Identity {
   name: string;
+  /** The name split for display on two lines. */
+  nameLines: string[];
   player: string;
   classes: { name: string; level: number }[];
   level: number;
@@ -67,6 +69,8 @@ export interface AcPart {
 }
 
 export interface Vitals {
+  /** Ward shown on the hit point meter while it is active, e.g. Death Ward. */
+  ward: { name: string; effect: string };
   hp: number;
   hpMax: number;
   tempHp: number;
@@ -82,12 +86,18 @@ export interface Vitals {
   spellSaveDc: number;
   spellAttack: number;
   concentrationOptions: { id: string; name: string }[];
+  /** The save rolled to keep concentration after taking damage, with any standing advantage. */
+  concentrationSave: RollSpec;
   senses: { name: string; range: string; source: string }[];
 }
 
 export interface StateDef {
   id: string;
   name: string;
+  /** A shorter name for the situation matrix, where the group heading already says whose state it is. */
+  short?: string;
+  /** Whether the state helps or hurts the character. Left out when it does neither. */
+  valence?: 'favour' | 'harm';
   effect: string;
 }
 
@@ -191,10 +201,27 @@ export interface ReactionView {
   attackId?: string;
 }
 
-export interface SituationToggle {
+/** A feature in the index on the play screen: a name and a few words; the rule card holds the rest. */
+export interface FeatureLine {
+  name: string;
+  brief: string;
+  source: string;
+  term?: string;
+}
+
+/** Something that can be spent on a d20 roll after it is made, e.g. Lucky. */
+export interface RollBoost {
   id: string;
   name: string;
-  group: 'self' | 'target';
+  poolId: string;
+  /** 'extra-d20': roll another d20 and use the higher. 'add-dice': add dice to the total. */
+  kind: 'extra-d20' | 'add-dice';
+  dice?: { count: number; sides: number };
+  appliesTo: RollSpec['kind'][];
+  /** Only offered once the roll is known to have failed or missed. */
+  onFailOnly?: boolean;
+  hotkey?: string;
+  effect: string;
 }
 
 export interface CheckCard {
@@ -253,13 +280,17 @@ export interface ItemView {
   where: Where;
   summary?: string;
   term?: string;
-  use?: { label: string; cost: Cost; heal?: DamageSpec };
+  use?: { label: string; cost: Cost; heal?: DamageSpec; effect?: 'death-ward' };
   /** For containers: capacity in pounds and the flat weight it counts as when carried. */
   container?: { capacity: number; retrieve: string };
 }
 
 export interface InventoryView {
   items: ItemView[];
+  /** Named places off the character where things are kept. */
+  stashes: string[];
+  /** Heading for the worn-and-held column, e.g. "On Chadwick". */
+  wornLabel: string;
   carryCapacity: number;
   flight: { item: string; rule: string };
   attunement: { max: number };
@@ -277,7 +308,8 @@ export interface SocialView {
 export interface ExploreView {
   checks: CheckCard[];
   kit: KitLine[];
-  guidance: { name: string; effect: string; term?: string };
+  /** A concentration cantrip offered on the Explore tab; `id` is its concentration option. */
+  guidance: { id: string; name: string; effect: string; term?: string };
 }
 
 export interface PlayView {
@@ -294,7 +326,8 @@ export interface PlayView {
   attacks: AttackView[];
   bonusActions: BonusActionView[];
   reactions: ReactionView[];
-  situation: SituationToggle[];
+  features: FeatureLine[];
+  rollBoosts: RollBoost[];
   explore: ExploreView;
   social: SocialView;
   quickItemIds: string[];

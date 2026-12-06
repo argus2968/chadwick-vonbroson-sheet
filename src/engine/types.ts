@@ -16,6 +16,7 @@ import type {
   ConditionId,
   DamageType,
   DiceTerm,
+  HitDieSize,
   ProfRank,
   RollMode,
   SelfStateId,
@@ -34,6 +35,13 @@ export interface Part {
   /** Id of the item, feature, spell or resource it comes from, when there is one. */
   sourceId?: string;
   sourceKind?: 'item' | 'feature' | 'spell' | 'ability' | 'proficiency' | 'state' | 'rule' | 'manual';
+  /**
+   * What kind of contribution this is, as a stable key for code that needs one slice of a total:
+   * 'base', 'armor', 'ability', 'proficiency', 'shield', 'gift', 'style', 'feature', 'gear', 'cover',
+   * 'manual', 'shield-spell', 'check-bonus', 'save-bonus', 'initiative-bonus', 'advantage',
+   * 'disadvantage', 'concentration', 'magic', 'class', 'tough'.
+   */
+  key?: string;
 }
 
 /** A derived number and what it is made of. `total` always equals the sum of `parts`. */
@@ -190,6 +198,13 @@ export interface Derived {
     phbAverage: Total;
   };
 
+  /** Hit dice pools, largest pool first, and the old sheet's texts ("5d8+1d10+1d6"; "0 HD" when empty). */
+  hitDice: {
+    pools: { die: HitDieSize; sides: number; cur: number; max: number }[];
+    totalText: string;
+    currentText: string;
+  };
+
   saves: Record<AbilityKey, DerivedSave>;
   /** Stone of Good Luck + Blessing of Protection. */
   deathSave: { bonus: Total; roll: RollVerdict };
@@ -242,6 +257,8 @@ export interface Derived {
     walk: number;
     /** Boots' flying speed right now (0 when over capacity, petrified, or without the boots). */
     fly: number;
+    /** The same flying speed before exhaustion halves it or he is immobilized (the old sheet's `bootsFly`). */
+    flyBase: number;
     hover: boolean;
     mountFly: number;
     immobilized: boolean;
@@ -358,10 +375,15 @@ export type RollContext =
   | { kind: 'save'; ability: AbilityKey; versus?: 'concentration' | 'charmed' | 'poison'; dc?: number }
   | { kind: 'skill'; skill: SkillKey }
   | { kind: 'tool'; toolId: string }
+  /** A plain ability check with no skill (the old sheet's "STR Check" buttons). */
+  | { kind: 'ability'; ability: AbilityKey }
   | { kind: 'initiative' }
   | { kind: 'death-save' }
-  /** The mount's own rolls: never touched by Chadwick's modes, conditions, Bless, Lucky or Favored. */
-  | { kind: 'mount-save' }
+  /**
+   * The mount's own rolls: never touched by Chadwick's modes, conditions, Bless, Lucky or Favored.
+   * A save without `ability` is the old sheet's one button for the mount's best saves ("DEX/WIS Save (+4)").
+   */
+  | { kind: 'mount-save'; ability?: AbilityKey }
   | { kind: 'mount-attack' };
 
 /** Everything decided before dice are thrown. */
@@ -380,13 +402,43 @@ export interface RollPlan extends RollVerdict {
   dc: number | null;
   /** Only for attacks. */
   sneakAttack: SneakAttackVerdict | null;
-  /** What making this roll uses up or marks. */
-  consumes: { inspiration: boolean; hidden: boolean; guidance: boolean; clockworkCharge: boolean };
+  /** What making this roll uses up or marks. `steadyAim` is only ever true when Rulings.steadyAimLastsUntilNewTurn is off. */
+  consumes: { inspiration: boolean; hidden: boolean; guidance: boolean; clockworkCharge: boolean; steadyAim?: boolean };
   marks: 'action' | 'reaction' | null;
+  /** Ids of the pools this roll can draw on, read from the Character when it was planned (null = he has no such pool). */
+  pools: { clockwork: string | null; lucky: string | null; favored: string | null };
+  /** Death saves only: the pips marked when the roll was planned. */
+  deathSaves?: { successes: number; failures: number };
+  /** Mount attacks only: the damage, which the old sheet rolls together with the d20. `critDoubles`: a natural 20 doubles its dice (off while Rulings.mountCritKeepsNormalDice is on). */
+  mountAttack?: { name: string; damage: DiceTerm[]; flat: number; damageType: DamageType; critDoubles: boolean };
+}
+
+/** The state changes that committing one roll makes. Applied by `applyRoll` (src/engine/rolls). */
+export interface RollChanges {
+  /** Inspiration is spent. */
+  inspiration: boolean;
+  /** The Hidden state ends. */
+  hidden: boolean;
+  /** The Steady Aim state ends (only when Rulings.steadyAimLastsUntilNewTurn is off). */
+  steadyAim: boolean;
+  /** Guidance, and concentration on it, ends. */
+  guidance: boolean;
+  /** The Clockwork Amulet is disarmed and this pool loses one charge. */
+  clockworkPool: string | null;
+  marks: 'action' | 'reaction' | null;
+  /** Limited uses spent on the roll afterwards (Lucky, Favored by the Gods). */
+  spend: { pool: string; amount: number }[];
+  /**
+   * Death saves: pips to add (negative to take back, when a Lucky or Favored re-marks them),
+   * and on a natural 20 `revive`: at least 1 HP and all pips cleared.
+   */
+  deathSave: { successes: number; failures: number; revive: boolean } | null;
 }
 
 export interface RollResult {
   plan: RollPlan;
+  /** The dock title: the plan's title, plus " (Lucky)" or " + Favored" once those are used. */
+  title: string;
   /** Every d20 thrown, in order. */
   d20s: number[];
   /** The die that counts, before Reliable Talent. */
@@ -406,7 +458,24 @@ export interface RollResult {
   /** May Favored by the Gods (+2d4) or Lucky be used on this roll. */
   canFavored: boolean;
   canLucky: boolean;
+  /** The old sheet's breakdown text without markup: "2d20↓ [7] 17 +8", "1d20 [8] →10 RT +16". */
+  detail: string;
+  /** Colour of the tag in the old dock. */
+  tone: RollTone;
+  /**
+   * What a damage roll paired with this attack roll goes by for Sneak Attack. The roll's own mode,
+   * except that advantage is dropped after Lucky or Favored while Rulings.luckyFavoredForgetAdvantage is on.
+   */
+  pairedMode: RollVerdict['mode'];
+  /** Dice added after the roll was made, in the order they were used. */
+  boosts: { kind: 'lucky' | 'favored'; sides: number; rolls: number[] }[];
+  /** What committing this result changes. A Lucky or Favored result only lists the use it spent. */
+  changes: RollChanges;
+  /** Mount attacks only: the damage rolled with the attack. */
+  mountDamage?: { rolls: number[]; flat: number; total: number; damageType: DamageType };
 }
+
+export type RollTone = 'crit' | 'fail' | 'info' | '';
 
 export interface DamagePlan {
   attackId: string;
@@ -418,17 +487,44 @@ export interface DamagePlan {
   /** Absorb Elements +1d6 is waiting and this is a melee hit. */
   absorbRider: boolean;
   /** Buttons to offer afterwards. */
-  followUps: ('booming-blade-move' | 'green-flame-splash')[];
+  followUps: FollowUpKey[];
+  /** The attack roll this damage belongs to (a d20 roll of the same attack row), else null. */
+  paired: RollResult | null;
+  /** Save-based rows that are a spell (Mind Sliver): the save the target makes. Such a roll never crits and adds no riders. */
+  save: { ability: AbilityKey; dc: number } | null;
+  /** Non-null: the roll is refused, with this message (a verbal spell inside Silence). */
+  blockedBy: string | null;
+  /** How many leading terms come before the flat modifier in the breakdown (the weapon's own dice). */
+  flatAfter: number;
+  changes: DamageChanges;
+}
+
+export type FollowUpKey = 'booming-blade-move' | 'green-flame-splash';
+
+/** The state changes that committing one damage roll makes. Applied by `applyDamageRoll` (src/engine/rolls). */
+export interface DamageChanges {
+  /** Sneak Attack dice were added: the "used this turn" marker is set. */
+  sneakAttack: boolean;
+  /** The Absorb Elements rider was added: its timed effect ends. */
+  absorb: boolean;
+  /** "Crit next" was armed: it is switched off. */
+  critNext: boolean;
+  /** A save-based cantrip is the action itself. */
+  marks: 'action' | null;
 }
 
 export interface DamageResult {
   plan: DamagePlan;
-  /** Per term, the dice thrown (already doubled on a crit where the term doubles). */
+  title: string;
+  /** One entry per term of the plan, in order (already doubled on a crit where the term doubles; empty when the term rolls nothing). */
   rolls: { label: string; sides: number; rolls: number[]; total: number }[];
   total: number;
   /** The old sheet's breakdown text: "2d8[1+4] P + 5 + 2d8[4+6] BB Th + 6d6[3+5+4+2+1+4] SA". */
   detail: string;
-  tag: 'DMG' | 'CRIT 2× DICE';
+  /** 'DMG', 'CRIT 2× DICE', or for a save-based cantrip the save: 'DC 14 INT'. */
+  tag: 'DMG' | 'CRIT 2× DICE' | (string & {});
+  tone: RollTone;
+  changes: DamageChanges;
 }
 
 /** Returns a float in [0, 1). A die of n sides is floor(rng() * n) + 1, as in the old sheet. */
@@ -460,7 +556,9 @@ export type SpellSource =
   | { kind: 'slot' }
   | { kind: 'ring'; itemId: string }
   | { kind: 'scroll'; itemId: string }
-  | { kind: 'item'; itemId: string };
+  | { kind: 'item'; itemId: string }
+  /** The old sheet's one-click order: the Ring if it holds the spell, else a spell slot (`pickSpellSource` in src/engine/commands). */
+  | { kind: 'auto' };
 
 export interface RulesCommands {
   /** Temp HP first, then HP. 'half' and 'quarter' round down at each step. Death Ward turns 0 into 1. Any damage switches the Cloak off and prompts a concentration save at DC max(10, floor(damage / 2)). */
@@ -475,7 +573,8 @@ export interface RulesCommands {
   storeSpellInRing(args: { itemId: string; spell: string; level: number; fromSlot: boolean }): Command;
   secondWind(args: void): Command;
   ravenQueenStep(args: void): Command;
-  spendHitDie(args: { die: 'd6' | 'd8' | 'd10' }): Command;
+  /** `fallback`: when that size is spent, take the next size that has dice (the old dice pad's button). `rolled`: a die already thrown elsewhere, used instead of rolling. */
+  spendHitDie(args: { die: 'd6' | 'd8' | 'd10'; fallback?: boolean; rolled?: number }): Command;
   toggleCondition(args: { id: ConditionId }): Command;
   toggleSelfState(args: { id: SelfStateId }): Command;
   toggleTargetState(args: { id: TargetStateId }): Command;

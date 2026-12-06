@@ -1,17 +1,22 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { DragDropProvider, DragOverlay, useDragOperation, useDroppable } from '@dnd-kit/react';
 import clsx from 'clsx';
+import { AnimatePresence, motion } from 'motion/react';
 import { usePlay } from '../view/PlayContext';
-import type { ItemView, Where } from '../view/types';
-import { Icon, itemIcon } from '../icons';
-import { Bar } from '../primitives/Bar';
+import type { ItemKind, ItemView, Where } from '../view/types';
+import { Icon } from '../icons';
 import { Button } from '../primitives/Button';
-import { ItemCard } from '../primitives/ItemCard';
+import { FlapCounter } from '../primitives/Flap';
+import { ItemCard, ItemFace, ItemMark, lb } from '../primitives/ItemCard';
+import { Scale } from '../primitives/Scale';
+import { Stamp } from '../primitives/Stamp';
 import { Rich } from '../primitives/Tooltip';
 import { TERMS } from '../tooltips/terms';
+import { useImages } from '../session/images';
 import { describeWhere } from '../session/session';
 
-const lb = (n: number) => `${Math.round(n * 100) / 100} lb`;
 const stack = (i: ItemView) => (i.weight ?? 0) * i.qty;
+const sum = (list: ItemView[]) => Math.round(list.reduce((s, i) => s + stack(i), 0) * 100) / 100;
 
 /** Worn slots in body order, each with the point on the figure its leader line runs to. */
 const SLOTS: { slot: string; x: number; y: number }[] = [
@@ -26,47 +31,90 @@ const SLOTS: { slot: string; x: number; y: number }[] = [
   { slot: 'Pocket', x: 34, y: 162 },
   { slot: 'Feet', x: 56, y: 322 },
 ];
+/** The slot a thing goes to when it is dropped on the figure. */
+const SLOT_FOR: Partial<Record<ItemKind, string>> = { weapon: 'Main hand', 'ranged weapon': 'Main hand', shield: 'Off hand', armor: 'Body', ring: 'Finger', clothing: 'Clothing' };
 
-const ROW = 37;
-const HALF =
-  'M45 36V42L27 47Q18 49.500 17 59L13 104L10 150Q8.500 160 10 170L13.500 170L16 151L22 108L25 74L27 118L26 168L27 236L25 312L20 325V330H38V318L40 240L45 176';
+const ROW = 42;
+const HALF = 'M45 36V42L27 47Q18 49.5 17 59L13 104L10 150Q8.5 160 10 170L13.5 170L16 151L22 108L25 74L27 118L26 168L27 236L25 312L20 325V330H38V318L40 240L45 176Z';
 
-function Figure({ items, selectedId, onSelect, dropProps }: { items: ItemView[]; selectedId: string | null; onSelect(id: string): void; dropProps: object }) {
-  const rows = SLOTS.map((s) => ({ ...s, item: items.find((i) => i.where.at === 'worn' && i.where.slot === s.slot) })).filter((r) => r.item);
-  const height = Math.max(340, rows.length * ROW + 4);
+/** A zone id and the item being dragged give the place the item would go. */
+function whereFor(zone: string, item: ItemView | undefined): Where | null {
+  if (!item) return null;
+  if (zone === 'worn') return { at: 'worn', slot: item.where.at === 'worn' ? item.where.slot : (SLOT_FOR[item.kind] ?? 'Worn') };
+  if (zone === 'carried') return { at: 'carried' };
+  if (zone === 'unplaced') return { at: 'unplaced' };
+  if (zone.startsWith('container:')) return zone.slice(10) === item.id ? null : { at: 'container', id: zone.slice(10) };
+  if (zone.startsWith('stash:')) return { at: 'stash', place: zone.slice(6) };
+  return null;
+}
+const same = (a: Where, b: Where) => JSON.stringify(a) === JSON.stringify(b);
+
+/** While a card is held over a zone, the sheet shows what dropping it there would do. */
+function DragWatcher() {
+  const { live, act } = usePlay();
+  const { source, target } = useDragOperation();
+  const sid = source ? String(source.id) : null;
+  const tid = target ? String(target.id) : null;
+  useEffect(() => {
+    const item = live.items.find((i) => i.id === sid);
+    const where = tid && item ? whereFor(tid, item) : null;
+    act.setPreview(item && where && !same(where, item.where) ? { kind: 'move', itemId: item.id, where } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sid, tid]);
+  return null;
+}
+
+function Zone({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
+  const { ref, isDropTarget } = useDroppable({ id });
   return (
-    <div className="figure" style={{ height }} {...dropProps}>
+    <section ref={ref} className={clsx('zone', className)} data-over={isDropTarget}>
+      {children}
+    </section>
+  );
+}
+
+function Figure({ items, selectedId, onSelect }: { items: ItemView[]; selectedId: string | null; onSelect(id: string): void }) {
+  const known = SLOTS.map((s) => ({ ...s, item: items.find((i) => i.where.at === 'worn' && i.where.slot === s.slot) })).filter((r) => r.item);
+  const others = items.filter((i) => !known.some((k) => k.item?.id === i.id));
+  const height = Math.max(340, (known.length + others.length) * ROW + 4);
+  return (
+    <div className="figure" style={{ minHeight: height }}>
       <svg className="figure__svg" viewBox={`0 0 92 ${height}`} width="92" height={height} aria-hidden="true">
         <g className="figure__body">
-          <ellipse cx="45" cy="23" rx="10" ry="12.500" />
+          <ellipse cx="45" cy="23" rx="10" ry="12.5" />
           <path d={HALF} />
           <path d={HALF} transform="translate(90 0) scale(-1 1)" />
         </g>
-        {rows.map((r, i) => {
+        {known.map((r, i) => {
           const y = i * ROW + ROW / 2;
           const on = r.item?.id === selectedId;
           return (
             <g key={r.slot} className="figure__lead" data-on={on}>
-              <path d={`M${r.x} ${r.y}L86 ${y}H92`} />
-              <circle cx={r.x} cy={r.y} r={on ? 2.800 : 1.800} />
+              <path d={`M${r.x} ${r.y}L84 ${y}H92`} />
+              <circle cx={r.x} cy={r.y} r={on ? 3.6 : 2.4} />
             </g>
           );
         })}
       </svg>
       <ul className="figure__rows">
-        {rows.map((r) =>
+        {known.map((r) =>
           r.item ? (
-            <li key={r.slot} style={{ height: ROW }}>
+            <li key={r.slot}>
               <ItemCard item={r.item} label={r.slot} selected={r.item.id === selectedId} onSelect={onSelect} />
             </li>
           ) : null,
         )}
+        {others.map((i) => (
+          <li key={i.id}>
+            <ItemCard item={i} label={i.where.at === 'worn' ? i.where.slot : undefined} selected={i.id === selectedId} onSelect={onSelect} />
+          </li>
+        ))}
       </ul>
     </div>
   );
 }
 
-const BAG_GROUPS: { name: string; kinds: ItemView['kind'][] }[] = [
+const GROUPS: { name: string; kinds: ItemKind[] }[] = [
   { name: 'Potions and vials', kinds: ['potion'] },
   { name: 'Weapons and ammunition', kinds: ['weapon', 'ranged weapon', 'ammunition'] },
   { name: 'Kits and tools', kinds: ['tool'] },
@@ -76,22 +124,30 @@ const BAG_GROUPS: { name: string; kinds: ItemView['kind'][] }[] = [
 ];
 
 function Detail({ item }: { item: ItemView }) {
-  const { live, act } = usePlay();
+  const { view, live, act } = usePlay();
   const entry = item.term ? TERMS[item.term] : undefined;
-  const bag = live.items.find((i) => i.container);
-  const moves: { label: string; where: Where; icon: string }[] = [
+  const picture = useImages((s) => s.items[item.id]);
+  const setPicture = useImages((s) => s.setItem);
+  const places: { label: string; where: Where; icon: string }[] = [
+    { label: view.inventory.wornLabel, where: whereFor('worn', item) ?? { at: 'carried' as const }, icon: 'armor' },
     { label: 'Carried', where: { at: 'carried' as const }, icon: 'pouch' },
-    ...(bag && item.id !== bag.id ? [{ label: bag.name, where: { at: 'container' as const, id: bag.id }, icon: 'bag' }] : []),
-    { label: 'Waterdeep stable', where: { at: 'stash' as const, place: 'Waterdeep stable' }, icon: 'place' },
-  ].filter((m) => JSON.stringify(m.where) !== JSON.stringify(item.where));
+    ...live.items.filter((i) => i.container && i.id !== item.id).map((b) => ({ label: b.name, where: { at: 'container' as const, id: b.id }, icon: 'bag' })),
+    ...view.inventory.stashes.map((place) => ({ label: place, where: { at: 'stash' as const, place }, icon: 'place' })),
+  ].filter((m) => !same(m.where, item.where));
   const fixed = item.where.at === 'skin';
   return (
-    <div className="detail">
+    <motion.div
+      className="detail"
+      initial={{ y: 28, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: 20, opacity: 0, transition: { duration: 0.1 } }}
+      transition={{ type: 'spring', stiffness: 560, damping: 40 }}
+    >
       <div className="detail__head">
-        <span className="detail__icon">
-          <Icon name={itemIcon(item.id, item.kind)} size={22} />
-        </span>
-        <div>
+        <motion.span layoutId={`item-mark-${item.id}`} className="detail__icon" transition={{ type: 'spring', stiffness: 520, damping: 40 }}>
+          <ItemMark item={item} size={picture ? 52 : 30} />
+        </motion.span>
+        <div className="detail__title">
           <h3 className="detail__name">
             {item.qty > 1 && <span className="detail__qty">{item.qty}</span>}
             {item.name}
@@ -110,37 +166,36 @@ function Detail({ item }: { item: ItemView }) {
             )}
           </p>
         </div>
-        <button type="button" className="detail__close" aria-label="Close item detail" onClick={() => act.selectItem(null)}>
-          <Icon name="close" size={12} />
+        <dl className="detail__facts">
+          <div>
+            <dt className="caps">Where</dt>
+            <dd>
+              {describeWhere(item, live.items)}
+              {item.where.at === 'container' && <small>1 action to retrieve</small>}
+            </dd>
+          </div>
+          <div>
+            <dt className="caps">Weight</dt>
+            <dd>
+              {item.weight === undefined ? (
+                <span className="detail__none">Not stated</span>
+              ) : (
+                <>
+                  {lb(stack(item))}
+                  {item.qty > 1 && (
+                    <small>
+                      {item.qty} at {lb(item.weight)}
+                    </small>
+                  )}
+                </>
+              )}
+            </dd>
+          </div>
+        </dl>
+        <button type="button" className="tool detail__close" aria-label="Close item detail" onClick={() => act.selectItem(null)}>
+          <Icon name="close" size={11} />
         </button>
       </div>
-
-      <dl className="detail__facts">
-        <div>
-          <dt className="caps">Where</dt>
-          <dd>
-            {describeWhere(item, live.items)}
-            {item.where.at === 'container' && <small>1 action to retrieve</small>}
-          </dd>
-        </div>
-        <div>
-          <dt className="caps">Weight</dt>
-          <dd>
-            {item.weight === undefined ? (
-              <span className="detail__none">Not stated</span>
-            ) : (
-              <>
-                {lb(stack(item))}
-                {item.qty > 1 && (
-                  <small>
-                    {item.qty} at {lb(item.weight)}
-                  </small>
-                )}
-              </>
-            )}
-          </dd>
-        </div>
-      </dl>
 
       <div className="detail__text">
         {entry ? (
@@ -169,163 +224,219 @@ function Detail({ item }: { item: ItemView }) {
         {!fixed && (
           <span className="detail__move">
             <span className="caps">Move to</span>
-            {moves.map((m) => (
+            {places.map((m) => (
               <Button key={m.label} size="sm" icon={m.icon} onClick={() => act.moveItem(item.id, m.where)}>
                 {m.label}
               </Button>
             ))}
           </span>
         )}
-        <Button size="sm" variant="ghost" icon="edit" disabled title="Editing arrives with the data model">
-          Edit
-        </Button>
+        <span className="detail__grow" />
+        <label className="btn btn--sm btn--ghost detail__pic">
+          <Icon name="image" size={12} />
+          {picture ? 'Change picture' : 'Add picture'}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void setPicture(item.id, f);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        {picture && (
+          <Button size="sm" variant="ghost" onClick={() => void setPicture(item.id, null)}>
+            Remove picture
+          </Button>
+        )}
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 export function InventoryPanel() {
-  const { view, live, act, load, containerLoad, attunedCount } = usePlay();
+  const { view, live, act, load, containerLoad, attunedCount, preview } = usePlay();
   const items = live.items;
-  const [over, setOver] = useState<string | null>(null);
   const selected = items.find((i) => i.id === live.selectedItemId) ?? null;
-  const bag = items.find((i) => i.container);
+  const containers = items.filter((i) => i.container);
   const worn = items.filter((i) => i.where.at === 'worn');
   const skin = items.filter((i) => i.where.at === 'skin');
   const carried = items.filter((i) => i.where.at === 'carried');
-  const inBag = bag ? items.filter((i) => i.where.at === 'container' && i.where.id === bag.id) : [];
-  const stashed = items.filter((i) => i.where.at === 'stash');
   const unplaced = items.filter((i) => i.where.at === 'unplaced');
-  const bagLoad = bag ? containerLoad(bag.id) : 0;
-  const sum = (list: ItemView[]) => list.reduce((s, i) => s + stack(i), 0);
   const select = (id: string) => act.selectItem(live.selectedItemId === id ? null : id);
-
-  /** Each column is a drop zone. Dragging is wired; fine placement (slots, splitting stacks) comes with the data model. */
-  const zone = (id: string, where: Where | null) => ({
-    'data-over': over === id,
-    onDragOver: (e: DragEvent) => {
-      if (!where) return;
-      e.preventDefault();
-      setOver(id);
-    },
-    onDragLeave: () => setOver((o) => (o === id ? null : o)),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      setOver(null);
-      const itemId = e.dataTransfer.getData('text/plain');
-      if (where && itemId) act.moveItem(itemId, where);
-    },
-  });
-
-  const card = (i: ItemView, label?: string) => <ItemCard key={i.id} item={i} label={label} selected={i.id === live.selectedItemId} onSelect={select} />;
+  const card = (i: ItemView, label?: string) => (
+    <li key={i.id}>
+      <ItemCard item={i} label={label} selected={i.id === live.selectedItemId} onSelect={select} />
+    </li>
+  );
+  const after = preview.load ?? load;
+  const delta = preview.load ? Math.round((preview.load.carried - load.carried) * 100) / 100 : 0;
 
   return (
-    <div className="inv">
-      <div className="inv__load">
-        <div className="inv__load-main">
-          <div className="inv__load-head">
-            <span className="caps">Load</span>
-            <span className="inv__load-nums">
-              <span className="num">{load.carried}</span>
+    <DragDropProvider
+      onDragEnd={(e) => {
+        const sid = e.operation.source ? String(e.operation.source.id) : null;
+        const tid = e.operation.target ? String(e.operation.target.id) : null;
+        act.setPreview(null);
+        const item = items.find((i) => i.id === sid);
+        const where = tid && item ? whereFor(tid, item) : null;
+        if (!e.canceled && item && where) act.moveItem(item.id, where);
+      }}
+    >
+      <DragWatcher />
+      <div className="inv">
+        <div className="inv__load" data-preview={preview.load !== null} data-over={!after.canFly}>
+          <div className="inv__load-nums">
+            <span className="caps">Load carried</span>
+            <span className="inv__load-big">
+              <FlapCounter value={Math.round(after.carried)} className="num" />
               <span className="inv__load-of">/ {load.capacity} lb</span>
             </span>
           </div>
-          <Bar value={load.carried} max={load.capacity} tone={load.canFly ? 'brass' : 'ox'} ticks label="Carried load" />
-        </div>
-        <div className="inv__flight" data-ok={load.canFly}>
-          <Icon name="wing" size={18} />
-          <span>
-            <b>{view.inventory.flight.item}</b>
-            {load.reason}
-          </span>
-        </div>
-        <div className="inv__attune">
-          <span className="caps">Attunement</span>
-          <span className="inv__attune-slots" aria-label={`${attunedCount} of ${view.inventory.attunement.max} attuned`}>
-            {Array.from({ length: view.inventory.attunement.max }, (_, i) => (
-              <i key={i} data-on={i < attunedCount} />
-            ))}
-            <span className="mono">
-              {attunedCount} / {view.inventory.attunement.max}
-            </span>
-          </span>
-        </div>
-      </div>
-
-      <div className="inv__cols">
-        <section className="inv__col inv__col--worn">
-          <header className="inv__col-head">
-            <h3>On Chadwick</h3>
-            <span className="mono">{lb(sum(worn))}</span>
-          </header>
-          <div className="inv__scroll">
-            <Figure items={worn} selectedId={live.selectedItemId} onSelect={select} dropProps={{}} />
-            <h4 className="caps inv__sub">On skin</h4>
-            <ul className="inv__list">{skin.map((i) => card(i))}</ul>
-          </div>
-        </section>
-
-        <section className={clsx('inv__col', 'inv__col--carried')} {...zone('carried', { at: 'carried' })}>
-          <header className="inv__col-head">
-            <h3>Carried</h3>
-            <span className="mono">{lb(sum(carried))}</span>
-          </header>
-          <div className="inv__scroll">
-            <ul className="inv__list">{carried.map((i) => card(i, i.where.at === 'carried' ? i.where.slot : undefined))}</ul>
-            <p className="inv__hint">On your person, not in a slot. Counts toward load.</p>
-          </div>
-        </section>
-
-        {bag && (
-          <section className="inv__col inv__col--bag" {...zone('bag', { at: 'container', id: bag.id })}>
-            <header className="inv__col-head">
-              <h3>{bag.name}</h3>
-              <span className="mono">
-                {lb(bagLoad).replace(' lb', '')} / {bag.container?.capacity} lb
-              </span>
-            </header>
-            <Bar value={bagLoad} max={bag.container?.capacity ?? 0} tone="brass" label={`${bag.name} contents`} className="inv__bagbar" />
-            <p className="inv__hint inv__hint--top">
-              Counts as {lb(bag.weight ?? 0)} whatever is inside. {bag.container?.retrieve}.
+          <div className="inv__load-scale">
+            <Scale
+              max={load.capacity}
+              value={Math.min(load.carried, load.capacity)}
+              ghost={preview.load ? Math.min(preview.load.carried, load.capacity) : null}
+              ghostTone={after.canFly ? 'ink' : 'danger'}
+              tone={load.canFly ? 'ink' : 'danger'}
+              minor={5}
+              major={20}
+              numbered={20}
+              role="meter"
+              aria-label="Carried load"
+              aria-valuemin={0}
+              aria-valuemax={load.capacity}
+              aria-valuenow={load.carried}
+            />
+            <p className="inv__rule">
+              {delta !== 0 ? (
+                <b className="inv__delta">
+                  {delta > 0 ? `+${delta}` : `−${-delta}`} lb if dropped here: {after.carried} lb
+                </b>
+              ) : (
+                view.inventory.flight.rule
+              )}
             </p>
-            <div className="inv__scroll">
-              {BAG_GROUPS.map((g) => {
-                const list = inBag.filter((i) => g.kinds.includes(i.kind));
-                if (!list.length) return null;
-                return (
-                  <div key={g.name}>
-                    <h4 className="caps inv__sub">{g.name}</h4>
-                    <ul className="inv__list">{list.map((i) => card(i))}</ul>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        <section className="inv__col inv__col--else">
-          <div className="inv__zone" {...zone('stash', { at: 'stash', place: 'Waterdeep stable' })}>
-            <header className="inv__col-head">
-              <h3>Stashed</h3>
-            </header>
-            <h4 className="caps inv__sub">
-              <Icon name="place" size={10} /> Waterdeep stable
-            </h4>
-            <ul className="inv__list">{stashed.map((i) => card(i))}</ul>
           </div>
-          {unplaced.length > 0 && (
-            <div className="inv__zone inv__tray">
-              <header className="inv__col-head">
-                <h3>Not placed yet</h3>
-              </header>
-              <p className="inv__hint inv__hint--top">The old sheet gives these no location. Move each to where it is.</p>
-              <ul className="inv__list">{unplaced.map((i) => card(i))}</ul>
-            </div>
-          )}
-        </section>
-      </div>
+          <div className="inv__flight">
+            <Stamp tone={after.canFly ? 'buff' : 'danger'} key={String(after.canFly)}>
+              {after.canFly ? 'Flight available' : 'Grounded'}
+            </Stamp>
+            <span className="inv__flight-item">
+              <Icon name="wing" size={13} /> {view.inventory.flight.item}
+            </span>
+          </div>
+          <div className="inv__attune">
+            <span className="caps">Attunement</span>
+            <span className="pips" aria-label={`${attunedCount} of ${view.inventory.attunement.max} attuned`}>
+              {Array.from({ length: view.inventory.attunement.max }, (_, i) => (
+                <i key={i} className="pip pip--still" data-spent={i >= attunedCount} />
+              ))}
+            </span>
+          </div>
+        </div>
 
-      {selected && <Detail item={selected} />}
-    </div>
+        <div className="inv__cols">
+          <Zone id="worn" className="inv__col inv__col--worn">
+            <header className="zone__head">
+              <h3>{view.inventory.wornLabel}</h3>
+              <span className="mono">{lb(sum(worn))}</span>
+            </header>
+            <div className="inv__scroll">
+              <Figure items={worn} selectedId={live.selectedItemId} onSelect={select} />
+              {skin.length > 0 && (
+                <>
+                  <h4 className="caps inv__sub">On skin</h4>
+                  <ul className="inv__list">{skin.map((i) => card(i))}</ul>
+                </>
+              )}
+            </div>
+          </Zone>
+
+          <div className="inv__col inv__col--mid">
+            <Zone id="carried">
+              <header className="zone__head">
+                <h3>Carried</h3>
+                <span className="mono">{lb(sum(carried))}</span>
+              </header>
+              <ul className="inv__list">{carried.map((i) => card(i, i.where.at === 'carried' ? i.where.slot : undefined))}</ul>
+              <p className="inv__hint">On your person, not in a slot. Counts toward load.</p>
+            </Zone>
+            {view.inventory.stashes.map((place) => (
+              <Zone key={place} id={`stash:${place}`}>
+                <header className="zone__head">
+                  <h3>Stashed</h3>
+                  <span className="zone__place">
+                    <Icon name="place" size={11} /> {place}
+                  </span>
+                </header>
+                <ul className="inv__list">{items.filter((i) => i.where.at === 'stash' && i.where.place === place).map((i) => card(i))}</ul>
+              </Zone>
+            ))}
+            <Zone id="unplaced" className="zone--tray">
+              <header className="zone__head">
+                <h3>Not placed yet</h3>
+                <span className="mono">{unplaced.length}</span>
+              </header>
+              {unplaced.length > 0 ? (
+                <>
+                  <p className="inv__hint">No location is recorded for these. Drag each to where it is.</p>
+                  <ul className="inv__list">{unplaced.map((i) => card(i))}</ul>
+                </>
+              ) : (
+                <p className="inv__hint">Everything has a place.</p>
+              )}
+            </Zone>
+          </div>
+
+          {containers.map((bag) => {
+            const inside = items.filter((i) => i.where.at === 'container' && i.where.id === bag.id);
+            const now = containerLoad(bag.id);
+            const then = preview.containerLoad(bag.id);
+            return (
+              <Zone key={bag.id} id={`container:${bag.id}`} className="inv__col inv__col--bag">
+                <header className="zone__head">
+                  <h3>{bag.name}</h3>
+                  <span className="mono">
+                    {then ?? now} / {bag.container?.capacity} lb
+                  </span>
+                </header>
+                <Scale className="inv__bagscale" max={bag.container?.capacity ?? 1} value={now} ghost={then} minor={25} major={100} numbered={100} role="meter" aria-label={`${bag.name} contents`} aria-valuemin={0} aria-valuemax={bag.container?.capacity} aria-valuenow={now} />
+                <p className="inv__hint">
+                  Counts as {lb(bag.weight ?? 0)} whatever is inside. {bag.container?.retrieve}.
+                </p>
+                <div className="inv__scroll">
+                  {GROUPS.map((g) => {
+                    const list = inside.filter((i) => g.kinds.includes(i.kind));
+                    if (!list.length) return null;
+                    return (
+                      <div key={g.name}>
+                        <h4 className="caps inv__sub">{g.name}</h4>
+                        <ul className="inv__list">{list.map((i) => card(i))}</ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Zone>
+            );
+          })}
+        </div>
+
+        <AnimatePresence>{selected && <Detail key={selected.id} item={selected} />}</AnimatePresence>
+      </div>
+      <DragOverlay dropAnimation={null}>
+        {(source) => {
+          const item = items.find((i) => i.id === String(source.id));
+          return item ? (
+            <div className="item item--lifted">
+              <ItemFace item={item} mark="plain" />
+            </div>
+          ) : null;
+        }}
+      </DragOverlay>
+    </DragDropProvider>
   );
 }
