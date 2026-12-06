@@ -4,7 +4,8 @@
  * themes and exits non-zero when a threshold fails. Plain Node, no dependencies.
  *
  *   node scripts/design/palette-check.mjs                    check the live values in src/styles/tokens.css
- *   node scripts/design/palette-check.mjs current teal       check built-in palettes: current, teal, recommended
+ *   node scripts/design/palette-check.mjs final              check the values settled in docs/design/COLOR.md
+ *   node scripts/design/palette-check.mjs current teal       check built-in palettes: current, teal, recommended, final
  *   node scripts/design/palette-check.mjs my.json            check a palette file (same shape as a PALETTES entry)
  *   node scripts/design/palette-check.mjs --screen=0.4 ...   force one screen coverage on every ink and theme
  *   node scripts/design/palette-check.mjs --touch-screen=0.45  force the TOUCH screen coverage only
@@ -32,7 +33,7 @@
  *                   the printed field, and solid fills under stock-coloured text. Soft and faint ink
  *                   are checked the same way when the palette lists them.
  *   rule 3:1        WCAG 1.4.11 for non-text marks: a 2 px rule, an outline, a meter edge.
- *   TOUCH           Design rule 2 makes it a field under dark text, never text or a rule, so only
+ *   TOUCH           COLOR.md rule 8 makes it a field under dark text, never text or a rule, so only
  *                   "dark text on TOUCH" (4.5:1) is enforced. Its own contrast on the stock is printed
  *                   for information: no colour reaches 3:1 on the paper stock and still gives the
  *                   charcoal on it 4.5:1, so a TOUCH field cannot mark an edge or a focus by itself.
@@ -40,14 +41,14 @@
  *                   1 is a just-noticeable step for large touching patches; thin strokes and
  *                   separated marks need several times that, and two inks should also get different
  *                   colour names: 20 for normal vision. 12 under each simulated dichromacy, because
- *                   there the form of the mark (rule 9) carries half the job.
+ *                   there the form of the mark (COLOR.md rule 3) carries half the job.
  *   screen 12 / 8   Ink screen against ink screen, and each screen against its own solid ("temporary"
  *                   against "true now"). Screens are area fills, not strokes, so a smaller step than
  *                   for solids is enough: 12 normal, 8 dichromat.
  *   stock 8         Each screen against the bare stock, every vision. It only has to be seen as a
  *                   tint, not named. (A 40 percent charcoal screen on the paper stock measures 10.9.)
  *   ink on TOUCH    Contrast of HARM, FAVOUR and MAGIC type on a TOUCH field is printed but not
- *                   enforced (rule 2 puts only dark text there); ~ marks a value under 4.5:1.
+ *                   enforced (COLOR.md rule 8 puts only dark text there); ~ marks a value under 4.5:1.
  *   charcoal screen Each ink screen against a charcoal screen of the same coverage is printed but not
  *                   enforced (marked ~ when under 12 / 8). On the paper stock no set of inks reaches it
  *                   below about 75 percent coverage; at 40 percent the best found is a third of the
@@ -58,6 +59,17 @@
  *                   differ by 2 L*, a visible step between touching flat fills. This is a side-by-side
  *                   threshold. No gap that fits under 4.5:1 lets a lone numeral be identified by its
  *                   grey, so black-and-white print still depends on form.
+ *   lifted sheet    When the theme lists "lift" (tooltips, pickers, dragged cards): primary, soft and
+ *                   faint type 4.5:1 on it; HARM, FAVOUR and MAGIC 3:1, because COLOR.md rule 2 keeps
+ *                   spot ink off small type, so there an ink only carries a mark or a large numeral.
+ *   TOUCH wash      The TOUCH screen is the hover wash, the one screen that carries type and that lies
+ *                   on the printed field and the lifted sheet as well as on the stock. The theme's type
+ *                   colour 4.5:1 on it, each text ink 3:1 on it (a mark on a hovered row), and the wash
+ *                   8 (CIEDE2000, every vision) from the field and from the lifted sheet.
+ *
+ * Screen coverage is part of a palette. For tokens.css it is read from --screen (HARM, FAVOUR, MAGIC)
+ * and --screen-control (TOUCH) in each theme block; where a block does not set them, the coverage of
+ * the "final" palette below is used. The --search mode does not apply the lifted-sheet and wash checks.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -90,10 +102,25 @@ export const PALETTES = {
    * themes under both simulations. Paper screens are 70 percent for the three text inks and 45
    * percent for TOUCH: no set of muted inks passes with 40 percent screens on the paper stock.
    * Faint ink is darkened so it reaches 4.5:1 on the printed field.
+   * It predates the TOUCH wash checks and fails them in both themes: its Paper wash (45 percent) is
+   * under 8 from the printed field, and its dark wash (40 percent) cannot carry type. "final"
+   * replaces it.
    */
   recommended: {
     paper: { paper: '#f6efdf', field: '#ece2cb', ink: '#2b2926', soft: '#5e5850', faint: '#6b6458', HARM: '#b73903', FAVOUR: '#0c5a63', MAGIC: '#422f87', TOUCH: '#e4ae2f', screen: { text: 0.7, TOUCH: 0.45 } },
     dark: { paper: '#262320', field: '#1d1b19', ink: '#eee5d2', soft: '#b9b0a0', faint: '#968e80', HARM: '#e5603a', FAVOUR: '#7cc0c9', MAGIC: '#9e95e8', TOUCH: '#fac345' },
+  },
+  /*
+   * The values settled in docs/design/COLOR.md (2026-12-06). "recommended" with four changes:
+   * Paper HARM is the reddest, strongest vermilion that still passes (#bc3301); dark FAVOUR is the
+   * greener petrol #7cc0c2, which sits further from dark MAGIC for deuteranopes (15.2 against 13.3);
+   * dark faint ink reaches 4.5:1 on the lifted sheet; and the TOUCH screen is the hover wash, light
+   * enough to carry type (Paper 55 percent, dark 4.5 percent) and 8 or more from field and lift.
+   * tokens.css falls back to these coverages where it does not set --screen and --screen-control.
+   */
+  final: {
+    paper: { paper: '#f6efdf', field: '#ece2cb', lift: '#fbf6ea', ink: '#2b2926', soft: '#5e5850', faint: '#6b6458', HARM: '#bc3301', FAVOUR: '#0c5a63', MAGIC: '#422f87', TOUCH: '#e4ae2f', screen: { text: 0.7, TOUCH: 0.55 } },
+    dark: { paper: '#262320', field: '#1d1b19', lift: '#302c28', ink: '#eee5d2', soft: '#b9b0a0', faint: '#9c9486', HARM: '#e5603a', FAVOUR: '#7cc0c2', MAGIC: '#9e95e8', TOUCH: '#fac345', screen: { text: 0.4, TOUCH: 0.045 } },
   },
 };
 
@@ -236,7 +263,7 @@ export function coverageOf(theme, override = {}) {
   if (override.touch) out.TOUCH = override.touch;
   return out;
 }
-const pct = (x) => `${Math.round(x * 100)}%`;
+const pct = (x) => `${+(x * 100).toFixed(1)}%`;
 const coverageLabel = (cov) => (cov.TOUCH === cov.HARM ? pct(cov.HARM) : `${pct(cov.HARM)}, TOUCH ${pct(cov.TOUCH)}`);
 
 /* Lab under each vision */
@@ -246,7 +273,7 @@ const distances = (a, b) => a.map((lab, i) => deltaE00(lab, b[i]));
 export function checkTheme(theme, t = THRESHOLDS, override = {}) {
   const cov = coverageOf(theme, override);
   const lin = {};
-  for (const k of ['paper', 'field', 'ink', 'soft', 'faint', ...INKS]) if (theme[k]) lin[k] = hexToLinear(theme[k]);
+  for (const k of ['paper', 'field', 'lift', 'ink', 'soft', 'faint', ...INKS]) if (theme[k]) lin[k] = hexToLinear(theme[k]);
   const fails = [];
   const mark = (ok, label) => {
     if (!ok) fails.push(label);
@@ -283,11 +310,31 @@ export function checkTheme(theme, t = THRESHOLDS, override = {}) {
     r.textField = mark(r.onField >= t.text, `${name} ink text on field ${r.onField.toFixed(2)} < ${t.text}`);
     return r;
   });
+  /* a sheet lying on the stock: type must read on it; an ink only carries a mark or a large numeral there */
+  const lift = lin.lift
+    ? ['ink', 'soft', 'faint', ...TEXT_INKS].filter((k) => lin[k]).map((k) => {
+        const name = k === 'ink' ? 'type' : k, lim = TEXT_INKS.includes(k) ? t.rule : t.text, v = contrast(lin[k], lin.lift);
+        return { name, v, ok: mark(v >= lim, `${name} on the lifted sheet ${v.toFixed(2)} < ${lim}`) };
+      })
+    : null;
 
   const solid = Object.fromEntries(['ink', 'paper', ...INKS].map((k) => [k, labs(lin[k])]));
   const screen = Object.fromEntries(INKS.map((k) => [k, labs(mix(lin[k], lin.paper, cov[k]))]));
   const judge = (d, label, lim, limCvd) =>
     d.map((v, i) => mark(v >= (i === 0 ? lim : limCvd), `${label} ${VISIONS[i]} dE00 ${v.toFixed(1)} < ${i === 0 ? lim : limCvd}`));
+
+  /* the TOUCH screen is the hover wash: it carries type and marks, and lies on the field and the lifted sheet too */
+  const washRgb = mix(lin.TOUCH, lin.paper, cov.TOUCH);
+  const wash = { hex: linearToHex(washRgb), type: contrast(lin.ink, washRgb) };
+  wash.typeOk = mark(wash.type >= t.text, `type on the TOUCH wash ${wash.type.toFixed(2)} < ${t.text}`);
+  wash.inks = TEXT_INKS.map((name) => {
+    const v = contrast(lin[name], washRgb);
+    return { name, v, ok: mark(v >= t.rule, `${name} mark on the TOUCH wash ${v.toFixed(2)} < ${t.rule}`) };
+  });
+  wash.from = ['field', 'lift'].filter((k) => lin[k]).map((k) => {
+    const d = distances(labs(washRgb), labs(lin[k]));
+    return { name: k, d, ok: judge(d, `TOUCH wash against the ${k}`, t.stock, t.stock) };
+  });
   const pairs = [];
   /* ink against ink: solid and screen, both enforced */
   INKS.forEach((a, i) => INKS.slice(i + 1).forEach((b) => {
@@ -322,7 +369,7 @@ export function checkTheme(theme, t = THRESHOLDS, override = {}) {
     .map((k) => ({ name: k === 'ink' ? 'charcoal' : k, L: lstar(mix(lin[k], lin.paper, cov[k] ?? cov.HARM)) }))
     .sort((a, b) => a.L - b.L);
 
-  return { theme, cov, inks, type, pairs, ladder, screenLadder, paperL: lstar(lin.paper), fails };
+  return { theme, cov, inks, type, lift, wash, pairs, ladder, screenLadder, paperL: lstar(lin.paper), fails };
 }
 
 /* ---------- report ---------- */
@@ -347,6 +394,15 @@ function printTheme(title, r) {
   for (const k of r.type) line(k, k.textPaper && k.textField ? 'ok' : 'FAIL', 'ok', '', '');
   const onTouch = r.inks.filter((k) => k.isText).map((k) => `${k.name} ${k.onTouch.toFixed(2)}${k.onTouch >= THRESHOLDS.text ? '' : '~'}`);
   console.log(`  ink type on a TOUCH field (info, wants ${THRESHOLDS.text}): ${onTouch.join(', ')}`);
+  const flag = (ok) => (ok ? '' : '*');
+  if (r.lift)
+    console.log(`  on the lifted sheet ${th.lift} (type wants ${THRESHOLDS.text}, an ink ${THRESHOLDS.rule}): ${r.lift.map((k) => `${k.name} ${k.v.toFixed(2)}${flag(k.ok)}`).join(', ')}`);
+  console.log(
+    `  TOUCH wash ${r.wash.hex} (type wants ${THRESHOLDS.text}, an ink ${THRESHOLDS.rule}): type ${r.wash.type.toFixed(2)}${flag(r.wash.typeOk)}, `
+      + r.wash.inks.map((k) => `${k.name} ${k.v.toFixed(2)}${flag(k.ok)}`).join(', '),
+  );
+  for (const f of r.wash.from)
+    console.log(`  TOUCH wash against the ${pad(f.name, 5)} (dE00, wants ${THRESHOLDS.stock}): normal deutan protan tritan ${f.d.map((v, i) => cell(v, flag(f.ok[i]))).join('')}`);
   console.log('  pair (dE00)          solid: normal deutan protan tritan       screen: normal deutan protan tritan');
   for (const p of r.pairs) {
     const s = p.solid ? p.solid.map((v, i) => cell(v, p.solidOk[i] ? '' : '*')).join('') : '      -      -      -      -';
@@ -367,8 +423,8 @@ function printThresholds() {
   );
   console.log(
     `simulation: ${useVienot ? 'Vienot, Brettel, Mollon 1999 (protan, deutan); Machado 2009 (tritan)' : 'Machado, Oliveira, Fernandes 2009, severity 1.0'}. `
-      + '* fails. ~ is under its threshold but not enforced (see the header of this file).\n'
-      + 'TOUCH is a field under dark text (rule 2), so its text and rule columns are not enforced.',
+      + '* fails. ~ is under its threshold but not enforced (see the header of palette-check.mjs).\n'
+      + 'TOUCH is a field under dark text (COLOR.md rule 8), so its text and rule columns are not enforced.',
   );
 }
 
@@ -380,15 +436,26 @@ function fromTokens(path = resolve(here, '../../src/styles/tokens.css')) {
   const css = readFileSync(path, 'utf8');
   const cut = css.search(/\[data-theme=['"]dark['"]\]\s*\{/);
   if (cut < 0) throw new Error(`no [data-theme='dark'] block in ${path}`);
-  const map = { paper: 'paper', field: 'paper-deep', ink: 'ink', soft: 'ink-soft', faint: 'ink-faint', HARM: 'spot-danger', FAVOUR: 'spot-buff', MAGIC: 'spot-magic', TOUCH: 'spot-control' };
-  const read = (block, which) =>
-    Object.fromEntries(
+  const map = { paper: 'paper', field: 'paper-deep', lift: 'paper-lift', ink: 'ink', soft: 'ink-soft', faint: 'ink-faint', HARM: 'spot-danger', FAVOUR: 'spot-buff', MAGIC: 'spot-magic', TOUCH: 'spot-control' };
+  /* screen coverage: --screen and --screen-control (a number from 0 to 1), or the settled coverage for that theme */
+  const coverage = (block, which) => {
+    const num = (prop) => {
+      const m = block.match(new RegExp(`--${prop}:\\s*(0?\\.\\d+)\\s*;`));
+      return m ? Number(m[1]) : undefined;
+    };
+    const settled = PALETTES.final[which].screen;
+    return { text: num('screen') ?? settled.text, TOUCH: num('screen-control') ?? settled.TOUCH };
+  };
+  const read = (block, which) => ({
+    ...Object.fromEntries(
       Object.entries(map).map(([k, prop]) => {
         const m = block.match(new RegExp(`--${prop}:\\s*(#[0-9a-fA-F]{6})\\b`));
         if (!m) throw new Error(`--${prop} (a 6-digit hex) not found in the ${which} block of ${path}`);
         return [k, m[1].toLowerCase()];
       }),
-    );
+    ),
+    screen: coverage(block, which),
+  });
   return { paper: read(css.slice(0, cut), 'paper'), dark: read(css.slice(cut), 'dark') };
 }
 

@@ -383,8 +383,10 @@ describe('derive: attacks', () => {
     expect(a.sneakAttack.reason).toBe('Rakish Audacity');
   });
 
-  it('a finesse weapon uses the better of STR and DEX', () => {
-    const strong = attackOf(derive(chadwick((c) => { c.abilities.STR = 20; c.abilities.DEX = 12; })), 'atk-bb');
+  it('a finesse weapon attacks with DEX as the old rows did (legacy 1860), and with the better of STR and DEX once Rulings.weaponRowsAlwaysUseDex is off', () => {
+    const strongChar = chadwick((c) => { c.abilities.STR = 20; c.abilities.DEX = 12; });
+    expect(parts(attackOf(derive(strongChar), 'atk-bb').toHit!)[0]).toEqual(['Dexterity', 1]);
+    const strong = attackOf(derive(strongChar, withRulings({ weaponRowsAlwaysUseDex: false })), 'atk-bb');
     expect(parts(strong.toHit!)[0]).toEqual(['Strength', 5]);
     const bow = attackOf(derive(chadwick((c) => { c.abilities.STR = 20; c.abilities.DEX = 12; })), 'atk-bow');
     expect(parts(bow.toHit!)[0]).toEqual(['Dexterity', 1]);

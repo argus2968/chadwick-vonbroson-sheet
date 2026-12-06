@@ -35,10 +35,10 @@ function weaponProfile(item: Item | undefined): AttackProfile | null {
   return effect && effect.type === 'attack' ? effect.profile : null;
 }
 
-/** Ability a weapon attacks with: 'finesse' is the better of STR and DEX. */
+/** Ability a weapon attacks with: 'finesse' is the better of STR and DEX, or DEX under `Rulings.weaponRowsAlwaysUseDex`. */
 function weaponAbility(f: Facts, profile: AttackProfile | null): AbilityKey {
   const a = profile?.ability ?? 'DEX';
-  if (a === 'finesse') return f.mods.STR > f.mods.DEX ? 'STR' : 'DEX';
+  if (a === 'finesse') return !f.rulings.weaponRowsAlwaysUseDex && f.mods.STR > f.mods.DEX ? 'STR' : 'DEX';
   return a;
 }
 

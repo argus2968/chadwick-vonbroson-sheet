@@ -138,14 +138,16 @@ export function stateCommands(rulings: Rulings) {
 
   /** "Kept" on the concentration alert (legacy 4284): the save was made. */
   const keepConcentration = defineCommand<void>('keepConcentration', 'effect', (c) => {
-    if (!c.combat.concentrationCheck) return;
-    c.combat.concentrationCheck = null;
+    // The alert closes; the DC stays for the next concentration save (legacy pendingConcDc).
+    const check = c.combat.concentrationCheck;
+    if (!check || check.dismissed) return;
+    check.dismissed = true;
     return 'Concentration maintained!';
   });
 
   /** "Drop" on the concentration alert (legacy 4285). */
   const dropConcentration = defineCommand<void>('dropConcentration', 'effect', (c) => {
-    if (!c.combat.concentration && !c.combat.concentrationCheck) return;
+    if (!c.combat.concentration && (!c.combat.concentrationCheck || c.combat.concentrationCheck.dismissed)) return;
     endConcentration(c);
     return 'Concentration dropped';
   });
@@ -160,11 +162,12 @@ export function stateCommands(rulings: Rulings) {
   /** The movement buttons (legacy 4234-4240): choosing the mount puts him on it, anything else takes him off. */
   const setMovementMode = defineCommand<{ mode: Movement['mode'] }>('setMovementMode', 'condition', (c, { mode }) => {
     if (!['foot', 'boots', 'pegasus'].includes(mode)) refuse(`No such movement mode: ${String(mode)}.`);
-    const before = JSON.stringify([c.movement, c.combat.selfStates]);
+    const state = () => JSON.stringify([c.movement, c.combat.selfStates, c.mount.summoned]);
+    const before = state();
     c.movement.mode = mode;
     c.movement.speedOverride = '';
     setRiding(c, mode === RIDING_MODE);
-    if (JSON.stringify([c.movement, c.combat.selfStates]) === before) return;
+    if (state() === before) return;
     return `Movement: ${viewOf(c, rulings).movement.text}`;
   });
 

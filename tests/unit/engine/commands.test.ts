@@ -307,7 +307,9 @@ describe('casting from a chosen source', () => {
     expect(c.combat.concentrationCheck).toBeTruthy();
     c = run(c, C.castSpell({ spell: 'bless', source: { kind: 'auto' } })).character;
     expect(c.combat.concentration).toBe('bless');
-    expect(c.combat.concentrationCheck ?? null).toBeNull();
+    // The alert closes; the old page kept the DC for the next concentration save (pendingConcDc, legacy 4252).
+    expect(concentrationAlertText(c)).toBeNull();
+    expect(c.combat.concentrationCheck).toEqual({ dc: 15, damage: 30, dismissed: true });
     expect(c.combat.economy.action).toBe(true);
   });
 

@@ -40,7 +40,39 @@ outputs cover).
 5. **Rules fixes go through Charlie.** The old engine has 18 flagged deviations
    (`docs/legacy-maps/rules-engine-and-glossary.md` section 7). The port reproduces the old
    behaviour first; each fix is a named switch, verified against the books, listed in
-   `docs/RULES-REVIEW.md` and shown to Charlie before it ships.
+   `docs/RULES-REVIEW.md` and shown to Charlie before it ships. Charlie, 2026-12-06: "Don't strip
+   any existing proficiencies/languages/tools (N2) or change gear weight (T6) without my explicit
+   sign-off on RULES-REVIEW.md." No item on that list is applied until he signs it off.
+6. **2014 natural 20 / natural 1.** Automatic hit or miss applies to attack rolls only (and the
+   death save special cases). Ability checks and ordinary saves never auto-pass or auto-fail.
+
+## Art direction (Charlie, 2026-12-06, after rejecting Milestone 1 as "safe, flat, and like a UI I've seen a million times")
+
+- **Everything in this section is direction, not law.** Charlie, 2026-12-06: "nothing is sacred",
+  "you arent limited to those colors either", and of an earlier wording of these points: "stated
+  too absolutely". The three references "may potentially conflict (BUT NOT NECESSARILY)": they
+  are inspirations, not boxes to tick. The intent behind the yes/no list is "no cheap generic
+  slop, a printed graphic physical character"; a deliberate, good exception beats obedience.
+  Do not turn any line here into a guardrail that caps the work.
+- North star: **physical ink-print physics** pushed to the kinetic audacity of *Spider-Verse*
+  (moving plate misregistration, halftone, stepped impact frames), *Persona 5* (asymmetric
+  composition, heavy charcoal-black slabs with cream type, vermilion at rest, UI that performs)
+  and *Hades II* (fast tactical readability with weighty, juicy feedback).
+- YES: toothy stock, flat solid inks, Ben-Day halftones, misregistration, hard edges, comic impact
+  frames, jagged flat-ink slashes, halftone shockwaves, plate splits, ink-splatter bursts, speed
+  lines. NO: gaussian glows, glass, soft drop shadows, sparkles, glossy 3D, gradients.
+- Not a dashboard: no three equal columns of beige lists, no checkbox forms, no shy beige
+  buttons, no toast over the controls. Colour and mass are present at rest (charcoal, burnt
+  vermilion, cobalt, signal ochre on warm paper) and escalate on events.
+- All tabletop data stays visible, fast and zero-menu at 1280 px half-screen.
+- Marks, VFX and reactive states are driven by universal 5e tags (action kind, damage type, spell
+  school, condition, movement type), never by Chadwick-specific rules.
+- Motion runs on transform / opacity / clip-path at the monitor's native refresh; impacts use
+  deliberate stepped beats. Optional synthesized audio (Web Audio, no assets) behind a toggle.
+- The first paper texture (uniform speckle) was rejected as ugly.
+- `docs/design/DESIGN.md` and `docs/design/COLOR.md` as of 2026-12-06 describe the rejected
+  restrained version ("quiet at rest"); treat them as superseded until rewritten. The contrast
+  and colour-blind checker (`scripts/design/palette-check.mjs`) is still the tool for any palette.
 
 ## Working rules
 

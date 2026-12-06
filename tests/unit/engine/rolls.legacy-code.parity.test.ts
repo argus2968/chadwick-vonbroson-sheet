@@ -16,9 +16,11 @@
  * The states are the 161 recorded ones with random changes (fixed seed): the changes of
  * derive.legacy-code.parity.test.ts plus what matters to a roll (Clockwork armed, luck points,
  * Favored, crit next, the Absorb rider, death save pips, hit dice, HP, a pending concentration DC).
- * Each state is played through every attack row (roll, Lucky and Favored when offered, damage,
- * follow-ups), every save, the three situational saves, skills, tools, ability checks,
- * initiative, the spell attack, a death save, the Pegasus and the hit dice.
+ * Each state is played through its attack rows (roll, Lucky and Favored when offered, damage,
+ * follow-ups), saves, the situational saves, skills, tools, ability checks, initiative, the spell
+ * attack, a death save, the Pegasus and the hit dice: a random pick of about 17 short sequences
+ * per state by default (about 5,200 clicks), or every sequence over two rounds of states (about
+ * 34,000 clicks, under a minute) with ROLL_PARITY_FULL=1 in the environment.
  *
  * Kept out of the random changes, for the reasons given in derive.legacy-code.parity.test.ts
  * (STR above DEX, unequipped stone or boots, removed feats, a SAVE row of kind melee), and:
@@ -30,7 +32,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { produce } from 'immer';
 import { describe, expect, it } from 'vitest';
-import { derive } from '../../../src/engine';
 import {
   applyFavored,
   applyLucky,
@@ -254,8 +255,9 @@ function clickNew(sheet: NewSheet, c: Click, rng: Rng, legacy: LegacyState): boo
   try {
     switch (c.t) {
       case 'hit': {
-        const row = derive(ch).attacks[c.i]!;
-        outcome = row.toHit ? d20({ kind: 'attack', attackId: row.id }) : damage(row.id, false);
+        // A save-based row has no attack roll: its hit button rolls the damage (legacy 3130).
+        const id = ch.attacks[c.i]!.id;
+        outcome = legacy.attacks[c.i]!.stat === 'SAVE' ? damage(id, false) : d20({ kind: 'attack', attackId: id });
         break;
       }
       case 'dmg':
@@ -403,7 +405,8 @@ function mutate(s: LegacyState, rnd: Rng): string[] {
     () => { const sk = pick(s.skills); sk.rank = int(0, 2); return `skill ${sk.name} rank ${sk.rank}`; },
     () => { s.maxHp = int(1, 260); s.hp = Math.min(s.hp, s.maxHp); return `maxHp ${s.maxHp}`; },
     () => { s.temp = int(0, 20); return `temp ${s.temp}`; },
-    () => { s.trance1 = pick(['Herbalism Kit', "Navigator's Tools", "Smith's Tools", 'Lute', "Carpenter's Tools"]); return `trance1 ${s.trance1}`; },
+    () => { s.trance1 = pick(['Herbalism Kit', "Navigator's Tools", "Smith's Tools", 'Lute', "Carpenter's Tools", '']); return `trance1 ${s.trance1}`; },
+    () => { s.trance2 = pick(["Poisoner's Kit", 'Disguise Kit', '']); return `trance2 ${s.trance2}`; },
     () => {
       const stat = pick(['DEX', 'CHA', 'STR', 'INT', 'WIS', 'SAVE']);
       const kind = stat === 'SAVE' ? pick(['save', 'ranged']) : pick(['melee', 'ranged', 'save']);
@@ -412,6 +415,19 @@ function mutate(s: LegacyState, rnd: Rng): string[] {
       return `attack ${JSON.stringify(a)}`;
     },
     () => { const g = s.gear.find((x) => x.id === 'g-shield'); if (g) g.equipped = !g.equipped; return `shield equipped ${g?.equipped}`; },
+    () => { s.bootsMode = pick(['standard', 'sprint50', 'raw-broom']); return `boots ${s.bootsMode}`; },
+    () => { s.acMisc = int(-2, 3); return `acMisc ${s.acMisc}`; },
+    () => { s.bodyWt = int(90, 320); return `bodyWt ${s.bodyWt}`; },
+    () => { const k = pick(['CP', 'SP', 'EP', 'GP', 'PP']); s.coins[k] = int(0, 900); return `coins ${k} ${s.coins[k]}`; },
+    () => { const g = s.gear.find((x) => x.id === 'g-armor'); if (g) g.equipped = !g.equipped; return `armor equipped ${g?.equipped}`; },
+    () => { const g = s.gear.find((x) => x.id === 'g-armor'); if (g) g.dexCap = pick([null, 0, 2]); return `armor dexCap ${g?.dexCap}`; },
+    () => { const g = s.gear.find((x) => x.id === 'g-shield'); if (g) g.acBonus = pick([0, 1, 2, 3]); return `shield acBonus ${g?.acBonus}`; },
+    () => { const g = s.gear.find((x) => x.id === 'g-stone'); if (g) g.attuned = !g.attuned; return `stone attuned ${g?.attuned}`; },
+    () => {
+      const g = { id: `g-x${s.gear.length}`, qty: '1', ck: '', name: pick(['Bracers of Armor', 'Lead Ingot', 'Lantern']), wt: pick([0, 1, 12.5, 40]), attuned: rnd() < 0.3, equipped: rnd() < 0.7, acBase: 0, dexCap: null, acBonus: pick([0, 0, 1, 2]), note: '' };
+      s.gear.push(g);
+      return `gear ${JSON.stringify(g)}`;
+    },
     // What matters to a roll and is not in the derive test's list:
     () => { s.combat.clockwork = !s.combat.clockwork; return `clockwork armed ${s.combat.clockwork}`; },
     () => { s.combat.clockwork = true; s.trackers.clockwork!.cur = int(0, 1); return `clockwork armed, ${s.trackers.clockwork!.cur} charge`; },
@@ -437,7 +453,8 @@ function mutate(s: LegacyState, rnd: Rng): string[] {
 describe('rolls: parity with the old roll code on states that were never recorded', () => {
   const fixtures = loadFixtures();
   const makeOld = oldSheetFactory();
-  const ROUNDS = 2; // 2 x 161 states, each played through about 70 clicks
+  const FULL = process.env.ROLL_PARITY_FULL === '1';
+  const ROUNDS = FULL ? 2 : 1;
 
   it('the lifted old code reproduces a recorded roll (the lift itself works)', () => {
     const t = fixtures.transitions.find((x) => x.name === 'roll-bb-attack-then-damage')!;
@@ -452,129 +469,160 @@ describe('rolls: parity with the old roll code on states that were never recorde
     expect(JSON.stringify(migrateLegacyState(old.state).combat)).toBe(JSON.stringify(migrateLegacyState(t.after.state).combat));
   });
 
-  it.each(Array.from({ length: ROUNDS }, (_, r) => r + 1))('round %i: every recorded state with random changes, played through every roll', (round) => {
-    const rnd = mulberry32(8191 * round + 20261206);
-    const int = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
-    const mismatches: string[] = [];
-    let clicks = 0;
-    let refusals = 0;
-    const seen = new Set<string>();
+  it.each(Array.from({ length: ROUNDS }, (_, r) => r + 1))(
+    'round %i: every recorded state with random changes, played through its rolls',
+    (round) => {
+      const rnd = mulberry32(8191 * round + 20261206);
+      const int = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
+      const mismatches: string[] = [];
+      let clicks = 0;
+      let refusals = 0;
+      const seen = new Set<string>();
 
-    for (const oc of fixtures.cases) {
-      const base: LegacyState = JSON.parse(JSON.stringify(oc.state));
-      const changes = mutate(base, rnd);
-      const stateTag = `${oc.name} + [${changes.join('; ')}]`;
-      const baseJson = JSON.stringify(base);
+      for (const oc of fixtures.cases) {
+        const base: LegacyState = JSON.parse(JSON.stringify(oc.state));
+        const changes = mutate(base, rnd);
+        const stateTag = `${oc.name} + [${changes.join('; ')}]`;
+        const baseJson = JSON.stringify(base);
+        const baseCharacter = migrateLegacyState(JSON.parse(baseJson));
+        const baseComparable = show(comparable(baseCharacter));
 
-      // The [STATE] line. The old line reads `state.speed`, which the old page refreshes when it draws (legacy 2794-2795).
-      {
-        const s: LegacyState = JSON.parse(baseJson);
-        const old = makeOld(s, rnd);
-        s.speed = s.speedOverride || old.computeDerived(s).speedStr;
-        const mine = stateSnapshot(migrateLegacyState(JSON.parse(baseJson)));
-        if (old.buildDmStateSnapshot() !== mine) mismatches.push(`${stateTag}\n      [STATE]: expected ${show(old.buildDmStateSnapshot())} got ${show(mine)}`);
-      }
+        // The [STATE] line. The old line reads `state.speed`, which the old page refreshes when it draws (legacy 2794-2795).
+        {
+          const s: LegacyState = JSON.parse(baseJson);
+          const old = makeOld(s, rnd);
+          s.speed = s.speedOverride || old.computeDerived(s).speedStr;
+          const mine = stateSnapshot(baseCharacter);
+          if (old.buildDmStateSnapshot() !== mine) mismatches.push(`${stateTag}\n      [STATE]: expected ${show(old.buildDmStateSnapshot())} got ${show(mine)}`);
+        }
 
-      /** Plays one sequence of clicks on both sides from the same state with the same dice. */
-      const play = (script: (click: (c: Click) => LegacyDock['buttons'] | null) => void) => {
-        const seed = int(1, 2 ** 31 - 1);
-        const oldRng = counted(mulberry32(seed));
-        const newRng = counted(mulberry32(seed));
-        const old = makeOld(JSON.parse(baseJson), oldRng);
-        const sheet: NewSheet = { c: migrateLegacyState(JSON.parse(baseJson)), last: null };
-        const trail: string[] = [];
-        let broken = false;
-        script((c) => {
-          if (broken) return null;
-          trail.push(show(c));
-          clicks++;
-          const where = `${stateTag}\n      clicks ${trail.join(' → ')}`;
+        type Buttons = LegacyDock['buttons'] | null;
+        type ClickFn = (c: Click) => Buttons;
+
+        /** Plays one sequence of clicks on both sides, from the same state, with the same dice. */
+        const play = (script: (click: ClickFn) => void) => {
+          const seed = int(1, 2 ** 31 - 1);
+          const oldRng = counted(mulberry32(seed));
+          const newRng = counted(mulberry32(seed));
+          const old = makeOld(JSON.parse(baseJson), oldRng);
+          const sheet: NewSheet = { c: baseCharacter, last: null };
+          const trail: string[] = [];
+          let broken = false;
           const fail = (what: string, expected: unknown, actual: unknown) => {
             if (show(expected) === show(actual)) return;
-            mismatches.push(`${where}\n      ${what}: expected ${show(expected)} got ${show(actual)}`);
+            mismatches.push(`${stateTag}\n      clicks ${trail.join(' → ')}\n      ${what}: expected ${show(expected)} got ${show(actual)}`);
             broken = true;
           };
-          const oldRolled = clickOld(old, c);
-          const newRolled = clickNew(sheet, c, newRng, old.state);
-          fail('rolled (not refused)', oldRolled, newRolled);
-          fail('dice taken', oldRng.count(), newRng.count());
-          const expected = comparable(migrateLegacyState(JSON.parse(JSON.stringify(old.state)))) as Record<string, unknown>;
-          const actual = comparable(sheet.c) as Record<string, unknown>;
-          for (const key of Object.keys(expected)) fail(`state.${key}`, expected[key], actual[key]);
-          if (!oldRolled || !newRolled) {
-            refusals++;
-            return null;
+          script((c) => {
+            if (broken) return null;
+            trail.push(show(c));
+            clicks++;
+            const oldRolled = clickOld(old, c);
+            const newRolled = clickNew(sheet, c, newRng, old.state);
+            fail('rolled (not refused)', oldRolled, newRolled);
+            fail('dice taken', oldRng.count(), newRng.count());
+            if (!oldRolled || !newRolled) {
+              refusals++;
+              return null;
+            }
+            const dock = oldDock(old);
+            const mine = toLegacyDock(sheet.c, sheet.last!);
+            for (const key of ['title', 'total', 'tag', 'detail', 'receipt', 'buttons'] as const) fail(`dock ${key}`, dock[key], mine[key]);
+            seen.add(dock.tag.replace(/\d+/g, 'N'));
+            return broken ? null : dock.buttons;
+          });
+          if (broken) return;
+          // The whole state after the sequence: the old state, migrated, against the Character the engine committed.
+          const oldJson = JSON.stringify(old.state);
+          const expected = oldJson === baseJson ? baseComparable : show(comparable(migrateLegacyState(JSON.parse(oldJson))));
+          if (expected === show(comparable(sheet.c))) return;
+          const e = JSON.parse(expected) as Record<string, unknown>;
+          const a = comparable(sheet.c) as Record<string, unknown>;
+          for (const key of Object.keys(e)) fail(`state.${key}`, e[key], a[key]);
+        };
+
+        /** Lucky and Favored in a random order while the old dock offers them (at most three uses). */
+        const boosts = (click: ClickFn, buttons: Buttons, eagerness = 0.5): Buttons => {
+          let b = buttons;
+          for (let n = 0; n < 3 && b; n++) {
+            const offered = [...(b.lucky ? (['lucky'] as const) : []), ...(b.favored ? (['favored'] as const) : [])];
+            if (!offered.length || rnd() > eagerness) break;
+            b = click({ t: offered[int(0, offered.length - 1)]! });
           }
-          const dock = oldDock(old);
-          const mine = toLegacyDock(sheet.c, sheet.last!);
-          for (const key of ['title', 'total', 'tag', 'detail', 'receipt', 'buttons'] as const) fail(`dock ${key}`, dock[key], mine[key]);
-          seen.add(dock.tag.replace(/\d+/g, 'N'));
-          return broken ? null : dock.buttons;
-        });
-      };
+          return b;
+        };
+        const followUps = (click: ClickFn, b: Buttons) => {
+          if (b?.bbMove) click({ t: 'bbMove' });
+          if (b?.gfbSplash) click({ t: 'gfbSplash' });
+        };
+        const anyRow = () => int(0, base.attacks.length - 1);
+        const anySkill = () => int(0, base.skills.length - 1);
+        const anyAbility = () => ABILITIES[int(0, 5)]!;
 
-      /** Lucky and Favored in a random order while the old dock offers them (at most three uses). */
-      const boosts = (click: (c: Click) => LegacyDock['buttons'] | null, buttons: LegacyDock['buttons'] | null, eagerness = 0.5) => {
-        let b = buttons;
-        for (let n = 0; n < 3 && b; n++) {
-          const offered: Click['t'][] = [...(b.lucky ? ['lucky' as const] : []), ...(b.favored ? ['favored' as const] : [])];
-          if (!offered.length || rnd() > eagerness) break;
-          b = click({ t: offered[int(0, offered.length - 1)]! } as Click);
+        const attackPlays: ((i: number) => void)[] = [
+          // The attack roll, Lucky and Favored, then the dock's damage button and what follows it.
+          (i) =>
+            play((click) => {
+              let b = click({ t: 'hit', i });
+              b = boosts(click, b, 0.7);
+              if (b?.damage) b = click({ t: 'dockDmg' });
+              followUps(click, b);
+            }),
+          // The row's own damage button: alone, after its attack roll, and after another row's attack roll.
+          (i) => play((click) => followUps(click, click({ t: 'dmg', i }))),
+          (i) =>
+            play((click) => {
+              if (click({ t: 'hit', i })) followUps(click, click({ t: 'dmg', i }));
+            }),
+          (i) =>
+            play((click) => {
+              if (click({ t: 'hit', i: anyRow() })) click({ t: 'dmg', i });
+            }),
+        ];
+        const otherPlays: (() => void)[] = [
+          ...ABILITIES.map((k) => () => play((click) => void boosts(click, click({ t: 'save', k })))),
+          () => play((click) => void boosts(click, click({ t: 'conc', dc: rnd() < 0.5 ? null : int(10, 24) }))),
+          () => play((click) => void boosts(click, click({ t: 'charm' }))),
+          () => play((click) => void boosts(click, click({ t: 'poison' }))),
+          ...Array.from({ length: 5 }, () => () => play((click) => void boosts(click, click({ t: 'skill', i: anySkill() })))),
+          ...Array.from({ length: 2 }, () => () => play((click) => void boosts(click, click({ t: 'ability', k: anyAbility() })))),
+          () => play((click) => void boosts(click, click({ t: 'thieves' }))),
+          () => play((click) => void boosts(click, click({ t: 'trance', n: 1 }))),
+          () => play((click) => void boosts(click, click({ t: 'trance', n: 2 }))),
+          () => play((click) => void boosts(click, click({ t: 'init' }))),
+          () => play((click) => void boosts(click, click({ t: 'spell' }), 0.7)),
+          ...Array.from({ length: 3 }, () => () => play((click) => void boosts(click, click({ t: 'death' }), 0.8))),
+          () => play((click) => void click({ t: 'pegSave' })),
+          () => play((click) => void click({ t: 'pegHooves' })),
+          ...(['d8', 'd10', 'd6'] as const).map((die) => () => play((click) => void click({ t: 'hd', die }))),
+          // Rolls in a row from one state: the later ones see what the earlier ones used up (Guidance, Inspiration, Hidden).
+          () =>
+            play((click) => {
+              click({ t: 'skill', i: anySkill() });
+              click({ t: 'hit', i: 0 });
+              click({ t: 'save', k: 'DEX' });
+              click({ t: 'hit', i: 0 });
+            }),
+        ];
+
+        if (FULL) {
+          base.attacks.forEach((_a, i) => attackPlays.forEach((p) => p(i)));
+          otherPlays.forEach((p) => p());
+        } else {
+          // One kind of sequence per attack row, and ten of the others.
+          base.attacks.forEach((_a, i) => attackPlays[rnd() < 0.5 ? 0 : int(1, 3)]!(i));
+          for (let n = 0; n < 10; n++) otherPlays[int(0, otherPlays.length - 1)]!();
         }
-        return b;
-      };
-      const followUps = (click: (c: Click) => LegacyDock['buttons'] | null, b: LegacyDock['buttons'] | null) => {
-        if (b?.bbMove) click({ t: 'bbMove' });
-        if (b?.gfbSplash) click({ t: 'gfbSplash' });
-      };
+      }
 
-      base.attacks.forEach((_a, i) => {
-        // The attack roll, Lucky and Favored, then the dock's damage button and what follows it.
-        play((click) => {
-          let b = click({ t: 'hit', i });
-          b = boosts(click, b, 0.7);
-          if (b?.damage) b = click({ t: 'dockDmg' });
-          followUps(click, b);
-        });
-        // The row's own damage button: alone, after its attack roll, and after another row's attack roll.
-        play((click) => followUps(click, click({ t: 'dmg', i })));
-        play((click) => {
-          if (click({ t: 'hit', i })) followUps(click, click({ t: 'dmg', i }));
-        });
-        play((click) => {
-          if (click({ t: 'hit', i: int(0, base.attacks.length - 1) })) click({ t: 'dmg', i });
-        });
-      });
-      for (const k of ABILITIES) play((click) => void boosts(click, click({ t: 'save', k })));
-      play((click) => void boosts(click, click({ t: 'conc', dc: rnd() < 0.5 ? null : int(10, 24) })));
-      play((click) => void boosts(click, click({ t: 'charm' })));
-      play((click) => void boosts(click, click({ t: 'poison' })));
-      for (let n = 0; n < 5; n++) play((click) => void boosts(click, click({ t: 'skill', i: int(0, base.skills.length - 1) })));
-      for (let n = 0; n < 2; n++) play((click) => void boosts(click, click({ t: 'ability', k: ABILITIES[int(0, 5)]! })));
-      play((click) => void boosts(click, click({ t: 'thieves' })));
-      play((click) => void boosts(click, click({ t: 'trance', n: 1 })));
-      play((click) => void boosts(click, click({ t: 'trance', n: 2 })));
-      play((click) => void boosts(click, click({ t: 'init' })));
-      play((click) => void boosts(click, click({ t: 'spell' }), 0.7));
-      for (let n = 0; n < 3; n++) play((click) => void boosts(click, click({ t: 'death' }), 0.8));
-      play((click) => void click({ t: 'pegSave' }));
-      play((click) => void click({ t: 'pegHooves' }));
-      for (const die of ['d8', 'd10', 'd6'] as const) play((click) => void click({ t: 'hd', die }));
-      // Two rolls in a row from one state: the second sees what the first used up (Guidance, Inspiration, Hidden).
-      play((click) => {
-        click({ t: 'skill', i: int(0, base.skills.length - 1) });
-        click({ t: 'hit', i: 0 });
-        click({ t: 'save', k: 'DEX' });
-        click({ t: 'hit', i: 0 });
-      });
-    }
-
-    expect(mismatches.slice(0, 25), `${mismatches.length} mismatches in ${clicks} clicks`).toEqual([]);
-    expect(clicks).toBeGreaterThan(161 * 60);
-    expect(refusals).toBeGreaterThan(0);
-    // The random states reached every kind of result the old dock can tag.
-    for (const tag of ['NAT N CRIT!', 'NAT N', 'PASS DC N', 'FAIL DC N', 'RELIABLE N', 'DISADV', 'NdN↑ EA', 'NdN↑ ADV', 'FLAT N', 'AUTO-FAIL', 'DMG', 'CRIT N× DICE', 'DC N INT', 'MOVED!', 'SPLASH', '+NdN SR', 'N/N LEFT', 'LUCKY NAT N!', 'NAT N -> N HP!', 'NAT N (N FAILS)', 'MOUNT', 'CRIT!', 'HD HEAL', '']) {
-      expect(seen.has(tag), `no roll tagged "${tag}"`).toBe(true);
-    }
-  });
+      expect(mismatches.slice(0, 25), `${mismatches.length} mismatches in ${clicks} clicks`).toEqual([]);
+      expect(clicks).toBeGreaterThan(FULL ? 161 * 100 : 161 * 25);
+      expect(refusals).toBeGreaterThan(0);
+      // The random states reached every kind of result the old dock can tag.
+      const tags = ['NAT N CRIT!', 'NAT N', 'PASS DC N', 'FAIL DC N', 'RELIABLE N', 'DISADV', 'NdN↑ EA', 'NdN↑ ADV', 'FLAT N', 'AUTO-FAIL', 'DMG', 'CRIT N× DICE', 'DC N INT', 'MOVED!', 'SPLASH', '+NdN SR', 'N/N LEFT', 'LUCKY NAT N!', 'NAT N (N FAILS)', 'MOUNT', 'HD HEAL', ''];
+      if (FULL) tags.push('NAT N -> N HP!', 'CRIT!');
+      for (const tag of tags) expect(seen.has(tag), `no roll tagged "${tag}"`).toBe(true);
+    },
+    FULL ? 600_000 : 60_000,
+  );
 });

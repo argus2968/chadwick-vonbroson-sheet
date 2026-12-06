@@ -71,6 +71,10 @@ export interface Rulings {
   mountCritKeepsNormalDice: boolean;
   /** Not in section 7 [commands]: healing leaves death save pips as they are; only a natural 20 or a Long Rest clears them (legacy 4278, 3624, 4293, 4310). false: regaining any hit points clears them (PHB p. 197). */
   healingKeepsDeathSavePips: boolean;
+  /** Not in section 7 [rules text]: the glossary prints the Reliable Talent floors and the passive Perception line with Expertise written in for Stealth, Persuasion and Perception, counts Deception as at least proficient there, and the INT tooltip counts Investigation and Arcana as proficient, whatever the ranks are (legacy 1868-1871, 2003, 2304). false: those texts print the character's ranks. */
+  rulesTextAssumesSkillRanks: boolean;
+  /** Not in section 7: weapon rows attack and deal damage with DEX, a finesse weapon too when STR is higher (legacy 1860-1861, 3281, 3286: every built-in row adds `dexMod`). false: a finesse weapon uses the better of STR and DEX (PHB p. 147). */
+  weaponRowsAlwaysUseDex: boolean;
 }
 
 /** The old sheet's behaviour: every switch on. */
@@ -103,6 +107,8 @@ export const LEGACY_RULINGS: Readonly<Rulings> = Object.freeze({
   favoredAlwaysReoffersLucky: true,
   mountCritKeepsNormalDice: true,
   healingKeepsDeathSavePips: true,
+  rulesTextAssumesSkillRanks: true,
+  weaponRowsAlwaysUseDex: true,
 });
 
 /**

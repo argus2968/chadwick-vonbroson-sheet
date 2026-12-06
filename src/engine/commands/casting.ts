@@ -16,7 +16,7 @@ import type { Rulings } from '../rulings';
 import type { SpellSource } from '../types';
 import { coinTotal, giveCoins, takeCoins } from './coins';
 import { TIMED_EFFECT_LIFE, concentrationIdOf } from './rules';
-import { markEconomy, maxOf, needItem, poolOfOwner, refuse, retrievalNote, slotPools, startEffect, storageItem, storedLevels, wholeNumber } from './support';
+import { dismissConcentrationCheck, markEconomy, maxOf, needItem, poolOfOwner, refuse, retrievalNote, slotPools, startEffect, storageItem, storedLevels, wholeNumber } from './support';
 import type { Sheet } from './support';
 
 export type ChosenSpellSource = Exclude<SpellSource, { kind: 'auto' }>;
@@ -209,7 +209,7 @@ export function castingCommands(rulings: Rulings) {
     markEconomy(c, record ? (record.castingTime ?? 'action') : 'action');
     if (record?.concentration) {
       c.combat.concentration = concentrationIdOf(spellId);
-      if (c.combat.concentrationCheck) c.combat.concentrationCheck = null;
+      dismissConcentrationCheck(c);
     }
     applySpellEffects(c, spellId, usedUp && viaItem ? viaItem.id : spellId, viaItem);
     return text;

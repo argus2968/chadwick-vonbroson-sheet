@@ -538,6 +538,11 @@ export interface CombatState {
 export interface ConcentrationCheck {
   dc: number;
   damage: number;
+  /**
+   * The alert was answered (kept, dropped, or concentration ended). The DC stays for the next
+   * concentration save until damage sets a new one, as the old page's `pendingConcDc` did (legacy 4252, 4273, 4284).
+   */
+  dismissed?: boolean;
 }
 
 export interface Movement {

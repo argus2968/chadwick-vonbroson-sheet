@@ -153,17 +153,15 @@ describe('validation', () => {
       ['applyLevel', { level: 21 }, /^applyLevel: level: /],
       ['setAbilityScore', { ability: 'LUK', score: 12 }, /^setAbilityScore: ability: /],
       ['spendHitDie', { die: 'd12' }, /^spendHitDie: die: /],
-      ['newTurn', { now: true, extra: [1] }, /./],
     ];
     for (const [name, args, message] of cases) {
       const built = buildCommand(name, args);
-      if (name === 'newTurn') expect(built.ok, 'unknown keys of a no-argument command are dropped').toBe(true);
-      else expect(built.ok ? 'built' : built.error, `${name} ${JSON.stringify(args)}`).toMatch(message);
+      expect(built.ok ? 'built' : built.error, `${name} ${JSON.stringify(args)}`).toMatch(message);
     }
   });
 
   it('commands without arguments take nothing, null or an empty object', () => {
-    for (const args of [undefined, null, {}]) expect(buildCommand('newTurn', args).ok).toBe(true);
+    for (const args of [undefined, null, {}, { extra: [1] }]) expect(buildCommand('newTurn', args).ok).toBe(true);
     expect(buildCommand('longRest', undefined).ok).toBe(true);
     expect(buildCommand('newTurn', 'now').ok).toBe(false);
   });

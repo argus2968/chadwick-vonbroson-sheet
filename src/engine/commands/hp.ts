@@ -20,7 +20,7 @@ export function concentrationDc(damage: number): number {
 export function concentrationAlertText(character: Character): string | null {
   const check: ConcentrationCheck | null | undefined = character.combat.concentrationCheck;
   const spell = character.combat.concentration;
-  if (!check || !spell) return null;
+  if (!check || check.dismissed || !spell) return null;
   return `Maintaining ${spell.toUpperCase()} — CON Save DC ${check.dc} (took ${check.damage} dmg).`;
 }
 

@@ -7,7 +7,7 @@
  *   1. plan    planRoll(character, context) / planDamage(character, attackId, { afterRoll })
  *              read the Character and decide everything; nothing is rolled or changed.
  *   2. roll    rollD20(plan, rng) / rollDamage(plan, rng) / applyLucky / applyFavored /
- *              rollFollowUp / rollHitDie take their dice from `rng` (the command context's
+ *              rollFollowUp / rollHitDie / rollQuickDie take their dice from `rng` (the command context's
  *              ctx.rng) and return the result with its texts: title, total, tag, breakdown.
  *   3. commit  applyRoll(draft, result) / applyDamageRoll / applyHitDie / applyOutcome make the
  *              state changes the result lists (economy marks, Hidden, Inspiration, charges, pips).
@@ -33,6 +33,8 @@ export { followUpLabel, planDamage, rollDamage, rollFollowUp } from './rolls/dam
 export type { PlanDamageOptions } from './rolls/damage';
 export { rollHitDie } from './rolls/hitdice';
 export type { HitDieOptions } from './rolls/hitdice';
+export { PAD_DICE, PAD_HEALING, rollPadHealing, rollQuickDie } from './rolls/pad';
+export type { PadHealing } from './rolls/pad';
 export { applyDamageRoll, applyHitDie, applyOutcome, applyRoll } from './rolls/apply';
 export { damageButtonLabel, rollBoosts, toLegacyDock } from './rolls/dock';
 export type { LegacyDock } from './rolls/dock';

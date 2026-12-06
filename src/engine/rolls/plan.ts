@@ -7,7 +7,7 @@
  *
  * Pure: reads the Character, returns plain data. Nothing is rolled and nothing is changed here.
  */
-import { ABILITIES, SKILL_BY_KEY } from '../../model/catalog/rules';
+import { ABILITIES, SKILL_BY_KEY, toolAbility } from '../../model/catalog/rules';
 import type { AbilityKey, AttackEntry, Character } from '../../model/types';
 import { CommandError } from '../../store/commands';
 import { derive } from '../derive';
@@ -42,6 +42,16 @@ interface Described {
 }
 
 const ABILITY_NAME = Object.fromEntries(ABILITIES.map((a) => [a.key, a.name])) as Record<AbilityKey, string>;
+
+const abilityPart = (d: Derived, ability: AbilityKey): Part => ({
+  label: ABILITY_NAME[ability],
+  value: d.abilities[ability].mod,
+  sourceKind: 'ability',
+  key: 'ability',
+});
+
+/** What adds to every ability check (the Stone of Good Luck): the same parts derive puts into initiative. */
+const checkBonusParts = (d: Derived): Part[] => d.initiative.bonus.parts.filter((p) => p.key === 'check-bonus');
 
 /** " (War Caster 2d20↑)": what gives advantage on this kind of roll, as the old button titles name it. */
 function advantageSuffix(f: Facts, tag: Parameters<typeof advantageSourceNames>[1]): string {
@@ -101,16 +111,26 @@ function describe(c: Character, f: Facts, d: Derived, ctx: RollContext): Describ
     }
     case 'tool': {
       const tool = d.tools.find((t) => t.id === ctx.toolId);
-      if (!tool) throw new CommandError(`No tool with id "${ctx.toolId}".`);
-      const title = tool.origin === 'trance' ? `${tool.name} (${tool.ability} · Trance)` : `${tool.name} (${tool.ability})`;
-      return { title, bonus: tool.bonus, proficient: tool.rank > 0, dc: null };
+      if (tool) {
+        const title = tool.origin === 'trance' ? `${tool.name} (${tool.ability} · Trance)` : `${tool.name} (${tool.ability})`;
+        return { title, bonus: tool.bonus, proficient: tool.rank > 0, dc: null };
+      }
+      // A trance slot with no tool named yet still rolls, as a proficient check (legacy 4410-4412).
+      const slot = /^trance-(\d+)$/.exec(ctx.toolId);
+      const n = slot ? Number(slot[1]) : 0;
+      if (!slot || n < 1 || n > c.proficiencies.tranceTools.length) throw new CommandError(`No tool with id "${ctx.toolId}".`);
+      const name = `Trance Tool ${n}`;
+      const ability = toolAbility(name);
+      const bonus = sum([
+        abilityPart(d, ability),
+        { label: 'Proficiency', value: d.proficiencyBonus, sourceKind: 'proficiency', key: 'proficiency' },
+        ...checkBonusParts(d),
+      ]);
+      return { title: `${name} (${ability} · Trance)`, bonus, proficient: true, dc: null };
     }
-    case 'ability': {
+    case 'ability':
       // Ability modifier plus whatever adds to every ability check (legacy 3018: mod + stone).
-      const ability: Part = { label: ABILITY_NAME[ctx.ability], value: d.abilities[ctx.ability].mod, sourceKind: 'ability', key: 'ability' };
-      const checkBonuses = d.initiative.bonus.parts.filter((p) => p.key === 'check-bonus');
-      return { title: `${ctx.ability} Check`, bonus: sum([ability, ...checkBonuses]), proficient: false, dc: null };
-    }
+      return { title: `${ctx.ability} Check`, bonus: sum([abilityPart(d, ctx.ability), ...checkBonusParts(d)]), proficient: false, dc: null };
     case 'initiative':
       return { title: `Initiative${advantageSuffix(f, 'initiative')}`, bonus: d.initiative.bonus, proficient: false, dc: null };
     case 'death-save':

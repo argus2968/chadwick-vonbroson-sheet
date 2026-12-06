@@ -167,10 +167,16 @@ export function healBy(c: Sheet, amount: number, effectiveMax: number, rulings: 
   if (!rulings.healingKeepsDeathSavePips && amount > 0 && c.vitals.hp > 0) c.vitals.deathSaves = { successes: 0, failures: 0 };
 }
 
-/** Ends concentration and the save that was pending for it. */
+/** Ends concentration and closes the alert of the save that was pending for it (its DC stays, legacy 4285). */
 export function endConcentration(c: Sheet): void {
   c.combat.concentration = null;
-  if (c.combat.concentrationCheck) c.combat.concentrationCheck = null;
+  dismissConcentrationCheck(c);
+}
+
+/** Closes the concentration alert. The DC stays for the next concentration save until damage sets a new one (legacy `pendingConcDc`, 4252 and 4273). */
+export function dismissConcentrationCheck(c: Sheet): void {
+  const check = c.combat.concentrationCheck;
+  if (check && !check.dismissed) check.dismissed = true;
 }
 
 // --- texts ----------------------------------------------------------------------------------------

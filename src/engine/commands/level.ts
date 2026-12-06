@@ -55,7 +55,11 @@ export function levelCommands(rulings: Rulings, plan: LevelPlan = DEFAULT_LEVEL_
     const row = c.progression.find((r) => r.level === lv);
     if (!row) {
       if (lv === c.level) return;
+      // The old field only set the level: the Sneak Attack dice stay what they were (legacy 4616).
+      const dice = viewOf(c, rulings).sneakAttack.dice;
       c.level = lv;
+      c.settings.manual.sneakDiceOverride = null;
+      if (viewOf(c, rulings).sneakAttack.dice !== dice) c.settings.manual.sneakDiceOverride = dice;
       const pb = proficiencyBonus(lv);
       for (const pool of pbPools(c)) pool.cur = Math.min(pool.cur, pb);
       return `Level ${lv}: not in the plan, so only the level and proficiency bonus (+${pb}) changed.`;

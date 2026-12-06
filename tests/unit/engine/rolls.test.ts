@@ -31,6 +31,7 @@ import {
   rollFollowUp,
   rollHitDie,
   rollKind,
+  rollQuickDie,
   toLegacyDock,
 } from '../../../src/engine/rolls';
 import { withRulings } from '../../../src/engine/rulings';
@@ -179,6 +180,16 @@ describe('planRoll: titles, bonuses and what the roll will use', () => {
     for (const ctx of [save('DEX'), { kind: 'skill', skill: 'stealth' }, { kind: 'initiative' }, DEATH, { kind: 'mount-save' }, { kind: 'mount-attack' }] as RollContext[]) {
       expect(planRoll(c, ctx).marks, ctx.kind).toBeNull();
     }
+  });
+
+  it('a trance slot with no tool named yet still rolls, as a proficient DEX check', () => {
+    const unnamed = chadwick((ch) => { ch.proficiencies.tranceTools = ['', "Smith's Tools"]; });
+    const plan = planRoll(unnamed, { kind: 'tool', toolId: 'trance-1' });
+    expect([plan.title, plan.bonus.total]).toEqual(['Trance Tool 1 (DEX · Trance)', 8]); // DEX +4, proficiency +3, stone +1
+    expect(planRoll(unnamed, { kind: 'tool', toolId: 'trance-2' }).title).toBe("Smith's Tools (INT · Trance)");
+    expect(() => planRoll(unnamed, { kind: 'tool', toolId: 'trance-3' })).toThrow(CommandError);
+    const lv15 = atLevel(15, (ch) => { ch.proficiencies.tranceTools = ['', '']; });
+    expect(planRoll(lv15, { kind: 'tool', toolId: 'trance-2' }).reliableTalent).toBe(true);
   });
 
   it('a save-based row has no attack roll to plan', () => {
@@ -1052,6 +1063,14 @@ describe('the pieces fit together', () => {
       applyHitDie(draft as Character, die);
     });
     expect(direct).toEqual(after);
+  });
+
+  it('the dice pad rolls one loose die that changes nothing', () => {
+    const c = chadwick();
+    const r = rollQuickDie(100, rig([100, 73]));
+    expect(r).toMatchObject({ kind: 'dice', title: 'Quick d100', total: 73, detail: '1d100[73]', tag: 'd100', tone: 'info' });
+    expect(commit(c, r)).toEqual(c);
+    expect(toLegacyDock(c, r)).toMatchObject({ receipt: '[ROLL] Quick d100: 73 (1d100[73] · d100) [HP 70/70 · AC 21 Cloak ON · Ring 5/5 · Sorc 2/2]', buttons: { damage: null, favored: false, lucky: false } });
   });
 
   it('rollKind sorts every context into the five kinds the old sheet told apart', () => {

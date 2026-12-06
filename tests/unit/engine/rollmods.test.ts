@@ -49,7 +49,7 @@ describe('rulings', () => {
   it('the app runs with the old sheet rulings, and every switch of those is on', () => {
     expect(RULINGS).toEqual(LEGACY_RULINGS);
     expect(Object.values(LEGACY_RULINGS).every((v) => v === true)).toBe(true);
-    expect(Object.keys(LEGACY_RULINGS)).toHaveLength(28);
+    expect(Object.keys(LEGACY_RULINGS)).toHaveLength(30);
   });
 
   it('withRulings changes only what it is given', () => {
