@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-single/
+.vite/
+test-results/
+playwright-report/
+*.local
+.DS_Store
+Thumbs.db

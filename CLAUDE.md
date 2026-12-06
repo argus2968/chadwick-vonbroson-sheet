@@ -1,42 +1,72 @@
-# CLAUDE.md — Chadwick VonBroson (Solo 2014 D&D 5e Character Sheet)
+# CLAUDE.md — Chadwick VonBroson (solo D&D 5e character sheet)
 
-This repository is the single-file interactive character sheet, printable 4-page US Letter PDF folio, and AI DM Markdown export for **Chadwick VonBroson** (Player: **Charlie**).
+Interactive character sheet, printable PDF and AI DM Markdown export for **Chadwick VonBroson**
+(player: **Charlie**), who plays solo with an AI DM. Rebuild started 2026-12-06 on branch `rebuild`.
+The old single-file sheet is `legacy/index.html` (unchanged; still what `main` serves on GitHub Pages
+until Charlie switches).
 
-## Hard Rules (NEVER Violate)
-1. **Strict Original 2014 D&D 5e RAW ONLY:** Never introduce 2024 / 5.5e / One D&D rules (no Weapon Mastery, no 2024 PHB changes, no 2024 Surprise/Stealth/Grapple changes).
-2. **100% Spoiler-Free:** Never include campaign spoilers for *The Rod of Seven Parts*, *Acquisitions Incorporated*, or *Orrery of the Wanderer* (never mention `Spyder-Fiend`, `Vaati`, or `2e dungeon traps`).
-3. **Preserve Charlie's Personal Details Permanently:** Never overwrite these defaults or placeholders during refactors:
-   - Character Name: `Chadwick VonBroson`
-   - Player: `Charlie`
-   - Alignment: `Chaotic Good` *(Divine Soul "Law" affinity = planar spark source per XGtE p. 50; never restricts personal alignment)*
-   - Details: Age `38`, Height `5'11"`, Body Weight `190` lb (`190 lb (266 lb w/ gear)`), Eyes `Green Hazel`, Skin `Sun Kissed Bronze Tan`, Hair `Dirty Blonde`
-   - Flight Gear: **Shadow-Step Boots** (`2 lb`, Uncommon, `0 Attunement`, flat `30' Fly (Hover)` using normal STR cap — fair 1-for-1 sideways trade from DMG *Broom of Flying* dropping its 50' sprint and 1-mile remote recall)
-4. **Zero External Runtime URLs:** `index.html` must remain 100% self-contained offline (no CDN scripts, fonts, or images; only `xmlns="http://www.w3.org/2000/svg"` is allowed).
-5. **Key 2014 RAW Mechanics Already Enforced (Do Not Regress):**
-   - **3d20↑ Elven Accuracy** applies *only* to DEX/INT/WIS/CHA attack rolls; Skills, Tools, Saves, Initiative, and Death Saves use **2d20↑ Regular Advantage**.
-   - **War Caster OA Crit** doubles weapon + Booming Blade hit + Sneak Attack dice and **never** doubles Booming Blade movement thunder dice.
-   - **Clockwork Amulet (`d20=10`)** preserves Disadvantage (still blocking Sneak Attack).
-   - **Solo Ranged Longbow** requires Advantage or `Ally in 5'` for Sneak Attack (no melee Rakish Audacity).
-   - **Cloak of Displacement** suppresses on damage OR speed-0 / `Grappled` / `Restrained` / `Incapacitated` / `Paralyzed` / `Petrified` / `Stunned` / `Unconscious` / `Exhaustion >= 5`.
-   - **Ring of Spell Storing** spells use `0` V/S/M components (DMG p. 141 + Sage Advice: Silence-proof, immune to *Counterspell*, still share onto *Pegasus*).
-   - **Lucky** implements the PHB p. 167 3-die Disadvantage choice; **Pegasus** rolls stay isolated from Chadwick's states/rollMode.
+Read first: `docs/ARCHITECTURE.md` (model, store, engine contract, parity testing),
+`docs/design/DESIGN.md` (visual language), `tests/oracle/README.md` (what the old sheet's recorded
+outputs cover).
 
-## Repository Layout
-- `index.html` — Portable single-file HTML/CSS/JS interactive character sheet (also serves directly on GitHub Pages). Organized into 5 clear sections inside the `<script>` IIFE:
-  - **Module 1:** State schema, defaults, migration, and timestamped `_updatedAt` `localStorage` persistence
-  - **Module 2:** Pure zero-DOM `computeDerived(state)` engine (exposed on `window.__CHADWICK_APP__`)
-  - **Module 3:** 80-key dynamic glossary & lock-safe CK3 tooltip engine
-  - **Module 4:** 2014 RAW roll modifier / Sneak Attack / damage / Roll Dock engine
-  - **Module 5:** Renderers, full inline CRUD editors, live AI DM Markdown builder, and listeners
-- `Chadwick_VonBroson_Solo_Sheet.pdf` — 4-page US Letter PDF generated directly from `index.html` via Chromium Playwright
-- `chadwick_vonbroson_solo_llm.md` — Complete AI DM Markdown generated directly from `#txtLlmPreview` in `index.html` (100% parity)
-- `scripts/verify_and_build.py` — Automated Playwright verification suite + PDF & Markdown generator
+## Hard rules (never violate)
 
-## Standard Edit Workflow
-1. Make all changes in `index.html` (source of truth).
-2. Run the automated verification and rebuild script:
-   ```bash
-   python3 scripts/verify_and_build.py
-   ```
-   This verifies zero JS/network errors, zero external URLs/spoilers, all 80 glossary keys, all 2014 RAW mechanics, Light & Dark Mode contrast, desktop & mobile zero-overflow, and automatically regenerates `Chadwick_VonBroson_Solo_Sheet.pdf` (must stay 4–5 crisp pages) and `chadwick_vonbroson_solo_llm.md`.
-3. Commit `index.html`, `Chadwick_VonBroson_Solo_Sheet.pdf`, and `chadwick_vonbroson_solo_llm.md` together so they never drift out of sync.
+1. **Rules scope: classic 5e, 2014 to 2023.** PHB/DMG/MM 2014 plus *Xanathar's*, *Tasha's*, *MPMM*,
+   *Candlekeep*, *Book of Many Things*, *Strixhaven*, *Eberron*, *Acquisitions Incorporated* and
+   official errata. **No 2024 / 5.5e rules** (no Weapon Mastery, no 2024 PHB changes, no 2024
+   Surprise/Stealth/Grapple changes). Do not nerf valid supplement content. (Charlie, 2026-12-06:
+   "I mean the full classic 5e era (2014–2023) ... just no 2024 / 5.5e rules.")
+2. **Spoiler-free.** No campaign spoilers for *The Rod of Seven Parts*, *Acquisitions Incorporated*
+   or *Orrery of the Wanderer* (never mention `Spyder-Fiend`, `Vaati`, or `2e dungeon traps`).
+3. **Charlie's personal details never change in a refactor:**
+   - Character name `Chadwick VonBroson`, player `Charlie`, alignment `Chaotic Good`
+   - Age `38`, height `5'11"`, body weight `190` lb (`190 lb (266 lb w/ gear)` with the default
+     gear), eyes `Green Hazel`, skin `Sun Kissed Bronze Tan`, hair `Dirty Blonde`
+   - **Shadow-Step Boots** (2 lb, Uncommon, no attunement, flat 30 ft fly (hover) while load is
+     within the normal STR capacity; a 1-for-1 trade from the DMG Broom of Flying)
+   - House rule: **maximum hit die at every level** (70 HP at level 7). Keep it.
+4. **Mechanics that must not regress** (tested against the old sheet's recorded outputs):
+   - 3d20 Elven Accuracy only on DEX/INT/WIS/CHA attack rolls; skills, tools, saves, initiative
+     and death saves use 2d20 advantage.
+   - War Caster opportunity attack crit doubles weapon, Booming Blade hit and Sneak Attack dice,
+     never the Booming Blade movement dice.
+   - Clockwork Amulet (d20 = 10) keeps disadvantage, which still blocks Sneak Attack.
+   - Longbow needs advantage or an ally within 5 ft for Sneak Attack (no Rakish Audacity at range).
+   - Cloak of Displacement is suppressed by damage, and while grappled, restrained, incapacitated,
+     paralyzed, petrified, stunned, unconscious or at exhaustion 5+.
+   - Ring of Spell Storing spells use no V/S/M components.
+   - Lucky uses the PHB p. 167 three-dice choice under disadvantage; Pegasus rolls are isolated
+     from Chadwick's states and roll mode.
+5. **Rules fixes go through Charlie.** The old engine has 18 flagged deviations
+   (`docs/legacy-maps/rules-engine-and-glossary.md` section 7). The port reproduces the old
+   behaviour first; each fix is a named switch, verified against the books, listed in
+   `docs/RULES-REVIEW.md` and shown to Charlie before it ships.
+
+## Working rules
+
+- **Any 5e character later.** Nothing in `src/ui` or `src/engine` may hardcode Chadwick: character
+  data lives in the model (`src/model`), the engine keys off ids, effect types and `special` keys.
+- **One state/action layer.** Every change goes through a named store command (`dispatch`), every
+  number comes from `derive`. This is the seam for the planned Cloudflare Worker + MCP/REST link,
+  so commands stay serialisable (name + arguments).
+- **AI-agnostic DM link.** Works with any chat (Claude, ChatGPT, Gemini, Antigravity) through the
+  clipboard first.
+- **Real data only.** What Charlie sees opens on his real character. Sample data is for tests.
+- **Offline.** Fonts and libraries are bundled; no runtime requests to third-party hosts. (The old
+  "single file, zero external URLs" rule was retired by Charlie on 2026-12-06.)
+- **No generated art.** Portrait is a monogram frame with upload; items use drawn category icons
+  with optional per-item image upload.
+- Never open a browser window or app on his screen (he games on this PC): headless only.
+- Commits are credited to his GitHub (argus2968); no AI attribution lines.
+- The project lives outside OneDrive on purpose (OneDrive corrupts `node_modules`).
+
+## Commands
+
+```
+npm run dev          # dev server (does not open a browser)
+npm run build        # site for GitHub Pages -> dist/
+npm run build:single # one self-contained .html -> dist-single/
+npm test             # vitest (unit + parity against tests/oracle/fixtures.json)
+npm run typecheck
+node scripts/oracle/generate.mjs   # re-record the old sheet's outputs (headless, ~55 s)
+```

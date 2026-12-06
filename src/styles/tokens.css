@@ -1,0 +1,99 @@
+/* Design tokens. Dark is the default; [data-theme="paper"] is the light theme used for print and daylight. */
+:root {
+  color-scheme: dark;
+
+  /* ground and surfaces: near-black with a cold tint, one step apart */
+  --bg: #090b0f;
+  --surface-1: #0e1117;
+  --surface-2: #131720;
+  --surface-3: #191e29;
+  --surface-hover: #1c2230;
+  --rule: rgba(232, 226, 211, 0.085);
+  --rule-2: rgba(232, 226, 211, 0.17);
+
+  /* ink: ivory */
+  --ink: #ece6d7;
+  --ink-2: #c2bcad;
+  --ink-3: #928d80;
+  --ink-4: #5f5c54;
+
+  /* brass: anything clickable or focused, and the Law accents */
+  --brass: #cfa95e;
+  --brass-hi: #ecd092;
+  --brass-lo: #8a7040;
+  --brass-wash: rgba(207, 169, 94, 0.1);
+  --brass-wash-2: rgba(207, 169, 94, 0.18);
+
+  /* oxblood: damage, danger, spent */
+  --ox: #de626e;
+  --ox-deep: #8b2635;
+  --ox-wash: rgba(139, 38, 53, 0.26);
+
+  /* cold: stealth, shadow, teleport, displacement */
+  --cold: #8dbcdc;
+  --cold-wash: rgba(141, 188, 220, 0.12);
+
+  --good: #8cc7a0;
+  --good-wash: rgba(140, 199, 160, 0.12);
+
+  --shadow-float: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 4px 14px rgba(0, 0, 0, 0.45);
+  --focus: 0 0 0 1px var(--bg), 0 0 0 3px var(--brass);
+
+  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-ui: 'Geist', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  /* type scale */
+  --fs-hero: 76px;
+  --fs-roll: 92px;
+  --fs-stat-xl: 44px;
+  --fs-stat-l: 31px;
+  --fs-stat-m: 21px;
+  --fs-title: 17px;
+  --fs-body: 13px;
+  --fs-small: 12px;
+  --fs-label: 10.5px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 200ms;
+
+  --col-left: 286px;
+  --col-right: 336px;
+}
+
+[data-theme='paper'] {
+  color-scheme: light;
+  --bg: #ece6d8;
+  --surface-1: #f3eee2;
+  --surface-2: #f8f4ea;
+  --surface-3: #fdfbf5;
+  --surface-hover: #efe8d8;
+  --rule: rgba(34, 29, 20, 0.14);
+  --rule-2: rgba(34, 29, 20, 0.3);
+
+  --ink: #1d1a15;
+  --ink-2: #45403a;
+  --ink-3: #686256;
+  --ink-4: #a29b8a;
+
+  --brass: #775711;
+  --brass-hi: #54400c;
+  --brass-lo: #b3975a;
+  --brass-wash: rgba(119, 87, 17, 0.09);
+  --brass-wash-2: rgba(119, 87, 17, 0.17);
+
+  --ox: #8b2635;
+  --ox-deep: #8b2635;
+  --ox-wash: rgba(139, 38, 53, 0.12);
+
+  --cold: #275a80;
+  --cold-wash: rgba(39, 90, 128, 0.1);
+
+  --good: #2a6843;
+  --good-wash: rgba(42, 104, 67, 0.1);
+
+  --shadow-float: 0 24px 50px -14px rgba(60, 46, 20, 0.35), 0 3px 10px rgba(60, 46, 20, 0.16);
+  --focus: 0 0 0 1px var(--bg), 0 0 0 3px var(--brass);
+}
