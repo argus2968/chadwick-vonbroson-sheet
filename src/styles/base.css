@@ -1,3 +1,4 @@
+/* Stock, type and the small printed parts every region shares. Inks are in tokens.css. */
 html,
 body,
 #root {
@@ -8,91 +9,65 @@ html {
 }
 body {
   margin: 0;
-  background-color: var(--paper);
-  background-image: var(--grain);
+  background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: var(--fs-body);
-  font-weight: 450;
-  line-height: 1.4;
+  font-family: var(--font-d);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-stretch: 88%;
+  line-height: 1.3;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow: hidden;
 }
 button,
-input,
-select {
+input {
   font: inherit;
   color: inherit;
+  letter-spacing: inherit;
 }
 button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  background: none;
+  border: 0;
+  padding: 0;
 }
-button:disabled {
+button:disabled,
+[aria-disabled='true'] {
   cursor: default;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
 }
 :focus {
   outline: none;
 }
 :focus-visible {
   box-shadow: var(--focus);
+  position: relative;
+  z-index: 3;
 }
 ::selection {
-  background: var(--spot-control);
-  color: var(--on-control);
+  background: var(--ochre);
+  color: var(--on-ochre);
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--rule-strong) transparent;
-}
-
-/* label: heavy small caps, as on a printed form */
-.caps {
-  font-family: var(--font-ui);
-  font-size: var(--fs-label);
-  font-weight: 700;
-  letter-spacing: 0.085em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  line-height: 1.1;
-}
-/* poster numerals and headings: heavy, narrow, tight */
-.num {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 76%;
-  font-variant-numeric: lining-nums tabular-nums;
-  line-height: 0.84;
-  letter-spacing: -0.035em;
-}
-.display {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 84%;
-  letter-spacing: -0.022em;
-  line-height: 1;
-}
-.mono {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  letter-spacing: -0.01em;
-}
-kbd {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--ink-soft);
-  background: var(--paper-deep);
-  padding: 0 4px;
-  min-width: 17px;
-  height: 17px;
-  line-height: 17px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  scrollbar-color: var(--ink-3) transparent;
 }
 .sr-only {
   position: absolute;
@@ -102,17 +77,487 @@ kbd {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
-/* large ink fills print slightly unevenly: lay the stock-coloured flecks over them */
-.inked {
-  position: relative;
+.mark {
+  flex: none;
+  display: block;
 }
-.inked::after {
+
+.app {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: var(--paper);
+}
+.sheet {
+  position: relative;
+  width: 1280px;
+  height: 1300px;
+  margin: 0 auto;
+}
+
+/* ---- labels */
+.cap {
+  font-size: 9.5px;
+  font-weight: 800;
+  font-stretch: 100%;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+/* a section label: a small solid tab cut on the slant */
+.lab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 15px;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-stretch: 100%;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ink);
+  border-bottom: 2px solid var(--ink);
+}
+.lab::before {
+  content: '';
+  align-self: stretch;
+  width: 9px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 55% 100%, 0 100%);
+}
+.lab small {
+  font: 600 9px var(--font-m);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.lab__go {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.lab__go:hover {
+  color: var(--verm-ink);
+}
+.lab--verm {
+  border-color: var(--verm);
+  color: var(--verm-ink);
+}
+.lab--verm::before {
+  background: var(--verm);
+}
+
+/* ---- keycap: the key that works a control, printed on it */
+.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font: 600 9.5px/1 var(--font-m);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--slab);
+  background: var(--cream);
+  box-shadow: inset 0 -2px 0 rgba(25, 23, 21, 0.32), 0 0 0 1px var(--slab);
+  flex: none;
+}
+
+/* ---- the physical button: a plate standing on a hard edge that it is pressed down onto */
+.btn {
+  --b: var(--paper-2);
+  --c: var(--ink);
+  --e: var(--ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background: var(--b);
+  color: var(--c);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-stretch: 84%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--e), inset 0 0 0 1.5px var(--e);
+  transform: translateY(-1px);
+  transition: transform 80ms var(--ease);
+}
+.btn[data-size='sm'] {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+.btn[data-tone='ink'] {
+  --b: var(--ink);
+  --c: var(--paper);
+  --e: var(--ink-3);
+}
+.btn[data-tone='verm'] {
+  --b: var(--verm);
+  --c: var(--cream);
+  --e: var(--ink);
+}
+.btn[data-tone='cobalt'] {
+  --b: var(--cobalt);
+  --c: var(--cream);
+  --e: var(--ink);
+}
+.btn[data-tone='ochre'] {
+  --b: var(--ochre);
+  --c: var(--on-ochre);
+  --e: var(--ink);
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 5px 0 var(--e), inset 0 0 0 1.5px var(--e);
+}
+.btn:active:not(:disabled),
+.btn[aria-pressed='true'] {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--e), inset 0 0 0 1.5px var(--e);
+  transition-duration: 30ms;
+}
+.btn:focus-visible {
+  box-shadow: 0 3px 0 var(--e), inset 0 0 0 1.5px var(--e), var(--focus);
+}
+.btn:disabled {
+  --b: transparent;
+  --c: var(--ink-3);
+  background-image: repeating-linear-gradient(-45deg, var(--paper-3) 0 1.5px, transparent 1.5px 5px);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  transform: translateY(2px);
+}
+.btn small {
+  font: 600 10px var(--font-m);
+}
+.btn[data-done='true'] {
+  --b: var(--ink);
+  --c: var(--paper);
+}
+
+/* a bigger plate: pressed down onto its own lower lip. Works with cut (clip-path) shapes. */
+.plate {
+  position: relative;
+  box-shadow: inset 0 -5px 0 rgba(12, 10, 9, 0.3);
+  transition: transform 80ms var(--ease);
+}
+.plate:hover {
+  transform: translateY(-2px);
+}
+.plate:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 -1px 0 rgba(12, 10, 9, 0.3);
+  transition-duration: 30ms;
+}
+
+/* ---- fields */
+.field {
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 3px 0 rgba(25, 23, 21, 0.14);
+  font: 600 13px var(--font-m);
+}
+.field::placeholder {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+.field:focus {
+  box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--ochre);
+}
+
+/* ---- pips: solid disc = there to spend, hole = spent, dot screen = would be spent */
+.pips {
+  display: inline-flex;
+  gap: 3px;
+  --pip: var(--ink);
+}
+.pips[data-tone='cobalt'] {
+  --pip: var(--cobalt);
+}
+.pip {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--pip);
+  color: var(--cream);
+  font: 600 9.5px/15px var(--font-m);
+  text-align: center;
+  display: block;
+  transition: transform 70ms var(--ease);
+}
+button.pip:hover {
+  transform: scale(1.18);
+}
+button.pip:active {
+  transform: scale(0.82);
+}
+.pip[data-spent='true'] {
+  background: var(--paper-3);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1.5px var(--pip);
+}
+.pip[data-preview='true'] {
+  background: radial-gradient(circle, var(--pip) 0 1.1px, transparent 1.2px) 0 0 / 3.5px 3.5px, var(--paper);
+  color: transparent;
+  box-shadow: 0 0 0 2px var(--ochre);
+}
+
+/* ---- ranks: proficiency as a printed mark */
+.rank {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.2px currentColor;
+  flex: none;
+}
+.rank[data-rank='1'] {
+  background: currentColor;
+}
+.rank[data-rank='2'] {
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 2.7px currentColor;
+}
+.lead {
+  flex: 1;
+  min-width: 6px;
+  align-self: end;
+  height: 1px;
+  margin: 0 4px 4px;
+  background: repeating-linear-gradient(90deg, var(--ink-3) 0 1px, transparent 1px 4px);
+  opacity: 0.8;
+}
+
+/* ---- a number that snaps like a split flap */
+.flipnum {
+  display: inline-block;
+}
+.flipnum__v {
+  display: inline-block;
+  animation: flap 110ms steps(2, end);
+}
+@keyframes flap {
+  0% {
+    clip-path: inset(48% 0 48% 0);
+  }
+  50% {
+    clip-path: inset(22% 0 22% 0);
+  }
+  100% {
+    clip-path: inset(0);
+  }
+}
+
+/* ---- ruler */
+.scale {
+  position: relative;
+  padding-bottom: 12px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.scale__track {
+  position: relative;
+  height: 12px;
+  background: radial-gradient(circle, var(--verm) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--sc-bg, var(--paper-3));
+}
+.scale__track::after {
   content: '';
   position: absolute;
   inset: 0;
-  background-image: var(--mottle);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(var(--seg) - 1.5px), var(--sc-tick, var(--paper)) calc(var(--seg) - 1.5px) var(--seg));
   pointer-events: none;
+}
+.scale__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--sc, var(--ink));
+  transform-origin: left;
+  transition: transform 140ms var(--ease);
+}
+.scale__ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: radial-gradient(circle, var(--sc, var(--ink)) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--ochre);
+}
+.scale__ghost[data-tone='harm'] {
+  background: radial-gradient(circle, var(--cream) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--verm);
+}
+.scale__band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--cobalt);
+}
+.scale__band--maybe {
+  background: radial-gradient(circle, var(--cobalt) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--sc-bg, var(--paper-3));
+}
+.scale__ptr {
+  position: absolute;
+  top: -5px;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top: 8px solid var(--ochre);
+  transition: left 140ms var(--ease);
+}
+.scale__nums span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font: 500 8.5px/1 var(--font-m);
+  color: var(--sc-num, var(--ink-3));
+}
+.scale__nums span:first-child {
+  transform: none;
+}
+.scale__nums span:last-child {
+  transform: translateX(-100%);
+}
+
+/* ---- stamps */
+.stamp {
+  --s: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 900;
+  font-stretch: 72%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--s);
+  box-shadow: inset 0 0 0 2px var(--s);
+  transform: rotate(-2deg);
+  animation: stamp 130ms steps(3, end);
+}
+.stamp[data-size='sm'] {
+  height: 18px;
+  font-size: 10.5px;
+  padding: 0 6px;
+}
+.stamp[data-tone='verm'] {
+  --s: var(--verm-hot);
+}
+.stamp[data-tone='cobalt'] {
+  --s: var(--cobalt-hot);
+}
+.stamp[data-tone='ochre'] {
+  background: var(--ochre);
+  color: var(--on-ochre);
+  box-shadow: none;
+}
+button.stamp:hover {
+  background: var(--s);
+  color: var(--slab);
+}
+@keyframes stamp {
+  0% {
+    transform: scale(1.9) rotate(-9deg);
+    opacity: 0;
+  }
+  34% {
+    transform: scale(0.9) rotate(1deg);
+    opacity: 1;
+  }
+  67% {
+    transform: scale(1.07) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(-2deg);
+  }
+}
+
+/* ---- damage formula tokens */
+.dmg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 4px;
+  font: 600 13px/1.15 var(--font-m);
+}
+.dmg__term {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.dmg__term b {
+  font-weight: 600;
+}
+.dmg__term small {
+  font: 700 8.5px var(--font-d);
+  font-stretch: 100%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.dmg__plus {
+  opacity: 0.6;
+}
+.dmg__term[data-off='true'] {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  opacity: 0.55;
+}
+
+/* ---- terms that open a rule card */
+.term {
+  position: relative;
+  cursor: help;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 2.5px;
+}
+.term--quiet {
+  text-decoration: none;
+}
+.term--quiet:hover,
+.term[data-note] {
+  text-decoration: underline solid 2px var(--ochre);
+  text-underline-offset: 2.5px;
+}
+.term[data-note]::after {
+  content: attr(data-note);
+  position: absolute;
+  left: 100%;
+  top: -7px;
+  margin-left: 1px;
+  padding: 1px 3px;
+  font: 600 8.5px/1 var(--font-m);
+  background: var(--ochre);
+  color: var(--on-ochre);
+  white-space: nowrap;
+  z-index: 4;
+  pointer-events: none;
+}
+.term[data-lock='locked']::after {
+  background: var(--slab);
+  color: var(--cream);
+  box-shadow: 0 0 0 1px var(--cream);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -120,7 +565,15 @@ kbd {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* The mast bleeds past the sheet to fill a wide window. This wrapper cuts the bleed at the window's
+   edges, so the page has nothing to scroll sideways to: focusing a control can never shift the sheet. */
+.app__clip {
+  overflow-x: clip;
+  min-height: 100%;
 }

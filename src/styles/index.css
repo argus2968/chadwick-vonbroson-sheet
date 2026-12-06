@@ -1,29 +1,8 @@
 @import "tailwindcss";
 @import "./fonts.css";
 @import "./tokens.css";
-@import "./base.css" layer(base);
-@import "./primitives.css" layer(components);
-@import "./play.css" layer(components);
-@import "./panels.css" layer(components);
-@import "./tooltip.css" layer(components);
-@import "./search.css" layer(components);
-@import "./phone.css" layer(components);
-
-/* Tokens mapped into Tailwind so utilities such as bg-paper-deep, text-ink-soft, font-display work. */
-@theme inline {
-  --color-paper: var(--paper);
-  --color-paper-deep: var(--paper-deep);
-  --color-paper-deeper: var(--paper-deeper);
-  --color-paper-lift: var(--paper-lift);
-  --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-ink-faint: var(--ink-faint);
-  --color-rule: var(--rule);
-  --color-danger: var(--spot-danger);
-  --color-buff: var(--spot-buff);
-  --color-magic: var(--spot-magic);
-  --color-control: var(--spot-control);
-  --font-display: var(--font-display);
-  --font-sans: var(--font-ui);
-  --font-mono: var(--font-mono);
-}
+@import "./base.css" layer(components);
+@import "./mast.css" layer(components);
+@import "./stage.css" layer(components);
+@import "./side.css" layer(components);
+@import "./overlay.css" layer(components);

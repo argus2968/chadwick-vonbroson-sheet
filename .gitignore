@@ -9,3 +9,5 @@ playwright-report/
 Thumbs.db
 docs/design/review/
 .vitest/
+# interim review copies of the Milestone 2 frames (superseded by docs/design/shots/m2/*.png)
+docs/design/shots/m2/review/

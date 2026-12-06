@@ -5,13 +5,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { usePlay } from '../view/PlayContext';
 import type { ItemKind, ItemView, Where } from '../view/types';
 import { Icon } from '../icons';
-import { Button } from '../primitives/Button';
-import { FlapCounter } from '../primitives/Flap';
+import { Btn, Num, Scale, Stamp } from '../primitives/kit';
 import { ItemCard, ItemFace, ItemMark, lb } from '../primitives/ItemCard';
-import { Scale } from '../primitives/Scale';
-import { Stamp } from '../primitives/Stamp';
 import { Rich } from '../primitives/Tooltip';
-import { TERMS } from '../tooltips/terms';
+import { lookupTerm } from '../tooltips/source';
 import { useImages } from '../session/images';
 import { describeWhere } from '../session/session';
 
@@ -125,7 +122,7 @@ const GROUPS: { name: string; kinds: ItemKind[] }[] = [
 
 function Detail({ item }: { item: ItemView }) {
   const { view, live, act } = usePlay();
-  const entry = item.term ? TERMS[item.term] : undefined;
+  const entry = item.term ? lookupTerm(item.term) : undefined;
   const picture = useImages((s) => s.items[item.id]);
   const setPicture = useImages((s) => s.setItem);
   const places: { label: string; where: Where; icon: string }[] = [
@@ -138,9 +135,9 @@ function Detail({ item }: { item: ItemView }) {
   return (
     <motion.div
       className="detail"
-      initial={{ y: 28, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 20, opacity: 0, transition: { duration: 0.1 } }}
+      initial={{ y: '104%' }}
+      animate={{ y: 0 }}
+      exit={{ y: '104%', transition: { duration: 0.12 } }}
       transition={{ type: 'spring', stiffness: 560, damping: 40 }}
     >
       <div className="detail__head">
@@ -192,7 +189,7 @@ function Detail({ item }: { item: ItemView }) {
             </dd>
           </div>
         </dl>
-        <button type="button" className="tool detail__close" aria-label="Close item detail" onClick={() => act.selectItem(null)}>
+        <button type="button" className="tool tool--paper detail__close" aria-label="Close item detail" onClick={() => act.selectItem(null)}>
           <Icon name="close" size={11} />
         </button>
       </div>
@@ -217,22 +214,22 @@ function Detail({ item }: { item: ItemView }) {
 
       <div className="detail__actions">
         {item.use && (
-          <Button variant="solid" disabled={item.qty === 0} onClick={() => act.useItem(item.id)}>
+          <Btn tone="verm" disabled={item.qty === 0} onClick={() => act.useItem(item.id)}>
             {item.use.label}
-          </Button>
+          </Btn>
         )}
         {!fixed && (
           <span className="detail__move">
             <span className="caps">Move to</span>
             {places.map((m) => (
-              <Button key={m.label} size="sm" icon={m.icon} onClick={() => act.moveItem(item.id, m.where)}>
+              <Btn key={m.label} size="sm" onClick={() => act.moveItem(item.id, m.where)}>
                 {m.label}
-              </Button>
+              </Btn>
             ))}
           </span>
         )}
         <span className="detail__grow" />
-        <label className="btn btn--sm btn--ghost detail__pic">
+        <label className="btn detail__pic" data-size="sm" data-tone="paper">
           <Icon name="image" size={12} />
           {picture ? 'Change picture' : 'Add picture'}
           <input
@@ -247,9 +244,9 @@ function Detail({ item }: { item: ItemView }) {
           />
         </label>
         {picture && (
-          <Button size="sm" variant="ghost" onClick={() => void setPicture(item.id, null)}>
+          <Btn size="sm" onClick={() => void setPicture(item.id, null)}>
             Remove picture
-          </Button>
+          </Btn>
         )}
       </div>
     </motion.div>
@@ -276,7 +273,11 @@ export function InventoryPanel() {
 
   return (
     <DragDropProvider
+      onDragStart={() => {
+        document.body.dataset.dragging = 'true';
+      }}
       onDragEnd={(e) => {
+        delete document.body.dataset.dragging;
         const sid = e.operation.source ? String(e.operation.source.id) : null;
         const tid = e.operation.target ? String(e.operation.target.id) : null;
         act.setPreview(null);
@@ -291,7 +292,7 @@ export function InventoryPanel() {
           <div className="inv__load-nums">
             <span className="caps">Load carried</span>
             <span className="inv__load-big">
-              <FlapCounter value={Math.round(after.carried)} className="num" />
+              <Num value={Math.round(after.carried)} className="inv__num" />
               <span className="inv__load-of">/ {load.capacity} lb</span>
             </span>
           </div>
@@ -300,11 +301,8 @@ export function InventoryPanel() {
               max={load.capacity}
               value={Math.min(load.carried, load.capacity)}
               ghost={preview.load ? Math.min(preview.load.carried, load.capacity) : null}
-              ghostTone={after.canFly ? 'ink' : 'danger'}
-              tone={load.canFly ? 'ink' : 'danger'}
-              minor={5}
+              ghostTone={after.canFly ? 'good' : 'harm'}
               major={20}
-              numbered={20}
               role="meter"
               aria-label="Carried load"
               aria-valuemin={0}
@@ -322,7 +320,7 @@ export function InventoryPanel() {
             </p>
           </div>
           <div className="inv__flight">
-            <Stamp tone={after.canFly ? 'buff' : 'danger'} key={String(after.canFly)}>
+            <Stamp tone={after.canFly ? 'ochre' : 'verm'} key={String(after.canFly)}>
               {after.canFly ? 'Flight available' : 'Grounded'}
             </Stamp>
             <span className="inv__flight-item">
@@ -331,7 +329,7 @@ export function InventoryPanel() {
           </div>
           <div className="inv__attune">
             <span className="caps">Attunement</span>
-            <span className="pips" aria-label={`${attunedCount} of ${view.inventory.attunement.max} attuned`}>
+            <span className="pips" data-tone="cobalt" aria-label={`${attunedCount} of ${view.inventory.attunement.max} attuned`}>
               {Array.from({ length: view.inventory.attunement.max }, (_, i) => (
                 <i key={i} className="pip pip--still" data-spent={i >= attunedCount} />
               ))}
@@ -404,7 +402,7 @@ export function InventoryPanel() {
                     {then ?? now} / {bag.container?.capacity} lb
                   </span>
                 </header>
-                <Scale className="inv__bagscale" max={bag.container?.capacity ?? 1} value={now} ghost={then} minor={25} major={100} numbered={100} role="meter" aria-label={`${bag.name} contents`} aria-valuemin={0} aria-valuemax={bag.container?.capacity} aria-valuenow={now} />
+                <Scale className="inv__bagscale" max={bag.container?.capacity ?? 1} value={now} ghost={then} ghostTone="good" major={100} role="meter" aria-label={`${bag.name} contents`} aria-valuemin={0} aria-valuemax={bag.container?.capacity} aria-valuenow={now} />
                 <p className="inv__hint">
                   Counts as {lb(bag.weight ?? 0)} whatever is inside. {bag.container?.retrieve}.
                 </p>

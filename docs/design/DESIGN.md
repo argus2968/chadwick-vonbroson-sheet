@@ -1,167 +1,128 @@
-# Design system: the play screen
+# Design: the play screen (Milestone 2)
 
-Milestone 1. Paper is the default theme; Dark is the same sheet on matte ink. Everything here is
-built in `src/ui/**` and `src/styles/**` and is driven by the view model, so it serves any 5e
-character. Screenshots: `node scripts/shots.mjs` writes `docs/design/shots/*.png` (headless).
+Built in `src/ui/**` and `src/styles/**`, driven by the view model and the controller, so it serves
+any 5e character. Paper is the default theme; Dark is the same sheet on dark stock. Frames:
+`node scripts/shots.mjs` writes `docs/design/shots/m2/*.png` (headless, no window).
 
-## 1. What it is for
+## 1. Composition
 
-The sheet sits at half-screen (1280 wide) beside an AI DM chat. One thing is done on the sheet,
-one line goes back to the chat, hundreds of times a session. So:
+One fixed sheet, 1280 x 1300, every zone placed by coordinate (`.sheet`). It is scaled as one piece
+with CSS zoom (0.6 to 1.6), so nothing reflows and no box moves when state changes.
 
-- Information is visible, typeset like a timetable. Nothing a fight needs is behind a menu.
-- Positions never move. The left column and the right column are the same in every tab.
-- A roll is readable in about a third of a second. No motion blocks the next input.
-- Every frequent action has a key, printed beside its control.
-- Each roll is copied for the DM as it is made (Auto-copy), and the exact line is shown.
+| Zone | Where | What it holds |
+| --- | --- | --- |
+| Mast | top, charcoal slab cut on a diagonal | name, class line, your-move ticket (initiative, speed), hit points, armor class, this turn, tools |
+| Sun | 430 px vermilion disc breaking out of the mast's left end | the outcome stage: what was rolled, the total, the verdict |
+| Strip | right of the sun | dice, the math, why, follow-up keys (damage, boosts, copy, clear) |
+| Blade | vermilion stem under the sun | the to-hit plates, one per attack row |
+| Stage | left 800 px | attacks (or the explore / social scene), each with its damage type mark as a poster tile |
+| Rail | charcoal slab across the stage | switches: YOU, TARGET, CONDITIONS |
+| Below the rail | | bonus action cards, pools, the line for the DM and the log |
+| Defend | right column, top | attack roll and damage in, every reaction with what it would do |
+| Reference | right column | abilities, saves, passives, skills, tools, items at hand, features: dense and exact |
+| Panel tabs | right edge | inventory and the other inserts |
 
-## 2. Tokens (`src/styles/tokens.css`)
+### Why zoning B
 
-Never hardcode a colour. Both themes define the same names.
+Two zonings were drawn as grey boxes before any colour (`shots/m2/00-zoning-grey.png`).
 
-| Token | Paper | Dark | Use |
-|---|---|---|---|
-| `--paper` | `#f6efdf` | `#262320` | the stock |
-| `--paper-deep` | `#ece2cb` | `#1d1b19` | a printed field: inputs, resting controls |
-| `--paper-deeper` | `#dfd3b7` | `#151412` | what shows through a punched hole |
-| `--paper-lift` | `#fbf6ea` | `#302c28` | a sheet above the page: slip, cards, inserts, search |
-| `--ink` / `--ink-soft` / `--ink-faint` | `#2b2926` / `#5e5850` / `#746c5f` | `#eee5d2` / `#b9b0a0` / `#968e80` | charcoal, never pure black |
-| `--rule` / `--rule-strong` | ink at 16% / 40% | cream at 15% / 38% | hairlines, leader dots |
-| `--spot-danger` | `#c43b15` | `#e5603a` | HARM |
-| `--spot-buff` | `#2f6f52` | `#79b592` | FAVOUR |
-| `--spot-magic` | `#4c4496` | `#a99ee6` | MAGIC |
-| `--spot-control` (+ `--control-deep`) | `#e4ae2f` | `#e4b13a` | TOUCH |
-| `--danger-tint` `--buff-tint` `--magic-tint` `--control-tint` | | | the same inks at a light screen |
-| `--lift`, `--lift-drag` | | | shadows, only for things above the page |
-| `--grain`, `--mottle`, `--wear` | | | paper grain; uneven ink on large stamps |
+- A: a full-width header band, a wide stage, a narrow right column. With the colour taken out it
+  still reads as header + content + sidebar, which is what Milestone 1 was rejected for.
+- B: a mast that ends in a diagonal cut, a disc that breaks out of the mast and overlaps the stage,
+  a stem that runs down from the disc and carries the to-hit numbers, and a charcoal slab of
+  switches across the middle of the page. In grey, the largest shapes are a circle and two
+  diagonals. It does not read as header and sidebar.
 
-Exact hex values are open to tuning; the names and meanings are not.
+B was chosen for that, and because it gives the result of a roll one fixed, large place (the disc)
+that is never over a control, with the dice and the follow-up keys in a strip beside it.
 
-### Colour grammar
+## 2. Inks
 
-The sheet is charcoal on paper. Colour appears only where something is not at its normal value,
-is magic, or is under the pointer. A page with no colour means nothing special is going on.
+Listed with their roles at the top of `src/styles/tokens.css`, for both themes. Paper stock,
+charcoal (`--ink`, `--slab`), vermilion (offence, the stage, harm), cobalt (magic, defence, the
+Cloak's second plate), ochre (armed, advantage, your move). Spot inks `--cyan`, `--violet`,
+`--magenta`, `--green` print only inside marks. Better and worse never rest on ink alone: a form
+changes too (solid / hollow, chevron up / down, dice count, line screen). Small type on the slab and
+on the stock is 4.5:1 or better.
 
-- HARM: damage, disadvantage, penalties, harmful conditions.
-- FAVOUR: advantage, bonuses, healing, temporary hit points, helpful states.
-- MAGIC: what a thing is (slots, stored spells, concentration, attunement, the Cloak), not whether it is good.
-- TOUCH: hover, focus, the selected thing, the one primary action in a region. A field under charcoal text, never a text colour.
-- How ink is laid down says the state: solid = true now, outline = available, halftone = provisional, punched out = spent.
-- A coloured numeral means "not its base value right now". Base values are charcoal.
-- Never colour static categories: abilities, item kinds, damage types, rarity (rarity is 1, 2 or 3 pips).
-- Colour is never the only signal. A shape, a mark or a word always goes with it.
+## 3. Devices
 
-## 3. Type (`fonts.css`, `base.css`)
+- Print physics: flat solids, dot and line screens, knockouts, second plates out of register, hard
+  offset shadows, a dry-roller texture on the big solids. No glow, no blur.
+- Marks: the marks library (`src/ui/marks`, 79 marks keyed by universal 5e tags) through
+  `src/ui/seams/marks.tsx`. Used at scale: attack tile 64 px in two plates, lead switches 34 px,
+  reaction rows 27 px, damage types on the sun 30 px. Sheet of all of them: `#marks`.
+- Controls are physical: keys are printed on the control that takes them, buttons travel when
+  pressed, switch knobs slide across the tile, pips are punched one at a time.
+- Outcome stage: dice land, the total slams into the sun, then the event. Each event is its own
+  sequence of the effects library (`src/ui/fx`): a critical hit (lines, a slab across the page on
+  the system angle, the burst with the total, a cut per damage type), an ordinary damage roll (one
+  cut in the damage type's inks and a small burst), healing, and on the mast damage taken (the
+  window's edges bite, a torn panel with the amount) and dropping to 0. A check or a save lands
+  quietly with two rings. The verdict stamp is the sheet's own, the only lettering, and stays until
+  the result is cleared. A result restored by undo or reload is printed still.
+- Plates: while the Cloak of Displacement is active the armor class emblem prints as three plates
+  out of register, drifting (`PlateSplit`); damage snaps them into one. The name and the attack
+  tiles carry the same second plate in CSS.
+- Hit points sit on a split-flap board (`SplitFlap`) that keeps up with a drag.
+- Posture, as data attributes on `.sheet`: `data-unseen` (Hidden: the stage goes to night),
+  `data-cloak` (`on`: plates sit out of register and drift; `snap`: they snap into register when
+  damage suppresses the Cloak), `data-low` (a quarter of hit points or less: alarm frame),
+  `data-adv` (advantage armed).
+- Previews: pointing at Shield shows AC 26 and the pool it would spend; dragging hit points shows
+  the concentration DC and the Cloak dropping; dragging an item shows the load.
 
-- **Archivo** variable (weight and width axes) for everything. Display and numerals: weight 800,
-  width 76 to 86%, tracking tight (`.num`, `.display`). Text: weight 450 to 650 at width 100%.
-- **IBM Plex Mono** 500/600 for dice formulas, weights, the DM line, key hints.
-- Scale: hit points 156px, slip total 112px, armor class 70px, panel title 34px, tab words 26px,
-  names of things you can do 19px, body 13px, small 11.5px, labels 10.5 to 11px caps.
-- Labels are heavy small caps with wide tracking (`.caps`, section heads).
+## 4. Motion
 
-## 4. Print vocabulary
+Transform, opacity and clip-path only. Stepped timing (held poses at 24 a second), cause before
+effect. The result is readable in the strip within about a third of a second; the big sequences
+run on after that without blocking input. `prefers-reduced-motion` turns it off. Panels and
+cards animate out as well as in.
 
-Each device means one thing. Use it for that and nothing else.
+## 5. Layout law
 
-| Device | Means | Where |
-|---|---|---|
-| Misregistration (a second print out of register) | displaced | the armor class emblem while the Cloak of Displacement is active; suppressed, it is one print |
-| Halftone | provisional, temporary, not yet real | temporary hit points, lost hit points, every preview, a die rolled but not kept, the pip a hovered action would spend |
-| Overprint strip | a state changing a line | the tinted strip under an attack's dice line, in the ink of the stamp that caused it |
-| Ink stamp | something that happened and is now true | conditions in the status row, CRITICAL HIT, PASS / FAIL / HIT / MISS, HITS AC 21, FLIGHT AVAILABLE |
-| Punch | spent | pips: a disc is a use you have, a hole is one you spent |
-| Tear-off stub | used up one at a time | hit dice; the actions along the foot of the result slip |
-| Outline-only type | unseen | the name while Hidden or Invisible; the Hidden stamp |
-| Crop marks, registration mark, colour bar | structure and legend | the portrait frame; the page margin: the colour bar is the key to the four inks |
-| Leader dots | lookup | skills, passives, the armor class sum, features, inventory rows, search results |
-| Split-flap numerals | a number changing or a die landing | hit points, armor class, load, speed, slip totals and dice |
-| Instrument scale | a quantity against a limit | hit points, carried load, the Bag of Holding: fine ticks, bold ticks, one pointer |
-| Squeegee pull | restored | New turn (a pass over the turn marks), short and long rest (a pass over the sheet) |
-| Geometric marks | action economy | circle = action, triangle = bonus action, diamond = reaction, half disc = Sneak Attack; solid available, outline spent |
-| Dice silhouette | the pool | one hexagon, two or three with an up mark (advantage), two with a down mark (disadvantage) |
+`scripts/shots.mjs` records about 50 boxes (attack rows, abilities, pools, defend, reference) in the
+rest, armed, hurt and defend frames and fails if any differ. `--audit` lists type that is cut off
+and regions whose content leaves its box; `--verify` runs the behaviour checks below.
 
-Rules for all of them: halftone and grain never sit under small text; a stamp's tilt is under 2.5
-degrees and its text stays legible; rotated type is only for the folder tabs and the colour bar.
+## 6. Behaviour
 
-## 5. Layout
+- Natural 20 and natural 1 decide only attack rolls and death saves.
+- Enter after an attack roll rolls its damage; Enter never presses again a control the pointer
+  just pressed.
+- A pip press spends or restores exactly one. Undo also restores the outcome stage.
+- Escape closes one layer per press: card, held item, panel, result.
+- Search ranks whole words, then the start of the title, then word starts; the group holding the
+  best match is listed first; scattered letters never match.
+- Live state is saved in localStorage (`sheet.play.v2`) and survives a reload.
+- No native `title` attributes: every explanation is a card.
 
-`PlayScreen` = colour bar (left margin), the scrolling page, folder tabs (right edge), the insert,
-the result slip.
+## 7. Cards
 
-1. **Header** (`Hud.tsx`, sticky). Top line: last result and the sheet-wide tools (Search, Undo,
-   rests, Auto-copy, theme). Then identity and portrait, hit points, armor class with its sum,
-   this turn (economy marks, initiative, speed). Then the status row: concentration, inspiration,
-   cover, exhaustion, every active state as a stamp, Conditions. As the page scrolls the header
-   condenses in one motion (`--k` from 0 to 1); a spacer takes the height it gives up so nothing
-   below jumps.
-2. **Resources**: every pool as punch pips (magic pools in the magic ink), hit dice as stubs.
-3. **Three columns** (276 / flexible / 312 at 1280):
-   - Left, reference: abilities with checks and saves, passives and senses, all 18 skills, tools.
-   - Centre, the scene tabs (keys 1 2 3). Combat: the situation matrix, attacks as timetable
-     rows (disc with bonus and dice, name, damage with riders, the dice line and its reason,
-     Sneak Attack yes or no and why, notes), bonus actions. Explore and Social use the same parts.
-   - Right, never changes: off your turn (the two numbers the DM gives, each reaction with its
-     outcome and its sources as pips), items at hand, the feature index, the log.
-4. Panels are inserts: folder tabs along the right edge (keys I S F J L C), the insert slides out
-   over the centre and right columns and leaves the reference column visible. At 2100px and wider
-   it can be pinned beside the play screen.
-5. Phone (760px and under): one column at a time from a bar at the foot; the header scrolls away.
+Footnote cards nest four deep, pin when held or clicked, and show their lineage. Text comes through
+`src/ui/tooltips/source.ts` (`configureTerms`), so the source can be swapped.
 
-## 6. Interaction
+- `src/ui/tooltips/rules.ts` reads the 80 glossary entries, the sheet-row entries and the modifier
+  breakdowns from `src/rules`, for the default character (`makeDefaultCharacter` + `derive`). Text
+  is the old sheet's, word for word, except source lines and sentences that only say how to press
+  the old sheet's controls. Numbers inside card text follow the default character, not live state.
+- `src/ui/tooltips/dynamic.ts`: `roll:<id>` (a roll's bonus as a sum, the dice it uses right now),
+  `card:<breakdown id>` (armor class, passives, spell DC, attack damage), `state:<id>`, `item:<id>`.
 
-- **Rolls**: press any disc, row or number. The result issues as a slip in the bottom right
-  corner: split-flap dice (kept solid, dropped halftone), the total at poster scale, the reason for
-  the dice, a DC or AC field (key V) that stamps PASS / FAIL / HIT / MISS, tear-off actions
-  (Roll damage on Enter, Lucky and Favored by the Gods when they apply, Copy for DM on M), and the
-  exact line for the DM. It stays until the next roll or Esc. A critical hit raises the sun behind
-  the number and marks which dice doubled.
-- **Previews** (`act.setPreview`): pointing shows the consequence where it lands, before anything
-  changes. A state: every roll it would change wears a ring, the dice line restates itself, speed
-  and the Cloak show their new state. A reaction source: the emblem shows the new armor class and
-  the pip that would be spent goes halftone. A potion: its range appears on the hit point scale.
-  A dragged item: load, flight and the container scale show the result of dropping it there.
-- **Hit points**: take hold of the scale and pull (left damage, right healing), or type an amount
-  (key H). Arrow keys then Enter on the focused scale. Esc cancels.
-- **Inventory**: every item is a card. Drag it between On character, Carried, a container, a
-  stash and Not placed yet (`@dnd-kit/react`); press it to open its detail; the mark travels from
-  card to detail.
-- **Tooltips** are footnote cards: the term gets the card's number, the rule under the term and
-  along the card's top fills in 480 ms and the card pins; cards nest four deep (1, 1.1, 1.1.1).
-- **Search** (`/` or Ctrl+K): type, Enter acts on the row. Values are in the row, so "where is the
-  rope, what does it weigh" is answered without opening anything.
-- **Undo**: Z or Ctrl+Z takes back the last change to the character.
-- Motion is weighted and short (springs, 90 to 200 ms presses); long choreography is kept for a
-  critical hit and a rest. `prefers-reduced-motion` removes flights, flaps and passes.
+## 8. Seams
 
-Keys: `/` search · `1 2 3` tabs · `I S F J L C` panels · `N` new turn · `Z` undo · `M` copy for
-DM · `K` conditions · `H` hit point amount · `D` incoming attack · `V` DC on the slip ·
-`Enter` roll damage · `U` `G` roll boosts · `Esc` put away the top-most thing.
+- `src/ui/seams/marks.tsx`: re-exports the marks library. Done.
+- `src/ui/seams/fx.ts`: the effects library. `fx.play(name, { at, damageTypes, valence, text, label,
+  condition })` is called for crit, hit, miss, damage-taken, heal, condition-on / off, arm, disarm,
+  cloak-snap, drop-to-zero and rest; the sheet's zoom is passed as the scale. `<FxLayer />` is
+  mounted once in `App` at z-index 28: over the mast and the sun, under the verdict stamp and the
+  rule cards. It takes no pointer events. Also re-exports `PlateSplit`, `SplitFlap`, `punch`.
+- `src/ui/seams/sound.ts`: the audio library's `sfx(cue)` and `setSound(on)`. Off by default. A
+  sequence plays its own cues, so the call sites that fire one do not call `sfx`.
 
-## 7. Primitives (`src/ui/primitives`, `primitives.css`)
+## 9. Not done
 
-`Button` (.btn), `Chip` (.chip), `.tool` (quiet text control), `Pips` / `LetteredPips` (.pip),
-`.stub`, `Scale` (.scale), `Flap` / `FlapCounter` (.flap), `Stamp` (.stamp), `Section` (.sec),
-`Tabs` (.tab), `Pool` and `DamageLine` (.pool, .dmg), `RollDisc` (.disc, in `play/`),
-`ItemCard` / `ItemFace` / `ItemMark` (.item), `Flight` (a mark travelling to where its result
-lands), `Term` / `Rich` / `TipProvider` (tooltips), `.lrow` + `.lead` (leader rows), `.field`,
-`.select`, `.seg`, `.rank`, `.rarity`, `Icon` and `Shape` (`icons.tsx`).
-
-## 8. Do and do not
-
-Do: separate with whitespace, alignment, a 2px rule above a section and hairlines between rows;
-keep resting surfaces flat; set values in tabular figures at the right edge; print the key on the
-control; show the cause next to the effect.
-
-Do not: draw boxes or card borders, round corners (only discs and pips are round), use gradients,
-glows or resting shadows, colour a static category, hide information to look minimal, rotate or
-crop type that carries a value, add a device that does not mean something.
-
-## 9. Where things come from
-
-Components read only `usePlay()` (`src/ui/view/PlayContext.tsx`), which returns a
-`PlayController` (`src/ui/view/controller.ts`): the view model (`view/types.ts`), live state,
-actions, and derived values (roll outlooks, load, defence outcomes, previews, the DM line).
-`session/session.ts` implements it today on `view/defaultView.ts`; the adapter from the real
-store and rules engine replaces those two files and nothing else. Pictures the player adds
-(portrait, item pictures) are kept in the browser's local storage (`session/images.ts`).
+- No phone layout; no docked panel at wide widths (the sheet only scales).
+- The line for the DM covers rolls, not state changes.
+- The crit sequence covers the name and the hit point numeral for most of a second. The strip (dice, follow-up keys), the attack rows and the reactions stay clear throughout.
+- The explore and social scenes use the same kit as combat but have less of their own drama.

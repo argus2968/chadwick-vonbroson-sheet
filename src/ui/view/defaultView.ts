@@ -7,6 +7,7 @@
 import type {
   AbilityKey,
   AttackView,
+  BonusPart,
   CheckCard,
   ItemView,
   PlayView,
@@ -49,6 +50,14 @@ const saveBonus: Record<AbilityKey, [bonus: number, proficient: boolean]> = {
   CHA: [8, true],
 };
 
+const PB = 3;
+const part = (label: string, value: number, term?: string): BonusPart => ({ label, value, ...(term ? { term } : {}) });
+const abil = (k: AbilityKey): BonusPart => part(`${abilityNames[k]} modifier`, scores[k][1]);
+const stone = part('Stone of Good Luck', STONE, 'stone-good-luck');
+/** Parts are listed only when they add up to the bonus the old sheet states. */
+const sum = (bonus: number, parts: BonusPart[]): { parts?: BonusPart[] } => (parts.reduce((s, p) => s + p.value, 0) === bonus ? { parts } : {});
+const saveParts = (k: AbilityKey) => sum(saveBonus[k][0], [abil(k), ...(saveBonus[k][1] ? [part('Proficiency', PB)] : []), stone, part('Blessing of Protection', 1, 'blessing-protection')]);
+
 const skillRows: [name: string, ability: AbilityKey, rank: 0 | 1 | 2, bonus: number, use: string][] = [
   ['Acrobatics', 'DEX', 1, 8, 'Balance, aerial stunts, and escaping grapples (contested vs. Athletics).'],
   ['Animal Handling', 'WIS', 0, 3, 'Calming mounts or guiding mundane beasts.'],
@@ -82,6 +91,7 @@ const skills: SkillView[] = skillRows.map(([name, ability, rank, bonus, use]) =>
     bonus,
     ability,
     skill: name,
+    ...sum(bonus, [abil(ability), ...(rank ? [part(rank === 2 ? 'Expertise: proficiency doubled' : 'Proficiency', PB * rank)] : []), stone]),
     ...(name === 'Perception' ? { advantage: 'Sentinel Shield' } : {}),
   },
 }));
@@ -102,6 +112,7 @@ const thievesTools: RollSpec = {
   kind: 'tool',
   bonus: 8,
   ability: 'DEX',
+  ...sum(8, [abil('DEX'), part('Proficiency', PB), stone]),
 };
 
 const rapierHit = (id: string, label: string): RollSpec => ({
@@ -112,11 +123,14 @@ const rapierHit = (id: string, label: string): RollSpec => ({
   ability: 'DEX',
   elvenAccuracy: true,
   attack: { range: 'melee', id },
+  ...sum(8, [abil('DEX'), part('Proficiency', PB), part('+1 Rapier', 1, 'rapier-plus-1')]),
 });
 
 const attacks: AttackView[] = [
   {
     id: 'atk-bb',
+    delivery: 'melee',
+    school: 'evocation',
     name: 'Booming Blade',
     weapon: '+1 Rapier',
     range: 'Melee, 5 ft',
@@ -124,8 +138,8 @@ const attacks: AttackView[] = [
     toHit: rapierHit('atk-bb', 'Booming Blade'),
     damage: {
       terms: [
-        { count: 1, sides: 8, kind: 'weapon', label: 'piercing' },
-        { count: 1, sides: 8, kind: 'thunder', label: 'thunder' },
+        { count: 1, sides: 8, kind: 'weapon', type: 'piercing', label: 'piercing' },
+        { count: 1, sides: 8, kind: 'thunder', type: 'thunder', label: 'thunder' },
       ],
       flat: 5,
       type: 'piercing',
@@ -135,7 +149,7 @@ const attacks: AttackView[] = [
       {
         id: 'bb-move',
         label: 'Target willingly moves 5 ft or more',
-        damage: { terms: [{ count: 2, sides: 8, kind: 'thunder', label: 'thunder', critDoubles: false }], flat: 0, type: 'thunder' },
+        damage: { terms: [{ count: 2, sides: 8, kind: 'thunder', type: 'thunder', label: 'thunder', critDoubles: false }], flat: 0, type: 'thunder' },
       },
     ],
     notes: ['Fancy Footwork: that target cannot make opportunity attacks against you this turn.'],
@@ -143,6 +157,8 @@ const attacks: AttackView[] = [
   },
   {
     id: 'atk-gfb',
+    delivery: 'melee',
+    school: 'evocation',
     name: 'Green-Flame Blade',
     weapon: '+1 Rapier',
     range: 'Melee, 5 ft',
@@ -150,8 +166,8 @@ const attacks: AttackView[] = [
     toHit: rapierHit('atk-gfb', 'Green-Flame Blade'),
     damage: {
       terms: [
-        { count: 1, sides: 8, kind: 'weapon', label: 'piercing' },
-        { count: 1, sides: 8, kind: 'fire', label: 'fire' },
+        { count: 1, sides: 8, kind: 'weapon', type: 'piercing', label: 'piercing' },
+        { count: 1, sides: 8, kind: 'fire', type: 'fire', label: 'fire' },
       ],
       flat: 5,
       type: 'piercing',
@@ -161,23 +177,26 @@ const attacks: AttackView[] = [
       {
         id: 'gfb-splash',
         label: 'Fire leaps to a second creature within 5 ft',
-        damage: { terms: [{ count: 1, sides: 8, kind: 'fire', label: 'fire', critDoubles: false }], flat: 3, type: 'fire' },
+        damage: { terms: [{ count: 1, sides: 8, kind: 'fire', type: 'fire', label: 'fire', critDoubles: false }], flat: 3, type: 'fire' },
       },
     ],
     notes: ['Fancy Footwork: that target cannot make opportunity attacks against you this turn.'],
   },
   {
     id: 'atk-ms',
+    delivery: 'spell',
+    school: 'enchantment',
     name: 'Mind Sliver',
     weapon: 'Cantrip',
     range: '60 ft',
     cost: 'action',
     save: { ability: 'INT', dc: 14, effect: 'On a failed save: the damage, and -1d4 on its next saving throw.' },
-    damage: { terms: [{ count: 2, sides: 6, kind: 'psychic', label: 'psychic', critDoubles: false }], flat: 0, type: 'psychic' },
+    damage: { terms: [{ count: 2, sides: 6, kind: 'psychic', type: 'psychic', label: 'psychic', critDoubles: false }], flat: 0, type: 'psychic' },
     notes: ['Verbal component only.'],
   },
   {
     id: 'atk-bow',
+    delivery: 'ranged',
     name: 'Longbow',
     weapon: 'Silvered arrows',
     range: 'Ranged, 150 / 600 ft',
@@ -189,9 +208,10 @@ const attacks: AttackView[] = [
       bonus: 7,
       ability: 'DEX',
       elvenAccuracy: true,
+      ...sum(7, [abil('DEX'), part('Proficiency', PB)]),
       attack: { range: 'ranged', id: 'atk-bow' },
     },
-    damage: { terms: [{ count: 1, sides: 8, kind: 'weapon', label: 'piercing' }], flat: 4, type: 'piercing' },
+    damage: { terms: [{ count: 1, sides: 8, kind: 'weapon', type: 'piercing', label: 'piercing' }], flat: 4, type: 'piercing' },
     sneak: { dice: 3, rule: 'ranged' },
     notes: ['Two-handed: doff the Sentinel Shield first (1 action).'],
     term: 'longbow-steady',
@@ -199,6 +219,7 @@ const attacks: AttackView[] = [
   },
   {
     id: 'atk-dag',
+    delivery: 'thrown',
     name: 'Silvered Dagger',
     weapon: 'Thrown',
     range: 'Thrown, 20 / 60 ft',
@@ -210,15 +231,18 @@ const attacks: AttackView[] = [
       bonus: 7,
       ability: 'DEX',
       elvenAccuracy: true,
+      ...sum(7, [abil('DEX'), part('Proficiency', PB)]),
       attack: { range: 'ranged', id: 'atk-dag' },
     },
-    damage: { terms: [{ count: 1, sides: 4, kind: 'weapon', label: 'piercing' }], flat: 4, type: 'piercing' },
+    damage: { terms: [{ count: 1, sides: 4, kind: 'weapon', type: 'piercing', label: 'piercing' }], flat: 4, type: 'piercing' },
     sneak: { dice: 3, rule: 'ranged' },
     notes: ['One-handed: the shield stays on. No disadvantage underwater.'],
     where: 'In the Bag of Holding',
   },
   {
     id: 'atk-oa',
+    delivery: 'melee',
+    school: 'evocation',
     name: 'Opportunity attack: Booming Blade',
     weapon: '+1 Rapier',
     range: 'Melee, 5 ft',
@@ -226,8 +250,8 @@ const attacks: AttackView[] = [
     toHit: rapierHit('atk-oa', 'Opportunity attack: Booming Blade'),
     damage: {
       terms: [
-        { count: 1, sides: 8, kind: 'weapon', label: 'piercing' },
-        { count: 1, sides: 8, kind: 'thunder', label: 'thunder' },
+        { count: 1, sides: 8, kind: 'weapon', type: 'piercing', label: 'piercing' },
+        { count: 1, sides: 8, kind: 'thunder', type: 'thunder', label: 'thunder' },
       ],
       flat: 5,
       type: 'piercing',
@@ -237,7 +261,7 @@ const attacks: AttackView[] = [
       {
         id: 'oa-move',
         label: 'Target keeps moving 5 ft or more',
-        damage: { terms: [{ count: 2, sides: 8, kind: 'thunder', label: 'thunder', critDoubles: false }], flat: 0, type: 'thunder' },
+        damage: { terms: [{ count: 2, sides: 8, kind: 'thunder', type: 'thunder', label: 'thunder', critDoubles: false }], flat: 0, type: 'thunder' },
       },
     ],
     notes: ['War Caster: a spell in place of the opportunity attack. Sneak Attack is once per turn, so it applies again off your turn.'],
@@ -246,42 +270,42 @@ const attacks: AttackView[] = [
 
 const states: StateCatalog = {
   conditions: [
-    { id: 'surprised', valence: 'harm', name: 'Surprised', effect: 'Cannot move or take actions or reactions on round 1 until your first turn ends (PHB p. 189).' },
-    { id: 'prone', valence: 'harm', name: 'Prone', effect: 'Half speed to stand. Disadvantage on your attacks; melee within 5 ft has advantage against you; ranged beyond 5 ft has disadvantage.' },
-    { id: 'frightened', valence: 'harm', name: 'Frightened', effect: 'Disadvantage on ability checks and attack rolls while the source of fear is visible; cannot willingly move closer.' },
-    { id: 'poisoned', valence: 'harm', name: 'Poisoned', effect: 'Disadvantage on attack rolls and ability checks. Blocks Sneak Attack unless cancelled by advantage.' },
-    { id: 'restrained', valence: 'harm', name: 'Restrained', effect: 'Speed 0; advantage against you (suppresses the Cloak); disadvantage on attacks and Dexterity saves.' },
-    { id: 'blinded', valence: 'harm', name: 'Blinded', effect: 'Within 10 ft, Blind Fighting ignores it. Beyond 10 ft: disadvantage on attacks and advantage against you.' },
-    { id: 'invisible', valence: 'favour', name: 'Invisible', effect: 'Unseen: attacks against you have disadvantage; your attacks have advantage (3d20 with Elven Accuracy).' },
-    { id: 'grappled', valence: 'harm', name: 'Grappled', effect: 'Speed 0 (suppresses the Cloak of Displacement). Escape with an action (Acrobatics) or the Raven Queen teleport.' },
-    { id: 'charmed', valence: 'harm', name: 'Charmed', effect: 'Cannot attack the charmer or target it with harmful abilities; it has advantage on social checks against you. Fey Ancestry: advantage on saves against being charmed.' },
-    { id: 'deafened', valence: 'harm', name: 'Deafened', effect: 'Cannot hear; automatically fails checks that require hearing.' },
-    { id: 'incapacitated', valence: 'harm', name: 'Incapacitated', effect: 'Cannot take actions or reactions. Drops concentration (PHB p. 203) and suppresses the Cloak of Displacement (DMG p. 158).' },
-    { id: 'paralyzed', valence: 'harm', name: 'Paralyzed', effect: 'Incapacitated, speed 0, automatically fails Strength and Dexterity saves, advantage against you, hits within 5 ft are critical hits.' },
-    { id: 'stunned', valence: 'harm', name: 'Stunned', effect: 'Incapacitated, speed 0, automatically fails Strength and Dexterity saves, advantage against you.' },
-    { id: 'petrified', valence: 'harm', name: 'Petrified', effect: 'Turned to stone (weight x10, no flight), incapacitated, speed 0, automatically fails Strength and Dexterity saves, resistance to all damage.' },
-    { id: 'unconscious', valence: 'harm', name: 'Unconscious', effect: 'Incapacitated, prone, speed 0, drops held items, automatically fails Strength and Dexterity saves, hits within 5 ft are critical hits.' },
+    { id: 'surprised', tag: 'surprised', valence: 'harm', name: 'Surprised', effect: 'Cannot move or take actions or reactions on round 1 until your first turn ends (PHB p. 189).' },
+    { id: 'prone', tag: 'prone', valence: 'harm', name: 'Prone', effect: 'Half speed to stand. Disadvantage on your attacks; melee within 5 ft has advantage against you; ranged beyond 5 ft has disadvantage.' },
+    { id: 'frightened', tag: 'frightened', valence: 'harm', name: 'Frightened', effect: 'Disadvantage on ability checks and attack rolls while the source of fear is visible; cannot willingly move closer.' },
+    { id: 'poisoned', tag: 'poisoned', valence: 'harm', name: 'Poisoned', effect: 'Disadvantage on attack rolls and ability checks. Blocks Sneak Attack unless cancelled by advantage.' },
+    { id: 'restrained', tag: 'restrained', valence: 'harm', name: 'Restrained', effect: 'Speed 0; advantage against you (suppresses the Cloak); disadvantage on attacks and Dexterity saves.' },
+    { id: 'blinded', tag: 'blinded', valence: 'harm', name: 'Blinded', effect: 'Within 10 ft, Blind Fighting ignores it. Beyond 10 ft: disadvantage on attacks and advantage against you.' },
+    { id: 'invisible', tag: 'invisible', valence: 'favour', name: 'Invisible', effect: 'Unseen: attacks against you have disadvantage; your attacks have advantage (3d20 with Elven Accuracy).' },
+    { id: 'grappled', tag: 'grappled', valence: 'harm', name: 'Grappled', effect: 'Speed 0 (suppresses the Cloak of Displacement). Escape with an action (Acrobatics) or the Raven Queen teleport.' },
+    { id: 'charmed', tag: 'charmed', valence: 'harm', name: 'Charmed', effect: 'Cannot attack the charmer or target it with harmful abilities; it has advantage on social checks against you. Fey Ancestry: advantage on saves against being charmed.' },
+    { id: 'deafened', tag: 'deafened', valence: 'harm', name: 'Deafened', effect: 'Cannot hear; automatically fails checks that require hearing.' },
+    { id: 'incapacitated', tag: 'incapacitated', valence: 'harm', name: 'Incapacitated', effect: 'Cannot take actions or reactions. Drops concentration (PHB p. 203) and suppresses the Cloak of Displacement (DMG p. 158).' },
+    { id: 'paralyzed', tag: 'paralyzed', valence: 'harm', name: 'Paralyzed', effect: 'Incapacitated, speed 0, automatically fails Strength and Dexterity saves, advantage against you, hits within 5 ft are critical hits.' },
+    { id: 'stunned', tag: 'stunned', valence: 'harm', name: 'Stunned', effect: 'Incapacitated, speed 0, automatically fails Strength and Dexterity saves, advantage against you.' },
+    { id: 'petrified', tag: 'petrified', valence: 'harm', name: 'Petrified', effect: 'Turned to stone (weight x10, no flight), incapacitated, speed 0, automatically fails Strength and Dexterity saves, resistance to all damage.' },
+    { id: 'unconscious', tag: 'unconscious', valence: 'harm', name: 'Unconscious', effect: 'Incapacitated, prone, speed 0, drops held items, automatically fails Strength and Dexterity saves, hits within 5 ft are critical hits.' },
   ],
   self: [
-    { id: 'hidden', valence: 'favour', name: 'Hidden', effect: 'Unseen attacker (PHB p. 194): advantage on your next attack, which then reveals you. Unseen foes attack you with disadvantage.' },
-    { id: 'steady-aim', valence: 'favour', name: 'Steady Aim', effect: 'Bonus action, no movement before or after (TCoE p. 62): speed 0 this turn and advantage on your next attack.' },
-    { id: 'dodging', valence: 'favour', name: 'Dodging', effect: 'Dodge action (PHB p. 192): visible attackers have disadvantage against you; advantage on Dexterity saves until your next turn.' },
-    { id: 'lightly-obs', valence: 'harm', short: 'Lightly obscured', name: 'Lightly obscured', effect: 'Dim light, thin fog (PHB p. 183): disadvantage on sight Perception, which cancels the Sentinel Shield advantage (-5 passive) beyond 10 ft blindsight.' },
-    { id: 'heavy-fog', valence: 'favour', short: 'Dark within 10 ft', name: 'Darkness or fog within 10 ft', effect: 'Heavily obscured (PHB p. 183): with 10 ft blindsight you see foes within 10 ft while they are blind: advantage on melee attacks.' },
-    { id: 'heavy-obsc-far', short: 'Dark beyond 10 ft', name: 'Darkness or fog beyond 10 ft', effect: 'Heavily obscured past blindsight (PHB p. 183): both sides unseen; advantage and disadvantage cancel to 1d20.' },
-    { id: 'mounted', name: 'Mounted', effect: 'Mounted combat (PHB p. 198): riding the Pegasus (fly 90 ft, controlled mount). Shield and Absorb Elements cast on yourself also affect the mount.' },
-    { id: 'squeezing', valence: 'harm', name: 'Squeezing', effect: 'Squeezing (PHB p. 192): double movement cost; disadvantage on attack rolls and Dexterity saves; attacks against you have advantage.' },
-    { id: 'silence', name: 'Silence', effect: 'Silence (PHB p. 275): immune to thunder; no verbal spells. Ring of Spell Storing spells and Absorb Elements still work.' },
-    { id: 'underwater', valence: 'harm', name: 'Underwater', effect: 'Underwater combat (PHB p. 198): rapier and longbow attack with disadvantage; the dagger does not.' },
-    { id: 'oil-fom', valence: 'favour', name: 'Oil of Slipperiness', effect: 'Freedom of Movement for 8 hours (DMG p. 184): cannot be paralyzed or restrained by magic, no underwater attack penalties.' },
+    { id: 'hidden', lead: true, tag: 'unseen', valence: 'favour', name: 'Hidden', effect: 'Unseen attacker (PHB p. 194): advantage on your next attack, which then reveals you. Unseen foes attack you with disadvantage.' },
+    { id: 'steady-aim', lead: true, tag: 'aim', valence: 'favour', name: 'Steady Aim', effect: 'Bonus action, no movement before or after (TCoE p. 62): speed 0 this turn and advantage on your next attack.' },
+    { id: 'dodging', lead: true, tag: 'dodge', valence: 'favour', name: 'Dodging', effect: 'Dodge action (PHB p. 192): visible attackers have disadvantage against you; advantage on Dexterity saves until your next turn.' },
+    { id: 'lightly-obs', tag: 'obscured', valence: 'harm', short: 'Lightly obscured', name: 'Lightly obscured', effect: 'Dim light, thin fog (PHB p. 183): disadvantage on sight Perception, which cancels the Sentinel Shield advantage (-5 passive) beyond 10 ft blindsight.' },
+    { id: 'heavy-fog', tag: 'darkness-near', valence: 'favour', short: 'Dark within 10 ft', name: 'Darkness or fog within 10 ft', effect: 'Heavily obscured (PHB p. 183): with 10 ft blindsight you see foes within 10 ft while they are blind: advantage on melee attacks.' },
+    { id: 'heavy-obsc-far', tag: 'darkness-far', short: 'Dark beyond 10 ft', name: 'Darkness or fog beyond 10 ft', effect: 'Heavily obscured past blindsight (PHB p. 183): both sides unseen; advantage and disadvantage cancel to 1d20.' },
+    { id: 'mounted', tag: 'mounted', name: 'Mounted', effect: 'Mounted combat (PHB p. 198): riding the Pegasus (fly 90 ft, controlled mount). Shield and Absorb Elements cast on yourself also affect the mount.' },
+    { id: 'squeezing', tag: 'squeeze', valence: 'harm', name: 'Squeezing', effect: 'Squeezing (PHB p. 192): double movement cost; disadvantage on attack rolls and Dexterity saves; attacks against you have advantage.' },
+    { id: 'silence', tag: 'silence', name: 'Silence', effect: 'Silence (PHB p. 275): immune to thunder; no verbal spells. Ring of Spell Storing spells and Absorb Elements still work.' },
+    { id: 'underwater', tag: 'underwater', valence: 'harm', name: 'Underwater', effect: 'Underwater combat (PHB p. 198): rapier and longbow attack with disadvantage; the dagger does not.' },
+    { id: 'oil-fom', tag: 'freedom', valence: 'favour', name: 'Oil of Slipperiness', effect: 'Freedom of Movement for 8 hours (DMG p. 184): cannot be paralyzed or restrained by magic, no underwater attack penalties.' },
   ],
   target: [
-    { id: 'target-adv', valence: 'favour', short: 'Grants advantage', name: 'Target grants advantage', effect: 'The target is blinded, restrained, paralyzed, stunned, or otherwise gives you advantage on attacks.' },
-    { id: 'target-prone-near', valence: 'favour', short: 'Prone within 5 ft', name: 'Target prone within 5 ft', effect: 'Prone target within 5 ft (PHB p. 292): advantage on your melee attacks.' },
-    { id: 'target-prone-far', valence: 'harm', short: 'Prone beyond 5 ft', name: 'Target prone beyond 5 ft', effect: 'Prone target beyond 5 ft (PHB p. 292): disadvantage on your ranged attacks.' },
-    { id: 'ally-5ft', valence: 'favour', short: 'Ally within 5 ft', name: 'Ally within 5 ft of target', effect: 'A non-incapacitated ally within 5 ft of the target (PHB p. 96): enables Sneak Attack, provided you do not have disadvantage.' },
-    { id: 'crowded-melee', valence: 'harm', short: 'Crowded', name: 'Another creature within 5 ft of you', effect: 'Rakish Audacity (XGtE p. 47) needs no other creature within 5 ft of you: Sneak Attack then needs advantage or an ally.' },
-    { id: 'long-range', valence: 'harm', name: 'Long range', effect: 'Beyond normal range (PHB p. 147): longbow 151 to 600 ft, dagger 21 to 60 ft: disadvantage.' },
+    { id: 'target-adv', lead: true, tag: 'target', valence: 'favour', short: 'Grants advantage', name: 'Target grants advantage', effect: 'The target is blinded, restrained, paralyzed, stunned, or otherwise gives you advantage on attacks.' },
+    { id: 'target-prone-near', tag: 'prone', valence: 'favour', short: 'Prone within 5 ft', name: 'Target prone within 5 ft', effect: 'Prone target within 5 ft (PHB p. 292): advantage on your melee attacks.' },
+    { id: 'target-prone-far', tag: 'prone-far', valence: 'harm', short: 'Prone beyond 5 ft', name: 'Target prone beyond 5 ft', effect: 'Prone target beyond 5 ft (PHB p. 292): disadvantage on your ranged attacks.' },
+    { id: 'ally-5ft', lead: true, tag: 'ally', valence: 'favour', short: 'Ally within 5 ft', name: 'Ally within 5 ft of target', effect: 'A non-incapacitated ally within 5 ft of the target (PHB p. 96): enables Sneak Attack, provided you do not have disadvantage.' },
+    { id: 'crowded-melee', lead: true, tag: 'crowd', valence: 'harm', short: 'Crowded', name: 'Another creature within 5 ft of you', effect: 'Rakish Audacity (XGtE p. 47) needs no other creature within 5 ft of you: Sneak Attack then needs advantage or an ally.' },
+    { id: 'long-range', tag: 'long-range', valence: 'harm', name: 'Long range', effect: 'Beyond normal range (PHB p. 147): longbow 151 to 600 ft, dagger 21 to 60 ft: disadvantage.' },
   ],
 };
 
@@ -367,7 +391,7 @@ export const defaultView: PlayView = {
     ],
     shieldSpellBonus: 5,
     cloak: { name: 'Cloak of Displacement', term: 'cloak-displacement' },
-    initiative: { id: 'initiative', label: 'Initiative', kind: 'initiative', bonus: 8, ability: 'DEX', advantage: 'Sentinel Shield' },
+    initiative: { id: 'initiative', label: 'Initiative', kind: 'initiative', bonus: 8, ability: 'DEX', advantage: 'Sentinel Shield', ...sum(8, [abil('DEX'), part('Rakish Audacity: Charisma modifier', scores.CHA[1]), stone]) },
     proficiencyBonus: 3,
     passives: [
       { label: 'Perception', value: 24 },
@@ -375,9 +399,9 @@ export const defaultView: PlayView = {
       { label: 'Investigation', value: 14 },
     ],
     moveModes: [
-      { id: 'foot', name: 'On foot', speed: '30 ft', note: 'Walking' },
-      { id: 'boots', name: 'Shadow-Step Boots', speed: 'Fly 30 ft', note: 'Hover' },
-      { id: 'pegasus', name: 'Pegasus', speed: 'Fly 90 ft', note: 'Mounted' },
+      { id: 'foot', type: 'walk', name: 'On foot', speed: '30 ft', note: 'Walking' },
+      { id: 'boots', type: 'fly', name: 'Shadow-Step Boots', speed: 'Fly 30 ft', note: 'Hover' },
+      { id: 'pegasus', type: 'fly', name: 'Pegasus', speed: 'Fly 90 ft', note: 'Mounted' },
     ],
     moveMode: 'boots',
     spellSaveDc: 14,
@@ -390,7 +414,7 @@ export const defaultView: PlayView = {
       { id: 'pass-without-trace', name: 'Pass without Trace' },
       { id: 'ring', name: 'Ring spell' },
     ],
-    concentrationSave: { id: 'save:concentration', label: 'Concentration save', kind: 'save', bonus: saveBonus.CON[0], ability: 'CON', advantage: 'War Caster' },
+    concentrationSave: { id: 'save:concentration', label: 'Concentration save', kind: 'save', bonus: saveBonus.CON[0], ability: 'CON', advantage: 'War Caster', ...saveParts('CON') },
     senses: [
       { name: 'Blindsight', range: '10 ft', source: 'Blind Fighting' },
       { name: 'Darkvision', range: '60 ft', source: 'Shadar-kai' },
@@ -431,20 +455,20 @@ export const defaultView: PlayView = {
     name: abilityNames[key],
     score: scores[key][0],
     mod: scores[key][1],
-    roll: { id: `check:${key}`, label: `${abilityNames[key]} check`, kind: 'check', bonus: scores[key][1] + STONE, ability: key },
+    roll: { id: `check:${key}`, label: `${abilityNames[key]} check`, kind: 'check', bonus: scores[key][1] + STONE, ability: key, parts: [abil(key), stone] },
   })),
   saves: (Object.keys(saveBonus) as AbilityKey[]).map((key) => ({
     key,
     name: abilityNames[key],
     proficient: saveBonus[key][1],
-    roll: { id: `save:${key}`, label: `${abilityNames[key]} save`, kind: 'save', bonus: saveBonus[key][0], ability: key },
+    roll: { id: `save:${key}`, label: `${abilityNames[key]} save`, kind: 'save', bonus: saveBonus[key][0], ability: key, ...saveParts(key) },
   })),
   saveNotes: ['Advantage on Constitution saves for concentration (War Caster)', 'Advantage against being charmed (Fey Ancestry)'],
   skills,
   tools: [
     { name: "Thieves' tools", note: 'Proficient', roll: thievesTools },
-    { name: 'Herbalism kit', note: 'Trance, today', roll: { id: 'tool:herbalism-kit', label: 'Herbalism kit', kind: 'tool', bonus: 6, ability: 'WIS' } },
-    { name: "Poisoner's kit", note: 'Trance, today', roll: { id: 'tool:poisoners-kit', label: "Poisoner's kit", kind: 'tool', bonus: 6, ability: 'WIS' } },
+    { name: 'Herbalism kit', note: 'Trance', roll: { id: 'tool:herbalism-kit', label: 'Herbalism kit', kind: 'tool', bonus: 6, ability: 'WIS', ...sum(6, [abil('WIS'), part('Proficiency', PB), stone]) } },
+    { name: "Poisoner's kit", note: 'Trance', roll: { id: 'tool:poisoners-kit', label: "Poisoner's kit", kind: 'tool', bonus: 6, ability: 'WIS', ...sum(6, [abil('WIS'), part('Proficiency', PB), stone]) } },
   ],
   attacks,
   bonusActions: [
@@ -457,6 +481,7 @@ export const defaultView: PlayView = {
     {
       id: 'shield',
       name: 'Shield',
+      school: 'abjuration',
       effect: '+5 AC until your next turn (AC 26). No damage from Magic Missile.',
       term: 'shield-spell',
       sources: [
@@ -469,6 +494,7 @@ export const defaultView: PlayView = {
     {
       id: 'absorb-elements',
       name: 'Absorb Elements',
+      school: 'abjuration',
       effect: 'Resistance to acid, cold, fire, lightning or thunder until your next turn. +1d6 on your next melee hit.',
       term: 'absorb-elements',
       sources: [
@@ -479,7 +505,7 @@ export const defaultView: PlayView = {
     },
     { id: 'war-caster-oa', name: 'Opportunity attack', effect: 'A creature leaves your reach: cast Booming Blade at it (War Caster).', attackId: 'atk-oa' },
   ],
-  // Each line restates a fact carried elsewhere in this file or in the rule cards (tooltips/terms.ts).
+  // Each line restates a fact carried elsewhere in this file or in the rule cards (tooltips/rules.ts).
   features: [
     { name: 'Sneak Attack', brief: '3d6, once per turn', source: 'Rogue', term: 'sneak-attack' },
     { name: 'Rakish Audacity', brief: 'Sneak Attack alone in melee', source: 'Swashbuckler', term: 'sneak-attack' },

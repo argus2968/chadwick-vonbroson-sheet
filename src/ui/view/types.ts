@@ -10,6 +10,19 @@ export type Rarity = 'common' | 'uncommon' | 'rare';
 export type Recharge = 'short rest' | 'long rest' | 'dawn' | 'sunset' | 'manual';
 export type DamageKind = 'weapon' | 'thunder' | 'fire' | 'psychic' | 'sneak' | 'healing';
 
+/** Universal 5e tags. Marks, impact motifs and reactive states key on these, never on a character's names. */
+export type DamageType = 'acid' | 'bludgeoning' | 'cold' | 'fire' | 'force' | 'lightning' | 'necrotic' | 'piercing' | 'poison' | 'psychic' | 'radiant' | 'slashing' | 'thunder';
+export type School = 'abjuration' | 'conjuration' | 'divination' | 'enchantment' | 'evocation' | 'illusion' | 'necromancy' | 'transmutation';
+export type Delivery = 'melee' | 'ranged' | 'thrown' | 'spell';
+export type MoveType = 'walk' | 'fly' | 'swim' | 'climb' | 'burrow';
+
+/** One term of a bonus, e.g. "Stone of Good Luck +1". */
+export interface BonusPart {
+  label: string;
+  value: number;
+  term?: string;
+}
+
 /** Anything that rolls a d20. */
 export interface RollSpec {
   id: string;
@@ -24,12 +37,16 @@ export interface RollSpec {
   /** Standing source of advantage on this roll, e.g. "Sentinel Shield". */
   advantage?: string;
   attack?: { range: 'melee' | 'ranged'; id: string };
+  /** What the bonus is made of, when the parts are known. They add up to `bonus`. */
+  parts?: BonusPart[];
 }
 
 export interface DiceTerm {
   count: number;
   sides: number;
   kind: DamageKind;
+  /** The 5e damage type of these dice. Left out for healing. */
+  type?: DamageType;
   /** Shown on the token and in the breakdown, e.g. "thunder". */
   label: string;
   /** False for dice that never double on a critical hit. */
@@ -57,6 +74,7 @@ export interface Identity {
 
 export interface MoveMode {
   id: 'foot' | 'boots' | 'pegasus';
+  type: MoveType;
   name: string;
   speed: string;
   note: string;
@@ -93,9 +111,13 @@ export interface Vitals {
 
 export interface StateDef {
   id: string;
+  /** Mark tag: a 5e condition name or a situation key in the mark registry. */
+  tag: string;
   name: string;
   /** A shorter name for the situation matrix, where the group heading already says whose state it is. */
   short?: string;
+  /** Used in most fights: set larger on the rail. */
+  lead?: boolean;
   /** Whether the state helps or hurts the character. Left out when it does neither. */
   valence?: 'favour' | 'harm';
   effect: string;
@@ -160,6 +182,8 @@ export interface AttackView {
   weapon: string;
   range: string;
   cost: Cost;
+  delivery: Delivery;
+  school?: School;
   toHit?: RollSpec;
   save?: { ability: AbilityKey; dc: number; effect: string };
   damage: DamageSpec;
@@ -197,6 +221,7 @@ export interface ReactionView {
   name: string;
   effect: string;
   term?: string;
+  school?: School;
   sources?: SpellSource[];
   attackId?: string;
 }

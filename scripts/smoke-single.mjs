@@ -18,13 +18,14 @@ page.on('request', (r) => /^https?:/.test(r.url()) && external.push(r.url()));
 
 await page.goto(pathToFileURL(file).href, { waitUntil: 'load' });
 await page.waitForTimeout(600);
-const text = await page.evaluate(() => document.body.innerText);
+// The sheet sets names in capitals with CSS, so compare without case.
+const text = (await page.evaluate(() => document.body.innerText)).toLowerCase();
 const checks = {
-  name: text.includes('Chadwick VonBroson'),
-  hp: /70\s*\/\s*70/.test(text.replace(/\n/g, ' ')),
+  name: text.includes('chadwick vonbroson'),
+  hp: await page.evaluate(() => [...document.querySelectorAll('[role="img"][aria-label]')].some((e) => e.getAttribute('aria-label') === '70')) && text.includes('/70'),
   ac: text.includes('21'),
-  attacks: ['Booming Blade', 'Green-Flame Blade', 'Mind Sliver', 'Longbow', 'Silvered Dagger'].every((a) => text.includes(a)),
-  skills: ['Stealth', 'Perception', 'Persuasion', 'Sleight of Hand'].every((s) => text.includes(s)),
+  attacks: ['booming blade', 'green-flame blade', 'mind sliver', 'longbow', 'silvered dagger'].every((a) => text.includes(a)),
+  skills: ['stealth', 'perception', 'persuasion', 'sleight of hand'].every((s) => text.includes(s)),
   theme: await page.evaluate(() => document.documentElement.dataset.theme),
   fontsLoaded: await page.evaluate(() => document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family).filter((v, i, a) => a.indexOf(v) === i))),
 };
@@ -37,7 +38,8 @@ await page.waitForTimeout(250);
 const searchTop = await page.evaluate(() => document.querySelector('[cmdk-item][data-selected="true"], [cmdk-item][aria-selected="true"]')?.textContent?.trim().slice(0, 60) ?? null);
 await page.keyboard.press('Enter');
 await page.waitForTimeout(900);
-const afterRoll = await page.evaluate(() => document.body.innerText.split('\n').slice(0, 4).join(' | '));
+await page.waitForTimeout(1200);
+const afterRoll = await page.evaluate(() => document.body.innerText.split('\n').filter((l) => /\[roll\]|stealth:/i.test(l)).slice(-3).join(' | '));
 
 // inventory panel on its key, then close
 await page.keyboard.press('Escape');

@@ -1,7 +1,8 @@
 /**
  * Local play session on top of defaultView: enough state and rules for the screens to behave
  * truthfully (real dice, the legacy advantage and Sneak Attack rules, hit points, pools, item
- * moves, and previews of all of these). Nothing is persisted. The real store and engine replace
+ * moves, and previews of all of these). The live state is kept in localStorage under its own key
+ * (PLAY_KEY) so a reload loses nothing. The real store and engine replace
  * this file behind usePlay(); components never import it for rules.
  */
 import { create } from 'zustand';
@@ -38,12 +39,11 @@ let seq = 0;
 const next = () => ++seq;
 
 function initialLive(): LiveState {
-  const wide = typeof window !== 'undefined' && window.innerWidth >= 2100;
   return {
     theme: 'paper',
     tab: 'combat',
-    panel: wide ? 'inventory' : null,
-    pinned: wide,
+    panel: null,
+    pinned: false,
     pickerOpen: false,
     searchOpen: false,
     rollMode: 'normal',
@@ -87,7 +87,7 @@ const pushLog = (log: LogLine[], text: string, tone?: LogLine['tone']): LogLine[
 function rollAmount(spec: DamageSpec, opts: { crit: boolean; extra?: DiceGroup[] }): { groups: DiceGroup[]; total: number } {
   const groups: DiceGroup[] = spec.terms.map((t) => {
     const doubled = opts.crit && t.critDoubles !== false;
-    return { label: t.label, kind: t.kind, sides: t.sides, dice: rollDice(doubled ? t.count * 2 : t.count, t.sides), ...(opts.crit ? { doubled } : {}) };
+    return { label: t.label, kind: t.kind, ...(t.type ? { type: t.type } : {}), sides: t.sides, dice: rollDice(doubled ? t.count * 2 : t.count, t.sides), ...(opts.crit ? { doubled } : {}) };
   });
   if (opts.extra) groups.push(...opts.extra);
   const total = groups.reduce((sum, g) => sum + g.dice.reduce((a, b) => a + b, 0), 0) + spec.flat;
@@ -98,9 +98,13 @@ function rollAmount(spec: DamageSpec, opts: { crit: boolean; extra?: DiceGroup[]
 function dmLine(r: RollResult): string {
   if (r.kind === 'd20') {
     const pool = r.outlook.pool === 1 ? '1d20' : `${r.outlook.pool}d20${r.outlook.mode === 'dis' ? ' keep lowest' : ' keep highest'}`;
-    const dice = r.dice.map((d) => (d === r.kept ? `[${d}]` : String(d))).join(' ');
-    const boosts = (r.boosts ?? []).map((b) => ` + ${b.name} ${b.dice.join(',')}`).join('');
-    return `[ROLL] ${r.title}: ${r.total} (${pool}: ${dice} ${signed(r.bonus).replace('−', '-')}${boosts}${r.nat20 ? ', natural 20' : ''}${r.nat1 ? ', natural 1' : ''})`;
+    // exactly one die is bracketed: the one that counts
+    const at = r.dice.indexOf(r.kept);
+    const dice = r.dice.map((d, i) => (i === at ? `[${d}]` : String(d))).join(' ');
+    const boosts = (r.boosts ?? [])
+      .map((b) => (b.kind === 'extra-d20' ? `, ${b.name} d20: ${b.dice.map((d) => (at < 0 && d === r.kept ? `[${d}]` : String(d))).join(' ')}` : `, ${b.name} +${b.dice.reduce((a, d) => a + d, 0)} (${b.dice.join('+')})`))
+      .join('');
+    return `[ROLL] ${r.title}: ${r.total} (${pool}: ${dice}${boosts}, ${signed(r.bonus).replace('−', '-')}${r.nat20 ? ', natural 20' : ''}${r.nat1 ? ', natural 1' : ''})`;
   }
   const parts = r.groups.map((g) => `${g.dice.length}d${g.sides}[${g.dice.join(',')}] ${g.label}`).join(' + ');
   return `[ROLL] ${r.title}: ${r.total}${r.kind === 'damage' ? ' damage' : ''} (${parts}${r.flat ? ` + ${r.flat}` : ''}${r.crit ? ', critical hit' : ''})`;
@@ -143,8 +147,47 @@ function afterDamage(s: Pick<LiveState, 'hp' | 'tempHp' | 'ward' | 'concentratio
   return { hp, tempHp: s.tempHp - fromTemp, wardSpent, concentrationDc: s.concentration ? Math.max(10, Math.floor(amount / 2)) : null };
 }
 
+// ---- undo: every change to the character is remembered; view state (tabs, panels, rolls) is not
+const GAME_KEYS = ['hp', 'tempHp', 'ward', 'pools', 'ringStored', 'hitDice', 'economy', 'conditions', 'states', 'targetStates', 'shieldUp', 'cloakOn', 'cloakOffBy', 'resistAll', 'moveMode', 'concentration', 'concentrationDc', 'inspiration', 'cover', 'exhaustion', 'items'] as const;
+/** Undo also puts the outcome stage back: the roll that was showing, its attack and its DM lines. */
+const UNDO_KEYS = [...GAME_KEYS, 'lastRoll', 'lastAttack', 'dmLines'] as const;
+type Game = Pick<LiveState, (typeof UNDO_KEYS)[number]>;
+const past: Game[] = [];
+
+// ---- persistence: the stand-in's live state survives a reload
+const PLAY_KEY = 'sheet.play.v2';
+const SAVE_KEYS = [...UNDO_KEYS, 'theme', 'tab', 'autoCopy', 'log', 'copiedSeq'] as const;
+function loadSaved(): Partial<LiveState> {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(PLAY_KEY);
+    if (!raw) return {};
+    const v = JSON.parse(raw) as { v?: number; state?: Partial<LiveState> };
+    if (v.v !== 2 || !v.state || typeof v.state !== 'object') return {};
+    const st = v.state;
+    seq = Math.max(seq, st.lastRoll?.seq ?? 0, ...(st.log ?? []).map((l) => l.seq));
+    return Object.fromEntries(SAVE_KEYS.filter((k) => st[k] !== undefined).map((k) => [k, st[k]])) as Partial<LiveState>;
+  } catch {
+    return {};
+  }
+}
+let saveQueued = false;
+function queueSave() {
+  if (saveQueued) return;
+  saveQueued = true;
+  queueMicrotask(() => {
+    saveQueued = false;
+    try {
+      const s = useSession.getState();
+      localStorage.setItem(PLAY_KEY, JSON.stringify({ v: 2, state: Object.fromEntries(SAVE_KEYS.map((k) => [k, s[k]])) }));
+    } catch {
+      /* storage unavailable: the session lasts for this visit */
+    }
+  });
+}
+
 export const useSession = create<Store>()((set, get) => ({
   ...initialLive(),
+  ...loadSaved(),
 
   setTheme: (theme) => set({ theme }),
   setTab: (tab) => set({ tab }),
@@ -202,7 +245,7 @@ export const useSession = create<Store>()((set, get) => ({
     const sneak = sneakFor(s, attack, outlook);
     const extra: DiceGroup[] = [];
     if (attack.sneak && sneak?.applies) {
-      extra.push({ label: 'Sneak Attack', kind: 'sneak', sides: 6, dice: rollDice(attack.sneak.dice * (crit ? 2 : 1), 6), ...(crit ? { doubled: true } : {}) });
+      extra.push({ label: 'Sneak Attack', kind: 'sneak', ...(attack.damage.terms[0]?.type ? { type: attack.damage.terms[0].type } : {}), sides: 6, dice: rollDice(attack.sneak.dice * (crit ? 2 : 1), 6), ...(crit ? { doubled: true } : {}) });
     }
     const { groups, total } = rollAmount(attack.damage, { crit, extra });
     const result: AmountResult = { kind: 'damage', seq: next(), title: `${attack.name}: damage`, groups, flat: attack.damage.flat, total, crit, type: attack.damage.type, attackId };
@@ -245,7 +288,7 @@ export const useSession = create<Store>()((set, get) => ({
     const g = past.pop();
     if (!g) return;
     undoing = true;
-    set((s) => ({ ...g, undoDepth: past.length, preview: null, log: pushLog(s.log, 'Undo', 'state') }));
+    set((s) => ({ ...g, undoDepth: past.length, preview: null, copiedSeq: null, log: pushLog(s.log, 'Undo', 'state') }));
     undoing = false;
   },
 
@@ -327,7 +370,12 @@ export const useSession = create<Store>()((set, get) => ({
   setPool: (id, value) => {
     const pool = view.pools.find((p) => p.id === id);
     if (!pool) return;
-    set((s) => ({ pools: { ...s.pools, [id]: Math.max(0, Math.min(pool.max, value)) } }));
+    set((s) => {
+      const v = Math.max(0, Math.min(pool.max, value));
+      const was = s.pools[id] ?? 0;
+      if (v === was) return s;
+      return { pools: { ...s.pools, [id]: v }, log: pushLog(s.log, `${pool.name}: ${v < was ? 'spent' : 'restored'} ${Math.abs(v - was)} (${v} left)`, 'spend') };
+    });
   },
   setRingStored: (index, stored) =>
     set((s) => {
@@ -338,6 +386,19 @@ export const useSession = create<Store>()((set, get) => ({
     const hd = view.hitDice.find((h) => h.die === die);
     if (!hd) return;
     set((s) => ({ hitDice: { ...s.hitDice, [die]: Math.max(0, Math.min(hd.max, value)) } }));
+  },
+  rollHitDie: (die) => {
+    const s = get();
+    const hd = view.hitDice.find((h) => h.die === die);
+    const left = s.hitDice[die] ?? 0;
+    if (!hd || left <= 0) return;
+    const sides = Number(die.slice(1));
+    const con = view.abilities.find((a) => a.key === 'CON')?.mod ?? 0;
+    const dice = rollDice(1, sides);
+    const total = Math.max(0, (dice[0] ?? 0) + con);
+    const hp = Math.min(view.vitals.hpMax, s.hp + total);
+    const result: AmountResult = { kind: 'healing', seq: next(), title: `Hit die ${die} (${hd.source})`, groups: [{ label: 'hit die', kind: 'healing', sides, dice }], flat: con, total, crit: false, type: 'healing' };
+    set({ hitDice: { ...s.hitDice, [die]: left - 1 }, hp, lastRoll: result, dmLines: [dmLine(result)], log: pushLog(s.log, `Hit die ${die}: healed ${hp - s.hp} (${hp} / ${view.vitals.hpMax})`, 'heal') });
   },
   toggleEconomy: (key) => set((s) => ({ economy: { ...s.economy, [key]: !s.economy[key] } })),
 
@@ -487,18 +548,16 @@ export const useSession = create<Store>()((set, get) => ({
   },
 }));
 
-// ---- undo: every change to the character is remembered; view state (tabs, panels, rolls) is not
-const GAME_KEYS = ['hp', 'tempHp', 'ward', 'pools', 'ringStored', 'hitDice', 'economy', 'conditions', 'states', 'targetStates', 'shieldUp', 'cloakOn', 'cloakOffBy', 'resistAll', 'moveMode', 'concentration', 'concentrationDc', 'inspiration', 'cover', 'exhaustion', 'items'] as const;
-type Game = Pick<LiveState, (typeof GAME_KEYS)[number]>;
-const past: Game[] = [];
 let undoing = false;
 let lastPush = 0;
 useSession.subscribe((s, prev) => {
+  if (!SAVE_KEYS.every((k) => s[k] === prev[k])) queueSave();
   if (undoing) return;
-  if (!GAME_KEYS.every((k) => s[k] === prev[k])) {
+  // a step is any change to the character, or a new roll
+  if (!GAME_KEYS.every((k) => s[k] === prev[k]) || (s.lastRoll !== prev.lastRoll && s.lastRoll !== null)) {
     // changes made within one action (a reaction, then its damage) are one step
     const now = performance.now();
-    if (now - lastPush > 40) past.push(Object.fromEntries(GAME_KEYS.map((k) => [k, prev[k]])) as Game);
+    if (now - lastPush > 40) past.push(Object.fromEntries(UNDO_KEYS.map((k) => [k, prev[k]])) as Game);
     lastPush = now;
     if (past.length > 60) past.shift();
     if (s.undoDepth !== past.length) {

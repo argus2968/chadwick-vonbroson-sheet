@@ -1,0 +1,1378 @@
+/* THE STAGE. Under the sun runs the blade: one vermilion stem bled off the left edge that carries
+   every to-hit number. Attack panels stand on it; below, the fight states are a charcoal rail of
+   signal switches. Every box is fixed: states change ink, never layout. */
+.stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* ---- posture plates */
+/* unseen: the whole stage goes to night, positive to negative */
+.stage__night {
+  position: absolute;
+  left: -2000px;
+  top: 236px;
+  width: 2816px;
+  height: 1064px;
+  background: var(--slab);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  z-index: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.sheet[data-unseen='true'] .stage__night {
+  visibility: visible;
+  animation: night 190ms steps(3, end);
+}
+@keyframes night {
+  0% {
+    transform: translate(-60px, 26px);
+  }
+  34% {
+    transform: translate(18px, -8px);
+  }
+  67% {
+    transform: translate(-6px, 3px);
+  }
+}
+.sheet[data-unseen='true'] .stage {
+  --paper: #191715;
+  --paper-2: #2a2622;
+  --paper-3: #403a32;
+  --ink: #f7efdc;
+  --ink-2: #cfc4ac;
+  --ink-3: #a2977f;
+  --verm-ink: #f0683f;
+  --cobalt-ink: #86a3f6;
+  --ochre-ink: #e6a516;
+  --rail: #2a2622;
+}
+/* a quarter hit points or less: a vermilion dot screen closes in on the stage */
+.stage__alarm {
+  position: absolute;
+  left: 0;
+  top: 436px;
+  width: 808px;
+  height: 864px;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--verm) 0 2px, transparent 2.2px) 0 0 / 7px 7px;
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-size: 100% 0, 0 100%, 100% 0;
+  mask-position: 0 0, 100% 0, 0 100%;
+  mask-repeat: no-repeat;
+  visibility: hidden;
+}
+.sheet[data-low='true'] .stage__alarm {
+  visibility: visible;
+  mask-size: 100% 0, 10px 100%, 100% 12px;
+  animation: hazard 900ms steps(2, end) infinite;
+}
+
+/* ---- scene tabs */
+.tabs {
+  position: absolute;
+  left: 718px;
+  top: 348px;
+  width: 82px;
+  height: 86px;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 2px 6px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 900;
+  font-stretch: 76%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  box-shadow: inset 0 -3px 0 var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 7px 100%);
+  transition: transform 70ms var(--ease);
+}
+.tab:hover {
+  transform: translateX(-3px);
+}
+.tab:active {
+  transform: translateX(2px);
+}
+.tab[aria-selected='true'] {
+  background: var(--ochre);
+  color: var(--on-ochre);
+  transform: translateX(-7px);
+  box-shadow: inset 0 -3px 0 rgba(12, 10, 9, 0.35);
+}
+
+/* ---- the blade */
+.blade {
+  position: absolute;
+  left: -2000px;
+  top: 384px;
+  width: 2112px;
+  height: 494px;
+  background: var(--verm);
+  z-index: 1;
+  pointer-events: none;
+  transition: background-color 0ms;
+}
+.blade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--slab);
+  mask-image: var(--dry);
+  opacity: 0.2;
+}
+.neck {
+  position: absolute;
+  left: 0;
+  top: 392px;
+  width: 124px;
+  height: 46px;
+  z-index: 2;
+  padding: 6px 0 0 12px;
+  color: var(--cream);
+  display: grid;
+  align-content: start;
+  gap: 3px;
+}
+.neck__pool {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 900;
+  font-stretch: 66%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* advantage armed: the anchor itself changes ink */
+.sheet[data-adv='true'] .blade {
+  background: var(--ochre);
+}
+.sheet[data-adv='true'] .neck {
+  color: var(--on-ochre);
+}
+.sheet[data-adv='true'] .neck::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -8px;
+  width: 112px;
+  height: 6px;
+  background: repeating-linear-gradient(-45deg, var(--slab) 0 5px, transparent 5px 10px);
+}
+
+.swap {
+  position: absolute;
+  left: 0;
+  top: 440px;
+  width: 800px;
+  height: 434px;
+  z-index: 2;
+}
+.swap__page {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- to-hit plate */
+.hit {
+  position: relative;
+  width: 124px;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: start;
+  align-items: end;
+  padding: 0 22px 10px 12px;
+  text-align: left;
+  background: var(--verm);
+  color: var(--cream);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+.hit__n {
+  font: 900 54px/0.86 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.hit__pool {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 10px/1 var(--font-m);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.hit__pool b {
+  font-weight: 600;
+}
+/* better and worse carry a form as well as an ink: the dice count and the chevron, and a line screen for worse */
+.hit[data-mode='adv'] {
+  background: var(--ochre);
+  color: var(--on-ochre);
+}
+.hit[data-mode='dis'] {
+  background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(247, 239, 220, 0.16) 4px 6px), var(--slab);
+  color: var(--cream);
+}
+.hit--save {
+  background: var(--slab);
+  color: var(--cream);
+  box-shadow: none;
+}
+.hit--save .hit__n {
+  font-size: 46px;
+}
+/* a previewed pool is printed beside the real one, in a dot screen */
+.hit__would {
+  position: absolute;
+  right: 16px;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 3px;
+  font: 600 8.5px/1 var(--font-m);
+  color: var(--slab);
+  background: radial-gradient(circle, var(--slab) 0 0.7px, transparent 0.8px) 0 0 / 3px 3px, var(--cream);
+}
+.hit__would[data-mode='adv'] {
+  background-color: var(--ochre);
+}
+
+/* ---- attack panels */
+.atks {
+  display: grid;
+  gap: 6px;
+}
+.atk {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: 124px 56px 1fr 234px;
+  column-gap: 8px;
+  height: 82px;
+}
+.atk::after {
+  content: '';
+  position: absolute;
+  left: 196px;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--ink);
+}
+.atk[data-mode='adv']::after {
+  background: repeating-linear-gradient(-45deg, var(--ochre) 0 7px, var(--ink) 7px 14px);
+  height: 5px;
+}
+.atk[data-mode='dis']::after {
+  background: repeating-linear-gradient(90deg, var(--verm) 0 8px, transparent 8px 12px);
+}
+/* the displacement plate under each mark tile */
+.atk::before {
+  --mx: -4px;
+  --my: 4px;
+  content: '';
+  position: absolute;
+  left: 132px;
+  top: 0;
+  width: 56px;
+  height: 82px;
+  background: var(--cobalt);
+  clip-path: polygon(11px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  z-index: -1;
+}
+.sheet[data-cloak='on'] .atk::before,
+.sheet[data-cloak='on'] .name::before {
+  animation: misreg 2.6s steps(1, end) infinite;
+}
+.sheet[data-cloak='snap'] .atk::before,
+.sheet[data-cloak='snap'] .name::before {
+  animation: snap 420ms steps(1, end) both;
+}
+.atk__tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  background: var(--ink);
+  color: var(--paper);
+  clip-path: polygon(11px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.atk__m2 {
+  color: var(--ochre);
+}
+.atk__tags {
+  display: flex;
+  gap: 4px;
+  color: var(--ink-3);
+}
+.atk__body {
+  min-width: 0;
+  padding-top: 5px;
+  display: grid;
+  grid-template-rows: 29px 25px 22px;
+}
+.atk__l1 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.atk__name {
+  font: 900 29px/1 var(--font-d);
+  font-stretch: 64%;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.atk__name small {
+  font: 600 10px var(--font-m);
+  margin-left: 6px;
+  color: var(--ink-3);
+}
+.atk__name .rank {
+  margin-left: 7px;
+  vertical-align: 5px;
+}
+.atk__weapon {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.atk__l2,
+.atk__l3 {
+  font-size: 10.5px;
+  line-height: 12px;
+  overflow: hidden;
+  color: var(--ink-2);
+}
+.atk__l2 > span {
+  margin-right: 7px;
+}
+.atk__range {
+  font-weight: 800;
+  color: var(--ink);
+}
+.atk__pool {
+  font: 600 9.5px var(--font-m);
+  padding: 0 3px;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.atk__pool[data-mode='adv'] {
+  background: var(--ochre);
+  color: var(--on-ochre);
+}
+.atk__pool[data-mode='dis'] {
+  background: var(--ink);
+  color: var(--paper);
+  text-decoration: underline wavy 1px var(--verm-hot);
+}
+.atk__sneak {
+  font-weight: 700;
+  color: var(--ink);
+}
+.atk__sneak::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  background: var(--ink);
+  transform: rotate(45deg);
+}
+.atk__sneak[data-on='false'] {
+  color: var(--verm-ink);
+}
+.atk__sneak[data-on='false']::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--verm-ink);
+}
+.atk__would {
+  font: 600 9.5px var(--font-m);
+  padding: 0 3px;
+  color: var(--ink);
+  background: radial-gradient(circle, var(--ochre) 0 1px, transparent 1.1px) 0 0 / 3px 3px;
+}
+.atk__l3 {
+  font-size: 10px;
+  line-height: 11px;
+  font-stretch: 84%;
+  color: var(--ink-3);
+}
+.atk__l3 > span {
+  margin-right: 6px;
+}
+.atk__where {
+  font-weight: 800;
+  color: var(--ink);
+}
+.atk__where svg {
+  display: inline;
+  vertical-align: -1px;
+}
+.atk__dmg {
+  display: grid;
+  grid-template-rows: 1fr 19px;
+  gap: 3px;
+  padding-top: 7px;
+}
+.atk__dmg:has(.dmgbtn:only-child) {
+  grid-template-rows: 1fr;
+  padding-bottom: 6px;
+}
+.dmgbtn {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 2px 10px 7px;
+  text-align: left;
+  background: var(--ink);
+  color: var(--paper);
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+}
+.dmgbtn .dmg {
+  font-size: 13.5px;
+  padding-left: 4px;
+}
+.dmgbtn .mark {
+  color: var(--ochre);
+}
+.dmgbtn__foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 8.5px/1 var(--font-m);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.dmgbtn__foot b {
+  font: 900 9.5px/1 var(--font-d);
+  font-stretch: 100%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--paper);
+}
+.dmgbtn__foot .key {
+  margin-left: auto;
+}
+/* after this attack's roll to hit, its damage is the next move: ochre */
+.atk[data-next='true'] .dmgbtn {
+  background: var(--ochre);
+  color: var(--on-ochre);
+  animation: nudge 600ms steps(2, end) 2;
+}
+.atk[data-next='true'] .dmgbtn .mark,
+.atk[data-next='true'] .dmgbtn__foot b,
+.atk[data-next='true'] .dmgbtn__foot {
+  color: var(--on-ochre);
+}
+@keyframes nudge {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.rider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px 0 9px;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-stretch: 80%;
+  color: var(--verm-ink);
+  box-shadow: inset 0 0 0 1.5px var(--verm);
+  white-space: nowrap;
+  transition: transform 70ms var(--ease);
+}
+.rider .dmg {
+  font-size: 10.5px;
+}
+.rider:hover {
+  background: var(--verm);
+  color: var(--cream);
+  transform: translateY(-1px);
+}
+.rider:active {
+  transform: translateY(2px);
+}
+
+/* ---- explore and social */
+.chks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+.chk {
+  position: relative;
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  column-gap: 8px;
+  height: 66px;
+}
+.chk::after {
+  content: '';
+  position: absolute;
+  left: 126px;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--ink);
+}
+.chk .hit__n {
+  font-size: 44px;
+}
+.chk__body {
+  min-width: 0;
+  padding-top: 6px;
+}
+.chk .atk__name {
+  font-size: 24px;
+}
+.chk .atk__l3 {
+  margin-top: 2px;
+  line-height: 11px;
+  max-height: 22px;
+}
+.chk--role {
+  grid-template-columns: 1fr;
+  padding-left: 10px;
+}
+.chk--role::after {
+  left: 0;
+}
+.scene__cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 10px 0 0 16px;
+}
+.scene__cols section {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.kit__row {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  column-gap: 8px;
+  width: 100%;
+  min-height: 22px;
+  padding: 3px 4px;
+  text-align: left;
+  font-size: 10.5px;
+  line-height: 12px;
+  color: var(--ink-2);
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+}
+.kit__row b {
+  font-weight: 800;
+  color: var(--ink);
+}
+.kit__row em {
+  grid-column: 2;
+  font-style: normal;
+  font-weight: 800;
+  color: var(--ink);
+}
+.kit__row em svg {
+  display: inline;
+  vertical-align: -1px;
+}
+.kit__row:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.kit__row:hover b,
+.kit__row:hover em {
+  color: var(--paper);
+}
+.cast {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--paper-2);
+  box-shadow: inset 4px 0 0 var(--cobalt);
+  color: var(--cobalt-ink);
+  font-size: 10.5px;
+  line-height: 12px;
+}
+.cast p {
+  color: var(--ink-2);
+}
+.cast b {
+  display: block;
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.facts {
+  display: grid;
+}
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  height: 16px;
+  align-items: center;
+  font-size: 10.5px;
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+  white-space: nowrap;
+}
+.facts dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.facts small {
+  font: 500 8.5px var(--font-m);
+  color: var(--ink-3);
+}
+.facts dd {
+  font: 600 10.5px var(--font-m);
+}
+.facts > div[data-on='true'] {
+  font-weight: 900;
+  box-shadow: inset 0 -2px 0 var(--ochre);
+}
+.traits {
+  display: grid;
+  gap: 4px;
+}
+.traits dt {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.traits dd {
+  font-size: 10.5px;
+  line-height: 12px;
+}
+
+/* ---- the rail of signal switches: yours (ochre key), the target's (vermilion key), conditions below */
+.rail {
+  position: absolute;
+  left: 16px;
+  top: 882px;
+  width: 784px;
+  height: 190px;
+  z-index: 2;
+}
+.rail__slab {
+  position: absolute;
+  inset: 0;
+  background: var(--rail, var(--slab));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 12px 100%);
+}
+.rail__slab::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cream);
+  mask-image: var(--dry);
+  opacity: 0.08;
+}
+.rail__grp {
+  position: absolute;
+  top: 6px;
+  height: 126px;
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr);
+  grid-template-rows: 44px 1fr;
+  gap: 4px 5px;
+}
+.rail__grp--you {
+  left: 8px;
+  width: 388px;
+  --g: var(--ochre);
+}
+.rail__grp--target {
+  left: 404px;
+  width: 372px;
+  grid-template-rows: 44px 24px 1fr;
+  gap: 4px 5px;
+  row-gap: 3.5px;
+  --g: var(--verm-hot);
+}
+.rail__tab {
+  grid-row: 1 / -1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--g);
+  color: var(--slab);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.rail__lead,
+.rail__minor {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 4px;
+  align-content: start;
+}
+.rail__minor {
+  grid-auto-rows: 24px;
+}
+.rail__cond {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 138px;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-rows: 21.5px;
+  gap: 3px;
+}
+.rail__ctab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--cream);
+  color: var(--slab);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sw {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 4px 3px 3px;
+  text-align: left;
+  background: var(--slab-2);
+  color: var(--cream-2);
+  box-shadow: inset 0 -3px 0 #000, inset 0 0 0 1px var(--slab-3);
+  transition: transform 70ms var(--ease);
+  --k: 18px;
+}
+.sw__knob {
+  flex: none;
+  width: var(--k);
+  height: var(--k);
+  display: grid;
+  place-items: center;
+  background: var(--slab-3);
+  color: var(--cream);
+  transition: transform 110ms var(--ease);
+}
+.sw__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 800;
+  font-stretch: 68%;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: transform 110ms var(--ease);
+}
+.sw:hover {
+  transform: translateY(-2px);
+  color: var(--cream);
+}
+.sw:hover .sw__knob {
+  background: var(--cream);
+  color: var(--slab);
+}
+button.sw:active {
+  transform: translateY(2px);
+}
+/* the leads: the states of most fights, at twice the size, keyed in their group's ink */
+.sw--lead {
+  height: 44px;
+  --k: 34px;
+  padding: 0 5px 4px 4px;
+  gap: 7px;
+  color: var(--cream);
+  box-shadow: inset 0 -4px 0 #000, inset 0 0 0 1.5px var(--g, var(--slab-3));
+}
+.sw--lead .sw__knob {
+  background: var(--g, var(--slab-3));
+  color: var(--slab);
+}
+.sw--lead .sw__label {
+  font-size: 13px;
+  font-weight: 900;
+  font-stretch: 66%;
+  letter-spacing: 0.05em;
+  line-height: 0.98;
+  white-space: normal;
+}
+.rail__lead--arms {
+  grid-auto-rows: 1fr;
+  align-content: stretch;
+}
+.rail__lead--arms .sw {
+  height: auto;
+}
+.sw--arm {
+  --g: var(--ochre);
+}
+.sw--arm[data-valence='harm'] {
+  --g: var(--verm-hot);
+}
+.sw--cond {
+  height: 21.5px;
+  --k: 16px;
+  padding-bottom: 2px;
+  box-shadow: inset 0 -2px 0 #000, inset 0 0 0 1px var(--slab-3);
+}
+.sw--cond .sw__label {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+/* armed: the plate drops, inverts its ink, and the knob is thrown to the far end */
+.sw[aria-pressed='true'] {
+  background: var(--cream);
+  color: var(--slab);
+  transform: translateY(2px);
+  box-shadow: inset 0 3px 0 rgba(12, 10, 9, 0.3);
+}
+.sw[aria-pressed='true'][data-valence='favour'] {
+  background: var(--ochre);
+}
+.sw[aria-pressed='true'][data-valence='harm'] {
+  background: var(--verm);
+  color: var(--cream);
+}
+.sw[aria-pressed='true'] .sw__knob {
+  background: var(--slab);
+  color: var(--cream);
+  transform: translateX(calc(100cqw - var(--k) - 8px));
+}
+.sw[aria-pressed='true'] .sw__label {
+  transform: translateX(calc(-1 * var(--k) - 5px));
+}
+.sw--lead[aria-pressed='true'] .sw__knob {
+  transform: translateX(calc(100cqw - var(--k) - 11px));
+}
+.sw--exh {
+  gap: 4px;
+}
+.sw--exh b {
+  font: 600 12px var(--font-m);
+  color: var(--cream);
+  min-width: 9px;
+  text-align: center;
+}
+.sw--exh button {
+  width: 15px;
+  height: 16px;
+  font: 600 12px/1 var(--font-m);
+  background: var(--slab-3);
+  color: var(--cream);
+}
+.sw--exh button:hover:not(:disabled) {
+  background: var(--cream);
+  color: var(--slab);
+}
+.sw--exh button:disabled {
+  color: var(--cream-3);
+  background: none;
+}
+.sw--exh[data-on='true'] {
+  background: var(--verm);
+  color: var(--cream);
+}
+.sw--exh:hover {
+  transform: none;
+}
+
+/* ---- bonus action tiles */
+.bonus {
+  position: absolute;
+  left: 16px;
+  top: 1080px;
+  width: 784px;
+  height: 86px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.tile {
+  position: relative;
+  display: grid;
+  grid-template-rows: 20px 1fr 22px;
+  gap: 2px;
+  padding: 6px 8px 8px;
+  background: var(--paper-2);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink), inset 0 0 0 2px var(--ink);
+  transform: translateY(-2px);
+  transition: transform 80ms var(--ease);
+}
+.tile__press {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.tile:has(.tile__press:hover) {
+  transform: translateY(-5px);
+  box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px var(--ink);
+  background: var(--ochre);
+  color: var(--on-ochre);
+}
+.tile:has(.tile__press:active) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ink), inset 0 0 0 2px var(--ink);
+  transition-duration: 30ms;
+}
+.tile__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+.tile__head .mark {
+  color: var(--ochre-ink);
+}
+.tile:has(.tile__press:hover) .tile__head .mark {
+  color: var(--slab);
+}
+.tile__head h4 {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 900;
+  font-stretch: 66%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tile__head .term,
+.tile__head .pips,
+.tile__act .btn {
+  pointer-events: auto;
+}
+.tile__fx {
+  font-size: 10px;
+  line-height: 11.5px;
+  font-stretch: 84%;
+  color: var(--ink-2);
+  pointer-events: none;
+  overflow: hidden;
+}
+.tile:has(.tile__press:hover) .tile__fx {
+  color: var(--slab);
+}
+.tile__act {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+.tile__go {
+  font: 600 9px var(--font-m);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ochre);
+}
+.tile[data-spent='true'] {
+  background: repeating-linear-gradient(-45deg, var(--paper-3) 0 1.5px, transparent 1.5px 6px);
+  box-shadow: inset 0 0 0 2px var(--ink-3);
+  transform: translateY(2px);
+  color: var(--ink-3);
+}
+.tile[data-spent='true'] .tile__go {
+  box-shadow: none;
+  color: var(--verm-ink);
+}
+
+/* ---- pools */
+.pools {
+  position: absolute;
+  left: 16px;
+  top: 1176px;
+  width: 784px;
+  height: 62px;
+  z-index: 2;
+  display: flex;
+  gap: 0;
+  border-top: 3px solid var(--ink);
+}
+.pool {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 22px 18px 12px;
+  align-items: end;
+  padding: 3px 6px 0;
+  box-shadow: inset -1px 0 0 var(--paper-3);
+}
+.pool:first-child {
+  padding-left: 0;
+}
+.pool__name {
+  font-size: 9.5px;
+  font-weight: 800;
+  font-stretch: 84%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.05;
+  color: var(--ink);
+}
+.pool[data-tone='cobalt'] .pool__name {
+  color: var(--cobalt-ink);
+}
+.pool__re {
+  font: 500 8px/1 var(--font-m);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.pool:nth-child(2) {
+  flex: 1.25 1 0;
+}
+.pool--hd {
+  flex: 2.5 1 0;
+  box-shadow: none;
+  padding-right: 0;
+}
+.stubs {
+  display: flex;
+  gap: 2px;
+}
+.stub {
+  width: 20px;
+  height: 16px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 8.5px/16px var(--font-m);
+  text-align: center;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 4px 100%, 0 calc(100% - 4px));
+  transition: transform 70ms var(--ease);
+}
+.stub:hover {
+  transform: translateY(-2px) rotate(-4deg);
+}
+.stub:active {
+  transform: translateY(2px);
+}
+.stub[data-torn='true'] {
+  background: var(--paper-3);
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+/* ---- foot: the line for the DM, and the log */
+.foot {
+  position: absolute;
+  left: 16px;
+  top: 1246px;
+  width: 784px;
+  height: 50px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 250px;
+  gap: 12px;
+}
+.foot .lab {
+  height: 13px;
+}
+.foot .lab b {
+  margin-left: auto;
+  padding: 0 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 8.5px;
+}
+.foot__dm {
+  min-width: 0;
+}
+.foot__dm pre {
+  margin: 2px 0 0;
+  height: 34px;
+  overflow: hidden;
+  font: 500 8.5px/11px var(--font-m);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.foot__log {
+  display: grid;
+  align-content: start;
+  border-top: 2px solid var(--ink);
+  padding-top: 2px;
+}
+.foot__log li {
+  font: 500 8.5px/11px var(--font-m);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.foot__log li:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+.foot__log li[data-tone='damage']::before {
+  content: '▼ ';
+  color: var(--verm-ink);
+}
+.foot__log li[data-tone='heal']::before {
+  content: '▲ ';
+  color: var(--cobalt-ink);
+}
+
+.pool--hd {
+  flex: 2.6 1 0;
+}
+.stub {
+  width: 19px;
+}
+/* bonus actions as boon cards: a sigil block, the name, the effect, the press */
+.tile {
+  padding-left: 46px;
+}
+.tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 38px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+.tile__head .mark {
+  position: absolute;
+  left: -40px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  color: var(--ochre);
+}
+.tile:has(.tile__press:hover) .tile__head .mark {
+  color: var(--ochre);
+  transform: rotate(-8deg) scale(1.15);
+}
+.tile__head h4 {
+  font-size: 19px;
+}
+/* the line for the DM as a comic caption box */
+.foot__dm {
+  position: relative;
+  padding: 3px 8px 0 8px;
+  background: var(--paper-2);
+  box-shadow: 4px 4px 0 var(--ink), inset 0 0 0 2px var(--ink);
+  transform: rotate(-0.35deg);
+}
+.foot__dm .lab {
+  border: 0;
+  height: 12px;
+}
+.foot__dm .lab::before {
+  display: none;
+}
+.foot__dm[data-copied='true'] {
+  box-shadow: 4px 4px 0 var(--ochre), inset 0 0 0 2px var(--ink);
+}
+.foot__dm pre {
+  height: 33px;
+  margin-top: 1px;
+}
+.bonus {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tile {
+  grid-template-rows: 20px minmax(0, 1fr) auto;
+  padding: 6px 8px 7px 40px;
+  min-width: 0;
+}
+.tile::before {
+  width: 32px;
+}
+.tile__head .mark {
+  left: -35px;
+  width: 21px;
+  height: 21px;
+}
+.tile__head h4 {
+  font-size: 18px;
+}
+.tile__go {
+  font-size: 8.5px;
+  line-height: 13px;
+}
+/* a card with choices is wider; pools sit on the press line, never under the name */
+.bonus {
+  display: flex;
+}
+.tile {
+  flex: 1 1 0;
+}
+.tile[data-options='true'] {
+  flex: 1.5 1 0;
+}
+.tile__act {
+  justify-content: space-between;
+  align-items: center;
+}
+.tile[data-options='true'] .tile__act {
+  justify-content: flex-start;
+}
+.grp small {
+  font-size: 7.5px;
+}
+.sw--lead {
+  --k: 30px;
+  gap: 6px;
+}
+.sw--lead .sw__label {
+  font-size: 12px;
+  font-stretch: 62%;
+  letter-spacing: 0.045em;
+}
+.sw--lead[aria-pressed='true'] .sw__knob {
+  transform: translateX(calc(100cqw - var(--k) - 10px));
+}
+
+/* ---- the marks at scale (marks library): the attack tile is the damage type as a poster in two
+   plates; the switch knob is the mark itself, with no backing square */
+.atk {
+  grid-template-columns: 124px 80px 1fr 234px;
+}
+.atk::after {
+  left: 220px;
+}
+.atk::before {
+  width: 80px;
+}
+.atk__tile {
+  display: grid;
+  place-items: center;
+  gap: 0;
+}
+.atk__m1 {
+  transition: transform 110ms var(--ease);
+}
+.atk:hover .atk__m1 {
+  transform: scale(1.08) rotate(-4deg);
+}
+.atk__m2 {
+  position: absolute;
+  right: 9px;
+  bottom: 4px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  background: var(--ochre);
+  color: var(--on-ochre);
+  box-shadow: -3px -3px 0 var(--ink);
+}
+.atk__range .mark {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+.sw {
+  --k: 19px;
+}
+.sw__knob {
+  background: none;
+  color: var(--cream-2);
+}
+.sw:hover .sw__knob {
+  background: none;
+  color: var(--cream);
+}
+.sw--lead {
+  --k: 34px;
+}
+.sw--lead .sw__knob {
+  background: none;
+  color: var(--g, var(--cream));
+}
+.sw--lead:hover .sw__knob {
+  background: none;
+  color: var(--cream);
+}
+.sw--cond {
+  --k: 17px;
+}
+.sw[aria-pressed='true'] .sw__knob {
+  background: none;
+  color: var(--slab);
+}
+.sw[aria-pressed='true'][data-valence='harm'] .sw__knob {
+  color: var(--cream);
+}
+
+.atk__range .mark {
+  display: inline-block;
+}
+
+.stubs {
+  gap: 1.5px;
+}
+/* the DM box shows the end of the text: when it runs long, the oldest line leaves at the top */
+.foot__dm pre {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.pool {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+.pool:first-child {
+  padding-left: 0;
+}
+
+/* the Sneak Attack phrase wraps as a whole, never leaving one word behind */
+.atk__l2 > .atk__sneak {
+  white-space: nowrap;
+}
+
+/* the armed tiles: the longest label (Disadvantage) stays inside its tile */
+.sw--arm {
+  gap: 4px;
+}
+.sw--arm .sw__label {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}

@@ -3,7 +3,7 @@
  * `usePlay()` (see PlayContext.tsx), which returns a PlayController. Today `session/session.ts`
  * implements it on top of defaultView; the real store and engine replace that implementation.
  */
-import type { AttackView, Cost, DamageKind, ItemView, PlayView, RollSpec, Where } from './types';
+import type { AttackView, Cost, DamageKind, DamageType, ItemView, PlayView, RollSpec, Where } from './types';
 
 export type RollMode = 'normal' | 'adv' | 'dis';
 export type CentreTab = 'combat' | 'explore' | 'social';
@@ -44,6 +44,7 @@ export interface D20Result {
 export interface DiceGroup {
   label: string;
   kind: DamageKind;
+  type?: DamageType;
   sides: number;
   dice: number[];
   /** On a critical hit: whether this group's dice were doubled. */
@@ -159,6 +160,8 @@ export interface PlayActions {
   setPool(id: string, value: number): void;
   setRingStored(index: number, stored: boolean): void;
   setHitDie(die: string, value: number): void;
+  /** Spends one hit die, rolls it plus Constitution and heals. */
+  rollHitDie(die: string): void;
   toggleEconomy(key: 'action' | 'bonus' | 'reaction' | 'sneak'): void;
   newTurn(): void;
 

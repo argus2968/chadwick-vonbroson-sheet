@@ -58,8 +58,9 @@ Written 2026-12-06. Nothing in the code was changed. Line numbers are `legacy/in
 | N6 | Tattoos described as needing no components | FIX | high |
 | N7 | Pegasus Hooves critical hit does not double the dice | FIX | high |
 | N8 | No limit of 3 attuned items | FIX | high |
+| N9 | Finesse weapons always attack with DEX | FIX | high |
 
-Totals: FIX 31, KEEP 2, HOUSE RULE 2, JUDGMENT 4.
+Totals: FIX 32, KEEP 2, HOUSE RULE 2, JUDGMENT 4.
 
 ## The 18 engine items
 
@@ -277,6 +278,12 @@ Totals: FIX 31, KEEP 2, HOUSE RULE 2, JUDGMENT 4.
 - **Old sheet:** attuned items are counted with no limit (lines 1583 to 1584).
 - **Rule:** DMG p. 138. No more than three at a time. You have exactly three now (Cloak, Ring, Stone).
 - **Change in play:** a fourth attuned item is refused or flagged.
+
+### N9. Finesse weapons always attack with DEX. FIX
+
+- **Old sheet:** every built-in weapon row adds the DEX modifier to hit and to damage, a finesse weapon included (lines 1860 to 1861, 3281, 3286). Found during the engine port (2026-12-06); switch `weaponRowsAlwaysUseDex` in `src/engine/rulings.ts`.
+- **Rule:** PHB p. 147. With a finesse weapon you choose STR or DEX, the same one for the attack and the damage.
+- **Change in play:** none for Chadwick today (STR 8, DEX 18: DEX is the better one). It matters for another character, or if his STR ever passes his DEX: the rapier and dagger rows would then use the higher of the two.
 
 ## Where I could not find a reliable source
 

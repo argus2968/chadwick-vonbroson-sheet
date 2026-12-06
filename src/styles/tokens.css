@@ -1,112 +1,77 @@
-/*
- * Design tokens. Paper is the default theme: warm printed stock, softened charcoal ink, flat spot
- * inks. [data-theme="dark"] is matte ink: warm charcoal stock, cream type, the same inks retuned.
- * The 3D dice tray reads --paper, --paper-deep, --ink, --ink-soft and the four --spot-* names.
- */
+/* THE INKS. One block for the sheet and for the marks / effects libraries.
+   Ink on paper is the default character: flat solids, dot and line screens, knockouts, off-register
+   second plates, hard offset ink shadows.
+
+   --paper      warm stock. --paper-2 / --paper-3 are the same stock one and two steps deeper
+                (plates, fields, punched holes).
+   --ink        the ink that prints on the stock: charcoal-black on Paper, cream on Dark.
+                --ink-2 / --ink-3 are soft and faint text (both 4.5:1 or better on --paper).
+   --slab       the charcoal mass itself (mast, rail). It stays dark in both themes.
+                --slab-2 / --slab-3 are steps up from it; --cream / --cream-2 / --cream-3 are the
+                type that prints on a slab.
+   --vermilion  offence and the stage: the sun, the blade, to-hit plates; harm when it escalates.
+                --verm is the same ink (short name). --verm-hot is vermilion on a slab,
+                --verm-ink is vermilion as small text on the stock.
+   --cobalt     magic and defence: spell pools, the Ring, the Shield spell, the second plate of the
+                armor class emblem. --cobalt-hot on a slab, --cobalt-ink as small text on the stock.
+   --ochre      armed, selected, advantage, your move. Always carries --on-ochre (charcoal) type.
+                --ochre-ink is ochre as small text on the stock.
+   --cyan --violet --magenta --green
+                spot inks for the second plate of a mark: cold; necrotic and poison; psychic and
+                charmed; acid. They print only inside marks and impact motifs, never as text.
+   Better and worse never rest on ink alone: they also change a form (solid / hollow, chevron up /
+   down, dice count, line screen). */
 :root {
-  color-scheme: light;
-
-  /* stock */
-  --paper: #f6efdf;
-  --paper-deep: #ece2cb; /* a printed field: inputs, tracks, resting chips */
-  --paper-deeper: #dfd3b7; /* a pressed field */
-  --paper-lift: #fbf6ea; /* a sheet lying on the stock: tooltips, pickers, dragged cards */
-
-  /* ink: softened charcoal, never pure black */
-  --ink: #2b2926;
-  --ink-soft: #5e5850;
-  --ink-faint: #746c5f;
-  --rule: rgba(43, 41, 38, 0.16);
-  --rule-strong: rgba(43, 41, 38, 0.4);
-
-  /* spot inks: flat, muted, each with one meaning */
-  --spot-danger: #c43b15; /* damage, danger, disadvantage */
-  --spot-buff: #2f6f52; /* advantage, healing, things in your favour */
-  --spot-magic: #4c4496; /* magic and concentration */
-  --spot-control: #e4ae2f; /* anything you can press: the highlighter */
-  --control-deep: #cf9620;
-
-  /* text on a spot fill */
-  --on-spot: #f6efdf;
-  --on-control: #2b2926;
-
-  /* flat tints, as if printed at a lighter screen */
-  --danger-tint: #f0cdb8;
-  --buff-tint: #cfdcc6;
-  --magic-tint: #d6d1e4;
-  --control-tint: #f3dfa6;
-
-  /* lift: only for things that are actually above the page */
-  --lift: 0 1px 0 rgba(43, 41, 38, 0.1), 0 10px 22px -8px rgba(43, 41, 38, 0.32), 0 26px 50px -22px rgba(43, 41, 38, 0.3);
-  --lift-drag: 0 2px 0 rgba(43, 41, 38, 0.1), 0 18px 30px -10px rgba(43, 41, 38, 0.42), 0 40px 60px -26px rgba(43, 41, 38, 0.38);
-  --focus: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
-
-  /* speckled paper grain: charcoal flecks on the stock */
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.17 0 0 0 0 0.16 0 0 0 0 0.15 0 0 0 0.75 -0.33'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  /* the same flecks in the stock colour, laid over large ink fills so they print slightly unevenly */
-  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.96 0 0 0 0 0.94 0 0 0 0 0.87 0 0 0 0.8 -0.36'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-
-  /* a mask for large ink stamps: the ink takes unevenly */
-  --wear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 1.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-
-  --font-display: 'Archivo', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
-  --font-ui: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
-
-  /* type scale */
-  --fs-hero: 124px; /* hit points */
-  --fs-roll: 132px; /* the last roll */
-  --fs-emblem: 58px; /* armor class */
-  --fs-stat: 54px; /* initiative, speed */
-  --fs-mod: 38px; /* ability modifiers */
-  --fs-head: 20px; /* things you can do */
-  --fs-body: 13.5px;
-  --fs-small: 12px;
-  --fs-label: 10.5px;
-
-  /* motion: weighted, quick, never blocking */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-press: cubic-bezier(0.3, 0, 0.2, 1);
-  --t-fast: 110ms;
-  --t-med: 200ms;
-
-  --page: 32px;
-  --gutter: 36px;
-  --col-left: 292px;
-  --col-right: 332px;
+  --paper: #efe5cf;
+  --paper-2: #e2d4b5;
+  --paper-3: #cfbf9c;
+  --ink: #191715;
+  --ink-2: #463f36;
+  --ink-3: #5c5346;
+  --slab: #191715;
+  --slab-2: #25211d;
+  --slab-3: #39332c;
+  --cream: #f7efdc;
+  --cream-2: #cfc4ac;
+  --cream-3: #b9ae95;
+  --vermilion: #c43614;
+  --verm: var(--vermilion);
+  --verm-hot: #e8502a;
+  --verm-ink: #a52b0d;
+  --cobalt: #2149b5;
+  --cobalt-hot: #5d82ee;
+  --cobalt-ink: #1b3c9a;
+  --ochre: #e6a516;
+  --ochre-ink: #8a5c00;
+  --on-ochre: #191715;
+  --cyan: #1597c2;
+  --violet: #5b3aa9;
+  --magenta: #cc2274;
+  --green: #4b8f2e;
+  --font-d: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+  --font-m: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  /* a starved roller: sparse streaks where the stock shows through a solid */
+  --dry: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='360'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.55' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -22 7.3'/%3E%3C/filter%3E%3Crect width='520' height='360' filter='url(%23f)'/%3E%3C/svg%3E");
+  --focus: 0 0 0 2px var(--paper), 0 0 0 5px var(--ochre);
 }
-
 [data-theme='dark'] {
-  color-scheme: dark;
-
-  --paper: #262320;
-  --paper-deep: #1d1b19;
-  --paper-deeper: #151412;
-  --paper-lift: #302c28;
-
-  --ink: #eee5d2;
-  --ink-soft: #b9b0a0;
-  --ink-faint: #968e80;
-  --rule: rgba(238, 229, 210, 0.15);
-  --rule-strong: rgba(238, 229, 210, 0.38);
-
-  --spot-danger: #e5603a;
-  --spot-buff: #79b592;
-  --spot-magic: #a99ee6;
-  --spot-control: #e4b13a;
-  --control-deep: #f0c558;
-
-  --on-spot: #1d1b19;
-  --on-control: #1d1b19;
-
-  --danger-tint: #4a2a20;
-  --buff-tint: #26382e;
-  --magic-tint: #322f4a;
-  --control-tint: #46391a;
-
-  --lift: 0 1px 0 rgba(238, 229, 210, 0.06) inset, 0 12px 26px -8px rgba(0, 0, 0, 0.6), 0 30px 54px -22px rgba(0, 0, 0, 0.55);
-  --lift-drag: 0 1px 0 rgba(238, 229, 210, 0.08) inset, 0 20px 34px -10px rgba(0, 0, 0, 0.7), 0 44px 64px -26px rgba(0, 0, 0, 0.6);
-
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.9 0 0 0 0 0.82 0 0 0 0.5 -0.24'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.15 0 0 0 0 0.14 0 0 0 0 0.13 0 0 0 0.7 -0.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --cyan: #38b5df;
+  --violet: #8b6ce2;
+  --magenta: #ec4d9a;
+  --green: #73b84c;
+  --paper: #1e1c19;
+  --paper-2: #2b2824;
+  --paper-3: #3e3932;
+  --ink: #f3ead6;
+  --ink-2: #cfc5ad;
+  --ink-3: #a59b86;
+  --slab: #0b0a09;
+  --slab-2: #171513;
+  --slab-3: #2c2823;
+  --vermilion: #cf3c17;
+  --verm-ink: #f0683f;
+  --cobalt: #2c56c9;
+  --cobalt-ink: #86a3f6;
+  --ochre-ink: #e6a516;
 }

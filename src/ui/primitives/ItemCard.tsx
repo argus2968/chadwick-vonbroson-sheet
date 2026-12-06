@@ -40,7 +40,7 @@ export function ItemFace({ item, label, mark = 'plain' }: FaceProps) {
       </span>
       <span className="item__text">
         <span className="item__line">
-          <span className="item__name" title={item.name}>
+          <span className="item__name">
             {item.qty > 1 && <span className="item__qty">{item.qty}</span>}
             {item.name}
           </span>

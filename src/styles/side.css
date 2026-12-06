@@ -1,0 +1,555 @@
+/* THE DEFEND BLOCK under the armor class emblem, then THE REFERENCE: small, dense and exact,
+   set like a timetable so it differs violently in scale and mass from the stage beside it. */
+
+/* ---- off your turn */
+.defend {
+  position: absolute;
+  left: 862px;
+  top: 258px;
+  width: 400px;
+  height: 204px;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 24px 1fr 22px;
+  gap: 4px;
+}
+.defend__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.defend__head .lab {
+  flex: none;
+  height: 24px;
+  border-bottom-width: 3px;
+  padding-right: 4px;
+}
+.defend__head label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+}
+.defend__head .field {
+  width: 44px;
+  height: 22px;
+  text-align: center;
+}
+.defend__verdict {
+  margin-left: auto;
+}
+.defend__ac {
+  font: 900 18px/1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.defend .stamp[data-tone='verm'] {
+  background: var(--verm);
+  color: var(--cream);
+  box-shadow: none;
+}
+.defend .stamp[data-tone='ink'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.reacts {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 3px;
+}
+.react {
+  --t: var(--ink);
+  display: grid;
+  grid-template-rows: 19px 12px;
+  padding: 2px 4px 2px 10px;
+  background: var(--paper-2);
+  box-shadow: inset 5px 0 0 var(--t);
+}
+.react[data-tone='cobalt'] {
+  --t: var(--cobalt);
+}
+.react[data-tone='verm'] {
+  --t: var(--verm);
+}
+.react__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.react__name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 900;
+  font-stretch: 70%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.react__name .mark {
+  color: var(--t);
+}
+[data-theme='dark'] .react__name .mark {
+  color: var(--ink);
+}
+.react__act {
+  display: flex;
+  gap: 4px;
+}
+.src {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 6px 3px;
+  background: var(--t);
+  color: var(--cream);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[data-theme='dark'] .react[data-tone='ink'] .src {
+  color: var(--paper);
+}
+.src b {
+  font: 600 10px var(--font-m);
+}
+.src .dmg {
+  font-size: 10px;
+  text-transform: none;
+}
+.src .dmg .mark {
+  color: var(--ochre);
+}
+.src__pips {
+  display: inline-flex;
+  gap: 2px;
+}
+.src__pips i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cream);
+}
+.src__pips i[data-spent='true'] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--cream);
+}
+.src[aria-disabled='true'] {
+  background: repeating-linear-gradient(-45deg, var(--paper-3) 0 1.5px, transparent 1.5px 5px);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  transform: translateY(2px);
+}
+.react__fx {
+  font-size: 9.5px;
+  line-height: 12px;
+  font-stretch: 84%;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the reaction that saves the most: an ochre plate, and its outcome set solid */
+.react[data-best='true'] {
+  background: var(--ochre);
+  box-shadow: inset 5px 0 0 var(--t), 0 0 0 2px var(--ink);
+}
+.react[data-best='true'] .react__name,
+.react[data-best='true'] .react__fx {
+  color: var(--on-ochre);
+}
+.react[data-out] .react__fx {
+  font-weight: 800;
+  color: var(--ink);
+}
+.react[data-best='true'] .react__fx {
+  color: var(--on-ochre);
+}
+.react[data-spent='true'] .react__name {
+  text-decoration: line-through 2px;
+}
+.defend__none {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  box-shadow: inset 5px 0 0 var(--paper-3);
+}
+.defend__none[data-on='true'] {
+  box-shadow: inset 5px 0 0 var(--verm);
+}
+
+/* ---- reference */
+.ref {
+  position: absolute;
+  left: 862px;
+  top: 470px;
+  width: 396px;
+  height: 826px;
+  z-index: 2;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.ref__sec {
+  display: grid;
+  gap: 1px;
+}
+.abils {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+  row-gap: 2px;
+  margin-top: 2px;
+}
+.abil {
+  display: grid;
+  grid-template-columns: 34px 18px 1fr 1fr;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+}
+.abil__key {
+  font-size: 19px;
+  font-weight: 900;
+  font-stretch: 66%;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+.abil__score {
+  font: 500 10px var(--font-m);
+  color: var(--ink-3);
+}
+.ref__notes {
+  margin-top: 2px;
+  font-size: 9px;
+  line-height: 10.5px;
+  font-stretch: 84%;
+  color: var(--ink-3);
+}
+.rr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 18.5px;
+  padding: 0 3px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+  transition: transform 60ms var(--ease);
+}
+.rr:hover {
+  background: var(--ink);
+  color: var(--paper);
+  transform: translateX(3px);
+}
+.rr:active {
+  transform: translateX(3px) scale(0.96);
+  background: var(--verm);
+  color: var(--cream);
+}
+.rr__key {
+  font: 500 8.5px var(--font-m);
+  color: var(--ink-3);
+}
+.rr:hover .rr__key {
+  color: var(--paper-3);
+}
+.rr .lead {
+  margin-bottom: 5px;
+}
+.rr__pool {
+  width: 12px;
+  height: 12px;
+  display: grid;
+  place-items: center;
+}
+/* the numeral keeps its ink: only the dice mark says advantage or disadvantage */
+.rr__pool[data-mode='adv'] {
+  background: var(--ochre);
+  color: var(--on-ochre);
+}
+.rr__pool[data-mode='dis'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.rr__pool[data-would='true'] {
+  background: radial-gradient(circle, var(--ink) 0 0.7px, transparent 0.8px) 0 0 / 3px 3px;
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.rr__val {
+  min-width: 21px;
+  text-align: right;
+  font: 600 11.5px var(--font-m);
+}
+.abil .rr {
+  height: 21px;
+  padding: 0 5px 2px;
+  background: var(--paper-2);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.abil .rr:hover {
+  background: var(--ink);
+  transform: translateY(-2px);
+}
+.abil .rr:active {
+  transform: translateY(2px);
+  background: var(--verm);
+}
+.abil .rr__name {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.abil .rr:hover .rr__name {
+  color: var(--paper-3);
+}
+.abil .rr .lead {
+  display: none;
+}
+.abil .rr__pool {
+  margin-left: auto;
+}
+.facts--2 {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+}
+.ref .facts > div {
+  height: 15.5px;
+}
+.skills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(11, 18.5px);
+  grid-auto-flow: column;
+  column-gap: 14px;
+}
+.skills__sub {
+  align-self: end;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding: 0 3px 2px;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.qi {
+  display: grid;
+  grid-template-columns: 1fr 66px;
+  align-items: center;
+  gap: 6px;
+  height: 22.5px;
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+}
+.qi__main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.qi__main:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.qi__where {
+  font: 500 8.5px var(--font-m);
+  color: var(--ink-3);
+}
+.qi__where[data-at='unplaced'] {
+  color: var(--verm-ink);
+}
+.qi__main:hover .qi__where {
+  color: var(--paper-3);
+}
+.qi__qty {
+  font: 600 11px var(--font-m);
+  min-width: 24px;
+  text-align: right;
+}
+.qi .btn {
+  justify-self: stretch;
+  height: 18px;
+}
+.qi[data-empty='true'] .qi__name {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.feats > div {
+  display: flex;
+  align-items: baseline;
+  height: 14.6px;
+  font-size: 10.5px;
+  line-height: 14.6px;
+  white-space: nowrap;
+}
+.feats dt {
+  font-weight: 800;
+}
+.feats dd {
+  color: var(--ink-2);
+  font-stretch: 84%;
+}
+.feats dd small {
+  font: 500 8px var(--font-m);
+  color: var(--ink-3);
+  margin-left: 3px;
+}
+.feats .lead {
+  margin-bottom: 4px;
+}
+
+/* ---- the other sheets, as tabs on the page edge */
+.ptabs {
+  position: absolute;
+  left: 1264px;
+  top: 470px;
+  width: 16px;
+  z-index: 12;
+  display: grid;
+  gap: 3px;
+}
+.ptabs button {
+  writing-mode: vertical-rl;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 16px;
+  padding: 6px 0;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: inset 2px 0 0 var(--ink);
+  transition: transform 70ms var(--ease);
+}
+.ptabs button .key {
+  writing-mode: horizontal-tb;
+  min-width: 13px;
+  height: 13px;
+  font-size: 8.5px;
+  box-shadow: none;
+  background: var(--ink);
+  color: var(--paper);
+}
+.ptabs button:hover {
+  transform: translateX(-3px);
+}
+.ptabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+  transform: translateX(-4px);
+}
+
+/* nowrap rows must not widen their grid */
+.defend,
+.reacts,
+.ref,
+.ref__sec,
+.qis,
+.feats {
+  grid-template-columns: minmax(0, 1fr);
+}
+.abils,
+.skills,
+.facts--2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.react,
+.qi {
+  min-width: 0;
+}
+.qi {
+  grid-template-columns: minmax(0, 1fr) 66px;
+}
+.defend__head {
+  gap: 6px;
+}
+.defend__head .cap {
+  font-size: 9px;
+  letter-spacing: 0.05em;
+}
+.defend__head .field {
+  width: 38px;
+}
+.defend__head label {
+  gap: 3px;
+}
+.abils {
+  column-gap: 10px;
+}
+.abil .rr__val {
+  min-width: 15px;
+}
+.abil {
+  grid-template-columns: 31px 15px minmax(0, 1fr) minmax(0, 1fr);
+}
+.defend__ac {
+  font-size: 16px;
+}
+.defend .stamp {
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-stretch: 64%;
+  letter-spacing: 0.04em;
+}
+
+/* ---- each reaction leads with its mark at the full height of the row */
+.react {
+  grid-template-columns: 35px minmax(0, 1fr);
+  column-gap: 7px;
+  padding: 2px 4px 2px 0;
+  box-shadow: none;
+}
+.react__tile {
+  grid-row: 1 / -1;
+  margin: -2px 0;
+  display: grid;
+  place-items: center;
+  background: var(--t);
+  color: var(--cream);
+}
+.react[data-tone='ink'] .react__tile {
+  color: var(--paper);
+}
+.react[data-best='true'] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.react[data-spent='true'] .react__tile {
+  background: var(--paper-3);
+  color: var(--ink-3);
+}
+
+.react {
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 6px;
+}
+.ref {
+  width: 398px;
+}

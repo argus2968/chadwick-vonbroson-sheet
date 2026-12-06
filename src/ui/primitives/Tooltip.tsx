@@ -1,18 +1,23 @@
 /**
  * Nested rule tooltips, as footnote cards. Pointing at a term opens its card after a short pause
  * and marks the term with the card's number (1, then 1.1 for a card opened from inside card 1).
- * Keep pointing and the rule under the term and along the top of the card fills (480 ms); when it
- * is full the card is pinned and sits heavier. Cards open up to four deep, each beside the one
- * that holds its term. Click or Enter on a term pins at once. Escape or a click elsewhere closes.
+ * Keep pointing and the lock bar along the top of the card fills (480 ms); when it is full the
+ * card is pinned and sits heavier. Cards open up to four deep, each beside the one that holds its
+ * term. Click or Enter on a term pins at once. Escape closes one card per press, deepest first;
+ * a click elsewhere closes them all. Text comes from tooltips/source.ts, which can be swapped.
  */
 import { createContext, createElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import clsx from 'clsx';
-import { TERMS } from '../tooltips/terms';
+import { parseRich } from '../../rules';
+import { lookupTerm } from '../tooltips/source';
+import { signed } from '../session/dice';
 
 const OPEN_MS = 140;
+/** Controls that act when pressed open their card only after a deliberate pause. */
+const OPEN_SLOW_MS = 700;
 const LOCK_MS = 480;
 const CLOSE_MS = 280;
 const MAX_DEPTH = 4;
@@ -26,13 +31,12 @@ interface Tip {
 }
 
 interface Api {
-  enter(k: string, anchor: HTMLElement, depth: number): void;
+  enter(k: string, anchor: HTMLElement, depth: number, slow?: boolean): void;
   leave(depth: number): void;
   pin(k: string, anchor: HTMLElement, depth: number): void;
   tipEnter(depth: number): void;
   tipLeave(depth: number): void;
   closeFrom(depth: number): void;
-  isOpen(k: string, depth: number): boolean;
 }
 
 const ApiCtx = createContext<Api | null>(null);
@@ -85,8 +89,8 @@ export function TipProvider({ children }: { children: ReactNode }) {
       }, CLOSE_MS);
     };
     return {
-      enter(k, anchor, depth) {
-        if (depth >= MAX_DEPTH || !TERMS[k]) return;
+      enter(k, anchor, depth, slow) {
+        if (depth >= MAX_DEPTH || !lookupTerm(k)) return;
         hover.current[depth] = true;
         clear(closeT, depth);
         const cur = tipsRef.current[depth];
@@ -96,7 +100,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
           return;
         }
         clear(openT, depth);
-        openT.current[depth] = window.setTimeout(() => openAt(k, anchor, depth, false), OPEN_MS);
+        openT.current[depth] = window.setTimeout(() => openAt(k, anchor, depth, false), slow ? OPEN_SLOW_MS : OPEN_MS);
       },
       leave(depth) {
         hover.current[depth] = false;
@@ -104,7 +108,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
         scheduleClose(depth);
       },
       pin(k, anchor, depth) {
-        if (depth >= MAX_DEPTH || !TERMS[k]) return;
+        if (depth >= MAX_DEPTH || !lookupTerm(k)) return;
         clear(openT, depth);
         clear(closeT, depth);
         const cur = tipsRef.current[depth];
@@ -127,19 +131,16 @@ export function TipProvider({ children }: { children: ReactNode }) {
       closeFrom(depth) {
         setTips((prev) => prev.slice(0, depth));
       },
-      isOpen(k, depth) {
-        return tipsRef.current[depth]?.k === k;
-      },
     };
   }, []);
 
   useEffect(() => {
-    document.body.dataset.tips = String(tips.length);
-  }, [tips.length]);
-
-  useEffect(() => {
+    // Escape puts away one card per press, the deepest first, and nothing under the cards
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && tipsRef.current.length) setTips([]);
+      if (e.key !== 'Escape' || !tipsRef.current.length) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      setTips((prev) => prev.slice(0, -1));
     };
     const onDown = (e: PointerEvent) => {
       const el = e.target as Element | null;
@@ -154,14 +155,17 @@ export function TipProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const trail = tips.map((t) => lookupTerm(t.k)?.title ?? t.k);
   return (
     <ApiCtx.Provider value={api}>
       {children}
       {createPortal(
         <div className="tip-layer">
-          {tips.map((t) => (
-            <TipCard key={t.id} tip={t} api={api} cards={cards.current} />
-          ))}
+          <AnimatePresence>
+            {tips.map((t) => (
+              <TipCard key={t.id} tip={t} api={api} cards={cards.current} trail={trail.slice(0, t.depth + 1)} />
+            ))}
+          </AnimatePresence>
         </div>,
         document.body,
       )}
@@ -169,8 +173,10 @@ export function TipProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number, HTMLElement | null> }) {
-  const entry = TERMS[tip.k];
+const number = (depth: number) => Array.from({ length: depth + 1 }, () => '1').join('.');
+
+function TipCard({ tip, api, cards, trail }: { tip: Tip; api: Api; cards: Record<number, HTMLElement | null>; trail: string[] }) {
+  const entry = lookupTerm(tip.k);
   // A nested card is placed beside the card that holds its term: horizontally against the parent
   // card's edge, vertically level with the term.
   const beside = useMemo(() => {
@@ -185,8 +191,8 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
       },
     };
   }, [tip.anchor, tip.depth, cards]);
-  const label = Array.from({ length: tip.depth + 1 }, () => '1').join('.');
-  // the term carries its card's number and shows the lock filling, so the two read as one thing
+  const label = number(tip.depth);
+  // the term carries its card's number and shows the lock, so the two read as one thing
   useEffect(() => {
     const a = tip.anchor;
     a.dataset.note = label;
@@ -199,7 +205,8 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
   const { refs, floatingStyles, isPositioned, placement } = useFloating({
     elements: { reference: tip.anchor },
     placement: tip.depth === 0 ? 'bottom-start' : 'right-start',
-    middleware: [offset(tip.depth === 0 ? 8 : 6), flip({ padding: 12 }), shift({ padding: 12 })],
+    transform: false,
+    middleware: [offset(tip.depth === 0 ? 10 : 8), flip({ padding: 12 }), shift({ padding: 12 })],
     whileElementsMounted: autoUpdate,
   });
   useLayoutEffect(() => {
@@ -207,12 +214,15 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
   }, [beside, refs]);
   if (!entry) return null;
   return (
-    <div
+    <motion.div
       ref={(el) => {
         refs.setFloating(el);
         cards[tip.depth] = el;
       }}
       style={{ ...floatingStyles, zIndex: 300 + tip.depth, visibility: isPositioned ? 'visible' : 'hidden' }}
+      initial="in"
+      animate="on"
+      exit="out"
     >
       <motion.div
         className="tip"
@@ -221,26 +231,52 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
         data-side={placement.split('-')[0]}
         role="dialog"
         aria-label={entry.title}
-        initial={{ opacity: 0, y: 10, rotate: tip.depth % 2 ? 1.4 : -1.4, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 680, damping: 36, mass: 0.7 }}
+        variants={{
+          in: { y: 8, scale: 0.96, rotate: tip.depth % 2 ? 1.2 : -1.2 },
+          on: { y: 0, scale: 1, rotate: 0, transition: { type: 'spring', stiffness: 700, damping: 34, mass: 0.6 } },
+          out: { scale: 0.94, y: 5, opacity: 0, transition: { duration: 0.08, delay: (MAX_DEPTH - tip.depth) * 0.012 } },
+        }}
         onPointerEnter={() => api.tipEnter(tip.depth)}
         onPointerLeave={() => api.tipLeave(tip.depth)}
       >
-        <i className="tip__tie" aria-hidden="true" />
-        <i className="tip__progress" aria-hidden="true" />
+        <i className="tip__lock" aria-hidden="true" />
         <header className="tip__head">
           <span className="tip__no">{label}</span>
           <div className="tip__heading">
             <h4 className="tip__title">{entry.title}</h4>
-            <p className="tip__tag">{entry.tag}</p>
+            {entry.tag && <p className="tip__tag">{entry.tag}</p>}
           </div>
           <span className="tip__state">{tip.locked ? 'Pinned' : 'Hold to pin'}</span>
         </header>
         <DepthCtx.Provider value={tip.depth + 1}>
-          <div className="tip__body">
-            <Rich text={entry.body} />
-          </div>
+          {entry.parts && (
+            <dl className="tip__sum">
+              {entry.parts.map((p, i) => (
+                <div key={p.label}>
+                  <dt>{p.term ? <Term k={p.term}>{p.label}</Term> : p.label}</dt>
+                  <dd>{entry.plainFirst && i === 0 ? p.value : signed(p.value)}</dd>
+                </div>
+              ))}
+              {entry.total && (
+                <div className="tip__total">
+                  <dt>Total</dt>
+                  <dd>{entry.total}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+          {entry.body && (
+            <div className="tip__body">
+              <Rich text={entry.body} />
+            </div>
+          )}
+          {entry.lines && entry.lines.length > 0 && (
+            <ul className="tip__lines">
+              {entry.lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          )}
           {entry.note && (
             <div className="tip__note">
               <Rich text={entry.note} />
@@ -248,15 +284,22 @@ function TipCard({ tip, api, cards }: { tip: Tip; api: Api; cards: Record<number
           )}
         </DepthCtx.Provider>
         <footer className="tip__foot">
-          <span>
-            Card {tip.depth + 1} of {MAX_DEPTH}
+          <ol className="tip__trail" aria-label="Lineage">
+            {trail.map((t, i) => (
+              <li key={i} data-here={i === trail.length - 1}>
+                <b>{number(i)}</b> {t}
+              </li>
+            ))}
+          </ol>
+          <span className="tip__depth">
+            Depth {tip.depth + 1} of {MAX_DEPTH}
           </span>
           <button type="button" className="tip__close" onClick={() => api.closeFrom(tip.depth)}>
-            Close <kbd>Esc</kbd>
+            Close <kbd className="key">Esc</kbd>
           </button>
         </footer>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -275,11 +318,11 @@ interface TermProps {
 export function Term({ k, children, className, as = 'span', plain, quiet }: TermProps) {
   const api = useContext(ApiCtx);
   const depth = useContext(DepthCtx);
-  if (!api || !TERMS[k] || depth >= MAX_DEPTH) return <>{children}</>;
+  if (!api || !lookupTerm(k) || depth >= MAX_DEPTH) return <>{children}</>;
   return createElement(
     as,
     {
-      className: clsx(!plain && 'term', plain && 'term-plain', quiet && 'term--quiet', className),
+      className: clsx('term', plain && 'term--plain', quiet && 'term--quiet', className),
       tabIndex: 0,
       role: 'button',
       'aria-haspopup': 'dialog',
@@ -300,6 +343,7 @@ export function Term({ k, children, className, as = 'span', plain, quiet }: Term
       onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          e.stopPropagation();
           api.pin(k, e.currentTarget, depth);
         }
       },
@@ -308,30 +352,52 @@ export function Term({ k, children, className, as = 'span', plain, quiet }: Term
   );
 }
 
-const TOKEN = /(<\/?(?:strong|em|code)>|<br\s*\/?>|\{\{[a-z0-9-]+\|[^}]+\}\})/gi;
-const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+export interface TipHandlers {
+  onPointerEnter(e: React.PointerEvent<HTMLElement>): void;
+  onPointerLeave(e: React.PointerEvent<HTMLElement>): void;
+  onFocus(e: React.FocusEvent<HTMLElement>): void;
+  onBlur(): void;
+}
 
-/** Renders rule text: <strong>, <em>, <code>, <br> and {{key|label}} terms. */
+/**
+ * For controls that act when pressed (roll buttons, switches): pointing at one opens its card and
+ * holding pins it, but a press still does what the control does. Spread the result on the control.
+ */
+export function useTip(): (k: string | undefined) => TipHandlers | undefined {
+  const api = useContext(ApiCtx);
+  const depth = useContext(DepthCtx);
+  return (k) => {
+    if (!api || !k) return undefined;
+    return {
+      onPointerEnter: (e) => {
+        if (e.pointerType !== 'touch') api.enter(k, e.currentTarget, depth, true);
+      },
+      onPointerLeave: (e) => {
+        if (e.pointerType !== 'touch') api.leave(depth);
+      },
+      onFocus: (e) => {
+        if (e.currentTarget.matches(':focus-visible')) api.enter(k, e.currentTarget, depth, true);
+      },
+      onBlur: () => api.leave(depth),
+    };
+  };
+}
+
+type Node = ReturnType<typeof parseRich>[number];
+const nodes = (list: Node[]): ReactNode[] =>
+  list.map((n, i) => {
+    if (n.type === 'text') return n.text;
+    if (n.type === 'break') return <br key={i} />;
+    if (n.type === 'term')
+      return (
+        <Term key={i} k={n.key}>
+          {nodes(n.children)}
+        </Term>
+      );
+    return createElement(n.type, { key: i }, ...nodes(n.children));
+  });
+
+/** Renders rule text: <strong>, <em>, <code>, <br> and {{key|label}} terms (parsed by src/rules). */
 export function Rich({ text }: { text: string }) {
-  const stack: { tag: string | null; children: ReactNode[] }[] = [{ tag: null, children: [] }];
-  text
-    .split(TOKEN)
-    .filter((p) => p !== '')
-    .forEach((p, i) => {
-      const top = stack[stack.length - 1];
-      if (!top) return;
-      const open = /^<(strong|em|code)>$/i.exec(p);
-      const term = /^\{\{([a-z0-9-]+)\|([^}]+)\}\}$/i.exec(p);
-      if (open?.[1]) stack.push({ tag: open[1].toLowerCase(), children: [] });
-      else if (/^<\/(strong|em|code)>$/i.test(p)) {
-        if (stack.length > 1) {
-          const f = stack.pop();
-          const parent = stack[stack.length - 1];
-          if (f?.tag && parent) parent.children.push(createElement(f.tag, { key: i }, ...f.children));
-        }
-      } else if (/^<br/i.test(p)) top.children.push(<br key={i} />);
-      else if (term?.[1] && term[2]) top.children.push(<Term key={i} k={term[1]}>{decode(term[2])}</Term>);
-      else top.children.push(decode(p));
-    });
-  return <>{stack[0]?.children}</>;
+  return <>{nodes(parseRich(text))}</>;
 }

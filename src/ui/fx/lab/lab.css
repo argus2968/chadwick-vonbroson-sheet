@@ -1,0 +1,154 @@
+/* Dev page only. The lab carries its own copy of the five tokens (and a louder process set) so it
+   does not depend on the app's stylesheets while they are being rebuilt. */
+:root,
+[data-theme='paper'] {
+  --paper: #f4ecd8;
+  --ink: #1f1d1b;
+  --vermilion: #cf3a12;
+  --cobalt: #1f47b8;
+  --ochre: #e9a91c;
+  --font-d: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+  --font-m: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+[data-theme='dark'] {
+  --paper: #1b1917;
+  --ink: #f4ecd8;
+  --vermilion: #e2481c;
+  --cobalt: #3a66e0;
+  --ochre: #f0b429;
+}
+/* a louder plate set: process magenta, cyan, yellow */
+[data-plates='cmy'] {
+  --fx-key: #e0157b;
+  --fx-spot: #ffd60a;
+  --fx-spot-2: #0aa5dc;
+}
+html,
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-d);
+  -webkit-font-smoothing: antialiased;
+}
+.lab {
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+}
+.lab__bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.lab__bar h1 {
+  margin: 0 14px 0 0;
+  font: 900 22px/1 var(--font-d);
+  font-stretch: 70%;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.lab button {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  padding: 7px 10px 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 11px/1 var(--font-m);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 3px 3px 0 var(--vermilion);
+  transition: transform 60ms steps(1);
+}
+.lab button:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+.lab button[aria-pressed='true'] {
+  background: var(--ochre);
+  color: #1f1d1b;
+}
+.lab__body {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  min-height: calc(100vh - 48px);
+}
+.lab__list {
+  padding: 14px;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  box-shadow: inset -2px 0 0 var(--ink);
+}
+.lab__list h2 {
+  margin: 12px 0 2px;
+  font: 800 13px/1 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lab__list button {
+  text-align: left;
+  box-shadow: 3px 3px 0 var(--ink);
+  background: var(--paper);
+  outline: 1.5px solid var(--ink);
+  outline-offset: -1.5px;
+}
+.stage {
+  position: relative;
+  overflow: hidden;
+  min-height: 600px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.stage--solo {
+  width: 100vw;
+  height: 100vh;
+}
+.stage__mid {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+/* a little of the sheet's language behind the effects, so they are judged in context */
+.stage__slab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 27%;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 72% 100%, 0 100%);
+}
+.stage__num {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: 900 150px/0.8 var(--font-d);
+  font-stretch: 68%;
+  letter-spacing: -0.03em;
+}
+.stage__cap {
+  position: absolute;
+  left: 30%;
+  bottom: 22px;
+  font: 600 10px/1.3 var(--font-m);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.stage__row {
+  display: flex;
+  gap: 26px;
+  align-items: center;
+}
