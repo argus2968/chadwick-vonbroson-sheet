@@ -7,5 +7,5 @@ playwright-report/
 *.local
 .DS_Store
 Thumbs.db
-preview/
 docs/design/review/
+.vitest/

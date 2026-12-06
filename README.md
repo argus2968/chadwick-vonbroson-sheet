@@ -1,3 +1,11 @@
+> **Branch `rebuild` (work in progress, started 2026-12-06).** A rebuild of this sheet as a React + TypeScript app in a 1970s printed-paper style. `main` still serves the original single-file sheet, which lives unchanged at `legacy/index.html` on this branch.
+>
+> - **Milestone 1, packaged:** [`preview/Chadwick - Milestone 1.html`](./preview/Chadwick%20-%20Milestone%201.html) is the whole app in one self-contained file. Download it and open it in a browser (half-screen width, about 1280 px, is the primary size). It shows the look and the interactions; the numbers are the character's real defaults running on a temporary stand-in for the rules.
+> - **Screenshots:** `docs/design/shots/`.
+> - **How it is built:** `docs/ARCHITECTURE.md` (data model, store, engine contract, parity testing against the old sheet), `docs/design/DESIGN.md` (visual language), `CLAUDE.md` (project rules).
+> - **Not done yet:** the rules engine port (`src/engine`, in progress), wiring the screens to it, the Spells / Features / Campaign / Levels / Classic sheet panels, PDF and Markdown export, deployment. Everything below this note describes the original sheet.
+> - Run it: `npm install`, then `npm run dev` or `npm run build`; tests: `npm test`.
+
 # Chadwick VonBroson — Solo 2014 D&D 5e Character Sheet
 
 Interactive, offline-capable single-file **2014 D&D 5e RAW** character sheet for **Chadwick VonBroson** (*Divine Soul Sorcerer 1 / Fighter 1 / Swashbuckler Rogue 5*, scaling Lv 7 → 17), paired with an auto-generated **4-page US Letter PDF** and **AI DM Markdown export**.
