@@ -3,7 +3,91 @@
 Written 2026-12-06 (evening) by the lead session, just before Charlie compacted the chat. A new
 context reads this first, then `CLAUDE.md`, then `docs/design/BRIEF-M3.md`.
 
-## State at 19:35 on 2026-12-06 (newest; read this first)
+## THE PIVOT, about 00:10 on 2026-12-07 (newest; read this first; it overrides the plans below)
+
+Charlie used the in-progress build and said, word for word:
+
+- "k, you do that." (to: finish by playing it, then the live DM link as the next milestone) "also,
+  i think its important to understand the mechanics and how that can transalte to a good player
+  experince... like... stuff being equipped? umm, flow of interaction, clicks, distants, visual
+  intuitiveness and design. stuff like that. but... dont limit yourself to just that, and also
+  dont forgot the larger longer project either, just laying that out. im interested in knowing
+  how you can really take this beyond what has been done in this space before. talk and chat,
+  and keep working"
+- "k i gotta say it... it feel disconjoined and clunky... its feels like a website from 2010....
+  it doesnt feel like the bar i set for you.. i mean shit, i click the luck (1/3) and it
+  basically does thing when i make an attack role. There is SO MUCH manual palyer work that needs
+  to be done just to get it to work.... and none of it really flows or looks good. im now
+  immersed intot he experince like i would be with a game like.. idk the ones i gave earlier.
+  hell, even a game like Hearthstone" (he means: clicking Lucky does nothing; he is not immersed).
+
+The lead's reading and answer to him (the lead's, not his): the play screen is a control panel
+(the player operates the rules); a game runs the rules and the player makes choices. So the play
+area is being rebuilt as a table: the character is a hand of cards (attacks, spells, bonus
+actions, reactions, items) paid for with the action, bonus and reaction tokens; equipment decides
+the hand; every roll is an event on the table with the things that can change it lighting up
+(click the Lucky token and that die rerolls); the sheet asks instead of being configured; one
+paste per turn; the reference sheet sits behind it. Baldur's Gate 3's roll screen and hotbar and
+Hearthstone's feel are the references, in the ink-print style. Engine, commands, tests, panels,
+editing, exports, themes, marks and effects all stay.
+
+What is happening: the polish fixer was stopped. ONE builder (Agent tool, Fable) builds the table
+from `docs/design/briefs/M3-table.md`. When it reports, the lead plays it, sends Charlie the file,
+and talks with him before anything else is built. The proof workflow and the push wait until the
+table feels right to him. Do not polish the old combat zone ("no gamblers fallacy").
+
+## Where the conversation stands at about 23:30 on 2026-12-06
+
+- Charlie looked at the in-progress file, then asked: "can you take a moment of reflection here,
+  and let me know how you think its going, honestly, and what is left, and more importantly,
+  where you think it should go? be ambitious".
+- The lead's answer, in short: the base is real (engine, commands, tests, panels, themes) but it
+  is not yet "sit down and it's a joy"; the lead had not played the build himself and ran
+  parallel builders with nobody owning the first screen as one composition. Proposal: (1) finish
+  the slice by playing it (the lead uses it, one builder at a time on the first screen; target:
+  a full exchange in half the key presses and half the eye travel of the old sheet, measured by
+  a scripted playthrough; a fresh review round with zero blockers); (2) make the live two-way AI
+  DM link the next milestone (a local bridge, the DM sends requests such as "DEX save, DC 15"
+  that appear on the sheet as a card and go back by themselves); (3) the sheet stages itself by
+  what is happening (your turn, an incoming attack, 0 hit points).
+- About 23:50: the lead played the build headless (script `play.mjs` in the scratchpad; frames
+  in `docs/design/shots/m3/lead/`). A full exchange is four keys (A, Q, Enter, M), one paired DM
+  line, 0 px of row shift, the whole turn on one screen; the death-save widget takes over at 0.
+  Faults seen: a label overlap in the roll-mode bar, 207 controls on the first screen, some text
+  near 6.5 px. One background fixer (Agent tool, Fable) is finishing the 43 play-screen findings
+  plus those three; frames will be in `docs/design/shots/m3/play-fix/`. No fleet is running.
+  When it reports: check it (type check, tests, smoke, a look at the frames), commit locally,
+  then run `chadwick-m3-finish.js` (proof rounds and packaging) unless Charlie has said
+  otherwise by then.
+- The lead asked: "Do you want me to finish step 1 that way now and make the live DM link the
+  next milestone?" **No answer yet.** His goal hook still says "complete it"; his last explicit
+  instruction about the builders was "pause". Until he answers: no builder fleet; the lead plays
+  the build himself headless and notes what gets in the way (that is needed either way).
+
+## State at about 22:50 on 2026-12-06
+
+- **Paused by Charlie** ("hey can i check it out. pasue", "NOW"). The workflow `w1pzorp7z` was
+  stopped. He has the in-progress file `preview/Chadwick - Milestone 3.html` (built from the
+  paused state; type check clean, from-disk smoke test passes). Do not restart builders until he
+  says continue; act on whatever he reports first.
+- Local commits, none pushed (`origin/rebuild` is still `60717ae`): `4a5e9f3` stage A and colour,
+  `f7478d5` stage B, `e8440c2` Grimoire and the first proof round's fixes.
+- Done: stage A, colour, stage B (all four tracks, integrated: 4,719 tests, four behaviour suites),
+  Grimoire, proof round 1 reviews (six reviewers: 14+ blockers, 43+ majors), and the round 1
+  fixes for panels, engine and styles. **Not done:** the play-screen fixes (43 findings, 4
+  blockers; the fixer was partway through; the list is saved beside the workflow scripts as
+  `play-findings-round1.json`), the second proof round, packaging, the push.
+- **To finish:** do NOT resume run `wf_f79b1ec2-632` (its failed Fable builders would run again
+  over finished work). Launch `...\workflows\scripts\chadwick-m3-finish.js` instead:
+  `Workflow({ scriptPath: <finish.js>, args: { proof: <path of chadwick-m3-proof.js>,
+  maxRounds: 2, state: <what is built, plus the play findings list, plus what Charlie said after
+  looking> } })`. It runs the proof rounds (build, six reviewers, fixers) and then the packaging
+  agent. Then check the result, commit, and push `rebuild` only if every bullet passes.
+- A builder can freeze on one shell command (the Grimoire agent did for 46 minutes): if a
+  builder's transcript has no write for more than about 11 minutes, stop that agent with
+  TaskStop and let the workflow's second run take over.
+
+## State at 19:35 on 2026-12-06
 
 - Charlie came back, reset his usage (Fable 1%, all models 6%) and set the goal "complete it".
 - The Fable limit had run out mid-run: the Fable combat-zone and mast-and-rail builders failed
