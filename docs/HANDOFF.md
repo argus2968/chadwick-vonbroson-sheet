@@ -3,7 +3,35 @@
 Written 2026-12-06 (evening) by the lead session, just before Charlie compacted the chat. A new
 context reads this first, then `CLAUDE.md`, then `docs/design/BRIEF-M3.md`.
 
-## STATUS at 01:55 on 2026-12-07 (newest)
+## STATUS at 06:50 on 2026-12-07 (newest): STOPPED by Charlie
+
+Charlie woke and said "morning. ok. stop. save. commit, and push to github". The overnight loop
+(`w9sqdbzjc`, run `wf_3de062a3-e98`) was stopped and everything was committed and pushed:
+`origin/rebuild` = `4837a17`. Nothing is running. Wait for his word before starting anything.
+
+- **Last build the lead played by pointer:** commit `dd639d8` (round 1), built 04:51. One full
+  turn from the file on disk is 6 clicks, 0 keys, no console errors; 4,790 tests passed.
+- **Commit `4837a17` is NOT verified.** The round 2 builder was stopped about 70 minutes into 48
+  findings (card faces in `Card.tsx`, stage beats and Hit/Miss verdicts in `Event.tsx` and
+  `verdict.ts`, new `src/styles/table-r2.css`, `docs/RULES-REVIEW.md` notes, check scripts). It
+  had not reported. Before building on it: `npx tsc --noEmit`, `npx vitest run`,
+  `npm run build:single`, `node scripts/smoke-single.mjs`, then a pointer play-through
+  (`TABLE_URL=file:///.../dist-single/index.html node scripts/checks/table/r1-turn.mjs --out x`).
+- **`preview/` files are older than the table's round 1** (the packaging step never ran).
+- **Round 2 critics' findings (the list the builder was working from)** are in the run's journal:
+  `node <scratchpad>/crit.mjs wf_3de062a3-e98 "round 2 critic: eye"` (also `hands`, `referee`);
+  frames under `docs/design/shots/m3/table-review/`. Verdicts: referee "the rules engine mostly
+  holds"; art director "It is not at the bar yet" (0 blockers, 15 majors: empty stage at rest,
+  18 of 22 cards too small, no impact when a card lands, no verdict beat on Hit/Miss, turn change
+  is a cut, spent cards are grey slabs, Dark is flat); pointer critic "the core loop now plays as
+  a game and the Lucky complaint is fixed, but it is not ready for him to wake up to" (blockers:
+  Lucky on an attack from Hidden drops Sneak Attack; the empty Off hand slot is a dead click).
+- **Open rules point for Charlie (hard rule 5):** M3-Z2 (no death saves after three marks) and
+  M3-Z3 (massive damage) are applied on the table without a switch; engine switches
+  `luckyFavoredForgetAdvantage` and `healingKeepsDeathSavePips` were not listed on
+  `docs/RULES-REVIEW.md` when the referee looked. Check what the stopped builder did there.
+
+## STATUS at 01:55 on 2026-12-07
 
 - The table's first pass is built, checked by the lead (type check clean, 4,787 tests, smoke
   test passes) and committed locally as `c33519d` (not pushed; `origin/rebuild` = `0b7847a`).
