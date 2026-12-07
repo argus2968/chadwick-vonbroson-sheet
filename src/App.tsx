@@ -93,21 +93,17 @@ function useHotkeys(c: PlayController) {
       const last = live.lastRoll;
       const lastAttackId = last?.kind === 'd20' ? last.spec.attack?.id : undefined;
       if (key === 'enter') {
-        // after an attack roll Enter is "roll damage" unless a different control has the keyboard
+        // the next beat on the stage (hit and roll damage, take the damage) belongs to the table's
+        // own keys (src/ui/table/keys.ts, capture phase). Here: a control that got focus from a
+        // click is never pressed again by Enter.
         const onControl = !!el && (el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button' || el.getAttribute('role') === 'slider');
-        const onOrigin = last?.kind === 'd20' && el?.dataset.roll === last.spec.id;
-        // a control that got focus from a click is never pressed again by Enter
-        const byPointer = onControl && el === pointerEl;
-        if (byPointer) e.preventDefault();
-        if (lastAttackId && (!onControl || onOrigin || byPointer)) {
-          e.preventDefault();
-          act.rollDamage(lastAttackId);
-        }
+        if (onControl && el === pointerEl) e.preventDefault();
         return;
       }
       if (key === ' ') return;
       if (key === '1' || key === '2' || key === '3') return act.setTab(key === '1' ? 'combat' : key === '2' ? 'explore' : 'social');
-      if (key === 'n') return act.newTurn();
+      // N ends and starts the turn on the table (its own keys)
+      if (key === 'n') return;
       if (key === 'z') return e.shiftKey ? act.redo() : act.undo();
       if (key === 'm') return void act.copyLastRoll();
       if (key === 'k') {

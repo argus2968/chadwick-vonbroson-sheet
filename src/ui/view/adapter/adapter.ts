@@ -11,7 +11,7 @@ import type { StoreApi } from 'zustand/vanilla';
 import { derive } from '../../../engine/derive';
 import { buildFacts } from '../../../engine/derive/facts';
 import { run as runCommand, runOn } from '../../../engine/registry';
-import { actionReceipt, applyFavored, applyLucky, planDamage, planRoll, rollAttackRider, rollD20, rollDamage, rollFollowUp, rollQuickDie } from '../../../engine/rolls';
+import { actionReceipt, applyFavored, applyLucky, planDamage, planRoll, receiptBody, rollAttackRider, rollD20, rollDamage, rollFollowUp, rollQuickDie, turnReceipt } from '../../../engine/rolls';
 import type { SimpleRoll } from '../../../engine/rolls';
 import { evaluateRoll, sneakAttackVerdict } from '../../../engine/rollmods';
 import { rulingsOf } from '../../../engine/rulings';
@@ -29,9 +29,11 @@ import { emitPlayEvent, publishPlayState } from '../feedback';
 import type { PlayEvent } from '../feedback';
 import type {
   AmountResult,
+  Consideration,
   D20Result,
   Defense,
   DefenseOption,
+  FactView,
   LiveState,
   LoadSummary,
   LogLine,
@@ -45,15 +47,16 @@ import type {
   SneakOutlook,
   SpeedNow,
   StateGroup,
+  VerdictView,
 } from '../controller';
-import type { AttackView, PlayView, RollSpec } from '../types';
+import type { AttackView, PlayView, RollSpec, StateDef } from '../types';
 import { fairRandom } from '../format';
 import { buildView, locOf } from './buildView';
 import { contextOf } from './context';
 import { eventsBetween, playStateOf } from './events';
 import { d20View, damageView, receiptOf, simpleView } from './results';
-import { createUiStore, outcomeOf } from './ui';
-import type { OutcomeSnapshot, UiState, UiStorage } from './ui';
+import { NO_TARGET, createUiStore, outcomeOf } from './ui';
+import type { OutcomeSnapshot, TargetMemory, UiState, UiStorage } from './ui';
 
 export interface PlayAdapterOptions {
   /** The sheet store. Default: the app's store (sheetStore()). */
@@ -103,6 +106,9 @@ const DM_COMMANDS = new Set([
   'setDeathSaves',
   'setMountHp',
 ]);
+
+/** Game events that are not part of a turn: they write their own line and stay out of the turn's one line. */
+const OUTSIDE_A_TURN = new Set(['newTurn', 'shortRest', 'longRest', 'rechargeAt']);
 
 const LOG_TONE: Record<string, LogLine['tone']> = { roll: 'roll', spend: 'spend', restore: 'spend', condition: 'state', effect: 'state', rest: 'state', turn: 'state', item: 'state', edit: 'state', level: 'state', system: 'state' };
 
@@ -189,6 +195,22 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
   };
 
   /**
+   * Writes a receipt into this turn's log (on his own turn only; off his turn each line stands
+   * alone). 'start': a new entry that the roll on the stage owns. 'chain': replaces that entry (its
+   * reroll, its damage), or starts one. 'new': an entry of its own.
+   */
+  function logTurn(line: string, how: 'start' | 'chain' | 'new' = 'new'): void {
+    const s = ui.getState();
+    if (s.phase !== 'mine') return;
+    if (how === 'chain' && s.turnChain !== null && s.turnLog.some((e) => e.id === s.turnChain)) {
+      ui.setState({ turnLog: s.turnLog.map((e) => (e.id === s.turnChain ? { ...e, line } : e)) });
+      return;
+    }
+    const id = (s.turnLog.at(-1)?.id ?? 0) + 1;
+    ui.setState({ turnLog: [...s.turnLog, { id, line }], ...(how === 'new' ? {} : { turnChain: id }) });
+  }
+
+  /**
    * Dispatches one registered command by name. Records the outcome strip for undo, reports
    * warnings and refusals, and for game events writes the DM line from the engine's receipts.
    */
@@ -205,12 +227,14 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     if (step && step !== top) outcomes.set(step, { before });
     if (res.text && (opts.dm ?? DM_COMMANDS.has(name))) {
       const after = character();
+      const line = res.roll ? receiptOf(after, res.roll, R()) : actionReceipt(after, res.text, R());
       if (res.roll) {
         const view = simpleView(res.roll, nextSeq());
-        ui.setState({ lastRoll: view, engineRoll: null, engineDamage: null, dmLines: [receiptOf(after, res.roll, R())] });
+        ui.setState({ lastRoll: view, engineRoll: null, engineDamage: null, dmLines: [line] });
       } else {
-        ui.setState({ dmLines: [actionReceipt(after, res.text, R())] });
+        ui.setState({ dmLines: [line] });
       }
+      if (!OUTSIDE_A_TURN.has(name)) logTurn(line);
     }
     return res;
   }
@@ -226,21 +250,23 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     return out;
   }
 
-  /** Commits an engine d20 result and shows it on the outcome strip. */
-  function commitD20(result: EngineRoll, spec: RollSpec): void {
+  /** Commits an engine d20 result and shows it on the outcome strip. `boost`: it is the roll on the stage with Lucky or Favored spent on it. */
+  function commitD20(result: EngineRoll, spec: RollSpec, boost = false): void {
     const res = dispatch('commitRoll', { roll: result }, { dm: false });
     if (!res.ok) return;
     const after = character();
     const view = d20View(result, spec, nextSeq(), boostNames());
     const isAttack = spec.kind === 'attack';
+    const line = receiptOf(after, result, R());
     ui.setState((s) => ({
       lastRoll: view,
       engineRoll: result,
       engineSpec: spec,
       engineDamage: null,
       lastAttack: isAttack ? view : s.lastAttack,
-      dmLines: [receiptOf(after, result, R())],
+      dmLines: [line],
     }));
+    logTurn(line, boost ? 'chain' : 'start');
     const at = now();
     const k = result.plan.context.kind;
     const rollKind = k === 'mount-attack' || k === 'mount-save' ? 'mount' : k === 'ability' ? 'check' : k;
@@ -258,6 +284,11 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     });
     if (isAttack && result.critical) emitPlayEvent({ kind: 'critical-hit', at, tags: { crit: true }, sourceId: spec.attack?.id, amount: result.total });
     else if (isAttack && view.nat1) emitPlayEvent({ kind: 'attack-miss', at, tags: {}, sourceId: spec.attack?.id, amount: result.total });
+    else if (isAttack) {
+      // the target's armor class is known well enough: the table says hit or miss itself
+      const verdict = verdictOf(ui.getState());
+      if (verdict?.by === 'ac') emitPlayEvent({ kind: verdict.result === 'hit' ? 'attack-hit' : 'attack-miss', at, tags: { roll: 'attack' }, sourceId: spec.attack?.id, amount: result.total });
+    }
   }
 
   function attackViewOf(attackId: string): AttackView | undefined {
@@ -305,7 +336,10 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
         if (silenced) ui.setState({ warnings: [...ui.getState().warnings, { code: 'verbal-in-silence', text: `${silenced.replace(/ — blocked inside Silence!$/, '')}; inside Silence a spell with a verbal component cannot be cast.`, source: 'PHB p. 275' }] });
         const after = character();
         const view = damageView(result, nextSeq());
-        ui.setState({ lastRoll: view, engineDamage: result, dmLines: [receiptOf(after, result, R())] });
+        const line = receiptOf(after, result, R());
+        ui.setState({ lastRoll: view, engineDamage: result, dmLines: [line] });
+        // damage rolled after its attack roll is the same entry of the turn: "... to hit -> ... dmg"
+        logTurn(line, plan.paired ? 'chain' : 'new');
         const at = now();
         const types = [...new Set(result.plan.terms.map((t) => t.damageType).filter((t): t is NonNullable<typeof t> => !!t))];
         const attack = attackViewOf(attackId);
@@ -327,7 +361,9 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       const rider = character().attacks.find((a) => a.id === attackId)?.custom?.riders?.find((r) => `custom:${r.id}` === riderId);
       const type = rider?.damageType ?? undefined;
       const view = simpleView(roll, nextSeq(), { attackId, ...(type ? { type } : {}) });
-      ui.setState((s) => ({ lastRoll: view, dmLines: [...s.dmLines.slice(0, 4), receiptOf(character(), roll, R())] }));
+      const line = receiptOf(character(), roll, R());
+      ui.setState((s) => ({ lastRoll: view, dmLines: [...s.dmLines.slice(0, 4), line] }));
+      logTurn(line);
       emitPlayEvent({ kind: 'damage-dealt', at: now(), tags: { damageTypes: type ? [type] : [] }, amount: roll.total, sourceId: attackId });
     },
 
@@ -337,7 +373,9 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       const res = dispatch('recordRoll', { roll: { title: roll.title, total: roll.total, detail: roll.detail, tag: roll.tag } }, { dm: false });
       if (!res.ok) return;
       const view = simpleView(roll, nextSeq(), { attackId, type: FOLLOW_UPS[key as FollowUpKey].damageType });
-      ui.setState((s) => ({ lastRoll: view, dmLines: [...s.dmLines.slice(0, 4), receiptOf(character(), roll, R())] }));
+      const line = receiptOf(character(), roll, R());
+      ui.setState((s) => ({ lastRoll: view, dmLines: [...s.dmLines.slice(0, 4), line] }));
+      logTurn(line);
       emitPlayEvent({ kind: 'damage-dealt', at: now(), tags: { damageTypes: [FOLLOW_UPS[key as FollowUpKey].damageType] }, amount: roll.total, sourceId: attackId });
     },
 
@@ -361,7 +399,7 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       if (!r || !spec) return refuse('No roll to use it on.');
       try {
         const next = boostId === 'favored' ? applyFavored(r, rng, R()) : applyLucky(r, character(), rng, R());
-        commitD20(next, spec);
+        commitD20(next, spec, true);
       } catch (e) {
         if (e instanceof CommandError) refuse(e.message);
         else throw e;
@@ -515,7 +553,9 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       const res = dispatch('recordRoll', { roll: { title: roll.title, total, detail: roll.detail, tag: roll.tag } }, { dm: false });
       if (!res.ok) return;
       const view = simpleView(roll, nextSeq());
-      ui.setState({ lastRoll: view, engineRoll: null, engineDamage: null, dmLines: [receiptOf(character(), roll, R())] });
+      const line = receiptOf(character(), roll, R());
+      ui.setState({ lastRoll: view, engineRoll: null, engineDamage: null, dmLines: [line] });
+      logTurn(line);
       emitPlayEvent({ kind: 'roll', at: now(), tags: { roll: 'dice' }, amount: total, text: roll.title });
     },
 
@@ -561,6 +601,63 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     dismissWarnings: () => ui.setState({ warnings: [], refusal: null }),
     setAttackMode: (weaponId, attackId) => {
       if (ui.getState().attackModes[weaponId] !== attackId) ui.setState((s) => ({ attackModes: { ...s.attackModes, [weaponId]: attackId } }));
+    },
+
+    // ---- the table -------------------------------------------------------------------------------
+    judge: (result) => {
+      const s = ui.getState();
+      const r = s.lastRoll;
+      if (!r || r.kind !== 'd20' || r.spec.kind !== 'attack') return refuse('No attack roll on the stage to judge.');
+      // a natural 20 or 1 says nothing about the armor class; any other total narrows it
+      const t: TargetMemory = { ...s.target };
+      if (!r.nat20 && !r.nat1) {
+        if (result === 'hit') {
+          t.hitAt = Math.min(t.hitAt ?? r.total, r.total);
+          if (t.missAt !== null && t.missAt >= t.hitAt) t.missAt = null;
+          if (t.ac !== null && t.ac > r.total) t.ac = null;
+        } else {
+          t.missAt = Math.max(t.missAt ?? r.total, r.total);
+          if (t.hitAt !== null && t.hitAt <= t.missAt) t.hitAt = null;
+          if (t.ac !== null && t.ac <= r.total) t.ac = null;
+        }
+        if (t.ac === null && t.hitAt !== null && t.missAt !== null && t.hitAt === t.missAt + 1) t.ac = t.hitAt;
+      }
+      // only the last few answers are kept: an answer belongs to the roll on the stage
+      const kept = Object.fromEntries(Object.entries(s.verdicts).slice(-7));
+      ui.setState({ verdicts: { ...kept, [r.seq]: result }, target: t });
+      const chain = ui.getState().turnLog.find((e) => e.id === ui.getState().turnChain);
+      if (chain && result === 'miss' && !/-> MISS/.test(chain.line)) logTurn(chain.line.replace(/(\s*\[HP [^\]]*\])?\s*$/, (m) => ` -> MISS${m}`), 'chain');
+      emitPlayEvent({ kind: result === 'hit' ? 'attack-hit' : 'attack-miss', at: now(), tags: { roll: 'attack' }, amount: r.total, ...(r.spec.attack ? { sourceId: r.spec.attack.id } : {}) });
+    },
+    setTargetAc: (ac) => {
+      const n = ac === null || !Number.isFinite(ac) ? null : Math.max(1, Math.min(40, Math.floor(ac)));
+      ui.setState({ target: { ac: n, hitAt: null, missAt: null } });
+    },
+    newTarget: () => {
+      for (const id of [...character().combat.targetStates]) dispatch('toggleTargetState', { id });
+      ui.setState({ target: { ...NO_TARGET }, verdicts: {} });
+    },
+    endTurn: async () => {
+      const s = ui.getState();
+      const text = turnReceipt(character(), s.turnLog.map((e) => e.line), R());
+      // the turn's one line takes the caption; the copy is made here, once, whatever auto copy says
+      restoring = true;
+      // the stage is cleared with it: off his turn it shows what comes at him
+      ui.setState({ dmLines: [text], turnLog: [], turnChain: null, phase: 'theirs', copiedSeq: null, lastRoll: null });
+      restoring = false;
+      const shown = shownNow([text]).join('\n');
+      if (!clipboard) return false;
+      try {
+        await clipboard.writeText(shown);
+        ui.setState({ copiedText: shown });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    startTurn: () => {
+      dispatch('newTurn', undefined, { dm: false });
+      ui.setState({ phase: 'mine', turnLog: [], turnChain: null, lastRoll: null });
     },
   };
 
@@ -795,6 +892,13 @@ function buildController(
     clockworkArmed: c.combat.clockworkArmed,
     attackModes: u.attackModes,
     copiedText: u.copiedText,
+    turn: {
+      phase: u.phase,
+      lines: u.turnLog.map((e) => receiptBody(shown.text(e.line))),
+      text: shown.text(turnReceipt(c, u.turnLog.map((e) => e.line), rulings)),
+    },
+    target: { ...u.target },
+    verdict: verdictOf(u),
   };
 
   const ac = d.ac.total.total;
@@ -853,7 +957,82 @@ function buildController(
     defense,
     dmText: shown.lines(u.dmLines).join('\n'),
     preview: previewOf(c, u, rulings, { d, view, speed, load, ac }),
+    facts: (attackId) => factsOf(c, view, attackId, rulings),
+    after: (name, args) => {
+      const key = `${name}:${JSON.stringify(args ?? null)}`;
+      let seen = considered.get(c);
+      if (!seen) considered.set(c, (seen = new Map()));
+      const hit = seen.get(key);
+      if (hit !== undefined && (hit === null || hit.ui === u)) return hit?.out ?? null;
+      const res = runOn(c, name, args, SCRATCH);
+      if (!res.ok) {
+        seen.set(key, null);
+        return null;
+      }
+      const r2 = rulingsOf(res.character);
+      const d2 = derive(res.character, r2);
+      const out: Consideration = {
+        controller: buildController(res.character, u, st, act, r2, { d: d2, view: buildView(res.character, d2, r2) }),
+        text: res.text,
+        warnings: (res.warnings ?? []).map((w) => ({ ...w })),
+      };
+      seen.set(key, { ui: u, out });
+      return out;
+    },
   };
+}
+
+/** What `after` worked out for a character already (per command and arguments), so a card that asks on every render costs one run. */
+const considered = new WeakMap<Character, Map<string, { ui: UiState; out: Consideration } | null>>();
+
+/** Whether the attack roll on the stage hit: the dice, then his own answer, then what is known of the target's armor class. */
+function verdictOf(u: UiState): VerdictView | null {
+  const r = u.lastRoll;
+  if (!r || r.kind !== 'd20' || r.spec.kind !== 'attack') return null;
+  if (r.nat20) return { result: 'hit', by: 'dice' };
+  if (r.nat1) return { result: 'miss', by: 'dice' };
+  const said = u.verdicts[r.seq];
+  if (said) return { result: said, by: 'answer' };
+  const t = u.target;
+  if (t.ac !== null) return { result: r.total >= t.ac ? 'hit' : 'miss', by: 'ac' };
+  if (t.hitAt !== null && r.total >= t.hitAt) return { result: 'hit', by: 'ac' };
+  if (t.missAt !== null && r.total <= t.missAt) return { result: 'miss', by: 'ac' };
+  return null;
+}
+
+const factsCache = new WeakMap<Character, Map<string, FactView[]>>();
+
+/**
+ * The facts of the fiction that matter for one attack: each state of the target or of his own that
+ * is on, and each one that would change the attack's dice or its Sneak Attack if it were thrown.
+ * Every candidate is tried on a copy with its own toggle command, so the answer is the engine's.
+ */
+function factsOf(c: Character, view: PlayView, attackId: string, rulings: Rulings): FactView[] {
+  let byAttack = factsCache.get(c);
+  if (!byAttack) factsCache.set(c, (byAttack = new Map()));
+  const cached = byAttack.get(attackId);
+  if (cached) return cached;
+  const attack = view.attacks.find((a) => a.id === attackId);
+  const out: FactView[] = [];
+  if (attack) {
+    const spec = attack.toHit;
+    const nowRoll = spec ? outlookFor(c, spec, rulings) : null;
+    const nowSneak = sneakFor(c, attack, rulings);
+    const consider = (group: 'states' | 'targetStates', def: StateDef, command: string, on: boolean) => {
+      const res = runOn(c, command, { id: def.id }, SCRATCH);
+      if (!res.ok) return;
+      const thenRoll = spec ? outlookFor(res.character, spec, rulings) : null;
+      const thenSneak = sneakFor(res.character, attack, rulings);
+      const roll = nowRoll && thenRoll && (nowRoll.mode !== thenRoll.mode || nowRoll.pool !== thenRoll.pool || !!nowRoll.flat10 !== !!thenRoll.flat10) ? thenRoll : null;
+      const sneak = thenSneak && nowSneak?.applies !== thenSneak.applies ? thenSneak : null;
+      if (!on && !roll && !sneak) return;
+      out.push({ group, id: def.id, name: def.name, short: def.short ?? def.name, tag: def.tag, on, lead: !!def.lead, ...(def.valence ? { valence: def.valence } : {}), roll, sneak });
+    };
+    for (const def of view.states.target) consider('targetStates', def, 'toggleTargetState', c.combat.targetStates.includes(def.id as never));
+    for (const def of view.states.self) consider('states', def, 'toggleSelfState', c.combat.selfStates.includes(def.id as never));
+  }
+  byAttack.set(attackId, out);
+  return out;
 }
 
 // ---- names on screen: the name each row prints, never the old sheet's record name -----------------

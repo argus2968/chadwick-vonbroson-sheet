@@ -2,10 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { usePlay } from '../view/PlayContext';
 import { PanelHost, usePinColumns, useVisiblePanels } from '../panels/PanelHost';
 import { Mast, MastSide } from './Mast';
-import { Outcome } from './Outcome';
-import { Defend, PanelTabs, Reference, ReferenceFoot } from './Side';
-import { Stage } from './Stage';
-import { BonusTiles, Pools } from './combat/Resources';
+import { PanelTabs, Reference, ReferenceFoot } from './Side';
+import { Table } from '../table/Table';
 import { fx } from '../seams/fx';
 
 /**
@@ -81,15 +79,14 @@ export function Sheet() {
           <div className="sheet__main">
             <i className="stage__night" aria-hidden="true" />
             <Mast />
-            <Outcome />
-            <Stage turnBeside={turnBeside} />
+            {/* the table: the stage, the rail and the hand (src/ui/table). It replaced the outcome
+                strip and the combat zone (Outcome, Stage, BonusTiles, Defend, Pools: still in the
+                tree, unused). The reference sheet stays behind it: the side column and the foot. */}
+            <Table />
             {turnBeside && <ReferenceFoot />}
           </div>
           <div className="sheet__side">
             <MastSide />
-            {turnBeside && <BonusTiles />}
-            <Defend />
-            {turnBeside && <Pools />}
             <Reference foot={!turnBeside} />
           </div>
           <PanelTabs />

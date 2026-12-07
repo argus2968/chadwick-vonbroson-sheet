@@ -333,14 +333,14 @@ function AmountStrip({ r, still }: { r: AmountResult; still: boolean }) {
   );
 }
 
-const KIND: Record<string, string> = { attack: 'To hit', check: 'Check', skill: 'Check', tool: 'Check', save: 'Save', initiative: 'Initiative', damage: 'Damage', healing: 'Healing', dice: 'Dice' };
+export const KIND: Record<string, string> = { attack: 'To hit', check: 'Check', skill: 'Check', tool: 'Check', save: 'Save', initiative: 'Initiative', damage: 'Damage', healing: 'Healing', dice: 'Dice' };
 
 /**
  * What was rolled, in the words the rows use. The engine titles a roll with the attack record's
  * stored name (the old sheet's shorthand, which the line for the DM keeps); the disc says the name
  * printed on the row.
  */
-function useShownTitle(r: RollResult | null): string {
+export function useShownTitle(r: RollResult | null): string {
   const { view } = usePlay();
   const records = useSheet((s) => s.character.attacks);
   if (!r) return '';
@@ -364,7 +364,7 @@ const REST: Record<string, [string, string, Territory]> = {
  * a spell cast (the log), a rest (the play event), a level applied, getting back up from 0.
  * Returns the moment to print, while no newer roll has taken the disc back.
  */
-function useMoments(c: PlayController): Moment | null {
+export function useMoments(c: PlayController): Moment | null {
   const now = useRef(c);
   now.current = c;
   const last = useSheet((s) => s.character.log.at(-1));
@@ -446,7 +446,7 @@ function useStageSlot(): Element | null {
 }
 
 /** The size a moment's words are set at, so the longest word fits the disc. */
-const wordSize = (title: string): number => {
+export const wordSize = (title: string): number => {
   const longest = Math.max(...title.split(/\s+/).map((w) => w.length), 1);
   return Math.round(Math.max(40, Math.min(124, 470 / longest)));
 };

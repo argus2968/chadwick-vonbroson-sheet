@@ -1,0 +1,2733 @@
+/* THE TABLE (src/ui/table): play as a card game in the sheet's print language.
+
+   .tstage   the disc and, beside it, the event strip; under the disc the situation and the DM line
+   .trail    the rail: scene, boons held in reserve, End turn. The table's dark ground starts here.
+   .hand     the lanes of cards, each under the token that pays for it
+   .slip     the sheet of a thing that was pressed (portaled to the body)
+   .gear     what he wears and holds, as pieces on the mast's slab
+
+   Depth is print depth: a card is a light stock on a dark ground with a second plate out of
+   register under it; lifting it moves the plates apart. Motion is transform and opacity in held
+   steps. Colours are the semantic tokens and the territory attribute only. */
+
+.table {
+  --card-w: 104px;
+  --card-h: 128px;
+  --card-h2: 88px;
+  position: relative;
+}
+.sheet .sheet__frame .table.stage {
+  row-gap: 0;
+}
+.table > .pad {
+  grid-area: auto;
+  margin: 18px 14px 0 16px;
+}
+
+/* ============================================================================ the mast's side: gear */
+.mast--side {
+  grid-template-areas:
+    'tools tools'
+    'ac hands'
+    'worn worn'
+    'bed saved';
+  grid-template-rows: auto auto auto auto;
+}
+.gear {
+  display: contents;
+}
+.gear__row {
+  position: relative;
+  z-index: 24;
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  min-width: 0;
+}
+.gear__row--hands {
+  grid-area: hands;
+  padding-top: 4px;
+}
+.gear__row:not(.gear__row--hands) {
+  grid-area: worn;
+}
+.gear__cap {
+  color: var(--cream-3);
+}
+.gear__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gear__row--hands .gear__list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.gear__slot {
+  min-width: 0;
+}
+.gear__none {
+  font: 600 11px/1.3 var(--font-m);
+  color: var(--cream-3);
+}
+.piece {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: stretch;
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+  color: var(--cream);
+  background: var(--slab-2);
+  box-shadow: 0 3px 0 var(--edge), inset 0 0 0 1.5px var(--slab-3);
+  cursor: pointer;
+  transition: transform 80ms var(--ease);
+}
+.piece[data-size='big'] {
+  grid-template-columns: 40px minmax(0, 1fr);
+  min-height: 46px;
+}
+.piece__art {
+  display: grid;
+  place-items: center;
+  background: var(--t-lit, var(--slab-3));
+  color: var(--cream);
+  --mark-key: var(--cream);
+  --mark-spot: var(--edge);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+.piece[data-territory='tempo'] .piece__art {
+  color: var(--on-signal);
+  --mark-key: var(--on-signal);
+  --mark-spot: var(--cream);
+}
+.piece__text {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 2px 6px 3px 5px;
+}
+.piece__name {
+  font: 900 11.5px/1.05 var(--font-d);
+  font-stretch: 66%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.piece[data-size='big'] .piece__name {
+  font-size: 13.5px;
+}
+.piece__status {
+  font: 500 11px/1.1 var(--font-m);
+  letter-spacing: -0.02em;
+  color: var(--cream-3);
+}
+.piece[data-state='lit'] {
+  box-shadow: 0 3px 0 var(--edge), inset 0 0 0 1.5px var(--signal);
+}
+.piece[data-state='lit'] .piece__status {
+  color: var(--signal-hot);
+}
+.piece[data-state='lit']::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  background: var(--signal);
+  transform: rotate(45deg);
+  animation: piece-lit 1400ms steps(2, end) infinite;
+}
+@keyframes piece-lit {
+  50% {
+    transform: rotate(45deg) scale(0.6);
+  }
+}
+.piece[data-state='off'] .piece__art {
+  background: repeating-linear-gradient(-45deg, var(--slab-3) 0 2px, transparent 2px 5px);
+  color: var(--cream-3);
+  --mark-key: var(--cream-3);
+  --mark-spot: transparent;
+}
+.piece[data-state='off'] .piece__status {
+  color: var(--danger-hot);
+}
+.piece:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--edge), inset 0 0 0 1.5px var(--cream-3);
+}
+.piece:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--edge), inset 0 0 0 1.5px var(--cream-3);
+}
+.piece[data-open],
+.piece:focus-visible {
+  box-shadow: 0 3px 0 var(--edge), inset 0 0 0 2px var(--signal), 0 0 0 2px var(--signal);
+}
+.ac__cloak[data-thing] {
+  cursor: pointer;
+}
+.ac__cloak[data-thing]:hover .ac__cloak-l1 b {
+  text-decoration: underline;
+}
+.bed .stamp[data-thing] {
+  cursor: pointer;
+}
+.bed .stamp[data-open] {
+  background: var(--s);
+  color: var(--slab);
+}
+
+/* ============================================================================ the stage */
+.outcome.tstage {
+  position: relative;
+  margin-top: 4px;
+}
+.tdeck {
+  position: relative;
+  z-index: 21;
+  display: grid;
+  grid-template-columns: calc(292 * var(--u)) minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+}
+.tdeck__under {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-top: calc(50 * var(--u));
+  padding-left: 16px;
+}
+/* the scene tabs stand on the strip's upper right corner */
+.tstage > .tabs {
+  position: absolute;
+  z-index: 22;
+  top: 8px;
+  right: 0;
+  display: flex;
+  gap: 3px;
+}
+.tstage > .tabs .tab {
+  min-height: 24px;
+  padding: 0 7px 1px 4px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+}
+.tstage > .tabs .tab:hover {
+  transform: translateY(-2px);
+}
+.tstage > .tabs .tab:active {
+  transform: translateY(1px);
+}
+.tstage > .tabs .tab[aria-selected='true'] {
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: 3px 3px 0 var(--signal);
+  transform: none;
+}
+
+/* ---- the situation: facts of the fiction as chips */
+.sit {
+  display: grid;
+  gap: 5px;
+}
+.sit__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.sit__lab {
+  flex: none;
+  min-width: 50px;
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.sit__lab--target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 7px 0 6px;
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: 3px 3px 0 var(--offence);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+}
+.sit__lab--target b {
+  font: 600 12px/1 var(--font-m);
+  letter-spacing: 0;
+  color: var(--signal-hot);
+}
+.sit__lab--target:hover {
+  transform: translate(-1px, -2px);
+}
+.sit__lab--target[data-open] {
+  box-shadow: 3px 3px 0 var(--signal);
+}
+/* a fact is a tag he throws on the table: a plate cut on the slant, standing on a hard edge */
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 9px 1px 5px;
+  color: var(--ink);
+  background: var(--paper-2);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+}
+.fact b {
+  font: 800 12px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.fact small {
+  font: 600 11px/1 var(--font-m);
+  color: var(--signal-ink);
+  white-space: nowrap;
+}
+.fact[data-valence='harm'] small {
+  color: var(--danger-ink);
+}
+.fact:hover {
+  transform: translateY(-2px);
+  background: var(--paper-3);
+}
+.fact:active {
+  transform: translateY(2px);
+}
+.fact[aria-pressed='true'],
+.fact[data-on='true'] {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: inset 0 -3px 0 var(--lip);
+  transform: rotate(-1.5deg);
+}
+.fact[aria-pressed='true'] small {
+  color: inherit;
+}
+.fact[aria-pressed='true'][data-valence='harm'] {
+  color: var(--on-offence);
+  background: var(--offence);
+}
+.fact--more,
+.fact--hand {
+  padding: 0 5px 1px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+  clip-path: none;
+}
+.fact--sneak[data-applies='true'] small {
+  color: var(--success-ink);
+}
+.fact--sneak[data-applies='false'] small {
+  color: var(--ink-3);
+}
+.fact--sneak[aria-pressed='true'] small {
+  color: inherit;
+}
+.fact .key {
+  margin-left: 1px;
+}
+.sit__for {
+  margin: 0;
+  font: 500 11px/1.2 var(--font-m);
+  color: var(--ink-3);
+}
+
+/* ---- the line for the DM: a receipt tape under the stage. One line at rest, the newest entry at
+   its end; it opens to every line under the pointer or the keyboard. */
+.tline {
+  position: relative;
+  z-index: 22;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  column-gap: 8px;
+  min-height: 26px;
+  margin: 8px 0 0 16px;
+  padding: 0 0 0 0;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--ink), 3px 3px 0 var(--ink);
+}
+.tline__lab {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px 0 8px;
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--on-plate);
+  background: var(--plate);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.tline__body {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 26px;
+  overflow: hidden;
+  padding: 5px 0 4px;
+}
+.tline__text,
+.tline__turn {
+  flex: none;
+  display: flex;
+  gap: 0 8px;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 11.5px/1.4 var(--font-m);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tline[data-short='true'] .tline__body {
+  justify-content: flex-start;
+}
+.tline__turn li + li::before {
+  content: '|';
+  margin-right: 8px;
+  color: var(--ink-3);
+}
+.tline__turn li[data-last] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tline:is(:hover, :focus-within) .tline__body {
+  justify-content: flex-start;
+}
+.tline:is(:hover, :focus-within) :is(.tline__text, .tline__turn) {
+  flex: 1;
+  flex-wrap: wrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tline__state {
+  align-self: center;
+  font: 600 11px/1 var(--font-m);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.tline[data-copied='true'] .tline__state {
+  color: var(--success-ink);
+}
+.tline__copy {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 7px;
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-plate);
+  background: var(--plate);
+  cursor: pointer;
+}
+.tline__copy:disabled {
+  color: var(--ink-3);
+  background: var(--paper-3);
+  cursor: default;
+}
+.tline__copy[data-done='true'] {
+  color: var(--on-heal);
+  background: var(--heal);
+}
+.tline__copy:not(:disabled):hover {
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.tline .rulenote {
+  grid-column: 1 / -1;
+}
+
+/* ---- the event strip */
+.ev {
+  position: relative;
+  min-width: 0;
+  min-height: calc(296 * var(--u));
+  padding: 9px 12px 10px 22px;
+  isolation: isolate;
+}
+.ev__plate {
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12px 0 0;
+  background: var(--paper-2);
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
+}
+.ev__plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--well) 0 1.2px, transparent 1.5px) 0 0 / 6px 6px;
+  mask-image: linear-gradient(115deg, transparent 62%, var(--opaque) 100%);
+}
+.ev[data-beat='incoming'] .ev__plate,
+.ev[data-beat='theirs'] .ev__plate {
+  box-shadow: inset 0 4px 0 var(--defence);
+}
+body[data-card-drag] .ev__plate {
+  background: var(--paper-3);
+}
+body[data-card-over='true'] .ev__plate {
+  background: var(--signal);
+}
+/* the card stands at the strip's upper left; the title and the dice run beside it, the rest under it */
+.ev__body {
+  display: flow-root;
+}
+.dock {
+  position: relative;
+  float: left;
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 90px;
+  margin: 2px 16px 6px 2px;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--plate));
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(-4deg);
+  --mark-key: var(--on-t, var(--on-plate));
+  --mark-spot: var(--edge);
+}
+.dock[data-territory='tempo'] {
+  --mark-spot: var(--cream);
+}
+.dock__screen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--lip) 0 1.3px, transparent 1.6px) 0 0 / 5px 5px;
+  mask-image: linear-gradient(140deg, transparent 40%, var(--opaque) 100%);
+}
+.dock .art,
+.dock .mark {
+  position: relative;
+}
+.dock[data-empty] {
+  color: var(--ink-3);
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--paper-3);
+  --mark-key: var(--ink-3);
+}
+.dock--in {
+  background: var(--defence);
+  color: var(--on-defence);
+  --mark-key: var(--on-defence);
+  --mark-spot: var(--edge);
+}
+.dock--in b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  font: 900 20px/1 var(--font-d);
+  text-align: center;
+}
+.dock--in .mark {
+  margin-top: -14px;
+}
+.dock--in[data-verdict='hit'] {
+  background: var(--offence);
+}
+.ev__main {
+  display: block;
+  min-width: 0;
+}
+.ev__main > * + * {
+  margin-top: 6px;
+}
+.ev__main > :is(.ev__why, .ev__offers, .ev__next, .ev__choices, .ev__answers, .ev__last) {
+  clear: left;
+}
+.ev__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  margin: 0;
+  min-height: 38px;
+}
+.ev__kind {
+  flex-basis: 100%;
+  font: 900 11px/1.2 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ev__title b {
+  font: 900 24px/1 var(--font-d);
+  font-stretch: 68%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+/* dice: flat inked plates cut in the outline of the die */
+.ev__dice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+  min-height: 48px;
+}
+.sdie {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+.sdie[data-size='md'] {
+  width: 42px;
+  height: 42px;
+}
+.sdie[data-size='sm'] {
+  width: 32px;
+  height: 32px;
+}
+.sdie__under,
+.sdie__face {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(50% 0, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%);
+}
+.sdie[data-sides='4'] :is(.sdie__under, .sdie__face) {
+  clip-path: polygon(50% 4%, 98% 92%, 2% 92%);
+}
+.sdie[data-sides='6'] :is(.sdie__under, .sdie__face) {
+  clip-path: polygon(8% 8%, 92% 8%, 92% 92%, 8% 92%);
+}
+.sdie[data-sides='8'] :is(.sdie__under, .sdie__face) {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.sdie[data-sides='10'] :is(.sdie__under, .sdie__face) {
+  clip-path: polygon(50% 0, 98% 40%, 50% 100%, 2% 40%);
+}
+.sdie[data-sides='12'] :is(.sdie__under, .sdie__face) {
+  clip-path: polygon(50% 0, 98% 36%, 80% 96%, 20% 96%, 2% 36%);
+}
+.sdie__under {
+  background: var(--signal);
+  transform: translate(4px, 4px);
+}
+.sdie__face {
+  display: grid;
+  place-items: center;
+  font: 900 24px/1 var(--font-d);
+  font-stretch: 84%;
+  color: var(--on-plate);
+  background: var(--plate);
+}
+.sdie[data-sides='4'] .sdie__face {
+  padding-top: 26%;
+}
+.sdie[data-size='md'] .sdie__face {
+  font-size: 18px;
+}
+.sdie[data-size='sm'] .sdie__face {
+  font-size: 14px;
+}
+.sdie[data-size='md'] .sdie__under,
+.sdie[data-size='sm'] .sdie__under {
+  transform: translate(3px, 3px);
+  background: var(--t, var(--offence));
+}
+.sdie:has(.sdie__face:empty) {
+  opacity: 0;
+}
+.sdie[data-set='false'] {
+  animation: die-tumble 130ms steps(2, end) infinite;
+}
+.sdie[data-set='false'] .sdie__under {
+  opacity: 0;
+}
+.sdie[data-set='true']:not([data-still]) {
+  animation: die-land 170ms steps(4, end);
+}
+@keyframes die-tumble {
+  0% {
+    transform: translateY(-14px) rotate(-16deg) scale(1.08);
+  }
+  50% {
+    transform: translateY(-4px) rotate(11deg) scale(1.02);
+  }
+}
+@keyframes die-land {
+  0% {
+    transform: translateY(-10px) rotate(9deg) scale(1.3);
+  }
+  50% {
+    transform: translateY(3px) rotate(-3deg) scale(0.92);
+  }
+}
+.sdie[data-state='dropped'][data-set='true'] {
+  transform: scale(0.78);
+}
+.sdie[data-state='dropped'][data-set='true'] .sdie__face {
+  color: var(--ink-2);
+  background: repeating-linear-gradient(-45deg, var(--paper-3) 0 2px, var(--paper) 2px 5px);
+}
+.sdie[data-state='dropped'][data-set='true'] .sdie__under {
+  opacity: 0;
+}
+.sdie[data-natural='high'] .sdie__face {
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.sdie[data-natural='high'] .sdie__under {
+  background: var(--offence);
+}
+.sdie[data-natural='low'] .sdie__face {
+  color: var(--on-offence);
+  background: var(--offence);
+}
+.sdie[data-natural='low'] .sdie__under {
+  background: var(--ink);
+}
+.sdie[data-boost] .sdie__under {
+  background: var(--heal);
+}
+.sdie__tag {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  padding: 1px 4px;
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--on-signal);
+  background: var(--signal);
+  transform: translateX(-50%) rotate(-4deg);
+}
+.ev__sum {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px 7px;
+  margin-left: 2px;
+}
+.join {
+  display: inline-grid;
+  justify-items: start;
+  gap: 1px;
+  animation: join-in 130ms steps(3, end) both;
+  animation-delay: var(--d, 0ms);
+}
+.join[data-still] {
+  animation: none;
+}
+@keyframes join-in {
+  0% {
+    opacity: 0;
+    transform: translate(-10px, -8px) scale(1.3);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(2px, 1px) scale(0.96);
+  }
+}
+.join b {
+  font: 900 21px/1 var(--font-d);
+  font-stretch: 84%;
+  color: var(--ink);
+}
+.join small {
+  font: 700 11px/1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.join[data-tone='add'] b {
+  color: var(--signal-ink);
+}
+.join[data-tone='sum'] {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 9px 0 6px;
+  background: var(--plate);
+  box-shadow: 3px 3px 0 var(--t, var(--offence));
+  transform-origin: 0 100%;
+}
+.join[data-tone='sum'] i {
+  font: 700 16px/1 var(--font-m);
+  font-style: normal;
+  color: var(--on-plate-2);
+}
+.join[data-tone='sum'] b {
+  font-size: 27px;
+  color: var(--on-plate);
+}
+.ev__grp {
+  display: inline-grid;
+  justify-items: start;
+  gap: 3px;
+}
+.ev__grp-dice {
+  display: inline-flex;
+  gap: 4px;
+}
+.ev__grp small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 600 11px/1 var(--font-m);
+  color: var(--t-ink, var(--ink-2));
+}
+.ev__grp em {
+  font-style: normal;
+  font-weight: 800;
+}
+.ev__why {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  font: 500 12.5px/1.3 var(--font-d);
+  color: var(--ink-2);
+}
+.ev__why span[data-tone='good'] {
+  color: var(--success-ink);
+  font-weight: 700;
+}
+.ev__why span[data-tone='bad'] {
+  color: var(--danger-ink);
+  font-weight: 700;
+}
+.ev__q {
+  margin-top: 2px;
+  font: 800 14px/1.2 var(--font-d);
+  color: var(--ink);
+}
+.ev__q b {
+  padding: 0 4px;
+  font-weight: 900;
+  color: var(--on-plate);
+  background: var(--plate);
+}
+
+/* the response window: what can still be spent on the roll, right beside the dice */
+.ev__offers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ev__offers-lab {
+  padding: 3px 9px 2px 7px;
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--on-plate);
+  background: var(--plate);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.offer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 8px 2px 4px;
+  text-align: left;
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 4px 0 var(--edge), inset 0 -3px 0 var(--lip);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+  animation: offer-in 150ms steps(3, end) both, offer-breathe 1500ms steps(2, end) 400ms infinite;
+}
+@keyframes offer-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) rotate(-3deg) scale(1.1);
+  }
+}
+@keyframes offer-breathe {
+  50% {
+    box-shadow: 0 4px 0 var(--edge), inset 0 -3px 0 var(--lip), 4px 0 0 var(--offence);
+  }
+}
+.offer:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 0 var(--edge), inset 0 -3px 0 var(--lip);
+}
+.offer:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--edge), inset 0 -3px 0 var(--lip);
+}
+.offer__coin {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--signal);
+  background: var(--slab);
+  --mark-key: var(--signal-hot);
+}
+.offer__words {
+  display: grid;
+  gap: 1px;
+}
+.offer__words b {
+  font: 900 15px/1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.offer__words small {
+  font: 600 11px/1 var(--font-m);
+}
+.offer__left {
+  display: inline-flex;
+  gap: 2px;
+}
+.offer__left i {
+  width: 7px;
+  height: 7px;
+  background: var(--on-signal);
+  transform: rotate(45deg);
+}
+.offer__left i[data-spent] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--on-signal);
+}
+
+/* the next beat: one obvious press */
+.ev__next,
+.ev__choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 10px;
+}
+.go {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 10px 3px 14px;
+  text-align: left;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--plate));
+  box-shadow: 0 5px 0 var(--edge), inset 0 -3px 0 var(--lip);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+  animation: go-in 150ms steps(3, end) both;
+  animation-delay: var(--settle, 0ms);
+}
+@keyframes go-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-14px) scale(1.08);
+  }
+}
+.go b {
+  font: 900 19px/1 var(--font-d);
+  font-stretch: 70%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.go small,
+.go .dl {
+  font: 600 11.5px/1.15 var(--font-m);
+  opacity: 0.95;
+}
+.go:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 0 var(--edge), inset 0 -3px 0 var(--lip);
+}
+.go:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--edge), inset 0 -3px 0 var(--lip);
+}
+.go:disabled {
+  color: var(--ink-3);
+  background: var(--paper-3);
+  box-shadow: none;
+  cursor: default;
+}
+.go--no {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 5px 0 var(--edge), inset 0 0 0 2px var(--ink);
+}
+.go[data-crit] {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 5px 0 var(--edge), 5px 0 0 var(--offence), inset 0 -3px 0 var(--lip);
+}
+.go--rider b {
+  font-size: 15px;
+}
+.ev__say {
+  font: 500 13px/1.3 var(--font-d);
+  color: var(--ink-2);
+}
+.ev__say b {
+  font-weight: 900;
+  color: var(--ink);
+}
+.ev__say[data-tone='bad'] {
+  font-weight: 800;
+  color: var(--danger-ink);
+}
+.ev__say[data-tone='good'] {
+  font-weight: 800;
+  color: var(--success-ink);
+}
+.ev__say--left {
+  flex-basis: 100%;
+}
+.ev__ask {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font: 500 13px/1.3 var(--font-d);
+  color: var(--ink-2);
+}
+.ev__ask b {
+  font: 900 16px/1.1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.ev__sneak {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+}
+.ev__title b[data-long] {
+  font-size: 20px;
+}
+.ev__sneak-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 5px;
+  font: 800 11px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+  cursor: pointer;
+}
+.ev__sneak-k:hover {
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  font: 700 12px/1 var(--font-d);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--signal);
+  cursor: pointer;
+}
+.ask b {
+  padding: 2px 4px;
+  font-weight: 900;
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.ask[data-valence='harm'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--offence);
+}
+.ask[data-valence='harm'] b {
+  color: var(--on-offence);
+  background: var(--offence);
+}
+.ev__last {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 11.5px/1.35 var(--font-m);
+  color: var(--ink-3);
+}
+.ev__main--rest .ev__ask {
+  max-width: 36ch;
+}
+/* at rest the stage says whose move it is, large */
+.ev__main--rest .ev__title {
+  row-gap: 14px;
+}
+.ev__main--rest .ev__title b {
+  font-size: 38px;
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+}
+.ev[data-beat='rest'] .dock[data-empty] {
+  background: repeating-linear-gradient(-45deg, var(--paper-3) 0 2px, transparent 2px 7px);
+  box-shadow: inset 0 0 0 2px var(--ink-3);
+}
+
+/* an attack on him */
+.ev__in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+}
+.ev__field {
+  position: relative;
+  display: grid;
+  gap: 3px;
+}
+.ev__field .cap {
+  color: var(--ink-2);
+}
+.ev__field .field {
+  width: 74px;
+  height: 44px;
+  font: 700 26px/1 var(--font-m);
+  text-align: center;
+}
+.ev__field .key {
+  position: absolute;
+  right: -5px;
+  top: 10px;
+}
+.ev__vs {
+  align-self: center;
+  margin-top: 14px;
+  padding: 4px 8px;
+  font: 900 13px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.ev__vs[data-verdict='hit'] {
+  color: var(--on-offence);
+  background: var(--offence);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+.ev__vs[data-verdict='miss'] {
+  color: var(--on-heal);
+  background: var(--heal);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+.ev__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: center;
+  margin-top: 14px;
+  font: 700 11px/1 var(--font-d);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.ev__answers {
+  display: grid;
+  gap: 7px;
+}
+.answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 5px 6px 6px 10px;
+  background: var(--paper);
+  box-shadow: inset 4px 0 0 var(--t, var(--ink)), inset 0 0 0 1.5px var(--ink-3);
+  animation: go-in 150ms steps(3, end) both;
+}
+.answer[data-best] {
+  box-shadow: inset 4px 0 0 var(--t), inset 0 0 0 2px var(--ink), 4px 4px 0 var(--signal);
+}
+.answer[data-off] {
+  background: none;
+  box-shadow: inset 4px 0 0 var(--ink-3), inset 0 0 0 1.5px var(--paper-3);
+}
+.answer__words {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 120px;
+}
+.answer__words b {
+  font: 900 16px/1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.answer__words small {
+  font: 600 11.5px/1.2 var(--font-m);
+  color: var(--t-ink, var(--ink-2));
+}
+.answer[data-out='miss']:not([data-off]) .answer__words small {
+  color: var(--success-ink);
+  font-weight: 700;
+}
+.answer[data-off] :is(b, small) {
+  color: var(--ink-3);
+}
+.answer__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px 2px;
+  font: 900 13px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--plate));
+  box-shadow: 0 4px 0 var(--edge), inset 0 -3px 0 var(--lip);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+}
+.answer__go i {
+  padding: 2px 4px;
+  font: 700 11px/1 var(--font-m);
+  font-style: normal;
+  color: var(--ink);
+  background: var(--cream);
+}
+.answer__go:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--edge), inset 0 -3px 0 var(--lip);
+}
+.answer__go:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+.answer__go:disabled {
+  color: var(--ink-3);
+  background: var(--paper-3);
+  box-shadow: none;
+  cursor: default;
+}
+.go--take {
+  justify-self: start;
+}
+.ev__bark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 8px -12px -12px -22px;
+  padding: 6px 12px 7px 22px;
+  font: 500 12.5px/1.3 var(--font-d);
+  color: var(--cream);
+  background: var(--slab);
+  animation: bark-in 150ms steps(3, end);
+}
+@keyframes bark-in {
+  0% {
+    transform: translateX(-18px);
+    opacity: 0;
+  }
+}
+.ev__bark b {
+  font: 900 13px/1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--signal-hot);
+}
+.ev__bark[data-tone='bad'] b {
+  color: var(--danger-hot);
+}
+
+/* ============================================================================ the rail */
+.trail {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+  padding: 20px 14px 4px 16px;
+  color: var(--cream);
+}
+.trail::before,
+.trail::after,
+.hand::before,
+.hand::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.trail::before {
+  z-index: -1;
+  inset: 0 -12px -1px -100vw;
+  background: var(--table);
+  clip-path: polygon(0 14px, 100% 0, 100% 100%, 0 100%);
+}
+.trail::after {
+  z-index: -2;
+  inset: -6px -12px auto -100vw;
+  height: 40px;
+  background: var(--offence);
+  clip-path: polygon(0 14px, 100% 0, 100% 100%, 0 100%);
+}
+.trail__lab {
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cream-3);
+}
+.boons {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.boon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px 1px 3px;
+  text-align: left;
+  color: var(--cream);
+  background: var(--table-2);
+  box-shadow: inset 0 0 0 1.5px var(--table-3);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+}
+.boon__coin {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--slab);
+  background: var(--t-hot, var(--cream-2));
+  --mark-key: var(--slab);
+}
+.boon__words {
+  display: grid;
+  gap: 3px;
+}
+.boon__words b {
+  font: 800 11.5px/1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.boon__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.boon__pips i {
+  width: 6px;
+  height: 6px;
+  background: var(--t-hot, var(--cream-2));
+}
+.boon__pips[data-kind='gem'] i {
+  transform: rotate(45deg);
+  margin-inline: 1px;
+}
+.boon__pips i[data-spent] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--cream-4);
+}
+.boon__pips em {
+  margin-left: 3px;
+  font: 600 11px/1 var(--font-m);
+  font-style: normal;
+  color: var(--cream-2);
+}
+.boon:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1.5px var(--cream-3), 0 3px 0 var(--edge);
+}
+.boon[data-open] {
+  box-shadow: inset 0 0 0 2px var(--signal);
+}
+.boon[data-spent] .boon__coin {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--cream-4);
+  --mark-key: var(--cream-4);
+}
+.boon[data-spent] b {
+  color: var(--cream-3);
+}
+.boon[data-lit],
+.boon[data-armed] {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 4px 0 var(--edge), 4px 0 0 var(--offence);
+  transform: translateY(-3px);
+  animation: boon-lit 1300ms steps(2, end) infinite;
+}
+.boon[data-lit] .boon__coin,
+.boon[data-armed] .boon__coin {
+  background: var(--slab);
+  --mark-key: var(--signal-hot);
+}
+.boon[data-lit] .boon__pips i:not([data-spent]),
+.boon[data-armed] .boon__pips i:not([data-spent]) {
+  background: var(--on-signal);
+}
+@keyframes boon-lit {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.endturn {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-left: auto;
+  min-height: 42px;
+  padding: 0 10px 3px 18px;
+  text-align: left;
+  color: var(--cream);
+  background: var(--table-3);
+  box-shadow: 0 5px 0 var(--edge), inset 0 -3px 0 var(--lip);
+  clip-path: polygon(12px 0, 100% 0, 100% 150%, 0 150%, 0 100%);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+}
+.endturn b {
+  grid-column: 1;
+  font: 900 18px/1 var(--font-d);
+  font-stretch: 70%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.endturn small {
+  grid-column: 1;
+  font: 500 11px/1.1 var(--font-m);
+  color: var(--cream-2);
+}
+.endturn .key {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.endturn:hover {
+  transform: translateY(-3px);
+}
+.endturn:active {
+  transform: translateY(4px);
+}
+.endturn[data-ready],
+.endturn[data-phase='theirs'] {
+  color: var(--on-signal);
+  background: var(--signal);
+  animation: boon-lit 1300ms steps(2, end) infinite;
+}
+.endturn[data-ready] small,
+.endturn[data-phase='theirs'] small {
+  color: var(--on-signal);
+}
+
+/* ============================================================================ the hand */
+/* over the stage's deck and the rail: a lifted card, its note and a dragged card rise out of it */
+.hand {
+  position: relative;
+  z-index: 23;
+  display: grid;
+  gap: 8px;
+  padding: 2px 14px 28px 16px;
+  color: var(--cream);
+}
+.hand::before {
+  z-index: -1;
+  inset: 0 -12px 0 -100vw;
+  background: var(--table);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 46px) 100%, 0 100%);
+}
+.hand::after {
+  z-index: -1;
+  inset: 0 -12px 0 40%;
+  background: radial-gradient(circle, var(--hatch-on-slab) 0 1.1px, transparent 1.4px) 0 0 / 7px 7px;
+  mask-image: linear-gradient(160deg, transparent 55%, var(--opaque) 100%);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 46px) 100%, 0 100%);
+}
+.hand__side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px 22px;
+  align-items: start;
+}
+/* the lane names the ground its type stands on (the hand's own ground is a bled plate behind it) */
+.lane,
+.boons {
+  background-color: var(--table);
+}
+.lane {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.lane__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.lane__hint {
+  font: 500 11px/1 var(--font-m);
+  color: var(--cream-3);
+  white-space: nowrap;
+}
+.lane__rule {
+  flex: 1;
+  height: 2px;
+  min-width: 10px;
+  background: repeating-linear-gradient(90deg, var(--table-3) 0 7px, transparent 7px 11px);
+}
+.lane__row {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  column-gap: 7px;
+  min-width: 0;
+}
+.lane__row:not(:has(.lane__tag)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lane__tag {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  justify-self: center;
+  padding-block: 2px;
+  font: 900 11px/15px var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--cream-3);
+  box-shadow: inset -2px 0 0 var(--table-3);
+}
+.lane__cards {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slot {
+  --h: var(--card-h);
+  --art-h: calc(var(--card-h) * 0.5);
+  --mark: 58px;
+  position: relative;
+  z-index: 1;
+  flex: 0 1 calc(var(--card-w) + 7px);
+  min-width: 46px;
+  height: var(--h);
+  perspective: 620px;
+}
+/* the attacks are the tall cards; what he casts, uses and answers with are short ones */
+.lane__row:not([data-row='attack'], [data-row='free']) .slot {
+  --h: var(--card-h2);
+  --art-h: calc(var(--card-h2) * 0.44);
+  --mark: 40px;
+}
+.tcard__mark {
+  width: var(--mark);
+  height: var(--mark);
+}
+.slot:last-child {
+  flex: 0 0 var(--card-w);
+}
+.slot:hover,
+.slot:focus-within {
+  z-index: 8;
+}
+
+/* ---- a turn token: a coin that turns over when it is spent */
+.ttoken {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 4px 0 0;
+  text-align: left;
+  color: var(--cream);
+  cursor: pointer;
+  perspective: 300px;
+}
+.ttoken__coin {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  transform-style: preserve-3d;
+  transition: transform 260ms steps(5, end);
+}
+.ttoken[data-used='true'] .ttoken__coin {
+  transform: rotateY(180deg);
+}
+.ttoken__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  backface-visibility: hidden;
+}
+.ttoken__face--up {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 4px 0 var(--edge), inset 0 -3px 0 var(--lip), inset 0 0 0 2px var(--signal), inset 0 0 0 3.5px var(--on-signal);
+}
+.ttoken__face--down {
+  color: var(--cream-4);
+  background: repeating-linear-gradient(-45deg, var(--table-3) 0 2px, var(--table-2) 2px 5px);
+  box-shadow: inset 0 0 0 2px var(--table-3);
+  transform: rotateY(180deg);
+}
+.ttoken__coin--move {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--cream);
+  background: var(--table-2);
+  box-shadow: inset 0 0 0 2px var(--cream-3);
+}
+.ttoken--move[data-zero] .ttoken__coin--move {
+  color: var(--danger-hot);
+  box-shadow: inset 0 0 0 2px var(--danger-hot);
+}
+.ttoken__words {
+  display: grid;
+  gap: 2px;
+}
+.ttoken__words b {
+  font: 900 18px/1 var(--font-d);
+  font-stretch: 70%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ttoken__words b i {
+  font-style: normal;
+  font-size: 12px;
+}
+.ttoken__words small {
+  font: 600 11px/1 var(--font-m);
+  color: var(--signal-hot);
+  white-space: nowrap;
+}
+.ttoken[data-used='true'] .ttoken__words b {
+  color: var(--cream-3);
+}
+.ttoken[data-used='true'] .ttoken__words small,
+.ttoken--move .ttoken__words small {
+  color: var(--cream-3);
+}
+.ttoken:hover .ttoken__coin {
+  transform: translateY(-2px);
+}
+.ttoken[data-used='true']:hover .ttoken__coin {
+  transform: translateY(-2px) rotateY(180deg);
+}
+.ttoken[data-open] .ttoken__words b,
+.ttoken:focus-visible .ttoken__words b {
+  color: var(--signal-hot);
+}
+.lane[data-lit] .ttoken__face--up {
+  animation: token-lit 1200ms steps(2, end) infinite;
+}
+@keyframes token-lit {
+  50% {
+    box-shadow: 0 4px 0 var(--edge), inset 0 -3px 0 var(--lip), 0 0 0 3px var(--defence-hot);
+  }
+}
+
+/* ---- a card */
+.tcard {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  grid-template-rows: var(--art-h) minmax(0, 1fr);
+  width: var(--card-w);
+  height: var(--h);
+  text-align: left;
+  color: var(--on-card);
+  background: var(--card);
+  box-shadow: 3px 3px 0 var(--t-lit, var(--table-3));
+  cursor: pointer;
+  touch-action: none;
+  transform: translate(var(--dx, 0px), var(--dy, 0px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotate(var(--tilt, 0deg));
+  transition: transform 90ms var(--ease), box-shadow 90ms steps(2, end);
+  animation: card-deal 220ms steps(4, end) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+@keyframes card-deal {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) rotate(7deg) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+.slot:nth-child(4n + 1) .tcard {
+  --tilt: -0.9deg;
+}
+.slot:nth-child(4n + 3) .tcard {
+  --tilt: 0.8deg;
+}
+.slot:nth-child(4n + 4) .tcard {
+  --tilt: -0.4deg;
+}
+.slot:hover .tcard,
+.tcard:focus-visible {
+  --tilt: 0deg;
+  transform: translate(var(--dx, 0px), calc(var(--dy, 0px) - 14px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.06);
+  box-shadow: calc(6px + var(--sx, 0px)) 8px 0 var(--t-lit, var(--table-3)), calc(11px + var(--sx, 0px)) 17px 0 var(--edge);
+}
+.tcard:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+}
+.tcard:active {
+  transform: translateY(2px) scale(0.98);
+  box-shadow: 1px 1px 0 var(--t-lit, var(--table-3));
+}
+.tcard[data-drag] {
+  z-index: 60;
+  cursor: grabbing;
+  transition: none;
+  transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--ry, 0deg)) scale(1.1);
+  box-shadow: 10px 16px 0 var(--edge);
+}
+.tcard--ghost {
+  animation: none;
+  transition: none;
+}
+.tcard[data-stage] {
+  transform: translateY(-7px) rotate(var(--tilt, 0deg));
+  box-shadow: 0 0 0 3px var(--signal), 5px 7px 0 3px var(--edge);
+}
+.tcard__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--plate));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 calc(100% - 8px));
+  --mark-key: var(--on-t, var(--on-plate));
+  --mark-spot: var(--edge);
+}
+.tcard[data-territory='tempo'] .tcard__art {
+  --mark-spot: var(--cream);
+}
+.tcard__screen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--lip) 0 1.3px, transparent 1.6px) 0 0 / 5px 5px;
+  mask-image: linear-gradient(140deg, transparent 38%, var(--opaque) 100%);
+}
+.tcard__poster {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-top: -4px;
+  transition: transform 90ms var(--ease);
+}
+.slot:hover .tcard__poster {
+  transform: translate(calc(var(--sx, 0px) * -0.6), -2px) scale(1.12) rotate(-5deg);
+}
+.art--text {
+  font-family: var(--font-d);
+  font-weight: 900;
+  font-stretch: 70%;
+  letter-spacing: 0.04em;
+}
+.art--text.tcard__mark {
+  width: auto;
+  height: auto;
+  font-size: calc(var(--mark) * 0.6) !important;
+}
+.tcard__second {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+}
+.tcard__cost {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 2px 0 var(--edge);
+  --mark-key: var(--on-signal);
+}
+.tcard__art > .key {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+.tcard__pool {
+  position: absolute;
+  left: 4px;
+  top: 28px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 3px;
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 2px 2px 0 var(--edge);
+  transform: rotate(-5deg);
+  --mark-key: var(--on-signal);
+}
+.tcard__pool[data-mode='dis'] {
+  color: var(--cream);
+  background: var(--slab);
+  --mark-key: var(--cream);
+}
+.tcard__pool[data-mode='cancel'] {
+  color: var(--ink);
+  background: var(--cream);
+  --mark-key: var(--ink);
+}
+.tcard__pool b {
+  font: 900 12px/1 var(--font-d);
+}
+.tcard__body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1px;
+  min-width: 0;
+  margin-top: 1px;
+  padding: 0 6px 5px 7px;
+}
+.tcard__kicker {
+  overflow: hidden;
+  font: 700 11px/1.15 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--on-card-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tcard__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 900 14px/0.98 var(--font-d);
+  font-stretch: 66%;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: var(--on-card);
+  overflow-wrap: anywhere;
+}
+.tcard__name[data-long] {
+  font-size: 12.5px;
+  font-stretch: 62%;
+}
+.tcard__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 17px;
+  overflow: hidden;
+}
+/* a short card says what it is by its field and its mark; its kind and level are in its note */
+.lane__row:not([data-row='attack'], [data-row='free']) .tcard__kicker {
+  display: none;
+}
+.lane__row:not([data-row='attack'], [data-row='free']) .tcard__body {
+  margin-top: 3px;
+}
+.lane__row:not([data-row='attack'], [data-row='free']) .tcard__stat b {
+  font-size: 17px;
+}
+.tcard__kind {
+  min-width: 0;
+  font: 700 11px/1.1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--on-card-2);
+  white-space: nowrap;
+}
+/* on a tall card the kind is already over the name; beside a row of pips there is no room for it */
+.lane__row:is([data-row='attack'], [data-row='free']) .tcard__kind,
+.tcard__foot:has(.tcard__src) :is(.tcard__kind, .tcard__stat small) {
+  display: none;
+}
+.tcard__stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+}
+.tcard__stat b {
+  font: 900 21px/0.9 var(--font-d);
+  font-stretch: 82%;
+  color: var(--t-ink, var(--on-card));
+}
+.tcard__stat[data-wide] b {
+  font-size: 15px;
+  font-stretch: 74%;
+}
+.tcard__stat small {
+  font: 800 11px/1 var(--font-d);
+  font-stretch: 66%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--on-card-2);
+  white-space: nowrap;
+}
+/* an attack says its bonus and its damage; the words for them are in its note */
+.tcard__foot:has(.tcard__aside) .tcard__stat small {
+  display: none;
+}
+.tcard__stat[data-wide] small {
+  display: none;
+}
+.tcard__aside {
+  flex: none;
+  font: 700 12px/1.1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.01em;
+  color: var(--on-card);
+  white-space: nowrap;
+}
+/* Sneak Attack would ride on it: a pip after the damage */
+.tcard__aside[data-sneak='true'] {
+  padding-right: 9px;
+  background: linear-gradient(var(--t-ink, var(--on-card)) 0 0) 100% 45% / 6px 6px no-repeat;
+}
+.tcard__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.tcard__src {
+  display: inline-flex;
+  gap: 1.5px;
+}
+.tcard__src i {
+  width: 5px;
+  height: 5px;
+  background: var(--t-ink, var(--on-card));
+}
+.tcard__src[data-kind='slot'] i {
+  transform: rotate(45deg);
+  margin-inline: 1px;
+}
+.tcard__src[data-kind='ring'] i {
+  border-radius: 50%;
+}
+.tcard__src b {
+  margin-left: 1px;
+  font: 700 11px/0.6 var(--font-m);
+  color: var(--on-card);
+}
+.tcard__aside[data-long] {
+  font-size: 11px;
+  font-stretch: 62%;
+  letter-spacing: 0;
+}
+.tcard__src i[data-spent],
+.tcard__src[data-blocked] i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--on-card-2);
+}
+.tcard__qty {
+  font: 700 11px/1 var(--font-m);
+  color: var(--on-card);
+}
+/* a card whose token is spent: its ink field is screened back to lines of its own ink, so the lane
+   reads as spent at once and each card is still itself */
+.tcard[data-playable='false'] {
+  background: var(--card-2);
+  box-shadow: 2px 2px 0 var(--table-3);
+  animation: card-spend 200ms steps(3, end);
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+@keyframes card-spend {
+  0% {
+    transform: translateY(-9px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(6px) rotate(2deg);
+  }
+}
+.tcard[data-playable='false'] .tcard__art {
+  color: var(--t-ink, var(--on-card));
+  background: repeating-linear-gradient(-45deg, var(--t, var(--on-card-2)) 0 2px, transparent 2px 5px), var(--card-2);
+  --mark-key: var(--on-card);
+  --mark-spot: var(--card-2);
+}
+.tcard[data-playable='false'] .tcard__screen,
+.tcard[data-playable='false'] .tcard__cost {
+  display: none;
+}
+.tcard[data-playable='false'] :is(.tcard__name, .tcard__stat b, .tcard__aside) {
+  color: var(--on-card-2);
+}
+/* a card that cannot be played for a reason of its own (not in hand, nothing left): grey lines and
+   the reason on a band */
+.tcard[data-dim='own'] .tcard__art {
+  color: var(--on-card-2);
+  background: repeating-linear-gradient(-45deg, var(--on-card-2) 0 1.5px, transparent 1.5px 5px), var(--card-2);
+}
+.tcard__why {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 33%;
+  padding: 3px 4px 2px;
+  font: 900 11px/1.05 var(--font-d);
+  font-stretch: 70%;
+  letter-spacing: 0.07em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--cream);
+  background: var(--slab);
+  box-shadow: 0 2px 0 var(--edge);
+  transform: rotate(-5deg);
+}
+/* the whole lane's token is spent: its cards stand back */
+.lane[data-dim] .slot:not(:hover) .tcard {
+  transform: translateY(4px) rotate(var(--tilt, 0deg));
+}
+/* the reaction lane while it is their turn: its playable cards are lit */
+.lane[data-lit] .tcard[data-playable='true'] {
+  box-shadow: 3px 3px 0 var(--t-lit, var(--table-3)), 0 0 0 2px var(--defence-hot);
+}
+/* idle breath: the second plate of a playable card drifts a step out of register */
+@media (prefers-reduced-motion: no-preference) {
+  .slot:not(:hover) .tcard[data-playable='true']:not([data-stage], [data-drag], :focus-visible) .tcard__poster {
+    animation: card-breathe 2600ms steps(2, end) infinite;
+    animation-delay: calc(var(--i, 0) * 310ms);
+  }
+}
+@keyframes card-breathe {
+  50% {
+    transform: translate(1px, -1px);
+  }
+}
+.tcard__fn {
+  position: absolute;
+  z-index: 9;
+  right: 3px;
+  bottom: 3px;
+  opacity: 0;
+  pointer-events: none;
+}
+.slot:hover .tcard__fn,
+.slot:focus-within .tcard__fn {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(8px, -6px);
+}
+/* the lifted card's note: what it would roll and why, what it deals, what it costs */
+.tcard__note {
+  position: absolute;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(100% + 22px);
+  display: none;
+  gap: 3px;
+  width: 232px;
+  padding: 7px 9px 8px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink), 6px 6px 0 var(--shadow);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: note-in 110ms steps(2, end);
+}
+@keyframes note-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+}
+.slot[data-note='left'] .tcard__note {
+  left: -4px;
+  transform: none;
+  animation: none;
+}
+.slot[data-note='right'] .tcard__note {
+  left: auto;
+  right: -4px;
+  transform: none;
+  animation: none;
+}
+.slot:hover .tcard__note,
+.tcard:focus-visible ~ .tcard__note {
+  display: grid;
+}
+body[data-card-drag] .tcard__note {
+  display: none;
+}
+.tcard__note-name {
+  font: 900 15px/1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.tcard__note-sub {
+  font: 500 11px/1.2 var(--font-m);
+  color: var(--ink-3);
+}
+.tcard__note-line {
+  font: 500 12px/1.3 var(--font-d);
+  color: var(--ink-2);
+}
+.tcard__note-line[data-tone='good'] {
+  font-weight: 700;
+  color: var(--success-ink);
+}
+.tcard__note-line[data-tone='bad'] {
+  font-weight: 700;
+  color: var(--danger-ink);
+}
+.tcard__note-cost {
+  margin-top: 2px;
+  padding-top: 4px;
+  font: 500 11px/1.25 var(--font-m);
+  color: var(--ink-3);
+  box-shadow: inset 0 1.5px 0 var(--paper-3);
+}
+.tcard__note-why {
+  font: 700 12px/1.3 var(--font-d);
+  color: var(--danger-ink);
+}
+.tcard__note-why em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+/* the scenes' own notes under a hand of checks stand on the stock */
+.hand--scene {
+  padding-bottom: 34px;
+}
+.hand--scene .lane__cards {
+  flex-wrap: wrap;
+  gap: 10px 0;
+}
+.hand--scene > :not(.lane) {
+  color: var(--ink);
+  background: var(--paper);
+  padding: 8px 10px;
+}
+
+/* ============================================================================ the slip */
+.slip {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 0;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink), 9px 9px 0 var(--shadow);
+  font-family: var(--font-d);
+  outline: none;
+  opacity: 0;
+}
+.slip[data-placed='true'] {
+  opacity: 1;
+  animation: slip-in 140ms steps(3, end);
+}
+@keyframes slip-in {
+  0% {
+    opacity: 0;
+    transform: translate(-12px, 8px) rotate(-1.5deg);
+  }
+}
+.slip[data-side='left'][data-placed='true'] {
+  animation-name: slip-in-left;
+}
+@keyframes slip-in-left {
+  0% {
+    opacity: 0;
+    transform: translate(12px, 8px) rotate(1.5deg);
+  }
+}
+.slip__head {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 9px;
+  padding: 7px 7px 7px 7px;
+  color: var(--cream);
+  background: var(--slab);
+}
+.slip__art {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--on-t, var(--slab));
+  background: var(--t-lit, var(--cream));
+  box-shadow: 3px 3px 0 var(--edge);
+  transform: rotate(-4deg);
+  --mark-key: var(--on-t, var(--slab));
+  --mark-spot: var(--edge);
+}
+.slip[data-territory='tempo'] .slip__art,
+.slip:not([data-territory]) .slip__art {
+  --mark-spot: var(--cream-3);
+}
+.slip__names {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.slip__kicker {
+  font: 800 11px/1 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--t-hot, var(--cream-3));
+}
+.slip__title {
+  font: 900 21px/0.98 var(--font-d);
+  font-stretch: 68%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.slip__fn {
+  align-self: start;
+}
+.slip__close {
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--cream-2);
+  cursor: pointer;
+}
+.slip__close i {
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(0 12%, 12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%);
+}
+.slip__close:hover {
+  color: var(--signal-hot);
+}
+.slip section {
+  padding: 8px 10px 2px;
+}
+.slip section:last-child {
+  padding-bottom: 12px;
+}
+.slip__cap {
+  margin: 0 0 4px;
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.slip section > ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slip__now li {
+  font: 500 13px/1.3 var(--font-d);
+  color: var(--ink);
+}
+.slip__now li[data-tone='good'] {
+  font-weight: 700;
+  color: var(--success-ink);
+}
+.slip__now li[data-tone='bad'] {
+  font-weight: 700;
+  color: var(--danger-ink);
+}
+.slip__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 6px;
+}
+.slip__pips i {
+  width: 9px;
+  height: 9px;
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+}
+.slip__pips i[data-on='true'] {
+  background: var(--t, var(--ink));
+  box-shadow: none;
+}
+.slip__pips b {
+  margin-left: 4px;
+  font: 700 12px/1 var(--font-m);
+}
+.slip__gives {
+  background: var(--paper-2);
+}
+.slip section.slip__gives {
+  margin-top: 8px;
+  padding-bottom: 8px;
+}
+.slip__gives li,
+.sact__then li {
+  position: relative;
+  padding-left: 14px;
+  font: 500 12px/1.3 var(--font-d);
+  color: var(--ink-2);
+}
+.slip__gives li::before,
+.sact__then li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  width: 6px;
+  height: 6px;
+  background: var(--ink-3);
+  transform: rotate(45deg);
+}
+.slip__gives li[data-tone='good'],
+.sact__then li[data-tone='good'] {
+  color: var(--success-ink);
+  font-weight: 700;
+}
+.slip__gives li[data-tone='good']::before,
+.sact__then li[data-tone='good']::before {
+  background: var(--heal);
+}
+.slip__gives li[data-tone='bad'],
+.sact__then li[data-tone='bad'] {
+  color: var(--danger-ink);
+  font-weight: 700;
+}
+.slip__gives li[data-tone='bad']::before,
+.sact__then li[data-tone='bad']::before {
+  background: var(--offence);
+}
+.slip__acts {
+  gap: 9px !important;
+}
+.sact {
+  display: grid;
+  gap: 4px;
+}
+.sact__go {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 12px;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 9px 2px 11px;
+  text-align: left;
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: 0 4px 0 var(--edge), inset 0 -3px 0 var(--lip);
+  cursor: pointer;
+  transition: transform 70ms var(--ease);
+}
+.sact__label {
+  font: 900 14.5px/1.05 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.sact__cost {
+  font: 600 11px/1 var(--font-m);
+  white-space: nowrap;
+}
+.sact__arrow {
+  width: 9px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.sact[data-tone='go'] .sact__go {
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.sact[data-tone='quiet'] .sact__go {
+  min-height: 32px;
+  color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: 0 3px 0 var(--ink-3), inset 0 0 0 1.5px var(--ink-3);
+}
+.sact[data-tone='quiet'] .sact__label {
+  font-size: 13px;
+}
+.sact__go:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--edge), inset 0 -3px 0 var(--lip);
+}
+.sact__go:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+.sact__go:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+}
+.sact__go:disabled {
+  color: var(--ink-3);
+  background: var(--paper-3);
+  box-shadow: none;
+  cursor: default;
+}
+.sact__then {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+}
+.slip__target {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px 0;
+}
+.slip__ac {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 600 12.5px/1.2 var(--font-d);
+  color: var(--ink-2);
+}
+.slip__ac input {
+  width: 62px;
+  height: 38px;
+  font: 700 22px/1 var(--font-m);
+  text-align: center;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 3px 0 var(--well);
+}
+.slip__ac input:focus {
+  outline: 3px solid var(--signal);
+}
+.slip__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slip__facts .fact {
+  font: 800 12px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+@media (max-width: 560px) {
+  .slip[data-side='sheet'] {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: auto;
+    max-height: 78vh;
+    box-shadow: 0 -3px 0 var(--ink), 0 -9px 0 var(--shadow);
+  }
+  .sact__go {
+    min-height: 44px;
+  }
+}
+
+/* ============================================================================ bands */
+/* compact: 821 to 1179. The side column is narrow; gear stacks; the deck's left column narrows. */
+@container sheet (max-width: 1179px) {
+  .table {
+    --card-w: 96px;
+    --card-h: 132px;
+    --card-h2: 98px;
+  }
+  .mast--side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'tools' 'ac' 'hands' 'worn' 'bed' 'saved';
+    grid-template-rows: none;
+  }
+  .gear__row--hands .gear__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gear__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tdeck {
+    grid-template-columns: calc(292 * var(--u)) minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  .tdeck__under {
+    padding-left: 10px;
+  }
+  /* the strip is narrow here: its content starts under the scene tabs */
+  .ev {
+    padding: 34px 8px 10px 18px;
+  }
+  .dock {
+    width: 52px;
+    height: 72px;
+    margin-right: 12px;
+  }
+  .ev__title b {
+    font-size: 20px;
+  }
+  .sdie {
+    width: 46px;
+    height: 46px;
+  }
+  .sdie__face {
+    font-size: 21px;
+  }
+  .hand__side {
+    gap: 12px 14px;
+  }
+}
+/* wide: 1700 and up. Gear beside the armor class; larger cards. */
+@container sheet (min-width: 1700px) {
+  .table {
+    --card-w: 118px;
+    --card-h: 156px;
+    --card-h2: 114px;
+  }
+  .mast--side {
+    grid-template-columns: minmax(0, 420px) 190px minmax(0, 1fr);
+    grid-template-areas:
+      'tools tools tools'
+      'ac hands worn'
+      'bed bed saved';
+    grid-template-rows: auto auto auto;
+  }
+  .gear__row:not(.gear__row--hands) {
+    padding-top: 4px;
+  }
+  .gear__list {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .tcard__name {
+    font-size: 15.5px;
+  }
+  .ev__body {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  .dock {
+    width: 78px;
+    height: 106px;
+  }
+}
+/* one column: up to 820. Play order; touch sizes; cards wrap instead of fanning. */
+@container sheet (max-width: 820px) {
+  .table {
+    --card-w: 104px;
+    --card-h: 140px;
+    --card-h2: 106px;
+  }
+  .mast--side {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'ac hands'
+      'worn worn'
+      'bed bed'
+      'tools tools'
+      'saved saved';
+    grid-template-rows: auto;
+  }
+  .gear__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gear__row--hands .gear__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .outcome.tstage {
+    grid-template-areas:
+      '. .'
+      'deck deck';
+  }
+  .tdeck {
+    grid-area: deck;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+    min-height: 0;
+  }
+  .tline {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 0;
+  }
+  .tstage > .tabs {
+    top: calc(40 * var(--u));
+    flex-direction: column;
+  }
+  .tstage > .tabs .tab {
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+  .tdeck__under {
+    order: 2;
+    margin-top: 0;
+    padding-left: 0;
+  }
+  .ev {
+    order: 1;
+    min-height: 0;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 12px var(--pad) 14px;
+  }
+  .ev__plate {
+    inset: 0;
+    clip-path: none;
+  }
+  .ev__bark {
+    margin: 8px calc(-1 * var(--pad)) -14px;
+    padding-inline: var(--pad);
+  }
+  .trail {
+    order: 4;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 22px var(--pad) 8px;
+  }
+  .trail::before,
+  .trail::after,
+  .hand::before {
+    left: 0;
+    right: 0;
+  }
+  .hand {
+    order: 4;
+    margin: -12px calc(-1 * var(--pad)) 0;
+    padding: 8px var(--pad) 34px;
+  }
+  .hand__side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .table > .pad {
+    order: 4;
+    margin: 0;
+  }
+  .lane__cards {
+    flex-wrap: wrap;
+    gap: 10px 0;
+  }
+  .slot,
+  .slot:last-child {
+    flex: 0 0 calc(var(--card-w) + 8px);
+  }
+  .tcard__note {
+    display: none !important;
+  }
+  .endturn {
+    flex: 1 0 100%;
+    justify-content: center;
+    min-height: 50px;
+  }
+  .fact,
+  .ask,
+  .ev__sneak-k {
+    padding-inline: 10px;
+  }
+}
+@container sheet (max-width: 560px) {
+  .mast--side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'ac' 'hands' 'worn' 'bed' 'tools' 'saved';
+  }
+  .gear__row--hands .gear__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .table {
+    --card-w: 100px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcard,
+  .offer,
+  .go,
+  .answer,
+  .join,
+  .sdie,
+  .slip,
+  .boon,
+  .endturn,
+  .ev__bark,
+  .piece::after,
+  .ttoken__face--up {
+    animation: none !important;
+  }
+  .ttoken__coin,
+  .tcard {
+    transition: none;
+  }
+}

@@ -380,3 +380,34 @@ Labels as data: `src/model/catalog/campaign.ts` (tracker, campaign fields, detai
 
 The search index (`src/rules/search.ts`) also holds attacks, pools, play guide cards, rulings and
 house rules (`SearchKind` gained `attack`, `pool`, `playbook`, `ruling`, `house-rule`).
+
+## The table (docs/design/briefs/M3-table.md)
+
+The play screen's middle is `src/ui/table`: a stage, a rail and a hand of cards on the same
+controller. What it needed from the contract (`src/ui/view/controller.ts`), all screen state in the
+UI store (`sheet.ui.v3`) except where a command is named:
+
+| Member | What it is |
+| --- | --- |
+| `live.turn` | `{ phase: 'mine' \| 'theirs', lines, text }`. `lines`: one entry per thing done this turn, without the status block (an attack roll and the damage rolled after it are one entry). `text`: the line End turn writes. Entries are added by the adapter's `dispatch` and `commitD20` while `phase` is `'mine'`; `newTurn`, the rests and `rechargeAt` are not entries. Undo puts the entries back with the outcome. |
+| `live.target` | `{ ac, hitAt, missAt }`: the target's armor class when he typed it, else the lowest total known to hit and the highest known to miss. When they meet (`hitAt === missAt + 1`) `ac` is pinned. |
+| `live.verdict` | `{ result: 'hit' \| 'miss', by: 'dice' \| 'ac' \| 'answer' }` for the attack roll on the stage, or null while nobody knows. Order: a natural 20 or 1, then his answer, then the armor class or its bounds. |
+| `act.judge(result)` | His answer for the attack roll on the stage. Updates the target's bounds, stores the verdict for that roll, writes `-> MISS` on the turn's entry for a miss, publishes `attack-hit` / `attack-miss`. No command: nothing of the character changes. |
+| `act.setTargetAc(ac \| null)` | The armor class the DM gave; null forgets it. |
+| `act.newTarget()` | Forgets the armor class and its bounds and switches off every target state (`toggleTargetState` per state that is on). |
+| `act.endTurn()` | Writes `turnReceipt(character, lines)` as the DM line, copies it (whatever Auto-copy says), clears the turn's entries and the stage (`lastRoll`), sets `phase: 'theirs'`. Resolves to whether the text reached the clipboard. No command. |
+| `act.startTurn()` | The `newTurn` command without a DM line (`{ dm: false }`), then `phase: 'mine'` and a clear stage. |
+| `facts(attackId)` | The self and target states that are on, and the ones that would change this attack's dice or Sneak Attack if they were the other way, each with the outlook it would give. Worked out with `toggleSelfState` / `toggleTargetState` on a copy; cached per character. |
+| `after(name, args)` | A registered command run on a copy (`runOn`, no store, no log, no undo step): `{ controller, text, warnings }`, or null when it would be refused. The slips read "what would change" from it (`src/ui/table/changes.ts` compares two controllers). Cached per character. |
+
+Engine: `turnReceipt(character, lines, rulings?)` and `receiptBody(line)` in `src/engine/receipts.ts`
+(exported from `src/engine/rolls.ts`): `[TURN] a | b | c [HP ... ]`, or `[TURN] No action taken. [...]`.
+
+Tokens: the engine marks the action, bonus action and reaction for the commands that have always
+marked them (attack rolls, `useFeature`, `secondWind`, `ravenQueenStep`, `castSpell` by casting
+time, the Dodge state). For the rest (`useItem`, a save cantrip) the table spends the token with
+`toggleEconomy` after the card resolves (`src/ui/table/play.ts`, `spendToken`), so every card costs
+what its lane says.
+
+The table's own screen state (which card is on the stage, the question the stage is asking, the
+open slip, the attack the DM rolled) is `src/ui/table/store.ts`; it holds no character data.

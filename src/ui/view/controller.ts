@@ -197,6 +197,61 @@ export interface LiveState {
   attackModes: Record<string, string>;
   /** The exact text last put on the clipboard for the DM (a copy, or auto copy), or null. The caption is on the clipboard when this equals `dmText`. */
   copiedText: string | null;
+
+  // ---- the table (docs/ADAPTER.md, "The table") ----
+  /** This turn so far, and whose turn it is on the table. */
+  turn: TurnView;
+  /** What the table knows of the target's armor class. */
+  target: TargetView;
+  /** Whether the attack roll on the stage hit, when anything decides it: the dice, the target's armor class, or his answer. Null while nobody knows. */
+  verdict: VerdictView | null;
+}
+
+/** Whose turn it is on the table: his, or the other side's (after End turn, until his next turn starts). */
+export type TurnPhase = 'mine' | 'theirs';
+
+export interface TurnView {
+  phase: TurnPhase;
+  /** One line per thing that happened this turn, without the status block, oldest first. */
+  lines: string[];
+  /** The one line End turn writes and copies. */
+  text: string;
+}
+
+export interface TargetView {
+  /** The armor class, when he typed it or hits and misses pinned it. */
+  ac: number | null;
+  /** The lowest attack total known to hit, and the highest known to miss. */
+  hitAt: number | null;
+  missAt: number | null;
+}
+
+export interface VerdictView {
+  result: 'hit' | 'miss';
+  /** 'dice': a natural 20 or 1. 'ac': the target's armor class is known well enough. 'answer': he said so. */
+  by: 'dice' | 'ac' | 'answer';
+}
+
+/**
+ * A fact of the fiction (the target is prone, an ally stands beside it, he is hidden) and what it
+ * would change for one attack if it were the other way. The table asks about a fact only when it
+ * changes something.
+ */
+export interface FactView {
+  group: StateGroup;
+  id: string;
+  name: string;
+  /** A few words for a chip: "Ally within 5 ft". */
+  short: string;
+  tag: string;
+  on: boolean;
+  /** One of the facts of most fights (the view's `lead` states): the table offers these by name; the rest are in the picker. */
+  lead: boolean;
+  valence?: 'favour' | 'harm';
+  /** The dice the attack would roll with the fact the other way, when they differ from now. */
+  roll: RollOutlook | null;
+  /** Whether Sneak Attack would apply with the fact the other way, when that differs from now. */
+  sneak: SneakOutlook | null;
 }
 
 export interface PlayActions {
@@ -284,6 +339,18 @@ export interface PlayActions {
   dismissWarnings(): void;
   /** Picks which of a weapon's attack rows (melee, thrown) the stage shows. Screen state: no command, no undo step. */
   setAttackMode(weaponId: string, attackId: string): void;
+
+  // ---- the table (docs/ADAPTER.md, "The table") ----
+  /** His answer for the attack roll on the stage: it hit, or it missed. The table remembers what that says about the target's armor class. */
+  judge(result: 'hit' | 'miss'): void;
+  /** The target's armor class, when the DM says it. Null forgets it. */
+  setTargetAc(ac: number | null): void;
+  /** A new target: its armor class and every fact about the old one are forgotten. */
+  newTarget(): void;
+  /** Ends his turn: the turn's one line is written for the DM and copied. Resolves to whether it reached the clipboard. */
+  endTurn(): Promise<boolean>;
+  /** Starts his turn: tokens back, one-turn effects over. Writes no line for the DM. */
+  startTurn(): void;
 }
 
 export interface LoadSummary {
@@ -356,6 +423,26 @@ export interface PlayController {
   /** The exact text Copy for DM puts on the clipboard. */
   dmText: string;
   preview: PreviewEffects;
+
+  // ---- the table (docs/ADAPTER.md, "The table") ----
+  /**
+   * The facts of the fiction that would change this attack if they were the other way (its dice, or
+   * whether Sneak Attack applies), and the ones that are on. Worked out on a copy; nothing changes.
+   */
+  facts(attackId: string): FactView[];
+  /**
+   * What the sheet would be after a registered command, worked out on a copy (no store, no log, no
+   * undo step): the controller of that copy, with what the command would report. Null when the
+   * command would be refused. Its `act` is the live one; a consideration is for reading only.
+   */
+  after(name: string, args?: unknown): Consideration | null;
+}
+
+export interface Consideration {
+  controller: PlayController;
+  /** The command's own log line. */
+  text: string | null;
+  warnings: RuleWarningView[];
 }
 
 export const COST_NAME: Record<Cost, string> = {

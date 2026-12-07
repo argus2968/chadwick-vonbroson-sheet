@@ -56,18 +56,29 @@ await page.waitForTimeout(250);
 const searchTop = await page.evaluate(() => document.querySelector('[cmdk-item][data-selected="true"], [cmdk-item][aria-selected="true"]')?.textContent?.trim().slice(0, 60) ?? null);
 await page.keyboard.press('Enter');
 await page.waitForTimeout(1500);
-const stealthLine = (await body()).split('\n').find((l) => /\[roll\] stealth/i.test(l)) ?? null;
+// the line for the DM is the tape under the stage (.tline): on his turn, one entry per thing done
+const tape = async () => ((await page.locator('.tline__body').innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ');
+const stealthLine = (await tape()).match(/stealth \(dex\): \d+[^|]*/i)?.[0] ?? null;
 check('search.stealth', !!stealthLine, searchTop);
 
-// an attack: roll to hit, then damage; the DM line pairs them
+// the table: play the +1 Rapier card, answer "Hit" (one press rolls the damage); the tape pairs them
 await page.keyboard.press('Escape');
 await blur();
-await page.getByRole('button', { name: /^Roll to hit with \+1 Rapier/ }).first().click();
-await page.waitForTimeout(1300);
-await page.getByRole('button', { name: /^Roll damage for \+1 Rapier/ }).first().click();
+await page.locator('.tcard', { has: page.locator('.tcard__name', { hasText: /^\+1 Rapier$/i }) }).first().click();
+await page.waitForTimeout(1400);
+check('table.diceOnStage', (await page.locator('.ev__dice .sdie').count()) >= 1);
+await page.locator('.go[data-judge="hit"], .go[data-territory="offence"]').first().click();
 await page.waitForTimeout(1500);
-const attackLine = (await body()).split('\n').find((l) => /\[roll\] \+1 rapier/i.test(l)) ?? null;
+const attackLine = (await tape()).match(/\+1 rapier[^|]*/i)?.[0] ?? null;
 check('attack.dmLine', !!attackLine && /to hit/i.test(attackLine) && /dmg/i.test(attackLine), attackLine);
+// End turn writes the turn as one line; Start your turn gives the tokens back
+await page.locator('.endturn').click();
+await page.waitForTimeout(500);
+const turnLine = await tape();
+check('table.turnLine', /^\[TURN\].*\+1 Rapier.*\[HP /i.test(turnLine), turnLine.slice(0, 160));
+await page.locator('.endturn').click();
+await page.waitForTimeout(500);
+check('table.newTurn', (await page.locator('.ttoken[data-token][data-used="true"]').count()) === 0);
 
 // damage, heal, undo, redo
 const amount = page.locator('[data-hotkey="h"]');

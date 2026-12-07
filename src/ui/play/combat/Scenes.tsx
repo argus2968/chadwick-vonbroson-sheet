@@ -98,11 +98,20 @@ function Checks({ cards }: { cards: CheckCard[] }) {
 }
 
 export function Explore() {
+  const { view } = usePlay();
+  return (
+    <div className="scene">
+      <Checks cards={view.explore.checks} />
+      <ExploreNotes />
+    </div>
+  );
+}
+
+/** What the Explore scene keeps at hand under its checks: gear, how he moves, what he senses. */
+export function ExploreNotes() {
   const { view, live, act } = usePlay();
   const ex = view.explore;
   return (
-    <div className="scene">
-      <Checks cards={ex.checks} />
       <div className="scene__cols">
         <section>
           <h4 className="lab">Gear</h4>
@@ -141,16 +150,24 @@ export function Explore() {
           </dl>
         </section>
       </div>
-    </div>
   );
 }
 
 export function Social() {
   const { view } = usePlay();
-  const so = view.social;
   return (
     <div className="scene">
-      <Checks cards={so.checks} />
+      <Checks cards={view.social.checks} />
+      <SocialNotes />
+    </div>
+  );
+}
+
+/** What the Social scene keeps at hand under its checks: disguises and papers, languages, standing, character. */
+export function SocialNotes() {
+  const { view } = usePlay();
+  const so = view.social;
+  return (
       <div className="scene__cols">
         <section>
           <h4 className="lab">Disguise and papers</h4>
@@ -182,6 +199,5 @@ export function Social() {
           </dl>
         </section>
       </div>
-    </div>
   );
 }

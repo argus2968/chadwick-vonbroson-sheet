@@ -10,6 +10,8 @@
 @import "./combat.css" layer(components);
 @import "./panels-jl.css" layer(components);
 @import "./layout.css" layer(components);
+/* the table (the stage, the rail, the hand, slips, gear): after the layout it re-sets in places */
+@import "./table.css" layer(components);
 /* the Grimoire theme's own material (vellum, serif, engraved rules); keep it last */
 @import "./theme-grimoire.css" layer(components);
 /* the Grimoire theme on the surfaces whose stylesheets are unlayered (panels, widgets, slips) */

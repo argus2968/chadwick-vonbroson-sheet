@@ -3,7 +3,48 @@
 Written 2026-12-06 (evening) by the lead session, just before Charlie compacted the chat. A new
 context reads this first, then `CLAUDE.md`, then `docs/design/BRIEF-M3.md`.
 
-## THE PIVOT, about 00:10 on 2026-12-07 (newest; read this first; it overrides the plans below)
+## OVERNIGHT PLAN, written about 00:45 on 2026-12-07 (newest; read this first, then THE PIVOT)
+
+Charlie has gone to bed. His last words: "k. save and push to repo. then think good and hard at
+how you want to do this. then BUILD."; "and of course, BG3 lol"; "like i cant even figure out how
+to not use the cloak or not... much less actually take it off"; "the cloak thing was just an
+example - in indicator of the larger problem. dont get myopic."; "also... way more visual polish
+is needed"; "im hoping youll say something in chat before i go to bed, so i understand you
+understand, then i wake up tomorrow and its so fucking glorious i cry tears of joy". The lead
+answered him in chat (the table; everything he sees is a thing he can act on; polish judged every
+round) and promised: a file to open in the morning and a short honest note (what a turn is now,
+what is done, what is not; "if it isn't glorious I'll say so before you find out").
+
+Done: pushed. `origin/rebuild` = `0b7847a` (stages A and B, colour, Grimoire, round 1 fixes, docs).
+
+Running: ONE table builder (Agent tool, Fable, agent id `af4d3b842e2b8d315`; reachable with
+SendMessage; brief `docs/design/briefs/M3-table.md` plus two messages with the lines above).
+Frames will be in `docs/design/shots/m3/table/`; it copies its build to
+`preview/Chadwick - Table.html`.
+
+When it reports (a task notification), the lead:
+1. Checks it: `npx tsc --noEmit`, `npx vitest run`, `node scripts/smoke-single.mjs`, and plays it
+   by POINTER with a script like the scratchpad `play.mjs` (click a card, click Lucky, click a
+   worn item), looking at two or three frames. Judge it the way Charlie clicks, not by key count.
+2. Commits locally.
+3. Launches the overnight loop:
+   `Workflow({ scriptPath: "...\\workflows\\scripts\\chadwick-m3-table-loop.js", args: { rounds: 3,
+   state: "<the builder's own report: what a turn is, what is not built, where it still feels
+   like a form>" } })`. Each round: build and checks (Opus), three critics in parallel (his hands
+   by pointer, an art director, a referee), one builder that fixes and polishes (Fable); then a
+   packaging agent writes `preview/Chadwick - Milestone 3.html`, `preview/Chadwick - Table.html`,
+   the final frames and the state section of this file.
+4. Watches for stalls: every ten minutes, if an agent's transcript (in
+   `...\subagents\workflows\<run id>\agent-<id>.jsonl`) has had no write for about 11 minutes,
+   stop that agent with TaskStop; the script runs it again by itself.
+5. When the loop reports: check the result the same way as step 1, commit, push `rebuild`, and
+   write Charlie the morning note with `SendUserFile` (the file and three or four frames).
+   Be exact about what is not done.
+
+Do not go back to polishing the old combat zone or to the old proof workflow before he has seen
+the table.
+
+## THE PIVOT, about 00:10 on 2026-12-07 (it overrides the plans below)
 
 Charlie used the in-progress build and said, word for word:
 

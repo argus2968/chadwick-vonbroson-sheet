@@ -63,6 +63,16 @@
   --die: #191715;
   --on-die: #efe5cf;
   --shadow: rgba(12, 10, 9, 0.55);
+  /* the table (src/styles/table.css): the dark ground the hand lies on, a card's stock and the
+     type on it. A card is the lightest thing on the table in every theme but Dark, where it is a
+     graphite plate and its ink field carries it. */
+  --table: #191715;
+  --table-2: #25211d;
+  --table-3: #39332c;
+  --card: #f7efdc;
+  --card-2: #e4d9bf;
+  --on-card: #191715;
+  --on-card-2: #463f36;
 
   --vermilion: #c43614;
   --verm: var(--vermilion);
@@ -141,6 +151,13 @@
   --die: #cfc5ad;
   --on-die: #1c1a17;
   --shadow: rgba(0, 0, 0, 0.7);
+  --table: #0b0a09;
+  --table-2: #161412;
+  --table-3: #2b2722;
+  --card: #37322c;
+  --card-2: #48423a;
+  --on-card: #f3ead6;
+  --on-card-2: #cfc5ad;
 
   --vermilion: #c63916;
   --verm-hot: #f0683f;
@@ -212,6 +229,13 @@
   --die: #26160f;
   --on-die: #d2a848;
   --shadow: rgba(18, 10, 7, 0.55);
+  --table: #26160f;
+  --table-2: #34211a;
+  --table-3: #4f352a;
+  --card: #f4e8c9;
+  --card-2: #e3d2a8;
+  --on-card: #241710;
+  --on-card-2: #4a3626;
 
   --vermilion: #84161c;
   --verm-hot: #ef7568;

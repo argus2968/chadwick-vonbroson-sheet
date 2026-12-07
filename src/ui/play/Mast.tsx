@@ -20,6 +20,8 @@ import { DeathSaves } from './widgets/DeathSaves';
 import { RestSheet, useRestSheet } from './widgets/RestSheet';
 import { WarnCount, WarnMark } from './widgets/RuleWarnings';
 import type { RestKind } from '../../engine/restPreview';
+import { Gear } from '../table/Gear';
+import { pressThing, useTable, type SlipTarget } from '../table/store';
 
 /** The dice a roll is made with and why, in a few plain words, for the ticket. */
 function poolLine(o: RollOutlook): string {
@@ -555,6 +557,8 @@ function ArmorClass() {
   const suppressedBy = (preview.cloakOn === false ? preview.cloakSuppressedBy : cloakSuppressedBy) ?? (live.exhaustion >= 5 ? `at exhaustion ${live.exhaustion}` : null);
   const shieldPreview = preview.ac !== null && !live.shieldUp;
   const bonus = view.vitals.shieldSpellBonus;
+  // the worn item whose effect the engine reads as the displacement plate: the readout opens its slip
+  const cloakItem = useSheet((s) => s.character.items.find((i) => 'slot' in i.loc && i.effects.some((x) => x.type === 'special' && x.key === 'cloak-of-displacement'))?.id ?? null);
   return (
     <div className="ac" data-territory="defence" data-editing={editing || undefined} data-cloak={cloakOn ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
       <button
@@ -628,7 +632,27 @@ function ArmorClass() {
         </div>
       </dl>
       {editing && <AcEdit />}
-      <div className="ac__cloak" data-state={cloakOn ? 'on' : suppressedBy ? 'suppressed' : 'off'}>
+      <div
+        className="ac__cloak"
+        data-state={cloakOn ? 'on' : suppressedBy ? 'suppressed' : 'off'}
+        {...(cloakItem
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              'data-thing': 'gear',
+              'aria-label': `${view.vitals.cloak.name}: ${cloakOn ? 'active' : 'off'}. What it is doing and what you can do with it`,
+              onClick: (e: React.MouseEvent<HTMLElement>) => {
+                if ((e.target as HTMLElement).closest('.term')) return;
+                pressThing('gear', cloakItem, e.currentTarget);
+              },
+              onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                pressThing('gear', cloakItem, e.currentTarget);
+              },
+            }
+          : {})}
+      >
         <p className="ac__cloak-l1">
           <i className="ac__cloak-mark" aria-hidden="true" />
           <Term k={view.vitals.cloak.term} quiet>
@@ -690,35 +714,69 @@ function Turn() {
 
 /** What is true now, as stamps: conditions, the Shield spell, wards. The bed wraps onto more lines as it fills. */
 function Bed() {
-  const { view, live, act } = usePlay();
-  const tip = useTip();
-  const conds = view.states.conditions.filter((d) => live.conditions.includes(d.id));
-  const all: { key: string; term?: string | undefined; node: React.ReactNode }[] = [];
-  for (const d of conds)
+  const { view, live } = usePlay();
+  const slip = useTable((s) => s.slip);
+  // each stamp is a thing on the table: a press opens its slip (what it is doing, ending it, what that changes)
+  const all: { key: string; kind: SlipTarget['kind']; id: string; tone: string; node: React.ReactNode }[] = [];
+  for (const d of view.states.conditions.filter((x) => live.conditions.includes(x.id)))
     all.push({
-      key: d.id,
-      term: d.term,
+      key: `c:${d.id}`,
+      kind: 'state',
+      id: `conditions:${d.id}`,
+      tone: d.valence === 'favour' ? 'tempo' : 'offence',
       node: (
-        <Stamp tone={d.valence === 'favour' ? 'tempo' : 'offence'} size="sm" label={`${d.name}: remove`} onClick={() => act.toggleState('conditions', d.id)}>
+        <>
           <Mark group="condition" id={d.tag} size={14} />
           {d.name}
-        </Stamp>
+        </>
       ),
     });
-  if (live.exhaustion > 0) all.push({ key: 'exh', node: <Stamp tone="offence" size="sm"><Mark group="condition" id="exhaustion" size={11} /><Term k="exhaustion-rules" quiet>Exhaustion {live.exhaustion}</Term></Stamp> });
-  if (live.shieldUp) all.push({ key: 'shield', term: 'shield-spell', node: <Stamp tone="defence" size="sm" label="Shield spell: end" onClick={act.toggleShieldSpell}>Shield +{view.vitals.shieldSpellBonus}</Stamp> });
-  if (live.resistAll) all.push({ key: 'resist', node: <Stamp tone="defence" size="sm">Resistance</Stamp> });
-  if (live.ward) all.push({ key: 'ward', node: <Stamp tone="defence" size="sm">{view.vitals.ward.name}</Stamp> });
-  if (live.inspiration) all.push({ key: 'insp', term: 'inspiration-rule', node: <Stamp tone="tempo" size="sm" label="Inspiration: remove" onClick={act.toggleInspiration}>Inspiration</Stamp> });
+  for (const d of view.states.self.filter((x) => live.states.includes(x.id)))
+    all.push({
+      key: `s:${d.id}`,
+      kind: 'state',
+      id: `states:${d.id}`,
+      tone: d.valence === 'harm' ? 'offence' : 'tempo',
+      node: (
+        <>
+          <Mark group="situation" id={d.tag} size={14} />
+          {d.name}
+        </>
+      ),
+    });
+  if (live.exhaustion > 0)
+    all.push({
+      key: 'exh',
+      kind: 'effect',
+      id: 'exhaustion',
+      tone: 'offence',
+      node: (
+        <>
+          <Mark group="condition" id="exhaustion" size={11} />
+          Exhaustion {live.exhaustion}
+        </>
+      ),
+    });
+  for (const a of live.active) {
+    if (a.group === 'effect') all.push({ key: `e:${a.id}`, kind: 'effect', id: a.id, tone: 'defence', node: a.id === 'shield-spell' ? `Shield +${view.vitals.shieldSpellBonus}` : a.name });
+    else if (a.group === 'concentration') all.push({ key: `k:${a.id}`, kind: 'concentration', id: a.id, tone: 'arcane', node: `Concentrating: ${a.name}` });
+  }
+  if (live.shieldUp && !all.some((s) => s.id === 'shield-spell')) all.push({ key: 'shield', kind: 'effect', id: 'shield-spell', tone: 'defence', node: `Shield +${view.vitals.shieldSpellBonus}` });
+  if (live.inspiration) all.push({ key: 'insp', kind: 'effect', id: 'inspiration', tone: 'tempo', node: 'Inspiration' });
   return (
     <div className="bed" aria-label="In effect">
       <span className="cap">In effect</span>
       {all.length === 0 && <span className="bed__none">Nothing</span>}
-      {all.map((s) => (
-        <span key={s.key} className="bed__s" {...tip(s.term)}>
-          {s.node}
-        </span>
-      ))}
+      {all.map((s) => {
+        const open = slip?.kind === s.kind && slip.id === s.id;
+        return (
+          <span key={s.key} className="bed__s">
+            <button type="button" className="stamp" data-tone={s.tone} data-size="sm" data-thing={s.kind} data-open={open || undefined} aria-expanded={open} onClick={(e) => pressThing(s.kind, s.id, e.currentTarget)}>
+              {s.node}
+            </button>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -807,7 +865,7 @@ export function MastSide() {
       <Plates />
       <Tools />
       <ArmorClass />
-      <Turn />
+      <Gear />
       <Bed />
       {/* the count of rule warnings prints here, in its own reserved place, so nothing above wraps or moves when a rule is bent */}
       <div className="mast__foot">

@@ -53,7 +53,7 @@ export { rollKind } from './rolls/shared';
 export type { RollKind } from './rolls/shared';
 export { isD20Result, isDamageResult, isSimpleRoll } from './rolls/types';
 export type { FollowUpRoll, HitDieRoll, RollOutcome, RolledGroup, SimpleRoll } from './rolls/types';
-export { DM_POOLS, actionReceipt, rollReceipt, rollStatus, stateSnapshot } from './receipts';
+export { DM_POOLS, actionReceipt, receiptBody, rollReceipt, rollStatus, stateSnapshot, turnReceipt } from './receipts';
 
 /** The RollEngine of the contract, as one object. */
 export const rollEngine: RollEngine = {

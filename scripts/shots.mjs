@@ -241,15 +241,19 @@ await frame('390x844-stress', { w: 390, h: 844, query: '?stress' });
 // themes and states at his main size
 await frame('1280x1300-dark', { w: 1280, h: 1300, theme: 'dark' });
 await frame('1280x1300-grimoire', { w: 1280, h: 1300, theme: 'grimoire' });
+// the table: a card is played (its dice on the stage), then Enter says it hit and rolls the damage
+const tableCard = (p, name) => p.locator('.tcard', { has: p.locator('.tcard__name', { hasText: new RegExp(`^${name}$`, 'i') }) }).first();
 await frame('1280x1300-rolled', { w: 1280, h: 1300, full: false }, async (p) => {
-  await p.getByRole('button', { name: /^Roll to hit with Booming Blade/ }).click();
-  await p.waitForTimeout(900);
+  await tableCard(p, 'Booming Blade').click();
+  await p.waitForTimeout(1100);
   await p.keyboard.press('Enter');
   await p.waitForTimeout(1600);
+  await p.mouse.move(700, 8);
 });
 await frame('960x1040-rolled', { w: 960, h: 1040, full: false }, async (p) => {
-  await p.getByRole('button', { name: /^Roll to hit with Booming Blade/ }).click();
+  await tableCard(p, 'Booming Blade').click();
   await p.waitForTimeout(1500);
+  await p.mouse.move(700, 8);
 });
 
 // panels: over the sheet below 1900 px, beside it from 1900, two side by side from 2400

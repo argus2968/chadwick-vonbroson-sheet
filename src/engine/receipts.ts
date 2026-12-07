@@ -102,6 +102,24 @@ export function rollReceipt(character: Character, roll: RollOutcome, damage?: Da
   return `[ROLL] ${one.title}: ${one.total} (${tagged(one)}) ${status}`;
 }
 
+/** A receipt without its "[ROLL] " / "[ACTION] " tag and without the status block at its end. */
+export function receiptBody(line: string): string {
+  return line
+    .replace(/^\[(?:ROLL|ACTION|TURN)\]\s*/, '')
+    .replace(/\s*\[HP [^\]]*\]\s*$/, '')
+    .trim();
+}
+
+/**
+ * One line for the AI DM about a whole turn: `[TURN] <what happened> | <what happened> [status]`.
+ * `lines` are the receipts of the turn in order (rollReceipt, actionReceipt); each is written once,
+ * without its own tag and status, and the status is the Character's as it stands at the end.
+ */
+export function turnReceipt(character: Character, lines: readonly string[], rulings: Rulings = rulingsOf(character)): string {
+  const body = lines.map(receiptBody).filter(Boolean);
+  return `[TURN] ${body.length ? body.join(' | ') : 'No action taken.'} ${rollStatus(character, rulings)}`;
+}
+
 /** ", Blindsight 10', Darkvision 60'": his senses in alphabetical order, the longest range of each. */
 function sensesText(d: Derived): string {
   const best = new Map<string, number>();
