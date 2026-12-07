@@ -15,6 +15,7 @@
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ABILITIES, SKILLS } from '../../model/catalog/rules';
 import { slotLevelOfPool } from '../../engine/derive';
+import { campaignLabel, trackerOf } from '../../engine/panels';
 import type { Derived } from '../../engine/types';
 import type { Character, Feature, ProfRank, Spell } from '../../model/types';
 import {
@@ -392,7 +393,7 @@ function PageFeatures({ c, d }: { c: Character; d: Derived }) {
               )}
             </div>
           </Box>
-          {m && (
+          {m && d.mount && (
             <Box label={m.name}>
               <div className="cs-statblock">
                 <p className="cs-small">
@@ -474,7 +475,7 @@ function PageSpells({ c, d }: { c: Character; d: Derived }) {
   const viaItems = c.spells.filter((s) => !s.known);
   const levels = [...new Set(known.map((s) => s.level))].sort((a, b) => a - b);
   const slotIds = new Set(d.casting.flatMap((x) => x.sources.filter((s) => s.kind === 'slot').map((s) => s.id ?? '')));
-  const slots = d.resources.filter((r) => slotIds.has(r.id) || slotLevelOfPool(r.id) != null);
+  const slots = d.resources.filter((r) => slotIds.has(r.id) || slotLevelOfPool(r) != null);
   const ringItem = d.ring ? c.items.find((i) => i.id === d.ring!.itemId) : null;
   const castingItems = c.items.filter((i) => i.qty > 0 && i.effects.some((e) => e.type === 'cast'));
   return (
@@ -500,7 +501,7 @@ function PageSpells({ c, d }: { c: Character; d: Derived }) {
         <div className="cs-col" data-fit>
           {levels.length === 0 && <Box label="Spells">No spells known.</Box>}
           {levels.map((lv) => {
-            const slotPools = slots.filter((r) => slotLevelOfPool(r.id) === lv);
+            const slotPools = slots.filter((r) => slotLevelOfPool(r) === lv);
             return (
               <Box key={lv} label={spellLevelName(lv)}>
                 {slotPools.length > 0 && (
@@ -653,16 +654,16 @@ function PageGear({ c, d }: { c: Character; d: Derived }) {
               <div className="cs-prose">
                 {(cp.acqRole || cp.acqHq) && (
                   <p>
-                    <b>Acquisitions Incorporated:</b> {cp.acqRole}
+                    <b>{campaignLabel(cp, 'franchise')}:</b> {cp.acqRole}
                     {cp.acqHq ? ` · ${cp.acqHq}` : ''}
                   </p>
                 )}
-                {cp.rodSegments.length > 0 && (
+                {cp.rodSegments.length > 0 && trackerOf(cp) && (
                   <div className="cs-rod">
-                    <b>Rod of Seven Parts</b>
+                    <b>{trackerOf(cp)!.title}</b>
                     <span className="cs-rod__segs">
                       {cp.rodSegments.map((sv, i) => (
-                        <i key={i} data-state={sv} title={sv === 2 ? 'secured' : sv === 1 ? 'located' : 'unfound'}>
+                        <i key={i} data-state={sv} title={`${trackerOf(cp)!.segments[i] ?? i + 1}: ${sv === 2 ? 'secured' : sv === 1 ? 'located' : 'unfound'}`}>
                           {i + 1}
                         </i>
                       ))}

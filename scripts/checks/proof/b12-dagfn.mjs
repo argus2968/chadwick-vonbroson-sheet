@@ -1,0 +1,12 @@
+import { launch, open, faces } from './b12-lib.mjs';
+const b = await launch();
+const { page } = await open(b, { w: 1280, h: 1300 });
+const f = () => page.evaluate(() => [...document.querySelectorAll('.atks > li')].map((l) => l.querySelector('.atk__name').textContent + ':' + !!l.querySelector('.atk__fn')).join(' '));
+console.log('rest', await f());
+await page.locator('.modes__m', { hasText: 'Thrown' }).click(); await page.waitForTimeout(400);
+console.log('thrown', await f());
+await page.locator('.modes__m', { hasText: 'Melee' }).click(); await page.waitForTimeout(400);
+console.log('melee again', await f());
+await faces(page, [[10, 20]]); await page.keyboard.press('o'); await page.waitForTimeout(700);
+console.log('after O roll', await f());
+await b.close();

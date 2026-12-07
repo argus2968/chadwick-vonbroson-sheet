@@ -9,6 +9,7 @@
  * (the d20s, then the dice added to them). Nothing here changes the Character; a result lists
  * the changes that committing it makes (`changes`), and `applyRoll` (apply.ts) makes them.
  */
+import { UNDERWATER_AUTO_MISS } from '../rollmods';
 import type { Character } from '../../model/types';
 import { CommandError } from '../../store/commands';
 import { buildFacts } from '../derive/facts';
@@ -248,11 +249,13 @@ function normalResult(plan: RollPlan, rng: Rng): RollResult {
   if (plan.consumes.inspiration) parts.push('(Insp spent)');
 
   const total = used + bonus + extras.total;
-  const critical = kind === 'attack' && rawKept === 20;
+  const autoMiss = kind === 'attack' && plan.disadvantageReasons.includes(UNDERWATER_AUTO_MISS);
+  const critical = kind === 'attack' && rawKept === 20 && !autoMiss;
   const passed = plan.dc != null ? total >= plan.dc : null;
   let tag = '';
   let tone: RollResult['tone'] = '';
-  if (critical) [tag, tone] = ['NAT 20 CRIT!', 'crit'];
+  if (autoMiss) [tag, tone] = ['AUTO-MISS', 'fail'];
+  else if (critical) [tag, tone] = ['NAT 20 CRIT!', 'crit'];
   else if (kind === 'attack' && rawKept === 1) [tag, tone] = ['NAT 1', 'fail'];
   else if (plan.dc != null) [tag, tone] = passed ? [`PASS DC ${plan.dc}`, 'crit'] : [`FAIL DC ${plan.dc}`, 'fail'];
   else if (reliable) [tag, tone] = ['RELIABLE 10', 'crit'];

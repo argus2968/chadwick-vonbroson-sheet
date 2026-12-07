@@ -75,8 +75,9 @@ function onRestKey(e: KeyboardEvent): void {
     const at = KINDS.indexOf(ui.open);
     ui.pick(KINDS[(at + (key === 'ArrowRight' ? 1 : -1) + KINDS.length) % KINDS.length]!);
   } else if (key === 'Enter') {
-    // Enter on a control of the sheet presses that control; anywhere else it takes the rest
-    if (inside && e.target instanceof HTMLButtonElement) return;
+    // Enter on a control of the sheet presses that control; anywhere else it takes the rest. A kind
+    // tab is already chosen when it has the keyboard, so Enter on it takes that rest too.
+    if (inside && e.target instanceof HTMLButtonElement && !e.target.classList.contains('rest__kind')) return;
     e.preventDefault();
     s.confirm();
   } else if (key === 'Tab') {

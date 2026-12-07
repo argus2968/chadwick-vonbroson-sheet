@@ -60,7 +60,7 @@ const stateName = (id: string): string =>
   [...STATE_PRESENTATION.self, ...STATE_PRESENTATION.target, ...STATE_PRESENTATION.conditions].find((s) => s.id === id)?.name ?? id;
 
 function concentrationName(c: Character, id: string): string {
-  return c.spells.find((s) => s.id === id)?.name ?? CONCENTRATION_OPTIONS.find((o) => o.id === id)?.label.replace(/\s*\(.*\)$/, '') ?? id;
+  return c.spells.find((s) => s.id === id)?.name ?? CONCENTRATION_OPTIONS.find((o) => o.id === id)?.name ?? id;
 }
 
 /** What `kind` would change on this character right now. */

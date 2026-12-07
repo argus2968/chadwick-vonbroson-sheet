@@ -48,6 +48,11 @@ export function d20View(r: EngineRoll, spec: RollSpec, seq: number, boostNames: 
     nat20: counts && r.natural20,
     nat1: counts && r.natural1,
   };
+  result.can = { lucky: r.canLucky, favored: r.canFavored };
+  const also = /→ (Hit deals [^·]+)/.exec(r.detail ?? '');
+  if (also) result.note = also[1]!.trim();
+  const extras = r.extra.filter((e) => e.rolls.length > 0);
+  if (extras.length) result.extras = extras.map((e) => ({ label: e.label, sides: r.plan.extraDice.find((x) => x.label === e.label)?.dice.sides ?? 4, dice: [...e.rolls] }));
   if (r.boosts.length) {
     result.boosts = r.boosts.map((b) => ({
       name: boostNames[b.kind] ?? (b.kind === 'lucky' ? 'Lucky' : 'Favored by the Gods'),

@@ -1,0 +1,18 @@
+import { open, sheet, shot } from './pf-lib.mjs';
+const out = {};
+const { browser, page } = await open(1280, 1300);
+await page.click('.mount__toggle'); await page.waitForTimeout(300);
+await page.keyboard.press('s'); await page.waitForTimeout(600);
+await page.locator('.spl-card[data-spell="bless"] .spl-cast').first().click(); await page.waitForTimeout(500);
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.getByRole('button', { name: /^Bless includes Pegasus Steed: off/ }).click(); await page.waitForTimeout(400);
+out.ruling = (await sheet(page)).settings.rulings;
+out.note = await page.$eval('.mount__note--extra', (e) => e.innerText);
+await page.locator('.mount__save').nth(1).click(); await page.waitForTimeout(700);
+out.dm = await page.$eval('.dm, [class*="dm__"]', (e) => e.innerText.slice(0, 200)).catch(() => '');
+out.log = await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('chadwick_vonbroson_v3') ?? 'null'); return (v?.log ?? []).slice(-2).map((l) => l.text); });
+await page.evaluate(() => document.querySelector('.mount')?.scrollIntoView({ block: 'center' }));
+await shot(page, '1280-mount-card-bless-included.png');
+out.errs = page.errs;
+await browser.close();
+console.log(JSON.stringify(out, null, 1));

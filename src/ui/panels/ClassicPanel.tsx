@@ -115,7 +115,7 @@ export function ClassicPanel() {
     if (fileInput.current) fileInput.current.value = '';
     if (!r.ok) {
       emitEditEvent({ kind: 'invalid', target: 'import' });
-      say({ tone: 'bad', text: `${r.fileName} was not loaded. Nothing was changed.`, detail: r.errors.slice(0, 4) });
+      say({ tone: 'bad', text: `${r.fileName} is not a character sheet from this app or the old sheet, so it was not loaded. Nothing was changed.`, detail: r.errors.slice(0, 6) });
       return;
     }
     const previous = character;
@@ -181,11 +181,17 @@ export function ClassicPanel() {
         {status && (
           <p className="cp-status__msg" data-tone={status.tone}>
             {status.text}
-            {status.detail?.map((d, i) => (
-              <span key={i} className="cp-status__detail">
-                {d}
-              </span>
-            ))}
+            {/* the field errors stay behind a toggle: they are for whoever made the file */}
+            {!!status.detail?.length && (
+              <details className="cp-status__why">
+                <summary>What the file is missing</summary>
+                {status.detail.map((d, i) => (
+                  <span key={i} className="cp-status__detail">
+                    {d}
+                  </span>
+                ))}
+              </details>
+            )}
           </p>
         )}
         {undo && (

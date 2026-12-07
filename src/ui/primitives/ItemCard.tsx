@@ -88,7 +88,9 @@ export function ItemCard({ item, label, selected, onSelect }: Props) {
   const { ref, isDragSource } = useDraggable({ id: item.id, disabled: fixed });
   return (
     <button
-      ref={ref}
+      // a fixed item (a tattoo) is not handed to the drag layer at all: it would mark the button
+      // aria-disabled, though a press still opens its detail
+      ref={fixed ? undefined : ref}
       type="button"
       className={clsx('item', fixed && 'item--fixed')}
       aria-expanded={!!selected}

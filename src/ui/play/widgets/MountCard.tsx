@@ -63,11 +63,11 @@ export function MountCard() {
   const [amount, setAmount] = useState('');
   const hpRef = useRef<HTMLSpanElement>(null);
   const mount = view.mount ?? null;
-  const riding = live.moveMode === 'pegasus';
+  const riding = live.moveMode === 'mount';
   // the mode he was in before he got on, so getting off puts him back there
-  const before = useRef<'foot' | 'boots'>(live.moveMode === 'pegasus' ? 'foot' : live.moveMode);
+  const before = useRef<'foot' | 'boots'>(live.moveMode === 'mount' ? 'foot' : live.moveMode);
   useEffect(() => {
-    if (live.moveMode !== 'pegasus') before.current = live.moveMode;
+    if (live.moveMode !== 'mount') before.current = live.moveMode;
   }, [live.moveMode]);
   // getting on opens the card: its numbers are now his turn's numbers
   const wasRiding = useRef(riding);
@@ -85,8 +85,10 @@ export function MountCard() {
   const hp = live.mountHp;
   const n = Math.max(0, Math.floor(Number(amount)) || 0);
   const down = hp <= 0;
-  const shieldShared = mount.acWithShield !== null && live.shieldUp && riding;
-  const ac = shieldShared && mount.acWithShield !== null ? mount.acWithShield : mount.ac;
+  // derive's figures: the §7.15 ruling (Shield shared while not riding) is applied there, so the
+  // card and the DM export read the same armor class
+  const shieldShared = mount.shieldShared;
+  const ac = mount.acNow;
   const item = mount.sourceItemId ? live.items.find((i) => i.id === mount.sourceItemId) : undefined;
   // a spell he concentrates on that adds a die to attacks and saves (Bless): the mount's rolls stand
   // apart, so whether it is added is the table's ruling
@@ -102,7 +104,7 @@ export function MountCard() {
   };
   const ride = () => {
     sfx('click');
-    act.setMoveMode(riding ? before.current : 'pegasus');
+    act.setMoveMode(riding ? before.current : 'mount');
   };
   const hit = mount.attack.toHit;
   const state = down ? 'Down' : riding ? 'Mounted' : live.mountSummoned ? 'At your side' : 'Not summoned';
@@ -110,7 +112,7 @@ export function MountCard() {
   return (
     <section className="mount" data-territory="arcane" data-open={open} data-riding={riding} data-down={down} aria-label={mount.name}>
       <div className="mount__bar">
-        <button type="button" className="mount__toggle" aria-expanded={open} aria-label={`${mount.name}: ${hp} of ${mount.hpMax} hit points, armor class ${ac}. ${open ? 'Close' : 'Open'} its card.`} onClick={() => set(!open)}>
+        <button type="button" className="mount__toggle" {...tip(mount.term)} aria-expanded={open} aria-label={`${mount.name}: ${hp} of ${mount.hpMax} hit points, armor class ${ac}. ${open ? 'Close' : 'Open'} its card.`} onClick={() => set(!open)}>
           <span className="mount__tile" aria-hidden="true">
             <Mark group="situation" id="mounted" size={20} />
           </span>
@@ -194,7 +196,7 @@ export function MountCard() {
                 {mount.acWithShield !== null && (
                   <span className="mount__shield" data-on={shieldShared}>
                     <TerritoryMark territory="defence" size={10} /> {mount.acWithShield} with <Term k="shield-spell" quiet>Shield</Term>
-                    {shieldShared ? ': up now' : riding ? '' : ' while mounted'}
+                    {shieldShared ? ': up now' : riding || rulingsOf(character).mountSharesShieldUnmounted ? '' : ' while mounted'}
                   </span>
                 )}
               </dd>
@@ -218,16 +220,23 @@ export function MountCard() {
               <TerritoryMark territory="defence" size={10} /> Saves
             </span>
             {mount.saves.map((s) => (
-              <button key={s.id} type="button" className="mount__save" data-roll={s.id} aria-label={`${s.label}, ${signed(s.bonus)}`} onClick={(e) => roll(s, e)} {...tip(`roll:${s.id}`)}>
+              <button key={s.id} type="button" className="mount__save" data-roll={s.id} data-prof={s.proficient || undefined} aria-label={`${s.label}, ${signed(s.bonus)}${s.proficient ? ', proficient' : ''}`} onClick={(e) => roll(s, e)} {...tip(`roll:${s.id}`)}>
                 {ABILITY_SHORT(s.label).slice(0, 3)} <b>{signed(s.bonus)}</b>
+                {s.proficient && <i className="mount__prof" aria-hidden="true" />}
               </button>
             ))}
           </div>
           {extraApplies && extra && (
-            <p className="mount__note" data-on={extraAdded}>
-              {extraAdded
-                ? `${extra.label}: +${extra.dice.count}d${extra.dice.sides} is added to its attack and saves.`
-                : `${extra.label} is not added to its rolls here. If it is one of the targets, add ${extra.dice.count}d${extra.dice.sides} yourself, or change the ruling.`}
+            <p className="mount__note mount__note--extra" data-on={extraAdded}>
+              <span>
+                {extraAdded
+                  ? `${extra.label}: +${extra.dice.count}d${extra.dice.sides} is added to its attack and saves.`
+                  : `${extra.label} is not added to its rolls.`}
+              </span>
+              {/* the §7.15 ruling itself, one press either way (Z takes it back) */}
+              <Btn size="sm" tone="arcane" aria-pressed={extraAdded} onClick={() => act.command('setRuling', { id: 'mountRollsIgnoreBless', value: extraAdded })} aria-label={`${extra.label} includes ${mount.name}: ${extraAdded ? 'on' : 'off'}. Press to ${extraAdded ? 'leave it out' : 'add it'}.`}>
+                {extraAdded ? `${extra.label} includes it` : `Add ${extra.label} to it`}
+              </Btn>
             </p>
           )}
           <p className="mount__note">Its rolls stand apart from yours: your states and roll mode do not change them.</p>

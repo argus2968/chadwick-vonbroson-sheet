@@ -178,3 +178,20 @@ export function levelRoadmap(character: Character): LevelRow[] {
       command: { name: 'applyLevel', args: { level: r.level } },
     }));
 }
+
+export interface LadderRung {
+  level: number;
+  /** He is at this level now. */
+  current: boolean;
+  /** The plan's row for this level, or null when the level is not planned. */
+  row: LevelRow | null;
+}
+
+/** Every level from 1 to 20 with the plan's row where there is one: the ladder of the levels panel. */
+export function levelLadder(character: Character): LadderRung[] {
+  const rows = levelRoadmap(character);
+  return Array.from({ length: 20 }, (_, i) => {
+    const level = i + 1;
+    return { level, current: level === character.level, row: rows.find((r) => r.level === level) ?? null };
+  });
+}

@@ -8,6 +8,8 @@
  * "feature:<id>", "pool:<id>", "spell:<id>").
  */
 
+import type { RecordTerritory } from '../../model/types';
+
 export type AbilityKey = 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA';
 export type Cost = 'action' | 'bonus' | 'reaction' | 'free';
 export type Rarity = 'common' | 'uncommon' | 'rare';
@@ -70,7 +72,12 @@ export interface Identity {
   /** The name split for display on two lines. */
   nameLines: string[];
   player: string;
-  classes: { name: string; level: number }[];
+  /**
+   * The classes on the plate, from the engine's class list (never read out of the display label).
+   * `name` is what the plate prints (the subclass when there is one, else the class); `id`,
+   * `className` and `subclass` are the record's own fields, for the editor and the class commands.
+   */
+  classes: { name: string; level: number; id?: string; className?: string; subclass?: string }[];
   level: number;
   race: string;
   background: string;
@@ -84,7 +91,7 @@ export interface Identity {
 }
 
 export interface MoveMode {
-  id: 'foot' | 'boots' | 'pegasus';
+  id: 'foot' | 'boots' | 'mount';
   type: MoveType;
   name: string;
   speed: string;
@@ -157,6 +164,8 @@ export interface Pool {
   die?: number;
   /** What the pool's owner (a feature or an item) does, as effect tags of src/ui/theme/territory.ts: its colour territory reads them. */
   tags?: string[];
+  /** The territory the pool's own record names (model `territory`): it wins over the tags. */
+  territory?: RecordTerritory;
 }
 
 export interface HitDie {
@@ -247,6 +256,8 @@ export interface BonusActionView {
   heal?: DamageSpec;
   /** The feature record this action comes from. */
   featureId?: string;
+  /** The territory the feature's own record names (model `territory`). */
+  territory?: RecordTerritory;
 }
 
 export interface SpellSource {
@@ -271,6 +282,12 @@ export interface ReactionView {
   school?: School;
   sources?: SpellSource[];
   attackId?: string;
+  /** A feature used as a reaction (from its activation record): useFeature carries it out. */
+  featureId?: string;
+  /** The pool it spends. */
+  poolId?: string;
+  /** The territory the feature's own record names (model `territory`). */
+  territory?: RecordTerritory;
 }
 
 /** A feature in the index on the play screen: a name and a few words; the rule card holds the rest. */
@@ -355,6 +372,10 @@ export interface ItemView {
   summary?: string;
   term?: string;
   use?: { label: string; cost: Cost; heal?: DamageSpec; effect?: 'death-ward' };
+  /** The territory the item's own record names (model `territory`). */
+  territory?: RecordTerritory;
+  /** What using the item does, as effect tags of src/ui/theme/territory.ts (where its kind would not say). */
+  tags?: string[];
   /** For containers: capacity in pounds and the flat weight it counts as when carried. */
   container?: { capacity: number; retrieve: string };
 }
@@ -422,12 +443,17 @@ export interface MountView {
   ac: number;
   /** AC with the Shield spell shared, when he shares it. */
   acWithShield: number | null;
+  /** Its armor class now, as derive works it out (the Shield spell shared or not, by the ruling). */
+  acNow: number;
+  /** The Shield spell's bonus is on it now. */
+  shieldShared: boolean;
   speed: string;
   size: string;
   creatureType: string;
   source: string;
   attack: { name: string; toHit: RollSpec; damage: DamageSpec };
-  saves: RollSpec[];
+  /** Its six saves (those it can be worked out for); `proficient` marks a stated save bonus. */
+  saves: (RollSpec & { proficient: boolean })[];
   /** Spells he casts on himself that also affect the mount while he rides it. */
   sharedSpells: string[];
   /** The item that summons it. */

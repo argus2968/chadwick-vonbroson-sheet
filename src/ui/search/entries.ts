@@ -24,6 +24,23 @@ import { listedTerms, baseTerms } from '../tooltips/source';
 import { plainWords } from '../tooltips/plain';
 import { focusLevel } from '../panels/levelsUi';
 import { focusRuling } from '../panels/campaignUi';
+import { useRestSheet } from '../play/widgets/RestSheet';
+import { EDIT_KEY, useEditMode, type EditSection } from '../play/editing/editMode';
+import type { RestKind } from '../../engine/restPreview';
+
+/** The parts of the sheet that have an editor on the play screen, as search rows. */
+const EDIT_ROWS: [EditSection, string, string[]][] = [
+  ['name', 'Edit name, classes and level', ['name', 'class', 'subclass', 'level', 'race', 'alignment']],
+  ['move', 'Edit speed', ['speed', 'movement']],
+  // "max hp" is what gets typed: the words are in the title so the row leads the glossary's
+  ['hp', 'Edit max HP (maximum hit points)', ['hp max']],
+  ['ac', 'Edit armor class modifiers', ['ac', 'armor class', 'modifier']],
+  ['abilities', 'Edit ability scores', ['abilities', 'scores', 'strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma']],
+  ['skills', 'Edit skill proficiencies', ['skills', 'expertise', 'proficiency']],
+  ['proficiencies', 'Edit languages, armor, weapons and tools', ['languages', 'proficiencies', 'tools']],
+  ['pools', 'Edit pools', ['pools', 'resources', 'uses', 'charges']],
+  ['attacks', 'Edit attacks', ['attacks', 'custom attack', 'rename', 'weapon']],
+];
 
 export type SearchGroup =
   | 'Attacks'
@@ -136,7 +153,8 @@ export function buildEntries(c: PlayController, character: Character): SearchEnt
   if (view.mount) {
     const m = view.mount;
     out.push({ id: 'mount:attack', group: 'Attacks', title: `${m.name}: ${m.attack.name}`, value: dice(m.attack.toHit), does: 'Roll to hit', mark: { icon: 'mount' }, territory: 'offence', keywords: ['mount', 'pegasus', 'steed'], term: m.attack.toHit.term, run: () => act.rollMount('attack') });
-    for (const s of m.saves) out.push({ id: s.id, group: 'Saves', title: `${m.name}: ${s.label}`, value: dice(s), does: 'Roll', mark: { icon: 'mount' }, territory: 'defence', keywords: ['mount', 'save'], term: s.term, run: () => act.rollMount('save', s.ability) });
+    // the save's own label may already carry the mount's name: print the name once
+    for (const s of m.saves) out.push({ id: s.id, group: 'Saves', title: `${m.name}: ${s.label.startsWith(`${m.name}:`) ? s.label.slice(m.name.length + 1).trim() : s.label}`, value: dice(s), does: 'Roll', mark: { icon: 'mount' }, territory: 'defence', keywords: ['mount', 'save'], term: s.term, run: () => act.rollMount('save', s.ability) });
   }
 
   // ---- the turn: bonus actions, reactions, roll boosts, the roll bar, Sneak Attack, rests
@@ -196,10 +214,13 @@ export function buildEntries(c: PlayController, character: Character): SearchEnt
   cmd('undo', 'Undo', 'Z', 'Undo', act.undo, { keywords: ['back'] });
   cmd('redo', 'Redo', 'Shift+Z', 'Redo', act.redo);
   cmd('copy', 'Copy for the DM', 'M', 'Copy', () => void act.copyLastRoll(), { mark: { icon: 'copy' }, keywords: ['dm', 'clipboard', 'copy'] });
-  cmd('rest:short', 'Short rest', 'Restores short-rest pools', 'Rest', () => act.rest('short'), { territory: 'heal', keywords: ['rest', 'sr'], boost: 1 });
-  cmd('rest:long', 'Long rest', 'Hit points, pools, half the hit dice', 'Rest', () => act.rest('long'), { territory: 'heal', keywords: ['rest', 'lr', 'sleep'] });
-  cmd('recharge:dawn', 'Dawn', 'Refills what recharges at dawn', 'Recharge', () => act.rechargeAt('dawn'), { keywords: ['recharge', 'morning', 'sunrise'] });
-  cmd('recharge:dusk', 'Dusk', 'Refills what recharges at dusk', 'Recharge', () => act.rechargeAt('dusk'), { keywords: ['recharge', 'sunset', 'evening'] });
+  // A rest is taken on the rest sheet, as with the Rest key of the mast: it shows what comes back
+  // (and the hit dice of a short rest) before anything changes. Enter there takes the rest.
+  const restSheet = (kind: RestKind) => () => useRestSheet.getState().show(kind, { hp: live.hp, hitDice: { ...live.hitDice } });
+  cmd('rest:short', 'Short rest', 'Restores short-rest pools', 'Open', restSheet('short'), { territory: 'heal', keywords: ['rest', 'sr'], boost: 1 });
+  cmd('rest:long', 'Long rest', 'Hit points, pools, half the hit dice', 'Open', restSheet('long'), { territory: 'heal', keywords: ['rest', 'lr', 'sleep'] });
+  cmd('recharge:dawn', 'Dawn', 'Refills what recharges at dawn', 'Open', restSheet('dawn'), { keywords: ['recharge', 'morning', 'sunrise'] });
+  cmd('recharge:dusk', 'Dusk', 'Refills what recharges at dusk', 'Open', restSheet('dusk'), { keywords: ['recharge', 'sunset', 'evening'] });
   for (const h of view.hitDice) {
     const left = live.hitDice[h.die] ?? 0;
     cmd(`hitdie:${h.die}`, `Spend a ${h.die} hit die`, `${left} of ${h.max} left · roll ${h.die} + CON`, 'Roll', () => act.rollHitDie(h.die), { territory: 'heal', mark: { die: Number(h.die.slice(1)) }, keywords: ['hit die', 'hit dice', 'short rest', 'heal'] });
@@ -369,6 +390,38 @@ export function buildEntries(c: PlayController, character: Character): SearchEnt
     ['grimoire', 'Grimoire theme'],
   ] as const)
     out.push({ id: `theme:${theme}`, group: 'Sheet', title: label, value: live.theme === theme ? 'On now' : 'Theme', does: 'Switch', mark: { icon: theme === 'dark' ? 'moon' : theme === 'grimoire' ? 'book' : 'sun' }, keywords: ['theme', theme], run: () => act.setTheme(theme) });
+  // the sheet's own tools: edit mode and each editor, the exports, the notes
+  const edit = useEditMode.getState();
+  const editingNow = edit.all || edit.sections.length > 0;
+  out.push({ id: 'edit', group: 'Sheet', title: 'Edit the sheet', value: EDIT_KEY, does: editingNow ? 'Stop editing' : 'Start', mark: { box: editingNow }, keywords: ['edit', 'edit mode', 'change', 'pencil', 'modify'], boost: 1, run: () => useEditMode.getState().toggleAll() });
+  for (const [section, title, keywords] of EDIT_ROWS)
+    out.push({
+      id: `edit:${section}`,
+      group: 'Sheet',
+      title,
+      value: 'On the play screen',
+      does: 'Edit',
+      mark: { icon: 'panel' },
+      keywords: ['edit', ...keywords],
+      run: () => {
+        const now = useEditMode.getState();
+        if (!now.all && !now.sections.includes(section)) now.toggle(section);
+      },
+    });
+  out.push({ id: 'exports', group: 'Sheet', title: 'Export, import and print', value: 'Classic sheet panel · C', does: 'Open', mark: { icon: 'copy' }, keywords: ['export', 'import', 'download', 'save', 'backup', 'json', 'markdown', 'md', 'html', 'portable', 'print', 'pdf', 'file'], run: () => act.openPanel('sheet') });
+  out.push({
+    id: 'notes',
+    group: 'Sheet',
+    title: 'Notes',
+    value: 'Campaign panel · J',
+    does: 'Open',
+    mark: { icon: 'book' },
+    keywords: ['notes', 'session', 'ledger', 'journal', 'write'],
+    run: () => {
+      act.openPanel('campaign');
+      window.setTimeout(() => document.getElementById('cj-notes')?.scrollIntoView({ block: 'start' }), 160);
+    },
+  });
   out.push({ id: 'autocopy', group: 'Sheet', title: 'Auto copy', value: live.autoCopy ? 'On' : 'Off', does: live.autoCopy ? 'Turn off' : 'Turn on', mark: { box: !!live.autoCopy }, keywords: ['copy', 'clipboard'], run: act.toggleAutoCopy });
   return out;
 }

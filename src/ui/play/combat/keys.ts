@@ -8,6 +8,8 @@
  *   =  Clockwork Amulet (the d20 counts as 10)     *  spend Inspiration
  *   B  Sneak Attack: Auto, Apply, Hold for later   (Explore and Social: the cantrip that adds a die)
  *   Q W E T Y O   roll row 1 to 6 of the stage     (an attack's roll to hit, a save attack's damage, a check)
+ *   7 8 9 4 5 6   roll row 7 to 12, when the character has that many
+ *   C  the concentration save, while its prompt is up
  *   Shift + a row key   the other way of attacking with that weapon (melee, thrown)
  *   Up, Down  move along the rows while one has the keyboard; Left, Right change its way of attacking
  *   K  the condition picker    P  the dice pad
@@ -20,7 +22,7 @@ import { usePlay } from '../../view/PlayContext';
 import type { PlayController } from '../../view/controller';
 import { useRollBarPress, useSneakCycle } from './RollBar';
 import { useStageRows, type StageRow } from './parts';
-import { ROW_KEYS } from './words';
+import { ROW_KEYS, SPARE_ROW_KEYS } from './words';
 
 interface Now {
   c: PlayController;
@@ -99,7 +101,18 @@ export function useCombatKeys(): void {
       // typing a count or a digit in a field is the field's
       if (e.key.length !== 1) return;
 
-      const rowAt = ROW_KEYS.findIndex((k) => k.toLowerCase() === key);
+      // the concentration save while its prompt is up (the key is printed on the prompt's Roll)
+      if (key === 'c' && !e.shiftKey && live.concentrationDc !== null) {
+        const go = document.querySelector<HTMLElement>('[data-concentration-roll]');
+        if (go) {
+          done();
+          go.click();
+          return;
+        }
+      }
+      // a digit is the dice pad's own while the pad has the keyboard (it sets the count)
+      const digit = key >= '0' && key <= '9';
+      const rowAt = digit && el?.closest('.pad') ? -1 : [...ROW_KEYS, ...SPARE_ROW_KEYS].findIndex((k) => k.toLowerCase() === key);
       if (rowAt >= 0) {
         const row = now.rows[rowAt];
         if (!row) return;

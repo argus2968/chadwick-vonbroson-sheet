@@ -693,3 +693,112 @@
 .feats--index > li > b {
   font-weight: 800;
 }
+
+/* ===================================================================  play fixes (proof round) */
+/* ---- off your turn: the head is one row whatever it says. A used reaction is said by the label
+   (hatched), a hit or a miss by the armor class slot, which keeps one width */
+.defend__head .lab--plate[data-used] {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 5px, var(--lip, rgb(0 0 0 / 0.25)) 5px 7px);
+}
+.defend__verdict {
+  flex: none;
+  min-width: 46px;
+  display: inline-flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.defend__verdict .stamp {
+  padding-inline: 5px;
+}
+/* the reaction that answers best says the key that uses it from the fields */
+.react__best {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.react__avg {
+  white-space: nowrap;
+}
+/* an attack made as a reaction: its two keys may take a second line, the name keeps the first */
+.react__act:has(.src--hit) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* the head of the defend block never wraps: its parts are tight enough for the longest label and
+   the widest verdict, and the verdict stamp is no taller than the armor class it replaces */
+.defend__head {
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-height: 26px;
+}
+.defend__head .lab--plate {
+  letter-spacing: 0.06em;
+}
+.defend__verdict .stamp {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding-block: 0;
+}
+
+/* the key of the best reaction stands in the row's lower corner, outside the text's line (a row keeps its height when it lights) */
+.react {
+  position: relative;
+}
+.react__best {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  margin: 0;
+}
+
+/* compact band: a reaction's line keeps the two rows its rule text takes, so a typed attack roll
+   (a shorter line) never makes the block shorter under the pointer */
+@container sheet (max-width: 1179px) {
+  .react__fx {
+    min-height: 2.5em;
+  }
+}
+
+/* play fixes (proof round, second pass): the head in one row is 404 px. The side column is that wide
+   from a sheet of 1249 px up; under it the one-row head ran out of the block (the damage field and
+   the verdict were cut at 960 and 1180). There the head is two rows that never change with the
+   state: the name and the verdict, then the two fields. */
+@container sheet (max-width: 1259px) {
+  .sheet__frame .defend__head {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas: 'lab lab verdict' 'attack damage damage';
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .sheet__frame .defend__head > .lab {
+    grid-area: lab;
+    justify-self: start;
+  }
+  .sheet__frame .defend__head > label:nth-of-type(1) {
+    grid-area: attack;
+  }
+  .sheet__frame .defend__head > label:nth-of-type(2) {
+    grid-area: damage;
+    justify-self: start;
+  }
+  .sheet__frame .defend__head > .defend__verdict {
+    grid-area: verdict;
+    justify-self: end;
+    margin-left: 0;
+  }
+}
+/* the placeholder of the attack field ("vs AC") was wider than the field's inner width and lost its last letter */
+.defend__head .field {
+  padding-inline: 2px;
+}
+.defend__head .field::placeholder {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+/* the last row is as tall with "Full damage." as with the hint that takes two lines at 1180 (it was 24 and 26 px) */
+.sheet__frame .defend__none {
+  min-height: 26px;
+}

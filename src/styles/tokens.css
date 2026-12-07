@@ -16,6 +16,10 @@
    --plate      a heavy plate standing on the stock (damage plate, mark tile, die, keycap, panel
                 head). Charcoal on Paper; graphite on Dark, so the masses recede and the inks carry.
                 --on-plate / --on-plate-2 are type and soft type on it.
+   --die        a loose die standing on the stock outside the stage (the dice pad). The plate on
+                Paper and Grimoire; a light plate on Dark and on the stage at night, where a
+                charcoal die on a charcoal ground could not be seen. --on-die is its numeral.
+   --shadow     the hard offset shadow under a slip, a form or a lifted card (edit kit, overlays).
 
    THE FIVE INKS WITH A JOB. Each has a solid (a fill on the stock that carries type), -ink (small
    text on the stock), -hot (small text and marks on a slab) and -lit (a fill on a slab that still
@@ -56,6 +60,9 @@
   --on-plate: #efe5cf;
   --on-plate-2: #cfc4ac;
   --on-ink-2: #cfc4ac;
+  --die: #191715;
+  --on-die: #efe5cf;
+  --shadow: rgba(12, 10, 9, 0.55);
 
   --vermilion: #c43614;
   --verm: var(--vermilion);
@@ -131,6 +138,9 @@
   --on-plate: #f3ead6;
   --on-plate-2: #cfc5ad;
   --on-ink-2: #4a443c;
+  --die: #cfc5ad;
+  --on-die: #1c1a17;
+  --shadow: rgba(0, 0, 0, 0.7);
 
   --vermilion: #c63916;
   --verm-hot: #f0683f;
@@ -199,6 +209,9 @@
   --on-plate: #f4e8c9;
   --on-plate-2: #dccba4;
   --on-ink-2: #dccba4;
+  --die: #26160f;
+  --on-die: #d2a848;
+  --shadow: rgba(18, 10, 7, 0.55);
 
   --vermilion: #84161c;
   --verm-hot: #ef7568;
@@ -257,8 +270,9 @@
 }
 
 /* THE STAGE AT NIGHT (the character is unseen): the stage prints on its night stock, and the text
-   inks are the ones made for a dark ground. */
-.sheet[data-unseen='true'] .stage {
+   inks are the ones made for a dark ground. The dice pad stands on the same night ground (it is
+   under the sun, outside the stage), so it takes the same inks and a light die. */
+.sheet[data-unseen='true'] :is(.stage, .pad) {
   --paper: var(--night);
   --paper-2: var(--night-2);
   --paper-3: var(--night-3);
@@ -274,6 +288,8 @@
   --emerald-ink: var(--emerald-hot);
   --amethyst-ink: var(--amethyst-hot);
   --rail: var(--night-2);
+  --die: var(--night-plate);
+  --on-die: var(--night-on-plate);
 }
 
 /* THE SEMANTIC LAYER: what a surface means. Components use these, never an ink's name. It is
@@ -285,7 +301,7 @@
      --signal              the turn, advantage, armed, selected                         (ochre)
      --plate-1 / --plate-2 the under-plates of the print: the one that sits in register under the
                            slab, and the one that will not (the Cloak of Displacement). */
-.sheet[data-unseen='true'] .stage,
+.sheet[data-unseen='true'] :is(.stage, .pad),
 :root {
   --heal: var(--emerald);
   --heal-ink: var(--emerald-ink);
@@ -416,8 +432,24 @@
   --g-purpure: repeating-linear-gradient(-45deg, var(--engrave) 0 1px, transparent 1px 4.25px);
   --g-or: radial-gradient(circle, var(--engrave) 0 0.75px, transparent 1px) 0 0 / 4px 4px;
 
-  /* the under-plate of the print is gold leaf here: the edge of the band, of a card, of a key */
+  /* the under-plates of the print are gold leaf here: the bright one (the edge of the band, of a
+     card, of a key) and its shaded side (the name's stamping, the medallion's lower fillet, the
+     shield's bevel). Paper's cobalt second plate is a misregistration; a bound book has none. */
   --plate-1: var(--gilt-hot);
+  --plate-2: var(--gilt-deep);
+
+  /* a card on vellum, as a book frames a sidebar: a fine ink rule, a gap of stock, a gilt
+     hairline (box-shadow layers; a component adds its own offset after these) */
+  --g-card: inset 0 0 0 1px var(--ink), inset 0 0 0 4px transparent, inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--gilt);
+  /* the corner lozenges of a framed card, in gilt (the --gilt value: a background image cannot
+     read a token), as background layers, so no box is touched */
+  --g-loz: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1.2 9.8 5.5 5.5 9.8 1.2 5.5Z' fill='%239a7420'/%3E%3Cpath d='M5.5 3.6 7.4 5.5 5.5 7.4 3.6 5.5Z' fill='%23eadcb9'/%3E%3C/svg%3E");
+  --g-corners: var(--g-loz) 0 0 / 11px 11px no-repeat, var(--g-loz) 100% 0 / 11px 11px no-repeat,
+    var(--g-loz) 0 100% / 11px 11px no-repeat, var(--g-loz) 100% 100% / 11px 11px no-repeat;
+
+  /* the effects in the illuminator's inks: a critical hit is crimson cut with gold leaf on
+     vellum, as strong as Paper's vermilion and ochre (src/ui/fx reads these on the layer) */
+  --fx-shadow: var(--slab);
 }
 :root[data-theme='grimoire'] [data-territory='offence'] {
   --t-hatch: var(--g-gules);

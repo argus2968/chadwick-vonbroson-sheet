@@ -1,6 +1,10 @@
 /**
  * Pictures the player adds: a portrait and, optionally, one per item. They are scaled down and
  * kept in this browser's local storage, never in the repository or the character file.
+ *
+ * The portrait has moved: it is part of the character now (`identity.portrait`, set through the
+ * `updateIdentity` command), so it travels with the export. `portrait` here is only read once, to
+ * move a picture added before that into the character (Outcome.tsx); item pictures still live here.
  */
 import { create } from 'zustand';
 
@@ -35,7 +39,7 @@ function save(s: Pick<Images, 'portrait' | 'items'>) {
 }
 
 /** Scales an image file to fit `max` pixels and returns it as a data URL. */
-async function shrink(file: File, max: number): Promise<string> {
+export async function shrink(file: File, max: number): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');

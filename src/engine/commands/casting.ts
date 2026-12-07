@@ -6,6 +6,7 @@
  * names its source: a slot, a stored spell, a scroll, or another item with a `cast` effect.
  * `{ kind: 'auto' }` keeps the old one-click order for the buttons that had it.
  */
+import { rulingsOf } from '../rulings';
 import type { Draft } from 'immer';
 import { storedSpellLevels } from '../../model/inventory';
 import type { Character, Item, Spell, StoredSpell, TimedEffectKey } from '../../model/types';
@@ -38,15 +39,15 @@ export function pickSpellSource(character: Character, spellId: string): ChosenSp
   const spell = character.spells.find((s) => s.id === spellId);
   if (!spell || !spell.known || spell.level < 1) return null;
   const slotLeft = character.resources.some((r) => {
-    const level = slotLevelOfPool(r.id);
+    const level = slotLevelOfPool(r);
     return level != null && level >= spell.level && r.cur > 0;
   });
   return slotLeft ? { kind: 'slot' } : null;
 }
 
 /** The first spell of his own that a slot of this level can cast, in spell-list order. */
-function firstSpellForSlot(character: Character, slotLevel: number): Spell | undefined {
-  return character.spells.find((s) => s.known && s.level >= 1 && s.level <= slotLevel);
+function firstSpellForSlot(character: Character, slotLevel: number, reactionSpells = true): Spell | undefined {
+  return character.spells.find((s) => s.known && s.level >= 1 && s.level <= slotLevel && (reactionSpells || s.castingTime !== 'reaction'));
 }
 
 /**
@@ -54,17 +55,18 @@ function firstSpellForSlot(character: Character, slotLevel: number): Spell | und
  * there is room (the old sheet added one level per leftover slot, legacy 4529-4530). The old
  * sheet never said which spell; this names the first spell of his list that the slot can cast.
  */
-export function planRingTopUp(character: Character): RingEntry[] {
+export function planRingTopUp(character: Character, reactionSpells = rulingsOf(character).longRestStoresReactionSpells): RingEntry[] {
   const ring = character.items.find((i) => i.storage);
   if (!ring?.storage) return [];
   let free = ring.storage.capacityLevels - storedSpellLevels(ring);
   const out: RingEntry[] = [];
   const pools = character.resources
-    .map((pool) => ({ pool, level: slotLevelOfPool(pool.id) }))
+    .map((pool) => ({ pool, level: slotLevelOfPool(pool) }))
     .filter((p): p is { pool: (typeof character.resources)[number]; level: number } => p.level != null)
     .sort((a, b) => a.level - b.level);
   for (const { pool, level } of pools) {
-    const spell = firstSpellForSlot(character, level);
+    // review N3: off, a spell is stored by casting it, so a reaction spell (no trigger) is skipped
+    const spell = firstSpellForSlot(character, level, reactionSpells);
     if (!spell) continue;
     for (let n = 0; n < pool.cur && level <= free; n++) {
       out.push({ spell: spell.id, level });
@@ -129,6 +131,22 @@ function verbalInSilence(name: string, from: string, recordId: string): RuleWarn
   };
 }
 
+/** Scribing a spell scroll, by spell level 0 to 9 (XGtE p. 133; rarity DMG p. 200). */
+export const SCROLL_SCRIBING: { gp: number; time: string; rarity: 'common' | 'uncommon' | 'rare' | 'very-rare' | 'legendary' }[] = [
+  { gp: 15, time: '1 day', rarity: 'common' },
+  { gp: 25, time: '1 day', rarity: 'common' },
+  { gp: 250, time: '3 days', rarity: 'uncommon' },
+  { gp: 500, time: '1 workweek', rarity: 'uncommon' },
+  { gp: 2500, time: '2 workweeks', rarity: 'rare' },
+  { gp: 5000, time: '4 workweeks', rarity: 'rare' },
+  { gp: 15000, time: '8 workweeks', rarity: 'very-rare' },
+  { gp: 25000, time: '16 workweeks', rarity: 'very-rare' },
+  { gp: 50000, time: '32 workweeks', rarity: 'very-rare' },
+  { gp: 250000, time: '48 workweeks', rarity: 'legendary' },
+];
+
+const ordinal = (n: number): string => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+
 export function castingCommands(rulings: Rulings) {
   /**
    * What a spell does once it is out, whatever it came from: its timed effect, and the mount when
@@ -138,7 +156,7 @@ export function castingCommands(rulings: Rulings) {
     const effects = effectsOfSpell(spellId);
     for (const key of effects) startEffect(c, key, sourceId, TIMED_EFFECT_LIFE[key].duration);
     let summoned = false;
-    if (viaItem && c.mount.sourceItem === viaItem.id) {
+    if (viaItem && c.mount && c.mount.sourceItem === viaItem.id) {
       c.mount.summoned = true;
       summoned = true;
     }
@@ -170,12 +188,12 @@ export function castingCommands(rulings: Rulings) {
     let usedUp = false;
 
     if (chosen.kind === 'slot') {
-      if (!record || record.level < 1) refuse(`${name} is not a spell he casts with a slot.`);
+      if (!record || record.level < 1) refuse(`${name} is not a spell cast with a slot (a cantrip, or not on the sheet).`);
       // A spell he does not know is cast anyway, with a warning (guardrails warn, they never block).
       if (!record.known) {
         warnings.push({
           code: 'spell-not-known',
-          text: `${name} is not one of his known spells; a spell slot casts only spells he knows or has prepared.`,
+          text: `${name} is not one of the character's known spells; a spell slot casts only spells known or prepared.`,
           source: 'PHB p. 201',
           recordId: record.id,
         });
@@ -208,6 +226,8 @@ export function castingCommands(rulings: Rulings) {
       const isScroll = item.kind === 'scroll';
       const where = retrievalNote(c, item);
       if (effect.components === 'normal' && silence && isVerbal(record) && !(isScroll && rulings.scrollsIgnoreSilence)) warnings.push(verbalInSilence(name, item.name, record?.id ?? spellId));
+      // review N6: off, a Spellwrought Tattoo skips only the material component (TCoE p. 135)
+      if (item.kind === 'tattoo' && effect.components === 'none' && silence && !rulings.tattoosNeedNoComponents && (!record || isVerbal(record))) warnings.push(verbalInSilence(name, item.name, record?.id ?? spellId));
       if (effect.consumes === 'item') {
         if (item.qty <= 0) refuse(isScroll ? `No ${name} scrolls left — scribe more (25 gp)!` : `No ${item.name} left!`);
         item.qty -= 1;
@@ -281,10 +301,12 @@ export function castingCommands(rulings: Rulings) {
   });
 
   /**
-   * Scribes a 1st-level spell scroll for 25 gp (XGtE p. 133; legacy 4549-4561): pays 25 gp, or
-   * 3 pp with 5 gp change when the gold is short, and adds one scroll.
+   * Scribes a spell scroll at the cost and time of the XGtE p. 133 table for the spell's level (a
+   * 1st-level scroll: 25 gp, 1 day; legacy 4549-4561): pays in gold, or in platinum with the change
+   * in gold when the gold is short, and adds one scroll. Short of coin, the scroll is still made
+   * and nothing is paid; the result carries a rule warning.
    */
-  const scribeScroll = defineCommand<{ spell: string }>('scribeScroll', 'item', (c, { spell }) => {
+  const scribeScroll = defineCommand<{ spell: string }>('scribeScroll', 'item', (c, { spell }): string | CommandOutcome => {
     const typed = String(spell ?? '').trim();
     if (!typed) refuse('Name the spell to scribe.');
     const low = typed.toLowerCase();
@@ -293,15 +315,31 @@ export function castingCommands(rulings: Rulings) {
       c.spells.find((s) => s.id === typed || s.name.toLowerCase() === low) ??
       leveled.find((s) => low.includes(s.name.toLowerCase())) ??
       (low.length >= 3 ? leveled.find((s) => s.name.toLowerCase().includes(low)) : undefined);
-    if (record && record.level !== 1) refuse(`Only 1st-level scrolls are scribed here (25 gp, 1 day, XGtE p. 133); ${record.name} is level ${record.level}.`);
     const name = record?.name ?? typed;
     const spellId = record?.id ?? slugOf(typed);
+    // A spell not on the sheet is taken as 1st level, as the old sheet did.
+    const level = Math.max(0, Math.min(9, record?.level ?? 1));
+    const row = SCROLL_SCRIBING[level]!;
+    const warnings: RuleWarning[] = [];
 
-    if (coinTotal(c, 'gp') >= 25) takeCoins(c, 'gp', 25);
-    else if (coinTotal(c, 'pp') >= 3) {
-      takeCoins(c, 'pp', 3);
-      giveCoins(c, 'gp', 5);
-    } else refuse('Need 25 gp to scribe!');
+    let paid = `-${row.gp.toLocaleString('en-US')} gp`;
+    const gp = coinTotal(c, 'gp');
+    const pp = coinTotal(c, 'pp');
+    const ppNeeded = Math.ceil(row.gp / 10);
+    if (gp >= row.gp) takeCoins(c, 'gp', row.gp);
+    else if (pp >= ppNeeded) {
+      takeCoins(c, 'pp', ppNeeded);
+      const change = ppNeeded * 10 - row.gp;
+      if (change > 0) giveCoins(c, 'gp', change);
+      paid = `-${ppNeeded} pp${change > 0 ? `, +${change} gp change` : ''}`;
+    } else {
+      paid = 'not paid';
+      warnings.push({
+        code: 'scroll-cost-not-paid',
+        text: `A level ${level} spell scroll costs ${row.gp.toLocaleString('en-US')} gp; there are ${gp} gp and ${pp} pp on hand. The scroll was added and no coins were taken.`,
+        source: 'XGtE p. 133',
+      });
+    }
 
     const scrolls = c.items.filter((i) => i.kind === 'scroll');
     const existing = scrolls.find((i) => i.effects.some((e) => e.type === 'cast' && e.spell === spellId)) ?? scrolls.find((i) => i.id === `spell-scroll-${spellId}`);
@@ -319,10 +357,10 @@ export function castingCommands(rulings: Rulings) {
         qty: 1,
         weight: like ? like.weight : null,
         weightSource: like ? like.weightSource : 'none',
-        rarity: 'common',
+        rarity: row.rarity,
         attunement: null,
         ck: like ? like.ck : null,
-        note: '1st level',
+        note: level === 0 ? 'Cantrip' : `${ordinal(level)} level`,
         source: 'XGtE p. 133',
         loc: like ? (JSON.parse(JSON.stringify(like.loc)) as Item['loc']) : container ? { container: container.id } : { carried: true },
         effects: record ? [{ type: 'cast', spell: record.id, components: 'normal', consumes: 'item' }] : [],
@@ -330,7 +368,8 @@ export function castingCommands(rulings: Rulings) {
       const lastScroll = c.items.reduce((at, i, idx) => (i.kind === 'scroll' ? idx : at), -1);
       c.items.splice(lastScroll >= 0 ? lastScroll + 1 : c.items.length, 0, fresh as Draft<Item>);
     }
-    return `Scribed ${name} scroll (-25 gp)`;
+    const text = level === 1 && paid === '-25 gp' ? `Scribed ${name} scroll (-25 gp)` : `Scribed ${name} scroll (${level === 0 ? 'cantrip' : `level ${level}`}, ${row.time}, ${paid})`;
+    return warnings.length ? { text, warnings } : text;
   });
 
   return { castSpell, storeSpellInRing, reloadRing, scribeScroll, cast, store, applySpellEffects };

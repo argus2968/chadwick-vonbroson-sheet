@@ -139,8 +139,8 @@ describe('migrateLegacyState', () => {
     expect(bless.combat.concentration).toBe('bless');
 
     const peg = migrateLegacyState(oracleCase('move-pegasus').state);
-    expect(peg.movement.mode).toBe('pegasus');
-    expect(peg.mount.summoned).toBe(true);
+    expect(peg.movement.mode).toBe('mount');
+    expect(peg.mount!.summoned).toBe(true);
 
     const sneak = migrateLegacyState(oracleCase('sneak-dice-5').state);
     expect(sneak.settings.manual.sneakDiceOverride).toBe(5);

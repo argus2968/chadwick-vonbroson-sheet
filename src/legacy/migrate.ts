@@ -774,7 +774,7 @@ export function migrateLegacyState(raw: unknown): Character {
       clockworkArmed: !!s.combat.clockwork,
     },
     movement: {
-      mode: moveMode === 'foot' || moveMode === 'pegasus' ? moveMode : 'boots',
+      mode: moveMode === 'foot' ? 'foot' : moveMode === 'pegasus' ? 'mount' : 'boots',
       bootsMode: s.bootsMode === 'sprint50' || s.bootsMode === 'raw-broom' ? s.bootsMode : 'standard',
       speedOverride: s.speedOverride ?? '',
     },

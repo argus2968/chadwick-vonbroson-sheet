@@ -15,6 +15,7 @@ import { usePlay } from '../../view/PlayContext';
 import type { StateGroup } from '../../view/controller';
 import type { StateDef } from '../../view/types';
 import { Key } from '../../primitives/kit';
+import { useTip } from '../../primitives/Tooltip';
 import { Mark } from '../../seams/marks';
 import { Fn } from './parts';
 
@@ -230,6 +231,7 @@ export function ConditionPicker() {
 /** The conditions that are on, as stamps, and the key that opens the picker. `children`: other stamps of what is on (situation switches). */
 export function ConditionStamps({ children }: { children?: ReactNode }) {
   const { view, live, act } = usePlay();
+  const tip = useTip();
   const on = view.states.conditions.filter((d) => live.conditions.includes(d.id));
   const others = Array.isArray(children) ? children.length > 0 : !!children;
   return (
@@ -251,7 +253,7 @@ export function ConditionStamps({ children }: { children?: ReactNode }) {
       </button>
       {on.length === 0 && live.exhaustion === 0 && !others && <span className="conds__none">No conditions on you. K lists every condition and situation.</span>}
       {on.map((d) => (
-        <span key={d.id} className="cstamp" data-valence={d.valence ?? 'none'} data-state-id={d.id}>
+        <span key={d.id} className="cstamp" data-valence={d.valence ?? 'none'} data-state-id={d.id} {...tip(d.term)}>
           <button type="button" className="cstamp__off" aria-label={`${d.name}: on. Press to take it off`} onClick={() => act.toggleState('conditions', d.id)}>
             <Mark group="condition" id={d.tag} size={18} />
             <b>{d.name}</b>
@@ -261,7 +263,7 @@ export function ConditionStamps({ children }: { children?: ReactNode }) {
         </span>
       ))}
       {live.exhaustion > 0 && (
-        <span className="cstamp cstamp--exh" data-valence="harm" data-state-id="exhaustion">
+        <span className="cstamp cstamp--exh" data-valence="harm" data-state-id="exhaustion" {...tip('exhaustion-rules')}>
           <button type="button" className="cstamp__step" aria-label="Lower exhaustion by one level" onClick={() => act.setExhaustion(live.exhaustion - 1)}>
             −
           </button>

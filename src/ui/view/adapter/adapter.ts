@@ -24,6 +24,7 @@ import { CommandError } from '../../../store/commands';
 import { sheetStore } from '../../../store/store';
 import type { DispatchResult, SheetState, UndoStep } from '../../../store/store';
 import type { Character } from '../../../model/types';
+import { CONCENTRATION_OPTIONS } from '../../../model/catalog/rules';
 import { emitPlayEvent, publishPlayState } from '../feedback';
 import type { PlayEvent } from '../feedback';
 import type {
@@ -129,6 +130,10 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
   const now = options.now ?? (() => Date.now());
 
   const character = (): Character => store.getState().character;
+  // What loading had to say (a save mended field by field, an old save that could not be read) is
+  // shown once, as a warning, so a reset never happens out of sight.
+  const loadProblems = store.getState().problems;
+  if (loadProblems.length) ui.setState({ warnings: loadProblems.map((text) => ({ code: 'load-problem', text })) });
   /** Outcome strip before and after each undo step, so undo and redo put the strip back with the change. */
   const outcomes = new WeakMap<UndoStep, { before: OutcomeSnapshot; after?: OutcomeSnapshot }>();
 
@@ -160,16 +165,17 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
   // A new roll, and a game event that is not a roll (damage taken, a spell cast, a rest): whatever
   // the caption shows is what a paste gives. Undo and redo put old lines back and copy nothing.
   let restoring = false;
+  const shownNow = (lines: string[]): string[] => shownNames(character(), derivedOf(character()).view).lines(lines);
   const unsubCopy = ui.subscribe((s, prev) => {
     if (restoring || !s.autoCopy || !clipboard || !s.dmLines.length) return;
     const newRoll = !!s.lastRoll && s.lastRoll !== prev.lastRoll;
     if (!newRoll && s.dmLines === prev.dmLines) return;
-    const text = s.dmLines.join('\n');
+    const text = shownNow(s.dmLines).join('\n');
     const seq = s.lastRoll?.seq ?? null;
     clipboard.writeText(text).then(
       () => {
         const now = ui.getState();
-        if (now.dmLines.join('\n') !== text) return;
+        if (shownNow(now.dmLines).join('\n') !== text) return;
         ui.setState({ copiedText: text, ...(newRoll && seq !== null && now.lastRoll?.seq === seq ? { copiedSeq: seq } : {}) });
       },
       () => {},
@@ -458,6 +464,7 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
         return;
       }
       if (reactionId === 'uncanny-dodge') dispatch('uncannyDodge', undefined);
+      else if (r.featureId) dispatch('useFeature', { featureId: r.featureId });
     },
 
     resolveDefense: (optionId, sourceId, damage) => {
@@ -618,7 +625,7 @@ function speedOf(c: Character, d: ReturnType<typeof derive>, view: PlayView): Sp
     return { value: 0, unit: 'ft', zero: true, reason };
   }
   const halvedReason = m.halved ? `Exhaustion ${c.vitals.exhaustion}: halved` : undefined;
-  if (m.mode === 'pegasus') return { value: m.mountFly, unit: 'ft fly, mounted', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
+  if (m.mode === 'mount') return { value: m.mountFly, unit: 'ft fly, mounted', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
   if (m.mode === 'boots') {
     if (m.fly > 0) return { value: m.fly, unit: m.hover ? 'ft fly, hover' : 'ft fly', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
     return { value: m.walk, unit: 'ft on foot', zero: false, reason: d.load.withinCapacity ? 'No flight now' : 'Load over carrying capacity: no flight.' };
@@ -718,13 +725,22 @@ function buildController(
       const def = view.states.target.find((x) => x.id === id);
       return { id, group: 'targetStates' as const, name: def?.name ?? id, tag: def?.tag ?? id, term: `state:${id}` };
     }),
-    ...d.active.filter((a) => a.kind === 'effect' || a.kind === 'concentration').map((a) => ({ id: a.id, group: a.kind as 'effect' | 'concentration', name: a.label, tag: a.kind })),
+    ...d.active
+      .filter((a) => a.kind === 'effect' || a.kind === 'concentration')
+      .map((a) => ({
+        id: a.id,
+        group: a.kind as 'effect' | 'concentration',
+        // the plain name on screen ('Greater Invisibility'), not the old select's 'Greater Invis'
+        name: a.kind === 'concentration' ? (c.spells.find((s) => s.id === a.id)?.name ?? CONCENTRATION_OPTIONS.find((o) => o.id === a.id)?.name ?? a.label) : a.label,
+        tag: a.kind,
+      })),
   ];
 
+  const shown = shownNames(c, view);
   const log: LogLine[] = c.log
     .slice(-40)
     .reverse()
-    .map((l, i, arr) => ({ seq: arr.length - i, text: l.text, ...(LOG_TONE[l.kind] ? { tone: LOG_TONE[l.kind] } : l.kind === 'hp' ? { tone: /heal|regain|\+\d+ HP/i.test(l.text) ? 'heal' : 'damage' } : {}) }));
+    .map((l, i, arr) => ({ seq: arr.length - i, text: shown.text(l.text), ...(LOG_TONE[l.kind] ? { tone: LOG_TONE[l.kind] } : l.kind === 'hp' ? { tone: /heal|regain|\+\d+ HP/i.test(l.text) ? 'heal' : 'damage' } : {}) }));
 
   const live: LiveState = {
     theme: u.theme,
@@ -757,10 +773,10 @@ function buildController(
     exhaustion: c.vitals.exhaustion,
     items: view.inventory.items,
     selectedItemId: u.selectedItemId,
-    lastRoll: u.lastRoll,
+    lastRoll: shown.roll(u.lastRoll),
     lastAttack: u.lastAttack,
     log,
-    dmLines: u.dmLines,
+    dmLines: shown.lines(u.dmLines),
     autoCopy: u.autoCopy,
     copiedSeq: u.copiedSeq,
     undoDepth: st.past.length,
@@ -769,8 +785,8 @@ function buildController(
     sneakMode: !c.combat.sneakAttackOn ? 'hold' : c.combat.sneakAttackForce ? 'apply' : 'auto',
     deathSaves: { ...c.vitals.deathSaves },
     atZero: c.vitals.hp === 0,
-    mountHp: c.mount.hp,
-    mountSummoned: c.mount.summoned,
+    mountHp: c.mount?.hp ?? 0,
+    mountSummoned: c.mount?.summoned ?? false,
     ringSpells,
     active,
     warnings: u.warnings,
@@ -835,9 +851,64 @@ function buildController(
     attunedCount: d.attunement.count,
     sourceCount,
     defense,
-    dmText: u.dmLines.join('\n'),
+    dmText: shown.lines(u.dmLines).join('\n'),
     preview: previewOf(c, u, rulings, { d, view, speed, load, ac }),
   };
+}
+
+// ---- names on screen: the name each row prints, never the old sheet's record name -----------------
+
+interface ShownNames {
+  text(s: string): string;
+  lines(lines: string[]): string[];
+  roll<T extends { title: string } | null>(r: T): T;
+}
+
+const shownCache = new WeakMap<PlayView, ShownNames>();
+const linesCache = new WeakMap<string[], { names: ShownNames; out: string[] }>();
+const rollCache = new WeakMap<object, { names: ShownNames; out: object }>();
+
+/**
+ * The engine's roll titles, receipts and log lines carry the stored record names, which the parity
+ * tests check against the old sheet ('+1 Rapier + Boom. Blade'). What he reads uses the name the
+ * row prints ('Booming Blade'): one name per attack on the disc, the DM line, the log and the editor.
+ */
+export function shownNames(c: Character, view: PlayView): ShownNames {
+  const hit = shownCache.get(view);
+  if (hit) return hit;
+  const pairs: [string, string][] = [];
+  for (const a of view.attacks) {
+    const stored = c.attacks.find((x) => x.id === a.recordId)?.name;
+    if (stored && stored !== a.name && !pairs.some(([s]) => s === stored)) pairs.push([stored, a.name]);
+  }
+  pairs.sort((x, y) => y[0].length - x[0].length);
+  const text = (s: string): string => {
+    if (!pairs.length || !s) return s;
+    let out = s;
+    for (const [from, to] of pairs) if (out.includes(from)) out = out.split(from).join(to);
+    return out;
+  };
+  const names: ShownNames = {
+    text,
+    lines(lines) {
+      const cached = linesCache.get(lines);
+      if (cached && cached.names === names) return cached.out;
+      const out = pairs.length ? lines.map(text) : lines;
+      linesCache.set(lines, { names, out });
+      return out;
+    },
+    roll(r) {
+      if (!r || !pairs.length) return r;
+      const cached = rollCache.get(r);
+      if (cached && cached.names === names) return cached.out as typeof r;
+      const title = text(r.title);
+      const out = title === r.title ? r : { ...r, title };
+      rollCache.set(r, { names, out });
+      return out;
+    },
+  };
+  shownCache.set(view, names);
+  return names;
 }
 
 /** A spell whose timed effect raises AC (the Shield spell), by the derive registry. */

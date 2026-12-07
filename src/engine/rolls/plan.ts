@@ -7,12 +7,13 @@
  *
  * Pure: reads the Character, returns plain data. Nothing is rolled and nothing is changed here.
  */
+import { mountSaveBonus } from '../../model/mount';
 import { ABILITIES, SKILL_BY_KEY, toolAbility } from '../../model/catalog/rules';
 import type { AbilityKey, AttackEntry, Character } from '../../model/types';
 import { CommandError } from '../../store/commands';
 import { derive } from '../derive';
 import { sum } from '../derive/attacks';
-import { buildFacts, has } from '../derive/facts';
+import { buildFacts, elvenAccuracyCovers, has } from '../derive/facts';
 import type { Facts } from '../derive/facts';
 import { signed } from '../dice';
 import { attackOf, evaluateRollWith, saveAutoFailWith, sneakAttackWith } from '../rollmods';
@@ -60,11 +61,12 @@ function advantageSuffix(f: Facts, tag: Parameters<typeof advantageSourceNames>[
 }
 
 function describeMountSave(c: Character, ability: AbilityKey | undefined): Described {
+  if (!c.mount) throw new CommandError('There is no mount on the sheet.');
   const saves = c.mount.saves;
   const label = mountLabel(c);
   const part = (value: number): Total => sum([{ label: `${label} save`, value, sourceKind: 'rule', key: 'base' }]);
   if (ability) {
-    const value = saves[ability] ?? 0;
+    const value = mountSaveBonus(c.mount, ability) ?? 0;
     return { title: `${label} ${ability} Save (${signed(value)})`, bonus: part(value), proficient: false, dc: null };
   }
   // The old sheet has one button for the mount's best saves: "Pegasus DEX/WIS Save (+4)" (legacy 4462).
@@ -143,6 +145,7 @@ function describe(c: Character, f: Facts, d: Derived, ctx: RollContext): Describ
     case 'mount-save':
       return describeMountSave(c, ctx.ability);
     case 'mount-attack': {
+      if (!c.mount) throw new CommandError('There is no mount on the sheet.');
       const label = mountLabel(c);
       const attack = c.mount.attack;
       return {
@@ -157,7 +160,7 @@ function describe(c: Character, f: Facts, d: Derived, ctx: RollContext): Describ
 
 /** Elven Accuracy covers this attack roll (legacy 2578, 3132, 4548). */
 function elvenAccuracyApplies(f: Facts, ctx: RollContext, attack: AttackEntry | null): boolean {
-  if (ctx.kind === 'attack') return !!attack?.elven;
+  if (ctx.kind === 'attack') return !!attack && elvenAccuracyCovers(f, attack);
   return ctx.kind === 'spell-attack' && has(f, 'elven-accuracy');
 }
 
@@ -260,7 +263,7 @@ export function planRoll(character: Character, context: RollContext, options: Pl
     pools: { clockwork: clockworkPool, lucky: poolOfSpecial(f, 'lucky'), favored: poolOfSpecial(f, 'favored-by-the-gods') },
   };
   if (context.kind === 'death-save') plan.deathSaves = { ...c.vitals.deathSaves };
-  if (context.kind === 'mount-attack') {
+  if (context.kind === 'mount-attack' && c.mount) {
     const a = c.mount.attack;
     plan.mountAttack = {
       name: a.name,

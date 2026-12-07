@@ -30,10 +30,14 @@ export type ClassKey = 'sorcerer' | 'fighter' | 'rogue';
 /** Order in which class levels are listed and in which the first character level is looked for. */
 export const CLASS_ORDER: ClassKey[] = ['sorcerer', 'fighter', 'rogue'];
 
-export const CLASS_RULES: Record<ClassKey, { name: string; hitDie: number; spellcasting: AbilityKey | null }> = {
-  sorcerer: { name: 'Sorcerer', hitDie: 6, spellcasting: 'CHA' },
-  fighter: { name: 'Fighter', hitDie: 10, spellcasting: null },
-  rogue: { name: 'Rogue', hitDie: 8, spellcasting: null },
+/**
+ * The old sheet's three classes, used only for a character that has no class list and whose label
+ * names no known class (an old save): its levels are then split by level as the old sheet did.
+ */
+export const CLASS_RULES: Record<ClassKey, { name: string; hitDie: number; spellcasting: AbilityKey | null; saves: AbilityKey[] }> = {
+  sorcerer: { name: 'Sorcerer', hitDie: 6, spellcasting: 'CHA', saves: ['CON', 'CHA'] },
+  fighter: { name: 'Fighter', hitDie: 10, spellcasting: null, saves: ['STR', 'CON'] },
+  rogue: { name: 'Rogue', hitDie: 8, spellcasting: null, saves: ['DEX', 'INT'] },
 };
 
 /** Spellcasting ability when no class with levels casts spells (the old sheet always used CHA). */

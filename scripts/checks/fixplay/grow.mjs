@@ -1,0 +1,21 @@
+// Which element grows: boxes before and after a step.
+import { launch, open } from './lib.mjs';
+const b = await launch();
+const { ctx, page } = await open(b, { w: 1280, h: 1300 });
+const sels = ['.mast--main', '.name', '.identbox', '.ticket', '.ticket__init', '.ticket__move', '.ticket__modes', '.hp', '.hp__head', '.hp__body', '.hp__adjust', '.hp__save', '.outcome', '.rollbar', '.mast--side', '.tools', '.ac', '.turn', '.bed', '.defend', '.defend__head', '.reacts', '.react:nth-child(1)', '.react:nth-child(2)', '.react:nth-child(3)', '.react:nth-child(4)', '.defend__none'];
+const snap = () => page.evaluate((ss) => Object.fromEntries(ss.map((s) => { const e = document.querySelector(s); if (!e) return [s, null]; const r = e.getBoundingClientRect(); return [s, [Math.round(r.y), Math.round(r.height)]]; })), sels);
+const diff = (a, c) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(c[k])).map((k) => `${k} ${a[k]} -> ${c[k]}`).join('\n   ');
+const rest = await snap();
+await page.keyboard.press('d');
+await page.keyboard.type('23');
+await page.waitForTimeout(300);
+console.log('typed 23:\n  ', diff(rest, await snap()));
+await page.keyboard.press('Escape');
+await page.locator('.defend__head input').first().fill('');
+await page.mouse.click(5, 5);
+await page.waitForTimeout(200);
+await page.keyboard.press('F2');
+await page.waitForTimeout(500);
+console.log('edit mode:\n  ', diff(rest, await snap()));
+await ctx.close();
+await b.close();

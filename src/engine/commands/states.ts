@@ -34,7 +34,7 @@ export function stateCommands(rulings: Rulings) {
     if (riding && !has) c.combat.selfStates.push(ridingState);
     if (!riding && has) c.combat.selfStates = c.combat.selfStates.filter((s) => s !== ridingState);
     // He cannot ride what is not there.
-    if (riding) c.mount.summoned = true;
+    if (riding && c.mount) c.mount.summoned = true;
   }
 
   /**
@@ -59,11 +59,11 @@ export function stateCommands(rulings: Rulings) {
       const alert = ownersWithSpecial(c, 'alert')[0];
       if (alert) {
         const feature = c.features.find((f) => f.id === alert.id);
-        warnings.push({ code: 'condition-immune', text: `${feature?.name ?? 'Alert'}: he cannot be surprised while he is conscious.`, source: 'PHB p. 165', recordId: alert.id });
+        warnings.push({ code: 'condition-immune', text: `${feature?.name ?? 'Alert'}: a conscious character with it cannot be surprised.`, source: 'PHB p. 165', recordId: alert.id });
       }
     }
     if (rule.oilNegates && rulings.oilNegatesParalyzedAndRestrained && c.combat.selfStates.includes('oil-fom')) {
-      warnings.push({ code: 'condition-immune', text: `Oil of Slipperiness (freedom of movement, 8 hours): he cannot be ${conditionLabel(id).toLowerCase()}.`, source: 'DMG p. 184', recordId: 'oil-fom' });
+      warnings.push({ code: 'condition-immune', text: `Oil of Slipperiness (freedom of movement, 8 hours): the character cannot be ${conditionLabel(id).toLowerCase()}.`, source: 'DMG p. 184', recordId: 'oil-fom' });
     }
     list.push(id);
     if (rule.suppressesCloak && !(id === 'grappled' && !rulings.grappledSuppressesCloak)) c.combat.cloakOn = false;
@@ -89,7 +89,7 @@ export function stateCommands(rulings: Rulings) {
       if (rule?.marks) markEconomy(c, rule.marks);
       if (rule?.riding) {
         c.movement.mode = RIDING_MODE;
-        c.mount.summoned = true;
+        if (c.mount) c.mount.summoned = true;
       }
     }
     c.movement.speedOverride = '';
@@ -165,8 +165,9 @@ export function stateCommands(rulings: Rulings) {
 
   /** The movement buttons (legacy 4234-4240): choosing the mount puts him on it, anything else takes him off. */
   const setMovementMode = defineCommand<{ mode: Movement['mode'] }>('setMovementMode', 'condition', (c, { mode }) => {
-    if (!['foot', 'boots', 'pegasus'].includes(mode)) refuse(`No such movement mode: ${String(mode)}.`);
-    const state = () => JSON.stringify([c.movement, c.combat.selfStates, c.mount.summoned]);
+    if (!['foot', 'boots', 'mount'].includes(mode)) refuse(`No such movement mode: ${String(mode)}.`);
+    if (mode === RIDING_MODE && !c.mount) refuse('There is no mount on the sheet to ride (addMount adds one).');
+    const state = () => JSON.stringify([c.movement, c.combat.selfStates, c.mount?.summoned ?? null]);
     const before = state();
     c.movement.mode = mode;
     c.movement.speedOverride = '';

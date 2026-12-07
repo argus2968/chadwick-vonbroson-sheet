@@ -46,7 +46,8 @@ describe('field lists fit the model', () => {
   test('every field of the item list reads a value from a real item (or a form-only extra)', () => {
     const c = makeDefaultCharacter();
     const ring = c.items.find((i) => i.attunement)!;
-    const formOnly = new Set(['loc', 'charges.max', 'charges.recharge']);
+    // `territory` is optional on a record (absent: decided by what the record does)
+    const formOnly = new Set(['loc', 'charges.max', 'charges.recharge', 'territory']);
     for (const f of itemFields([{ value: 'carried', label: 'Carried' }]))
       if (!formOnly.has(f.key)) expect(getPath(ring, f.key), f.key).not.toBeUndefined();
   });
@@ -54,8 +55,8 @@ describe('field lists fit the model', () => {
     const c = makeDefaultCharacter();
     const check = (rec: unknown, keys: string[], skip: string[] = []) => keys.filter((k) => !skip.includes(k)).forEach((k) => expect(getPath(rec, k), k).not.toBeUndefined());
     check(c.spells.find((s) => s.components)!, FIELDS.spell.map((f) => f.key));
-    check(c.features[0], FIELDS.feature.map((f) => f.key), ['source.level']);
-    check(c.resources[0], FIELDS.pool.map((f) => f.key), ['die']);
+    check(c.features[0], FIELDS.feature.map((f) => f.key), ['source.level', 'territory']);
+    check(c.resources[0], FIELDS.pool.map((f) => f.key), ['die', 'territory']);
     check({ ...c.attacks[0], custom: { stat: 'DEX', bonus: 0, damage: '1d8' } }, FIELDS.attack.map((f) => f.key));
   });
 });

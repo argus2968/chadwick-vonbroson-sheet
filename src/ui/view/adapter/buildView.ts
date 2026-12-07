@@ -7,7 +7,7 @@
  * that only describe how a 5e rule is shown (state presentation, plain skill lines) come from
  * src/model/catalog/presentation.ts.
  */
-import { buildFacts } from '../../../engine/derive/facts';
+import { buildFacts, elvenAccuracyCovers } from '../../../engine/derive/facts';
 import type { Facts } from '../../../engine/derive/facts';
 import { attackBehaviour } from '../../../engine/derive/registry';
 import { CONCENTRATION_ROLL_RULES, FAVORED_DICE, FOLLOW_UPS, PAD_DICE, rollBehaviour } from '../../../engine/rolls';
@@ -20,6 +20,8 @@ import { SKILL_USE, STATE_PRESENTATION } from '../../../model/catalog/presentati
 import type { StatePresentation } from '../../../model/catalog/presentation';
 import { CONDITIONS, SELF_STATES, TARGET_STATES } from '../../../model/catalog/rules';
 import { isHeld, isInContainer, itemById, locationLabel } from '../../../model/inventory';
+import { ATTACK_TEMPLATE_BY_ID, EXTRA_ATTACK_TEMPLATES } from '../../../model/templates';
+import { mountSaveBonus } from '../../../model/mount';
 import type { AbilityKey, ActionCost, AttackEntry, Character, Effect, Feature, Item, ItemLoc, RollTag, SlotId, SpecialKey, Spell } from '../../../model/types';
 import type {
   AbilityKey as ViewAbility,
@@ -52,7 +54,7 @@ import type {
   StateDef,
   Where,
 } from '../types';
-import { BEHAVIOUR_EFFECTS, tagsOfEffects } from '../../theme/territory';
+import { BEHAVIOUR_EFFECTS, tagsOfEffects, tagsOfUse } from '../../theme/territory';
 import { rollId } from './context';
 
 // --- small helpers -------------------------------------------------------------------------------
@@ -119,14 +121,13 @@ function spec(
 function identityOf(c: Character, d: Derived): PlayView['identity'] {
   const words = c.identity.name.trim().split(/\s+/).filter(Boolean);
   const nameLines = words.length > 1 ? [words[0]!, words.slice(1).join(' ')] : words;
-  // "Divine Soul 1 / Fighter 1 / Swashbuckler 5": the header the character carries; else the engine's class levels.
-  const fromLabel = c.identity.classLabel
-    .split('/')
-    .map((part) => part.trim().match(/^(.*?)\s+(\d+)$/))
-    .flatMap((m) => (m ? [{ name: m[1]!, level: Number(m[2]) }] : []));
-  const classes = fromLabel.length
-    ? fromLabel
-    : (Object.entries(d.classes) as [string, number][]).filter(([, n]) => n > 0).map(([k, n]) => ({ name: cap(k), level: n }));
+  // The plate is printed from the engine's class list (Character.classes, or what the engine reads
+  // for a save that has none yet). The display label is never parsed here: a label with three
+  // classes, a subclass in brackets or no numbers at all prints what the engine holds.
+  const classes = d.classList
+    .filter((k) => k.level > 0)
+    // the plate prints the subclass where the record names one (a note listing several is not a name)
+    .map((k) => ({ id: k.id, name: k.subclass && !/[,;/]/.test(k.subclass) ? k.subclass : k.name, level: k.level, className: k.name, ...(k.subclass ? { subclass: k.subclass } : {}) }));
   const monogram = words
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
@@ -149,9 +150,10 @@ function identityOf(c: Character, d: Derived): PlayView['identity'] {
 function identityTerms(c: Character): NonNullable<PlayView['identity']['terms']> {
   const race = c.features.find((f) => f.source.kind === 'race');
   return {
-    classes: 'multiclass-breakdown',
+    // generated from the live character (src/ui/tooltips/dynamic.ts); the old glossary entries name one character's classes
+    classes: 'identity:classes',
     ...(race ? { race: race.ck ?? `feature:${race.id}` } : {}),
-    alignment: 'alignment-law',
+    alignment: 'identity:alignment',
     level: 'hp-breakdown',
   };
 }
@@ -178,6 +180,23 @@ export function stateCatalog(): StateCatalog {
     self: stateDefs(SELF_STATES, STATE_PRESENTATION.self),
     target: stateDefs(TARGET_STATES, STATE_PRESENTATION.target),
   };
+}
+
+/**
+ * Self states that only make sense with a record that grants them: Steady Aim (the Rogue feature),
+ * the Oil of Slipperiness state (the oil), Mounted (a mount). A state that is on is always listed,
+ * so it can be switched off.
+ */
+const SELF_STATE_NEEDS: Partial<Record<string, (c: Character) => boolean>> = {
+  'steady-aim': (c) => c.features.some((f) => specials(f.effects).includes('steady-aim')),
+  'oil-fom': (c) => c.items.some((i) => specials(i.effects).includes('oil-of-slipperiness')),
+  mounted: (c) => !!c.mount,
+};
+
+/** The state lists for this character (stateCatalog, with the self states it has no record for left out). */
+export function statesFor(c: Character): StateCatalog {
+  const all = stateCatalog();
+  return { ...all, self: all.self.filter((s) => c.combat.selfStates.includes(s.id as never) || (SELF_STATE_NEEDS[s.id]?.(c) ?? true)) };
 }
 
 // --- items ---------------------------------------------------------------------------------------
@@ -304,6 +323,10 @@ function itemView(c: Character, d: Derived, item: Item): ItemView {
   const rarity = item.rarity ? RARITY[item.rarity] : undefined;
   if (rarity) view.rarity = rarity;
   if (item.attunement) view.attuned = item.attunement.attuned;
+  if (item.territory) view.territory = item.territory;
+  // what using it does (an antitoxin, an oil, a restoration tattoo), where its kind alone would not say
+  const useTags = tagsOfUse(item.effects);
+  if (useTags.length) view.tags = useTags;
   if (item.note) view.summary = item.note;
   const use = itemUse(item);
   if (use) view.use = use;
@@ -342,6 +365,18 @@ function deliveryOf(attack: AttackEntry, item: Item | undefined): Delivery {
   return item && attackProfile(item)?.range.kind === 'thrown' ? 'thrown' : 'ranged';
 }
 
+const TEMPLATE_NAME: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(ATTACK_TEMPLATE_BY_ID).map(([id, a]) => [id, a.name])),
+  ...Object.fromEntries(EXTRA_ATTACK_TEMPLATES.map(({ attack }) => [attack.id, attack.name])),
+};
+
+/** True when the row's stored name is the player's own, not the shipped record name the screen replaces. */
+export function isUserNamed(attack: AttackEntry): boolean {
+  if (attack.custom) return true;
+  const shipped = TEMPLATE_NAME[attack.id];
+  return shipped === undefined || attack.name !== shipped;
+}
+
 function attackView(c: Character, d: Derived, f: Facts, attack: AttackEntry): AttackView | null {
   const row = d.attacks.find((a) => a.id === attack.id);
   if (!row) return null;
@@ -354,9 +389,14 @@ function attackView(c: Character, d: Derived, f: Facts, attack: AttackEntry): At
   const reactionSpell = attack.cost === 'reaction' && spell;
 
   // Names from the records: the spell when one rides on the attack, else the weapon.
-  let name = attack.custom ? attack.name : (spell?.name ?? item?.name ?? attack.name);
-  if (reactionSpell && attack.builtin === 'war-caster-oa') name = `Opportunity attack: ${spell.name}`;
-  else if (attack.cost === 'reaction' && !spell && !attack.custom) name = attack.name;
+  // A name the player wrote wins: a custom row, a row that is not one of the shipped templates, or a
+  // shipped row whose stored name no longer matches the template's (renamed in the attack editor).
+  const named = attack.custom || isUserNamed(attack);
+  let name = named ? attack.name : (spell?.name ?? item?.name ?? attack.name);
+  if (named) {
+    /* kept as written */
+  } else if (reactionSpell && attack.builtin === 'war-caster-oa') name = `Opportunity attack: ${spell.name}`;
+  else if (attack.cost === 'reaction' && !spell) name = attack.name;
   let weapon = 'Weapon';
   if (attack.kind === 'save') weapon = spell && spell.level === 0 ? 'Cantrip' : 'Spell';
   else if (spell && item) weapon = item.name;
@@ -396,7 +436,7 @@ function attackView(c: Character, d: Derived, f: Facts, attack: AttackEntry): At
       ability: (row.toHit.parts.find((p) => p.key === 'ability')?.label
         ? (Object.entries(ABILITY_NAME).find(([, n]) => n === row.toHit!.parts.find((p) => p.key === 'ability')!.label)?.[0] as ViewAbility | undefined)
         : undefined),
-      elvenAccuracy: attack.elven,
+      elvenAccuracy: elvenAccuracyCovers(f, attack),
       attack: { range: attack.kind === 'melee' ? 'melee' : 'ranged', id: attack.id },
       term: `card:attack-hit-${attack.id}`,
     });
@@ -461,17 +501,39 @@ function poolOfOwner(c: Character, owner: { effects: Effect[] }): string | undef
   return c.resources.find((r) => ids.includes(r.id))?.id;
 }
 
+/** A heal formula on a feature's activation ("1d10+3") as the card's dice. */
+function healSpec(formula: string): DamageSpec {
+  const parsed = parseDamageFormula(formula, 0);
+  return { terms: parsed.dice.map((t) => ({ count: t.count, sides: t.sides, kind: 'healing' as const, label: 'healing' })), flat: parsed.flat, type: 'healing' };
+}
+
+/** A card for a feature from its own activation record (any character's features, homebrew too). */
+function activationCard(c: Character, feature: Feature): BonusActionView {
+  const act = feature.activation!;
+  const view: BonusActionView = { id: feature.id, featureId: feature.id, name: feature.name, effect: feature.brief, term: feature.ck ?? `feature:${feature.id}` };
+  const pool = act.pool && c.resources.some((r) => r.id === act.pool) ? act.pool : poolOfOwner(c, feature);
+  if (pool) view.poolId = pool;
+  if (act.options?.length) view.options = [...act.options];
+  if (act.heal) view.heal = healSpec(act.heal);
+  if (feature.territory) view.territory = feature.territory;
+  return view;
+}
+
 function bonusActions(c: Character, d: Derived): BonusActionView[] {
   const out: BonusActionView[] = [];
   for (const feature of c.features) {
     const key = specials(feature.effects).find((k) => k in BONUS_ACTION_SPECIALS);
-    if (!key) continue;
+    if (!key) {
+      if (feature.activation?.cost === 'bonus') out.push(activationCard(c, feature));
+      continue;
+    }
     const view: BonusActionView = { id: key, featureId: feature.id, name: feature.name, effect: feature.brief, term: feature.ck ?? `feature:${feature.id}` };
     const pool = poolOfOwner(c, feature);
     if (pool) view.poolId = pool;
+    if (feature.territory) view.territory = feature.territory;
     const options = BONUS_ACTION_SPECIALS[key]?.options;
     if (options) view.options = options;
-    if (key === 'second-wind') view.heal = { terms: [{ count: 1, sides: 10, kind: 'healing', label: 'healing' }], flat: d.classes.fighter, type: 'healing' };
+    if (key === 'second-wind') view.heal = { terms: [{ count: 1, sides: 10, kind: 'healing', label: 'healing' }], flat: d.classes.fighter ?? 0, type: 'healing' };
     out.push(view);
   }
   return out;
@@ -534,8 +596,15 @@ function reactions(c: Character, spells: SpellView[]): ReactionView[] {
     });
   }
   for (const feature of c.features) {
-    if (!hasSpecial(feature, 'uncanny-dodge')) continue;
-    out.push({ id: 'uncanny-dodge', name: feature.name, effect: feature.brief, term: feature.ck ?? `feature:${feature.id}` });
+    if (hasSpecial(feature, 'uncanny-dodge')) {
+      out.push({ id: 'uncanny-dodge', name: feature.name, effect: feature.brief, term: feature.ck ?? `feature:${feature.id}` });
+      continue;
+    }
+    // any other feature used as a reaction, from its own activation record
+    if (feature.activation?.cost === 'reaction') {
+      const card = activationCard(c, feature);
+      out.push({ id: card.id, name: card.name, effect: card.effect, ...(card.term ? { term: card.term } : {}), featureId: feature.id, ...(card.poolId ? { poolId: card.poolId } : {}), ...(card.territory ? { territory: card.territory } : {}) });
+    }
   }
   for (const attack of c.attacks) {
     if (attack.cost !== 'reaction') continue;
@@ -580,6 +649,7 @@ function pools(c: Character, d: Derived): Pool[] {
     const slot = /slot/i.test(r.id);
     const view: Pool = { id: r.id, name: r.name, max: r.max, recharge: RECHARGE[pool?.recharge ?? 'manual'] ?? 'manual', term: r.ck ?? `pool:${r.id}`, kind: slot ? 'slots' : 'pool' };
     if (pool?.die) view.die = pool.die;
+    if (pool?.territory) view.territory = pool.territory;
     // What the owner does, in the territory helper's effect tags: a plain pool takes its ink from it.
     // a derived pool (a spell-storing item's levels) has no record of its own: its owner is named by derive
     const owner = pool
@@ -709,10 +779,12 @@ export function buildView(c: Character, d: Derived, rulings: Rulings): PlayView 
   const cloak = c.items.find((i) => hasSpecial(i, 'cloak-of-displacement'));
   const wardSpell = c.spells.find((s) => s.id === 'death-ward');
 
-  const mountItem = c.mount.sourceItem ? c.items.find((i) => i.id === c.mount.sourceItem) : undefined;
-  const mount: MountView | null = c.mount
+  const mountItem = c.mount?.sourceItem ? c.items.find((i) => i.id === c.mount!.sourceItem) : undefined;
+  const mount: MountView | null =
+    c.mount && d.mount
     ? (() => {
-        const m = c.mount;
+        const m = c.mount!;
+        const dm = d.mount!;
         const toHit: Total = { total: m.attack.toHit, parts: [{ label: `${m.name} attack bonus`, value: m.attack.toHit }] };
         const shared = m.sharedSpells.includes('shield');
         const shieldBonus = d.ac.withShieldSpell - d.ac.base.total;
@@ -722,6 +794,10 @@ export function buildView(c: Character, d: Derived, rulings: Rulings): PlayView 
           hpMax: m.maxHp,
           ac: m.ac,
           acWithShield: shared ? m.ac + shieldBonus : null,
+          // derive's own figures (the §7.15 ruling decides whether the Shield is shared while not
+          // riding), so the card, the bar and the DM export can never disagree
+          acNow: dm.ac,
+          shieldShared: dm.shieldShared,
           speed: `${m.speed.walk} ft, fly ${m.speed.fly} ft`,
           size: m.size,
           creatureType: m.creatureType,
@@ -731,9 +807,14 @@ export function buildView(c: Character, d: Derived, rulings: Rulings): PlayView 
             toHit: spec(c, rollId.mountAttack, `${m.name}: ${m.attack.name}`, 'attack', toHit, { attack: { range: 'melee', id: 'mount' } }),
             damage: diceSpec(m.attack.damage, m.attack.flat, 'weapon', m.attack.damageType, m.attack.damageType, m.attack.damageType as DamageType),
           },
-          saves: (Object.entries(m.saves) as [AbilityKey, number][]).map(([ab, v]) =>
-            spec(c, rollId.mountSave(ab), `${m.name}: ${ABILITY_NAME[ab]} save`, 'save', { total: v, parts: [{ label: `${ABILITY_NAME[ab]} save`, value: v }] }, { ability: ab }),
-          ),
+          // all six saves: a stated save bonus (proficient) or the ability modifier where the score is
+          // known; a save with neither is left out (engine: describeMountSave)
+          saves: ABILITIES.flatMap(({ key: ab }) => {
+            const v = mountSaveBonus(m, ab);
+            if (v === null) return [];
+            const label = `${m.name}: ${ABILITY_NAME[ab]} save`;
+            return [{ ...spec(c, rollId.mountSave(ab), label, 'save', { total: v, parts: [{ label: m.saves[ab] != null ? `${ABILITY_NAME[ab]} save (proficient)` : `${ABILITY_NAME[ab]} modifier`, value: v }] }, { ability: ab }), proficient: m.saves[ab] != null }];
+          }),
           sharedSpells: m.sharedSpells,
           sourceItemId: m.sourceItem,
           term: mountItem?.ck ?? `item:${m.sourceItem ?? m.id}`,
@@ -792,12 +873,12 @@ export function buildView(c: Character, d: Derived, rulings: Rulings): PlayView 
       moveModes: [
         { id: 'foot', type: 'walk', name: 'On foot', speed: `${d.movement.walk} ft`, note: 'Walking' },
         ...(boots ? [{ id: 'boots' as const, type: 'fly' as const, name: boots.name, speed: `Fly ${d.movement.flyBase} ft`, note: d.movement.hover ? 'Hover' : 'Flying' }] : []),
-        ...(c.mount ? [{ id: 'pegasus' as const, type: 'fly' as const, name: c.mount.name, speed: `Fly ${c.mount.speed.fly} ft`, note: 'Mounted' }] : []),
+        ...(c.mount ? [{ id: 'mount' as const, type: 'fly' as const, name: c.mount.name, speed: `Fly ${c.mount.speed.fly} ft`, note: 'Mounted' }] : []),
       ],
       moveMode: c.movement.mode,
       spellSaveDc: d.spellcasting.saveDc.total,
       spellAttack: d.spellcasting.attackBonus.total,
-      concentrationOptions: CONCENTRATION_OPTIONS.map((o) => ({ id: o.id, name: c.spells.find((s) => s.id === o.id)?.name ?? o.label.replace(/\s*\(.*\)$/, '') })),
+      concentrationOptions: CONCENTRATION_OPTIONS.map((o) => ({ id: o.id, name: c.spells.find((s) => s.id === o.id)?.name ?? o.name })),
       concentrationSave: spec(c, rollId.concentration, 'Concentration save', 'save', d.concentrationSave.bonus, {
         ability: 'CON',
         term: 'card:concentration-save',
@@ -805,7 +886,7 @@ export function buildView(c: Character, d: Derived, rulings: Rulings): PlayView 
       }),
       senses: d.senses.map((s) => ({ name: cap(s.sense), range: `${s.range} ft`, source: c.features.find((x) => x.id === s.sourceId)?.name ?? c.items.find((x) => x.id === s.sourceId)?.name ?? '' })),
     },
-    states: stateCatalog(),
+    states: statesFor(c),
     pools: pools(c, d),
     hitDice: d.hitDice.pools.map((p): HitDie => ({ die: p.die, max: p.max, source: `${p.die} hit dice`, term: 'hit-dice' })),
     abilities,

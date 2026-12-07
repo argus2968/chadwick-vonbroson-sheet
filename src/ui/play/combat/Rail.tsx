@@ -45,6 +45,7 @@ export function Rail() {
           point();
           t?.onPointerEnter(e);
         }}
+        onPointerMove={(e) => t?.onPointerMove(e)}
         onPointerLeave={(e) => {
           setJust(null);
           act.setPreview(null);
@@ -114,7 +115,7 @@ export function Rail() {
         <span className="rail__tab">On</span>
         <ConditionStamps>
           {minorOn.map(({ d, group, who }) => (
-            <span key={`${group}:${d.id}`} className="cstamp cstamp--sit" data-valence={d.valence ?? 'none'} data-state-id={d.id}>
+            <span key={`${group}:${d.id}`} className="cstamp cstamp--sit" data-valence={d.valence ?? 'none'} data-state-id={d.id} {...tip(`state:${d.id}`)}>
               <button type="button" className="cstamp__off" aria-label={`${who}: ${d.name}: on. Press to take it off`} onClick={() => act.toggleState(group, d.id)}>
                 <Mark group="situation" id={d.tag} size={16} />
                 <small>{who}</small>

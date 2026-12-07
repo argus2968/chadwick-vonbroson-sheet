@@ -15,7 +15,8 @@ const Glyph = ({ d, title }: { d: string; title?: string }) => (
 );
 const PLUS = 'M7 1.5v11M1.5 7h11';
 const PENCIL = 'M2 12l.7-3.1L9.4 2.2a1.2 1.2 0 0 1 1.7 0l.7.7a1.2 1.2 0 0 1 0 1.7L5.1 11.3Z M8.3 3.3l2.4 2.4';
-const CROSS = 'M2.5 2.5l9 9M11.5 2.5l-9 9';
+/** A bin: delete never shares the x that closes a drawer or a card. */
+const BIN = 'M2 3.5h10M5.2 3.5V2h3.6v1.5M3.4 3.5l.7 8.6h5.8l.7-8.6M5.8 5.8v4.4M8.2 5.8v4.4';
 
 interface IconBtnProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   /** What the press does, e.g. "Edit Silvered Dagger". Used as the accessible name and tooltip. */
@@ -68,14 +69,15 @@ export function EditButton({ label, size = 'md', className, onClick, ...rest }: 
 }
 
 /**
- * A small square plate with an x: deletes at once (no dialog). Pair it with an undo path: an
+ * A small square plate with a bin: deletes at once (no dialog). With children it prints them beside
+ * the bin ("Delete"), for a drawer where the press must not be mistaken for Close. Pair it with an undo path: an
  * EditList shows its own tombstone row; elsewhere render an <UndoStrip>.
  */
-export function DeleteButton({ label, size = 'md', className, onClick, ...rest }: IconBtnProps) {
+export function DeleteButton({ label, size = 'md', className, onClick, children, ...rest }: IconBtnProps & { children?: ReactNode }) {
   return (
     <button
       type="button"
-      className={clsx('ek-icon', className)}
+      className={clsx('ek-icon', children ? 'ek-icon--word' : null, className)}
       data-size={size}
       data-kind="delete"
       aria-label={label}
@@ -86,7 +88,8 @@ export function DeleteButton({ label, size = 'md', className, onClick, ...rest }
       }}
       {...rest}
     >
-      <Glyph d={CROSS} />
+      <Glyph d={BIN} />
+      {children && <span className="ek-icon__word">{children}</span>}
     </button>
   );
 }
@@ -117,7 +120,7 @@ export function UndoStrip({ what, onUndo, onExpire, ms = 8000, className }: Undo
   return (
     <div className={clsx('ek-undo', className)} role="status" style={{ ['--ek-undo-ms' as string]: `${ms}ms` }}>
       <span className="ek-undo__x" aria-hidden="true">
-        <Glyph d={CROSS} />
+        <Glyph d={BIN} />
       </span>
       <span className="ek-undo__what">
         Deleted: <b>{what}</b>

@@ -2,6 +2,12 @@
 
 Written 2026-12-06. Nothing in the code was changed. Line numbers are `legacy/index.html`.
 
+**On the sheet (2026-12-06, fix pass).** Every item here is in panel J, Rulings, and nothing is applied until you press it:
+
+- **Waiting for your sign-off** (top of the list): 15b, because your brief asks for "Pegasus card: saves w/ shared Bless" and the old sheet leaves Bless off the Pegasus's rolls. The Pegasus card and the Bless spell card carry the same switch. Then the data changes T4, T6, T12 and N2, each with "Apply the fix" and "Keep as it is" (command `setDataFix`; Z takes it back).
+- **Switches** for every other item, 5b, 5c, N1, N3, N4, N5 and N6 included (switches `underwaterLongRangeOnlyDisadvantage`, `underwaterThrownDaggerExempt`, `passivesCountInspirationAndRollMode`, `longRestStoresReactionSpells`, `blindFightingIgnoresBlindedOnMelee`, `absorbElementsLastsUntilUsed`, `tattoosNeedNoComponents` in `src/engine/rulings.ts`).
+- The list opens on the rulings that touch this character; "Show all" lists the rest.
+
 **Verdicts**
 
 - **FIX**: yes, the old sheet breaks the rule.
@@ -284,6 +290,12 @@ Totals: FIX 32, KEEP 2, HOUSE RULE 2, JUDGMENT 4.
 - **Old sheet:** every built-in weapon row adds the DEX modifier to hit and to damage, a finesse weapon included (lines 1860 to 1861, 3281, 3286). Found during the engine port (2026-12-06); switch `weaponRowsAlwaysUseDex` in `src/engine/rulings.ts`.
 - **Rule:** PHB p. 147. With a finesse weapon you choose STR or DEX, the same one for the attack and the damage.
 - **Change in play:** none for Chadwick today (STR 8, DEX 18: DEX is the better one). It matters for another character, or if his STR ever passes his DEX: the rapier and dagger rows would then use the higher of the two.
+
+### M3-Z1. Concentration survives dropping to 0 hit points. FIX
+
+- **Old sheet:** taking damage to 0 only checks Death Ward (lines 4245 to 4260); concentration keeps running, the concentration save is still asked for, and Bless adds its 1d4 to every death save. Found in the Milestone 3 review (2026-12-06); switch `zeroHpKeepsConcentration` in `src/engine/rulings.ts`, on by default (the old behaviour) until you sign it off.
+- **Rule:** PHB p. 292: at 0 hit points you fall unconscious. PHB p. 203: you lose concentration if you are incapacitated (unconscious includes it, PHB p. 292). The spell ends, so Bless no longer adds to the death saves.
+- **Change in play:** with the switch off, dropping to 0 ends whatever he concentrates on and clears the pending concentration save; the DM line says so.
 
 ## Where I could not find a reliable source
 

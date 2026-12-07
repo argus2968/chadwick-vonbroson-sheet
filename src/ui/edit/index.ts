@@ -27,6 +27,7 @@ export {
   ATTACK_FIELDS,
   SPELL_FIELDS,
   FEATURE_FIELDS,
+  PLAYBOOK_FIELDS,
   POOL_FIELDS,
   itemFields,
   ITEM_KIND_OPTIONS,
@@ -35,5 +36,6 @@ export {
   RECHARGE_OPTIONS,
   ABILITY_OPTIONS,
   FEATURE_SOURCE_OPTIONS,
+  TERRITORY_OPTIONS,
 } from './fields';
 export type * from './types';

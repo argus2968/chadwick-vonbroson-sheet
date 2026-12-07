@@ -262,6 +262,70 @@ export const RULING_INFO: Record<RulingId, Omit<RulingInfo, 'id'>> = {
     review: null,
     verdict: null,
   },
+  underwaterLongRangeOnlyDisadvantage: {
+    title: 'Underwater long-range shots only get disadvantage',
+    oldSheet: 'Underwater, a longbow shot past 150 ft or a thrown dagger past 20 ft rolls with disadvantage.',
+    books: 'Underwater, a ranged weapon attack beyond its normal range misses automatically.',
+    source: 'PHB p. 198',
+    review: '5b',
+    verdict: 'FIX',
+  },
+  underwaterThrownDaggerExempt: {
+    title: 'Underwater thrown dagger has no penalty',
+    oldSheet: 'Underwater, the dagger is exempt from disadvantage whether it is stabbed or thrown.',
+    books: 'The dagger is named in the melee list only; a thrown dagger is a ranged weapon attack and has disadvantage underwater (the review recommends this reading).',
+    source: 'PHB p. 198',
+    review: '5c',
+    verdict: 'JUDGMENT',
+  },
+  passivesCountInspirationAndRollMode: {
+    title: 'Passive scores count Inspiration and the roll mode',
+    oldSheet: 'Banked Inspiration and the manual advantage or disadvantage mode move passive Perception, Insight and Investigation by 5.',
+    books: 'Add 5 to a passive score only when you have advantage on that check, subtract 5 for disadvantage.',
+    source: 'PHB p. 175',
+    review: 'N1',
+    verdict: 'FIX',
+  },
+  longRestStoresReactionSpells: {
+    title: 'Long Rest stores leftover slots as reaction spells',
+    oldSheet: 'Each unused slot goes into the Ring at rest time, Shield and Absorb Elements included.',
+    books: 'A spell is stored by casting it into the Ring; a reaction spell needs its trigger, so leftover slots store only a spell like Bless (the review recommends recording a DM ruling instead).',
+    source: 'DMG p. 192, PHB p. 275, XGtE p. 150',
+    review: 'N3',
+    verdict: 'JUDGMENT',
+  },
+  blindFightingIgnoresBlindedOnMelee: {
+    title: 'Blind Fighting removes the Blinded penalty on melee attacks',
+    oldSheet: 'Blinded gives no disadvantage on melee attacks while he has Blind Fighting.',
+    books: 'Blinded: your attack rolls have disadvantage, with no exception for other senses (the review recommends keeping the old reading).',
+    source: 'PHB p. 290, TCoE p. 41',
+    review: 'N4',
+    verdict: 'JUDGMENT',
+  },
+  absorbElementsLastsUntilUsed: {
+    title: 'Absorb Elements +1d6 never runs out',
+    oldSheet: 'The +1d6 stays until a melee hit or a Long Rest.',
+    books: 'The extra 1d6 applies to the first melee hit on your next turn only; it ends at the end of that turn.',
+    source: 'XGtE p. 150',
+    review: 'N5',
+    verdict: 'FIX',
+  },
+  zeroHpKeepsConcentration: {
+    title: 'Concentration survives dropping to 0 HP',
+    oldSheet: 'At 0 hit points his concentration keeps running: the concentration save is still asked for, and Bless still adds 1d4 to his death saves.',
+    books: 'At 0 hit points he falls unconscious, and an unconscious creature loses concentration: the spell ends, and nothing it gave applies to the death saves.',
+    source: 'PHB p. 203, p. 292',
+    review: 'M3-Z1',
+    verdict: 'FIX',
+  },
+  tattoosNeedNoComponents: {
+    title: 'Spellwrought Tattoos need no components',
+    oldSheet: 'A tattoo spell needs no components at all, so it works inside Silence.',
+    books: 'A Spellwrought Tattoo skips material components only; verbal and somatic still apply, so a verbal one cannot be used inside Silence.',
+    source: 'TCoE p. 135',
+    review: 'N6',
+    verdict: 'FIX',
+  },
   weaponRowsAlwaysUseDex: {
     title: 'Weapon rows always use DEX',
     oldSheet: 'Every built-in weapon row adds the DEX modifier, a finesse weapon too when STR is higher.',
@@ -272,8 +336,57 @@ export const RULING_INFO: Record<RulingId, Omit<RulingInfo, 'id'>> = {
   },
 };
 
+// --- which rulings touch this character -----------------------------------------------------------
+
+const specialsOf = (c: Character): Set<string> => {
+  const out = new Set<string>();
+  for (const owner of [...c.features, ...c.items]) for (const e of owner.effects) if (e.type === 'special') out.add(e.key);
+  return out;
+};
+
+/**
+ * What a ruling needs on the character to matter: one of these behaviour keys on a feature or an
+ * item, or another fact. A ruling without an entry is general (death saves, rests, Inspiration,
+ * underwater combat): it applies to every character.
+ */
+const NEEDS: Partial<Record<RulingId, (c: Character, has: Set<string>) => boolean>> = {
+  steadyAimLastsUntilNewTurn: (_, h) => h.has('steady-aim'),
+  oilNegatesParalyzedAndRestrained: (_, h) => h.has('oil-of-slipperiness'),
+  grappledSuppressesCloak: (_, h) => h.has('cloak-of-displacement'),
+  steadyAimLeavesCloakOn: (_, h) => h.has('cloak-of-displacement') && h.has('steady-aim'),
+  deathWardTriggerLeavesCloakOn: (c, h) => h.has('cloak-of-displacement') && (h.has('death-ward') || c.spells.some((s) => s.id === 'death-ward')),
+  sneakAttackNotLimitedPerTurn: (_, h) => h.has('sneak-attack'),
+  rakishAudacityIgnoresMount: (c, h) => h.has('rakish-audacity') && !!c.mount,
+  opportunityAttackAlwaysAddsMoveDice: (c, h) => h.has('war-caster') && c.attacks.some((a) => a.builtin === 'war-caster-oa'),
+  newTurnEndsAllResistance: (c, h) => h.has('blessing-of-the-raven-queen') || c.items.some((i) => /invulnerab/i.test(i.name)),
+  luckyFavoredLeaveDeathSavePips: (_, h) => h.has('lucky') || h.has('favored-by-the-gods'),
+  clockworkAttackKeepsHiddenAndInspiration: (_, h) => h.has('clockwork-amulet'),
+  ringCastCostsOneLevel: (c) => c.items.some((i) => !!i.storage),
+  dawnDuskItemsRefillOnLongRest: (_, h) => h.has('clockwork-amulet') || h.has('masque-charm'),
+  mountSharesShieldUnmounted: (c) => !!c.mount,
+  mountRollsIgnoreBless: (c) => !!c.mount,
+  mountCritKeepsNormalDice: (c) => !!c.mount,
+  blindFightingIgnoresBlindedOnPerception: (_, h) => h.has('blind-fighting'),
+  blindFightingIgnoresBlindedOnMelee: (_, h) => h.has('blind-fighting'),
+  luckyFavoredForgetAdvantage: (_, h) => (h.has('lucky') || h.has('favored-by-the-gods')) && h.has('sneak-attack'),
+  favoredAlwaysReoffersLucky: (_, h) => h.has('lucky') && h.has('favored-by-the-gods'),
+  scrollsIgnoreSilence: (c) => c.items.some((i) => i.kind === 'scroll'),
+  rulesTextAssumesSkillRanks: (c) => c.features.some((f) => !!f.legacy),
+  underwaterThrownDaggerExempt: (c) => c.attacks.some((a) => a.builtin === 'dagger'),
+  longRestStoresReactionSpells: (c) => c.items.some((i) => !!i.storage),
+  zeroHpKeepsConcentration: (c) => c.spells.some((s) => s.concentration),
+  absorbElementsLastsUntilUsed: (c) => c.spells.some((s) => s.id === 'absorb-elements'),
+  tattoosNeedNoComponents: (c) => c.items.some((i) => i.kind === 'tattoo'),
+  inspirationSkipsDeathSaves: () => true,
+  weaponRowsAlwaysUseDex: (c) => c.attacks.some((a) => !!a.weapon && !a.custom),
+};
+
 export interface RulingView extends RulingInfo {
   kind: 'ruling';
+  /** It touches something this character has (a feature, item, mount or attack row it is about); general rulings are always relevant. */
+  relevant: boolean;
+  /** No feature or item needed: death saves, rests, Inspiration, underwater combat. */
+  general: boolean;
   /** The value the character plays with now. true = the old sheet's behaviour. */
   value: boolean;
   /** The app's default (the old sheet's behaviour). */
@@ -287,10 +400,13 @@ export interface RulingView extends RulingInfo {
 /** Every switch with its value for this character, in the order of src/engine/rulings.ts. */
 export function listRulings(character: Character): RulingView[] {
   const now = rulingsOf(character);
+  const has = specialsOf(character);
   return RULING_IDS.map((id) => ({
     id,
     ...RULING_INFO[id],
     kind: 'ruling',
+    relevant: NEEDS[id] ? NEEDS[id]!(character, has) : true,
+    general: !NEEDS[id] || id === 'inspirationSkipsDeathSaves',
     value: now[id],
     defaultValue: RULINGS[id],
     followsBooks: !now[id],
@@ -355,4 +471,102 @@ export function listHouseRules(character: Character): HouseRuleView[] {
     });
   }
   return out;
+}
+
+// --- data changes from the rules review that wait for Charlie's word ------------------------------
+
+export type DataFixId = 'T4' | 'T6' | 'T12' | 'N2';
+
+export interface DataFixInfo {
+  id: DataFixId;
+  title: string;
+  /** What the sheet has now (the default, kept). */
+  now: string;
+  /** What pressing applies. */
+  change: string;
+  source: string;
+  verdict: ReviewVerdict;
+}
+
+/**
+ * The review items that are changes to the character's data, not switches (docs/RULES-REVIEW.md).
+ * None is applied unless he presses it; each press is one command, and Z or the same row takes it
+ * back. Each lists only when the record it changes exists.
+ */
+export const DATA_FIXES: DataFixInfo[] = [
+  {
+    id: 'T4',
+    title: '"Silvered" on the longbow row',
+    now: 'The longbow row counts every shot as silvered.',
+    change: 'The row reads "Longbow (silvered arrows)": only shots with the 20 silvered arrows count as silvered.',
+    source: 'PHB p. 148',
+    verdict: 'FIX',
+  },
+  {
+    id: 'T6',
+    title: "Component pouch and thieves' tools weigh 2 lb together",
+    now: 'The two weigh 1 lb each (one 2 lb row on the old sheet).',
+    change: "Component pouch 2 lb, thieves' tools 1 lb: 1 lb more carried (body weight with gear 267 lb). No speed changes.",
+    source: 'PHB p. 150, p. 154',
+    verdict: 'FIX',
+  },
+  {
+    id: 'T12',
+    title: 'Rewarded background: proficiencies and languages',
+    now: 'The background card says Persuasion and Deception, one gaming set and two languages (Abyssal and Celestial).',
+    change: 'The card says Insight and Persuasion, one gaming set and one language of your choice. Nothing else on the sheet changes (see N2 for the extras).',
+    source: 'Book of Many Things (page not confirmed)',
+    verdict: 'FIX',
+  },
+  {
+    id: 'N2',
+    title: 'More skills, Expertise, languages and tools than the books give',
+    now: 'The sheet has 8 skills, Expertise in 3, 7 languages and 4 tools; the books give 6, 2, 4 and 2.',
+    change: 'Records in the DM rulings list that your DM granted the extras (or that you trained them in downtime, XGtE p. 134). To strip them instead, remove the ones you choose in the skills and proficiencies editors (F2).',
+    source: 'PHB p. 96, p. 164; MPMM p. 31; XGtE p. 134',
+    verdict: 'FIX',
+  },
+];
+
+export const N2_RULING_LINE = 'The DM granted the extra skills, Expertise, languages and tools the books do not give (rules review N2).';
+export const T12_BRIEF = 'Lucky feat; Insight and Persuasion proficiencies; one gaming set; one language of your choice.';
+export const T4_ROW_NAME = 'Longbow (silvered arrows)';
+
+export interface DataFixView extends DataFixInfo {
+  kind: 'data-fix';
+  applied: boolean;
+  command: { name: 'setDataFix'; args: { id: DataFixId; on: boolean } };
+}
+
+const pouchOf = (c: Character) => c.items.find((i) => i.id === 'component-pouch');
+const toolsOf = (c: Character) => c.items.find((i) => i.id === 'thieves-tools');
+
+/** Whether a data fix is on this character now; null when the record it changes is not there. */
+export function dataFixApplied(c: Character, id: DataFixId): boolean | null {
+  switch (id) {
+    case 'T4': {
+      const row = c.attacks.find((a) => a.builtin === 'longbow');
+      return row ? row.name === T4_ROW_NAME : null;
+    }
+    case 'T6': {
+      const pouch = pouchOf(c);
+      const tools = toolsOf(c);
+      return pouch && tools ? pouch.weight === 2 && tools.weight === 1 : null;
+    }
+    case 'T12': {
+      const bg = c.features.find((f) => f.id === 'rewarded');
+      return bg ? bg.brief === T12_BRIEF : null;
+    }
+    case 'N2':
+      return c.features.some((f) => f.id === 'rewarded') ? c.campaign.rulings.includes(N2_RULING_LINE) : null;
+  }
+}
+
+/** The data changes that wait for his word, for the records this character has. */
+export function listDataFixes(character: Character): DataFixView[] {
+  return DATA_FIXES.flatMap((info) => {
+    const applied = dataFixApplied(character, info.id);
+    if (applied === null) return [];
+    return [{ ...info, kind: 'data-fix' as const, applied, command: { name: 'setDataFix' as const, args: { id: info.id, on: !applied } } }];
+  });
 }

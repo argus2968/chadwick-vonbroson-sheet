@@ -17,8 +17,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
-import { campaignView, listHouseRules, listRulings, previewCommand } from '../../engine';
-import type { HouseRuleView, RulingView } from '../../engine';
+import { campaignView, listDataFixes, listHouseRules, listRulings, previewCommand } from '../../engine';
+import type { DataFixView, HouseRuleView, RulingView } from '../../engine';
 import { DETAIL_FIELDS, ROLEPLAY_FIELDS } from '../../model/catalog/campaign';
 import type { CampaignTextField } from '../../model/catalog/campaign';
 import type { Character } from '../../model/types';
@@ -26,7 +26,7 @@ import { useSheet } from '../../store/store';
 import { usePlay } from '../view/PlayContext';
 import { Key } from '../primitives/kit';
 import { Rich } from '../primitives/Tooltip';
-import { NumberField, TextField } from '../edit';
+import { EditButton, NumberField, TextField } from '../edit';
 import { useCampaignUi } from './campaignUi';
 import { numberChanges, type NumberChange } from './sheetNumbers';
 
@@ -38,11 +38,58 @@ type Cmd = (name: string, args?: unknown) => { ok: boolean };
 
 const SEG_TERRITORY = [null, 'tempo', 'heal'] as const;
 
-function Tracker({ view, cmd }: { view: ReturnType<typeof campaignView>['tracker']; cmd: Cmd }) {
+type TrackerView = NonNullable<ReturnType<typeof campaignView>['tracker']>;
+
+/** The tracker's own editor: title, segment names (their number is its size), remove. */
+function TrackerEdit({ view, cmd, onDone }: { view: TrackerView | null; cmd: Cmd; onDone(): void }) {
+  const names = view ? view.segments.map((s) => s.name) : [];
+  return (
+    <div className="cj-tedit">
+      <TextField label="Tracker title" value={view?.title ?? ''} placeholder="What you are tracking" size="lg" onCommit={(title) => cmd('setCampaignTracker', { title })} />
+      <NumberField label="Segments" value={names.length || 3} min={1} max={20} onCommit={(n) => n != null && cmd('setCampaignTracker', { segments: Array.from({ length: n }, (_, i) => names[i] ?? ROMAN[i] ?? String(i + 1)) })} />
+      <TextField label="Segment names, comma between" value={names.join(', ')} onCommit={(text) => cmd('setCampaignTracker', { segments: text.split(',').map((x) => x.trim()).filter(Boolean) })} />
+      <div className="cj-tedit__foot">
+        {view && (
+          <button type="button" className="cj-x cj-x--word" onClick={() => cmd('removeCampaignTracker')}>
+            Remove the tracker
+          </button>
+        )}
+        <button type="button" className="cj-add" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
+
+function Tracker({ view, cmd }: { view: TrackerView | null; cmd: Cmd }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [editing, setEditing] = useState(false);
+  if (!view)
+    return (
+      <section className="cj-sec cj-track cj-track--none" aria-labelledby="cj-track-h">
+        <header className="cj-head">
+          <h3 id="cj-track-h" className="cj-h">
+            Tracker
+          </h3>
+        </header>
+        {editing ? (
+          <TrackerEdit view={null} cmd={cmd} onDone={() => setEditing(false)} />
+        ) : (
+          <p className="cj-empty">
+            No campaign tracker.{' '}
+            <button type="button" className="cj-add" onClick={() => (cmd('setCampaignTracker', { title: 'Campaign tracker', segments: ROMAN.slice(0, 3) }), setEditing(true))}>
+              + Add a tracker
+            </button>
+          </p>
+        )}
+      </section>
+    );
   const step = (i: number, back: boolean) => {
-    const s = view.segments[i]!.state;
-    cmd('setRodSegment', { index: i, state: back ? (s + 2) % 3 : (s + 1) % 3 });
+    const st = view.segments[i]!.state;
+    cmd('setRodSegment', { index: i, state: back ? (st + 2) % 3 : (st + 1) % 3 });
   };
   return (
     <section className="cj-sec cj-track" aria-labelledby="cj-track-h">
@@ -53,19 +100,21 @@ function Tracker({ view, cmd }: { view: ReturnType<typeof campaignView>['tracker
         <span className="cj-badge" data-full={view.secured === view.segments.length}>
           <b>{view.secured}</b> / {view.segments.length} secured{view.located ? <em> · {view.located} located</em> : null}
         </span>
+        <EditButton size="sm" label={editing ? 'Close the tracker editor' : 'Rename or resize the tracker'} onClick={() => setEditing((v) => !v)} />
       </header>
+      {editing && <TrackerEdit view={view} cmd={cmd} onDone={() => setEditing(false)} />}
       <ol className="cj-segs" role="list">
-        {view.segments.map((s, i) => (
-          <li key={s.index}>
+        {view.segments.map((sg, i) => (
+          <li key={sg.index}>
             <button
               ref={(el) => {
                 refs.current[i] = el;
               }}
               type="button"
               className="cj-seg"
-              data-state={s.state}
-              data-territory={SEG_TERRITORY[s.state] ?? undefined}
-              aria-label={`Part ${s.name}: ${s.label}. Press to move it on, Shift to move it back.`}
+              data-state={sg.state}
+              data-territory={SEG_TERRITORY[sg.state] ?? undefined}
+              aria-label={`Part ${sg.name}: ${sg.label}. Press to move it on, Shift to move it back.`}
               onClick={(e) => step(i, e.shiftKey)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -78,11 +127,11 @@ function Tracker({ view, cmd }: { view: ReturnType<typeof campaignView>['tracker
                 }
               }}
             >
-              <span className="cj-seg__no">{s.name}</span>
+              <span className="cj-seg__no">{sg.name}</span>
               <span className="cj-seg__sym" aria-hidden="true">
-                {s.symbol}
+                {sg.symbol}
               </span>
-              <span className="cj-seg__state">{s.label}</span>
+              <span className="cj-seg__state">{sg.label}</span>
             </button>
           </li>
         ))}
@@ -256,7 +305,7 @@ function Changes({ list, done }: { list: NumberChange[] | null; done?: boolean }
 }
 
 /** The two-position control: a slab that slides between the two sides. */
-function TwoWay({ id, value, onSet, left, right, labelledBy, onPreview }: { id: string; value: 'left' | 'right'; onSet(v: 'left' | 'right'): void; left: string; right: string; labelledBy: string; onPreview(on: boolean): void }) {
+function TwoWay({ id, name, value, onSet, left, right, labelledBy, onPreview }: { id: string; name: string; value: 'left' | 'right'; onSet(v: 'left' | 'right'): void; left: string; right: string; labelledBy: string; onPreview(on: boolean): void }) {
   return (
     <div
       className="cj-two"
@@ -278,6 +327,7 @@ function TwoWay({ id, value, onSet, left, right, labelledBy, onPreview }: { id: 
           type="button"
           role="radio"
           aria-checked={value === side}
+          aria-label={`${name}: ${(side === 'left' ? left : right).toLowerCase()}`}
           tabIndex={value === side ? 0 : -1}
           className="cj-two__side"
           data-side={side}
@@ -344,7 +394,7 @@ function RulingCard({ r, character, cmd, focused }: { r: RulingView; character: 
         </div>
       </div>
       <footer className="cj-rule__foot">
-        <TwoWay id={hid} labelledBy={hid} value={r.followsBooks ? 'left' : 'right'} left="By the book" right="As the old sheet" onSet={set} onPreview={setPeek} />
+        <TwoWay id={hid} name={r.title} labelledBy={hid} value={r.followsBooks ? 'left' : 'right'} left="By the book" right="As the old sheet" onSet={set} onPreview={setPeek} />
         <span className="cj-rule__now">{r.value === r.defaultValue ? 'Default' : 'Changed'}</span>
       </footer>
       <AnimatePresence initial={false}>
@@ -400,6 +450,7 @@ function HouseRuleCard({ h, character, cmd, focused }: { h: HouseRuleView; chara
                 type="button"
                 role="radio"
                 aria-checked={h.value === o.value}
+                aria-label={`${h.title}: ${o.label}`}
                 className="cj-opt"
                 onPointerEnter={() => h.value !== o.value && setPeek(o.value)}
                 onPointerLeave={() => setPeek(null)}
@@ -414,6 +465,7 @@ function HouseRuleCard({ h, character, cmd, focused }: { h: HouseRuleView; chara
         ) : (
           <TwoWay
             id={hid}
+            name={h.title}
             labelledBy={hid}
             value={h.value ? 'right' : 'left'}
             left="By the book"
@@ -433,27 +485,89 @@ function HouseRuleCard({ h, character, cmd, focused }: { h: HouseRuleView; chara
   );
 }
 
-type RuleFilter = 'all' | 'changed' | 'FIX' | 'JUDGMENT' | 'KEEP';
+type RuleFilter = 'yours' | 'all' | 'changed' | 'FIX' | 'JUDGMENT' | 'KEEP';
+
+/** A data change from the rules review: applied only when he presses it; the same row takes it back. */
+function DataFixCard({ f, character, cmd }: { f: DataFixView; character: Character; cmd: Cmd }) {
+  const [peek, setPeek] = useState(false);
+  const args = useMemo(() => ({ id: f.id, on: !f.applied }), [f.id, f.applied]);
+  const preview = useMemo(() => {
+    if (!peek) return null;
+    const p = previewCommand(character, 'setDataFix', args as never);
+    return p.ok ? numberChanges(character, p.character) : [];
+  }, [character, args, peek]);
+  const hid = `cj-d-${f.id}`;
+  return (
+    <article className="cj-rule cj-rule--sign" data-books={f.applied} data-territory={f.applied ? 'defence' : 'tempo'}>
+      <header className="cj-rule__head">
+        <h4 id={hid} className="cj-rule__title">
+          {f.title}
+        </h4>
+        <span className="cj-rule__verdict" data-verdict={f.verdict}>
+          Needs your sign-off · item {f.id}
+        </span>
+      </header>
+      <div className="cj-rule__cols">
+        <div className="cj-rule__col" data-on={f.applied}>
+          <span className="cj-rule__cap">The books · {f.source}</span>
+          <p>{f.change}</p>
+        </div>
+        <div className="cj-rule__col" data-on={!f.applied}>
+          <span className="cj-rule__cap">The sheet now</span>
+          <p>{f.now}</p>
+        </div>
+      </div>
+      <footer className="cj-rule__foot">
+        <TwoWay id={hid} name={f.title} labelledBy={hid} value={f.applied ? 'left' : 'right'} left="Apply the fix" right="Keep as it is" onSet={(side) => cmd('setDataFix', { id: f.id, on: side === 'left' })} onPreview={setPeek} />
+        <span className="cj-rule__now">{f.applied ? 'Applied' : 'Kept'}</span>
+      </footer>
+      {preview && (
+        <div className="cj-rule__out">
+          <span className="cj-rule__outcap">Pressing changes</span>
+          <Changes list={preview} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+/**
+ * What waits for his word at the top of the list: the rulings his own brief asks about (the
+ * mount's saves with a shared Bless), then the review's data changes. Defaults are kept until he
+ * presses.
+ */
+const SIGN_OFF_FIRST: { id: RulingView['id']; quote: string }[] = [{ id: 'mountRollsIgnoreBless', quote: 'Your brief: "Pegasus card: saves w/ shared Bless". The sheet keeps the old reading until you choose.' }];
 
 function Rulings({ character, cmd }: { character: Character; cmd: Cmd }) {
   const rulings = useMemo(() => listRulings(character), [character]);
   const house = useMemo(() => listHouseRules(character), [character]);
+  const fixes = useMemo(() => listDataFixes(character), [character]);
   const focus = useCampaignUi((s) => s.focus);
   const seq = useCampaignUi((s) => s.seq);
-  const [filter, setFilter] = useState<RuleFilter>('all');
+  const relevant = rulings.filter((r) => r.relevant);
+  const [filter, setFilter] = useState<RuleFilter>('yours');
   useEffect(() => {
     if (focus) setFilter('all');
   }, [focus, seq]);
   const books = rulings.filter((r) => r.followsBooks).length;
+  const houseChanged = house.filter((h) => (h.command.name === 'setHouseRule' ? h.value !== true : h.value !== 'standard')).length;
   const changed = rulings.filter((r) => r.value !== r.defaultValue).length;
+  const signOff = SIGN_OFF_FIRST.map((x) => ({ ...x, r: rulings.find((r) => r.id === x.id) })).filter((x): x is { id: RulingView['id']; quote: string; r: RulingView } => !!x.r && x.r.relevant);
+  const signIds = new Set(signOff.map((x) => x.id));
   const filters: [RuleFilter, string, number][] = [
+    ['yours', 'For this character', relevant.length],
     ['all', 'All', rulings.length],
     ['changed', 'Changed', changed],
     ['FIX', 'Review: fix', rulings.filter((r) => r.verdict === 'FIX').length],
     ['JUDGMENT', 'Judgment', rulings.filter((r) => r.verdict === 'JUDGMENT').length],
     ['KEEP', 'Keep', rulings.filter((r) => r.verdict === 'KEEP').length],
   ];
-  const shown = rulings.filter((r) => (filter === 'all' ? true : filter === 'changed' ? r.value !== r.defaultValue : r.verdict === filter));
+  const shown = rulings
+    .filter((r) => !signIds.has(r.id))
+    .filter((r) => (filter === 'yours' ? r.relevant : filter === 'all' ? true : filter === 'changed' ? r.value !== r.defaultValue : r.verdict === filter));
+  // general rulings (death saves, rests, Inspiration, underwater) after the ones about his things
+  const ordered = [...shown.filter((r) => !r.general), ...shown.filter((r) => r.general)];
+  const firstGeneral = ordered.findIndex((r) => r.general);
   return (
     <section className="cj-sec cj-rulings" id="cj-rulings" aria-labelledby="cj-rulings-h">
       <header className="cj-head">
@@ -463,13 +577,27 @@ function Rulings({ character, cmd }: { character: Character; cmd: Cmd }) {
         <span className="cj-badge">
           <b>{books}</b> by the book · <b>{rulings.length - books}</b> as the old sheet
         </span>
-        <button type="button" className="cj-reset" disabled={changed === 0} onClick={() => cmd('resetRulings')}>
+        <button type="button" className="cj-reset" disabled={changed === 0 && houseChanged === 0} onClick={() => cmd('resetRulings')}>
           All back to the old sheet
         </button>
       </header>
       <p className="cj-hint">
-        Every switch starts as the old sheet played it. Point at a switch to see what flipping it changes on the sheet right now. <Key>Z</Key> takes a flip back.
+        Every switch starts as the old sheet played it, the house rules on. Point at a switch to see what flipping it changes on the sheet right now. <Key>Z</Key> takes a flip back.
       </p>
+      {(signOff.length > 0 || fixes.length > 0) && (
+        <div className="cj-sign">
+          <h4 className="cj-sub">Waiting for your sign-off</h4>
+          {signOff.map(({ r, quote }) => (
+            <div key={r.id} className="cj-sign__item">
+              <p className="cj-sign__quote">{quote}</p>
+              <RulingCard r={r} character={character} cmd={cmd} focused={focus === r.id} />
+            </div>
+          ))}
+          {fixes.map((f) => (
+            <DataFixCard key={f.id} f={f} character={character} cmd={cmd} />
+          ))}
+        </div>
+      )}
       <div className="cj-house">
         {house.map((h) => (
           <HouseRuleCard key={h.id} h={h} character={character} cmd={cmd} focused={focus === h.id} />
@@ -477,16 +605,24 @@ function Rulings({ character, cmd }: { character: Character; cmd: Cmd }) {
       </div>
       <div className="cj-filter" role="toolbar" aria-label="Show rulings">
         {filters.map(([id, label, n]) => (
-          <button key={id} type="button" className="cj-chip" aria-pressed={filter === id} disabled={n === 0 && id !== 'all'} onClick={() => setFilter(id)}>
+          <button key={id} type="button" className="cj-chip" aria-pressed={filter === id} disabled={n === 0 && id !== 'all' && id !== 'yours'} onClick={() => setFilter(id)}>
             {label} <small>{n}</small>
           </button>
         ))}
       </div>
       <div className="cj-rules">
-        {shown.map((r) => (
-          <RulingCard key={r.id} r={r} character={character} cmd={cmd} focused={focus === r.id} />
+        {ordered.map((r, i) => (
+          <div key={r.id} className="cj-rules__slot">
+            {i === firstGeneral && <h4 className="cj-sub cj-rules__group">For every character: death saves, rests, Inspiration, underwater</h4>}
+            <RulingCard r={r} character={character} cmd={cmd} focused={focus === r.id} />
+          </div>
         ))}
-        {shown.length === 0 && <p className="cj-empty">No ruling is changed from the old sheet.</p>}
+        {ordered.length === 0 && <p className="cj-empty">{filter === 'changed' ? 'No ruling is changed from the old sheet.' : 'No ruling in this list.'}</p>}
+        {filter === 'yours' && rulings.length > relevant.length && (
+          <button type="button" className="cj-chip cj-rules__all" onClick={() => setFilter('all')}>
+            Show all {rulings.length}, including the {rulings.length - relevant.length} about things this character does not have
+          </button>
+        )}
       </div>
     </section>
   );
@@ -529,11 +665,13 @@ export function CampaignPanel() {
   const role = field('acqRole');
   const hq = field('acqHq');
   const rulingsChanged = listRulings(character).filter((r) => r.value !== r.defaultValue).length;
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const hiddenFields = view.fields.filter((f) => !f.shown);
   return (
     <div className="cj" ref={body}>
       <nav className="cj-nav" aria-label="Campaign sections">
         {[
-          ['cj-track', 'Tracker'],
+          ['cj-track', view.tracker ? 'Tracker' : 'Tracker (none)'],
           ['cj-notes', 'Notes'],
           ['cj-rulings', `Rulings${rulingsChanged ? ` · ${rulingsChanged} changed` : ''}`],
           ['cj-char', 'Character'],
@@ -546,19 +684,41 @@ export function CampaignPanel() {
       <div id="cj-track">
         <Tracker view={view.tracker} cmd={cmd} />
       </div>
-      <Section id="cj-franchise" title="Acquisitions Incorporated" className="cj-franchise">
-        <div className="cj-pair">
-          <TextField label={role.label} value={role.value} placeholder={role.placeholder} size="lg" onCommit={(text) => cmd('setCampaignText', { field: 'acqRole', text })} />
-          <TextField label={hq.label} value={hq.value} placeholder={hq.placeholder} size="lg" onCommit={(text) => cmd('setCampaignText', { field: 'acqHq', text })} />
-        </div>
-      </Section>
+      {(role.shown || hq.shown) && (
+        <Section id="cj-franchise" title={view.franchiseTitle} className="cj-franchise">
+          <div className="cj-pair">
+            {role.shown && <TextField label={role.label} value={role.value} placeholder={role.placeholder} size="lg" onCommit={(text) => cmd('setCampaignText', { field: 'acqRole', text })} />}
+            {hq.shown && <TextField label={hq.label} value={hq.value} placeholder={hq.placeholder} size="lg" onCommit={(text) => cmd('setCampaignText', { field: 'acqHq', text })} />}
+          </div>
+        </Section>
+      )}
       <Section id="cj-notes" title="Notes" className="cj-notes">
-        <NoteArea big label={field('sessionNotes').label} value={field('sessionNotes').value} placeholder="What happened this session, names, promises, prices." rows={8} onSave={(text) => cmd('setCampaignText', { field: 'sessionNotes', text })} />
+        {field('sessionNotes').shown && <NoteArea big label={field('sessionNotes').label} value={field('sessionNotes').value} placeholder="What happened this session, names, promises, prices." rows={8} onSave={(text) => cmd('setCampaignText', { field: 'sessionNotes', text })} />}
         <div className="cj-pair">
-          <NoteArea label={field('ledger').label} value={field('ledger').value} placeholder={field('ledger').placeholder} onSave={(text) => cmd('setCampaignText', { field: 'ledger', text })} />
-          <NoteArea label={field('combatNotes').label} value={field('combatNotes').value} placeholder="Tactics that worked, enemies' tells, what to try next fight." onSave={(text) => cmd('setCampaignText', { field: 'combatNotes', text })} />
+          {field('ledger').shown && <NoteArea label={field('ledger').label} value={field('ledger').value} placeholder={field('ledger').placeholder} onSave={(text) => cmd('setCampaignText', { field: 'ledger', text })} />}
+          {field('combatNotes').shown && <NoteArea label={field('combatNotes').label} value={field('combatNotes').value} placeholder="Tactics that worked, enemies' tells, what to try next fight." onSave={(text) => cmd('setCampaignText', { field: 'combatNotes', text })} />}
         </div>
         <DmRulings list={view.dmRulings} cmd={cmd} />
+        {/* the fields are data: rename any, hide the ones this campaign has no use for */}
+        <div className="cj-labels">
+          <button type="button" className="cj-chip" aria-expanded={labelsOpen} onClick={() => setLabelsOpen((v) => !v)}>
+            {labelsOpen ? 'Done' : 'Rename or hide these fields'}
+            {hiddenFields.length > 0 && !labelsOpen ? <small> · {hiddenFields.length} hidden</small> : null}
+          </button>
+          {labelsOpen && (
+            <div className="cj-labels__list">
+              <TextField label="Section of the two short fields" value={view.franchiseTitle} onCommit={(label) => cmd('setCampaignLabel', { field: 'franchise', label })} />
+              {view.fields.map((f) => (
+                <div key={f.field} className="cj-labels__row" data-shown={f.shown}>
+                  <TextField label={`Field: ${f.label}`} value={f.label} onCommit={(label) => cmd('setCampaignLabel', { field: f.field, label })} />
+                  <button type="button" className="cj-chip" aria-pressed={f.shown} aria-label={`${f.label}: ${f.shown ? 'shown, press to hide' : 'hidden, press to show'}`} onClick={() => cmd('setCampaignFieldShown', { field: f.field, shown: !f.shown })}>
+                    {f.shown ? 'Shown' : 'Hidden'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Section>
       <Rulings character={character} cmd={cmd} />
       <Section id="cj-char" title="Character" className="cj-char">

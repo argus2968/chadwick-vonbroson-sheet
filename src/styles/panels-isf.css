@@ -301,6 +301,12 @@
 .detail__actions {
   flex-wrap: wrap;
 }
+.detail__foot {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 8px;
+  border-top: 1px dashed var(--paper-3);
+}
 .detail__use {
   height: 34px;
   padding: 0 16px;
@@ -580,6 +586,17 @@
 .spl-card__brief {
   font-size: 12.5px;
   line-height: 1.35;
+}
+.spl-card__mount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font: 600 11.5px/1.35 var(--font-m);
+  color: var(--ink-2);
+}
+.spl-card__mount[data-on='true'] {
+  color: var(--arcane-ink, var(--ink));
 }
 .spl-card__cast {
   display: flex;
@@ -968,10 +985,49 @@
   gap: 14px;
   align-content: start;
 }
+.ft__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.ft__bar > .isf-chips {
+  flex: 1 1 auto;
+}
+/* the panel's own edit switch: pencils and deletes stay out of the way until he asks for them */
+.ft__edit {
+  padding: 4px 10px 5px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 -3px 0 var(--ochre, var(--ink));
+}
+.ft__edit[aria-pressed='true'] {
+  background: var(--ochre, var(--ink));
+  color: var(--ink);
+}
+.ft__edit:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+/* the group band: a solid slab in the ink most of its features share */
+.ft__group > .isf-sec__head {
+  border-bottom-width: 6px;
+  border-bottom-color: var(--t, var(--ink));
+}
+.ft__group > .isf-sec__head .isf-sec__title {
+  font-size: 19px;
+  padding: 6px 22px 5px 10px;
+}
+/* entries, not boxes: set like a rulebook's feature list, two columns where the insert is wide */
 .ft__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  column-gap: 26px;
+  row-gap: 0;
 }
 .ft__form {
   grid-column: 1 / -1;
@@ -980,34 +1036,55 @@
   font-size: 12px;
   color: var(--ink-3);
 }
-
-/* a feature: a record card. Its ink only when its effects say what it does */
 .ft-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-areas: 'lv text tools' 'lv use use';
+  align-items: start;
+  gap: 4px 10px;
+  padding: 9px 0 10px;
+  border-bottom: 1.5px solid var(--paper-3);
+}
+.ft-card__lv {
+  grid-area: lv;
+  align-self: stretch;
   display: grid;
   align-content: start;
-  gap: 5px;
-  padding: 8px 10px 9px 12px;
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1.5px var(--ink), inset 6px 0 0 var(--t, var(--ink)), 4px 4px 0 var(--paper-3);
+  justify-items: center;
+  padding-top: 3px;
+  font: 900 20px/0.9 var(--font-d);
+  font-stretch: 66%;
+  color: var(--t-ink, var(--ink));
+  box-shadow: inset 4px 0 0 var(--t, var(--ink));
 }
-.ft-card__head {
+.ft-card__lv small {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.ft-card__lv i {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background: var(--t, var(--ink));
+  transform: rotate(45deg);
+}
+.ft-card__text {
+  grid-area: text;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'name tools' 'src tools';
-  align-items: start;
-  gap: 0 8px;
+  gap: 2px;
+  min-width: 0;
 }
 .ft-card__name {
-  grid-area: name;
-  font-size: 17px;
+  font-size: 21px;
   font-weight: 900;
-  font-stretch: 68%;
-  letter-spacing: 0.03em;
+  font-stretch: 64%;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
-  line-height: 1.05;
+  line-height: 0.98;
 }
 .ft-card__src {
-  grid-area: src;
   font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
@@ -1017,16 +1094,21 @@
   gap: 4px;
 }
 .ft-card__brief {
-  font-size: 12.5px;
-  line-height: 1.35;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.38;
 }
+/* a plate only where there is something to press */
 .ft-card__use {
+  grid-area: use;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  padding-top: 5px;
-  border-top: 1px solid var(--paper-3);
+  justify-self: start;
+  padding: 5px 9px 6px;
+  background: var(--t-wash, var(--paper-2));
+  box-shadow: inset 0 0 0 1.5px var(--t, var(--ink));
 }
 .ft-card__pool {
   display: inline-flex;
@@ -1049,6 +1131,19 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-2);
+}
+.pb-card {
+  position: relative;
+}
+.pb-card__tools {
+  position: absolute;
+  top: 34px;
+  right: 8px;
+  display: inline-flex;
+  gap: 4px;
+}
+.pb__form {
+  grid-column: 1 / -1;
 }
 
 /* the play guide: cards worth reading. A cut head in the category's ink, a poster name, numbered steps */

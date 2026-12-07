@@ -6,7 +6,7 @@
  * Pure: reads the Character, returns plain data.
  */
 import type { AbilityKey, AttackEntry, Character, ConditionId, RollTag } from '../model/types';
-import { buildFacts, effectsOf, exhaustedAttacks, exhaustedChecks, has } from './derive/facts';
+import { buildFacts, effectsOf, elvenAccuracyCovers, exhaustedAttacks, exhaustedChecks, has } from './derive/facts';
 import type { Facts } from './derive/facts';
 import {
   CONCENTRATION_RULES,
@@ -96,10 +96,13 @@ function grantedAdvantage(f: Facts, ctx: RollContext): string[] {
 
 /** Elven Accuracy turns advantage on this roll into three dice (never in 2d20 mode). */
 function elvenAccuracyApplies(f: Facts, ctx: RollContext, attack: AttackEntry | null): boolean {
-  if (ctx.kind === 'attack') return !!attack?.elven;
+  if (ctx.kind === 'attack') return !!attack && elvenAccuracyCovers(f, attack);
   // The plain spell attack: a CHA (or INT/WIS/DEX) attack roll, if he has the feat.
   return ctx.kind === 'spell-attack' && has(f, 'elven-accuracy');
 }
+
+/** The disadvantage reason that marks an automatic miss (review 5b): the roll is made and tagged a miss. */
+export const UNDERWATER_AUTO_MISS = 'Underwater beyond normal range: automatic miss (PHB p. 198)';
 
 export function evaluateRollWith(f: Facts, ctx: RollContext): RollVerdict {
   // The mount's own rolls are isolated from his modes, conditions and states (legacy 1713-1715).
@@ -164,10 +167,14 @@ export function evaluateRollWith(f: Facts, ctx: RollContext): RollVerdict {
     if (conds.includes('frightened')) dis.push('Frightened');
     if (conds.includes('poisoned')) dis.push('Poisoned');
     if (conds.includes('restrained') && !f.oilNegates) dis.push('Restrained');
-    if (conds.includes('blinded') && !(blindFighting && isMelee)) dis.push('Blinded');
+    if (conds.includes('blinded') && !(blindFighting && isMelee && rulings.blindFightingIgnoresBlindedOnMelee)) dis.push('Blinded');
     if (sts.includes('underwater') && !f.oilActive) {
-      const exempt = attack ? !!attackBehaviour(attack).underwaterSafe : !rulings.underwaterDisadvantageOnSpellAttacks;
+      let exempt = attack ? !!attackBehaviour(attack).underwaterSafe : !rulings.underwaterDisadvantageOnSpellAttacks;
+      // review 5c: a thrown dagger is a ranged weapon attack; only the stab is in the melee list
+      if (exempt && attack && attack.kind === 'ranged' && !rulings.underwaterThrownDaggerExempt) exempt = false;
       if (!exempt) dis.push('Underwater');
+      // review 5b: beyond normal range underwater a ranged weapon attack misses automatically
+      if (isRanged && tsts.includes('long-range') && !rulings.underwaterLongRangeOnlyDisadvantage) dis.push(UNDERWATER_AUTO_MISS);
     }
     if (exhaustedAttacks(f)) dis.push(`Exh ${exh}`);
   } else if (kind === 'skill') {

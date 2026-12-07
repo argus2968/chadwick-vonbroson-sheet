@@ -267,7 +267,7 @@ describe('glossary: the numbers come from the character and derive', () => {
     c.items.find((i) => i.storage)!.storage!.stored.pop();
     c.items.find((i) => i.id === 'spell-scroll-shield')!.qty = 1;
     c.vitals.hp = 33;
-    c.mount.hp = 20;
+    c.mount!.hp = 20;
     expect(entry(c, 'lucky-feat').title).toBe('Lucky (1/3 · LR)');
     expect(entry(c, 'favored-by-gods').title).toBe('Favored by the Gods (+2d4 · 0/1 SR)');
     expect(entry(c, 'sorc-slots').title).toBe('Sorcerer 1st-Lv Slots (0/2 · LR)');

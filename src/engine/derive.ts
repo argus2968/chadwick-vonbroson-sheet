@@ -33,8 +33,6 @@ import { buildFacts, effectsOf, has, itemIsActive, speedWhenHolds } from './deri
 import type { Facts } from './derive/facts';
 import {
   ATTUNEMENT_LIMIT,
-  CLASS_ORDER,
-  CLASS_RULES,
   CONCENTRATION_RULES,
   DEFAULT_SPELLCASTING_ABILITY,
   DEFAULT_WALK_SPEED,
@@ -182,10 +180,10 @@ function deriveHp(f: Facts): Derived['hp'] {
   // PHB p. 15: maximum at 1st level, then the fixed average (die / 2 + 1) per level (legacy 1623).
   const phbParts: Part[] = [];
   let firstLevelTaken = false;
-  for (const key of CLASS_ORDER) {
-    const levels = f.classes[key];
+  for (const k of f.classList) {
+    const levels = k.level;
     if (levels <= 0) continue;
-    const { name, hitDie } = CLASS_RULES[key];
+    const { name, hitDie } = k;
     ruleParts.push({ label: `${name} ${levels} × (d${hitDie} max ${hitDie} ${signed(con)} CON)`, value: levels * (hitDie + con), sourceKind: 'rule', key: 'class' });
     const average = hitDie / 2 + 1;
     const first = firstLevelTaken ? 0 : 1;
@@ -289,12 +287,12 @@ function deriveMovement(f: Facts, load: Derived['load']): Derived['movement'] {
   const halved = !immobilized && f.exhaustion >= EXHAUSTION.halfSpeed;
   const walk = immobilized ? 0 : halved ? Math.floor(walkBase / 2) : walkBase;
   const fly = immobilized ? 0 : halved ? Math.floor(flyBase / 2) : flyBase;
-  const mountFly = immobilized ? 0 : c.mount.speed.fly;
-  const mode = c.movement.mode;
-  const mountName = c.mount.id.split('-').map(cap).join(' ');
+  const mountFly = immobilized || !c.mount ? 0 : c.mount.speed.fly;
+  const mode = c.movement.mode === 'mount' && !c.mount ? 'foot' : c.movement.mode;
+  const mountName = c.mount ? c.mount.id.split('-').map(cap).join(' ') : '';
   let text: string;
   if (immobilized) text = steadyAim ? "0' (Steady Aim)" : "0' (Immobilized)";
-  else if (mode === 'pegasus') text = `${mountName} Fly ${mountFly}'`;
+  else if (mode === 'mount') text = `${mountName} Fly ${mountFly}'`;
   else if (mode === 'boots' && fly > 0) text = `${walk}' · Fly ${fly}'`;
   else text = `${walk}' (On Foot)`;
 
@@ -361,8 +359,9 @@ function deriveTools(f: Facts): DerivedTool[] {
       origin: 'permanent',
     };
   });
+  // The two floating proficiencies exist only with a feature that gives them (the elven Trance).
   const trance: DerivedTool[] = c.proficiencies.tranceTools.flatMap((name, i) => {
-    if (!name) return [];
+    if (!name || !has(f, 'trance')) return [];
     const ability = toolAbility(name);
     const id = `trance-${i + 1}`;
     return [
@@ -399,10 +398,18 @@ function deriveInitiative(f: Facts): Derived['initiative'] {
 function passive(f: Facts, skill: SkillKey, roll: RollVerdict): Total {
   const info = SKILLS.find((s) => s.key === skill)!;
   const rank = f.character.proficiencies.skills[skill] ?? 0;
+  // review N1: off, banked Inspiration and the manual roll mode do not move a passive score
+  let mode = roll.mode;
+  if (!f.rulings.passivesCountInspirationAndRollMode) {
+    const notReal = (r: string) => r === 'Inspiration' || /Mode$/.test(r) || r === 'Manual Dis';
+    const adv = roll.advantageReasons.some((r) => !notReal(r));
+    const dis = roll.disadvantageReasons.some((r) => !notReal(r));
+    mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
+  }
   const swing: Part[] =
-    roll.mode === 'advantage'
+    mode === 'advantage'
       ? [{ label: 'Advantage', value: 5, sourceKind: 'rule', key: 'advantage' }]
-      : roll.mode === 'disadvantage'
+      : mode === 'disadvantage'
         ? [{ label: 'Disadvantage', value: -5, sourceKind: 'rule', key: 'disadvantage' }]
         : [];
   return sum([
@@ -417,9 +424,8 @@ function passive(f: Facts, skill: SkillKey, roll: RollVerdict): Total {
 // --- spellcasting, resources, casting -----------------------------------------------------------
 
 function spellcastingAbility(f: Facts): AbilityKey {
-  for (const key of CLASS_ORDER) {
-    const ability = CLASS_RULES[key].spellcasting;
-    if (ability && f.classes[key] > 0) return ability;
+  for (const k of f.classList) {
+    if (k.spellcasting && k.level > 0) return k.spellcasting;
   }
   return DEFAULT_SPELLCASTING_ABILITY;
 }
@@ -441,9 +447,13 @@ function deriveSpellcasting(f: Facts): Derived['spellcasting'] {
  */
 export const UNLIMITED = Number.MAX_SAFE_INTEGER;
 
-/** Level of the spell slots a pool holds, from its id: "sorcerer-slots-1" holds 1st-level slots. */
-export function slotLevelOfPool(poolId: string): number | null {
-  const m = /-slots-(\d+)$/.exec(poolId);
+/**
+ * Level of the spell slots a pool holds: its own `slotLevel` when it has one (any pool can hold
+ * slots, "wizard-1st" too), else from the old id convention: "sorcerer-slots-1" holds 1st-level slots.
+ */
+export function slotLevelOfPool(pool: string | { id: string; slotLevel?: number }): number | null {
+  if (typeof pool !== 'string' && typeof pool.slotLevel === 'number') return pool.slotLevel;
+  const m = /-slots-(\d+)$/.exec(typeof pool === 'string' ? pool : pool.id);
   return m ? Number(m[1]) : null;
 }
 
@@ -457,6 +467,7 @@ function deriveResources(f: Facts): { resources: DerivedResource[]; ring: Derive
     recharge: r.recharge,
     ck: r.ck,
     ownerId: r.owner.id,
+    ...(r.slotLevel != null ? { slotLevel: r.slotLevel } : {}),
   }));
   // Items that store spells (the Ring of Spell Storing) have no pool of their own: the stored
   // spells are the truth, and the levels left appear here as a derived pool.
@@ -506,7 +517,7 @@ function deriveCasting(f: Facts): Derived['casting'] {
       continue;
     }
     for (const pool of c.resources) {
-      const slotLevel = slotLevelOfPool(pool.id);
+      const slotLevel = slotLevelOfPool(pool);
       if (slotLevel == null || slotLevel < spell.level) continue;
       add(spell.id, { kind: 'slot', id: pool.id, label: pool.name, available: pool.cur, components: 'normal', blockedBy: blocked });
     }
@@ -564,6 +575,7 @@ function deriveResistances(f: Facts): Derived['resistances'] {
 
 function deriveMount(f: Facts): Derived['mount'] {
   const { mount, combat } = f.character;
+  if (!mount) return null;
   // legacy 2920: the old sheet shares the Shield spell whether or not he is riding.
   const riding = f.selfStates.includes('mounted');
   const shared = combat.effects.filter((e) => {
@@ -628,6 +640,7 @@ export function derive(character: Character, rulings: Rulings = rulingsOf(charac
     proficiencyBonus: f.pb,
     cantripTier: f.tier,
     classes: f.classes,
+    classList: f.classList,
     abilities,
     has: {
       alert: has(f, 'alert'),

@@ -4,11 +4,11 @@
  */
 import type { Character, ConcentrationCheck, HitDieSize } from '../../model/types';
 import { defineCommand } from '../../store/commands';
-import type { CommandOutcome, CommandRoll } from '../../store/commands';
+import type { CommandOutcome, CommandRoll, RuleWarning } from '../../store/commands';
 import { rollDie, signed } from '../dice';
 import type { Rulings } from '../rulings';
 import { TIMED_EFFECT_LIFE } from './rules';
-import { clamp, endEffects, healBy, markEconomy, ownersWithSpecial, poolOfSpecial, refuse, rollLine, viewOf, wholeNumber } from './support';
+import { clamp, endConcentration, endEffects, healBy, markEconomy, ownersWithSpecial, poolOfSpecial, refuse, rollLine, viewOf, wholeNumber } from './support';
 import type { Sheet } from './support';
 
 /** DC of the concentration save for a hit: the higher of 10 and half the damage (PHB p. 203). */
@@ -81,6 +81,12 @@ export function hpCommands(rulings: Rulings) {
       text = `Took ${dmg} dmg${cloak ? ' (Cloak suppressed until ↻ New Turn)' : ''}`;
     }
     if (dmg > 0 && c.combat.concentration) c.combat.concentrationCheck = { dc: concentrationDc(dmg), damage: dmg };
+    // By the book, 0 hit points means unconscious, and that ends concentration (PHB p. 203).
+    if (v.hp === 0 && c.combat.concentration && !rulings.zeroHpKeepsConcentration) {
+      const was = c.combat.concentration;
+      endConcentration(c);
+      text = `${text ?? `Took ${dmg} dmg`} · Down: concentration on ${was} ends.`;
+    }
     return text;
   });
 
@@ -101,11 +107,16 @@ export function hpCommands(rulings: Rulings) {
   });
 
   /** The current HP box (legacy 4228): between 0 and the effective maximum. */
-  const setHp = defineCommand<{ hp: number }>('setHp', 'hp', (c, { hp }) => {
-    const next = clamp(wholeNumber(hp), 0, viewOf(c, rulings).hp.effectiveMax);
-    if (next === c.vitals.hp) return;
+  const setHp = defineCommand<{ hp: number }>('setHp', 'hp', (c, { hp }): string | CommandOutcome | undefined => {
+    const max = viewOf(c, rulings).hp.effectiveMax;
+    const asked = wholeNumber(hp);
+    const next = clamp(asked, 0, max);
+    // Above the maximum it is capped, and the result says so (temporary hit points go on top: setTempHp).
+    const capped: RuleWarning[] =
+      asked > max ? [{ code: 'hp-capped-at-max', text: `Current HP ${asked} is above the maximum (${max}); it was set to ${max}. Hit points above the maximum are temporary hit points (setTempHp).`, source: 'PHB p. 198' }] : [];
+    if (next === c.vitals.hp) return capped.length ? { text: null, warnings: capped } : undefined;
     c.vitals.hp = next;
-    return `HP set to ${next}.`;
+    return capped.length ? { text: `HP set to ${next}.`, warnings: capped } : `HP set to ${next}.`;
   });
 
   /** The max HP box (legacy 4227): at least 1; current HP is capped to the new effective maximum. */
@@ -126,13 +137,13 @@ export function hpCommands(rulings: Rulings) {
     pool.cur -= 1;
     markEconomy(c, 'bonus');
     const r = rollDie(ctx.rng, 10);
-    const amount = r + d.classes.fighter;
+    const amount = r + (d.classes.fighter ?? 0);
     healBy(c, amount, d.hp.effectiveMax, rulings);
     const roll: CommandRoll = {
       kind: 'healing',
       title: 'Second Wind (BA)',
       total: amount,
-      detail: `1d10[${r}] + ${d.classes.fighter} → HP ${c.vitals.hp}/${d.hp.effectiveMax}`,
+      detail: `1d10[${r}] + ${d.classes.fighter ?? 0} → HP ${c.vitals.hp}/${d.hp.effectiveMax}`,
       tag: 'HEAL',
       tone: 'crit',
       rolls: [{ label: '', sides: 10, rolls: [r], total: r }],

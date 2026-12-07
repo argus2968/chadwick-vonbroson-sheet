@@ -11,22 +11,27 @@
  * second row holds the cantrip that adds a die to a check, where Combat has Sneak Attack.
  */
 import type { ReactNode } from 'react';
+import { rulingsOf } from '../../../engine/rulings';
+import { useSheet } from '../../../store/store';
 import { usePlay } from '../../view/PlayContext';
 import type { RollBarOption, RollOutlook, SneakMode } from '../../view/controller';
 import { Key } from '../../primitives/kit';
+import { useTip } from '../../primitives/Tooltip';
 import { Mark, PoolMark } from '../../seams/marks';
 import { fx } from '../../seams/fx';
 import { Fn, outlookSignature as signature, useLeadOutlook, useStageRows } from './parts';
 import { diceWords, modeWord, plainReason } from './words';
 
 const cap1 = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+/** A mode set by hand does not end with the roll: the reason says so. */
+const byHand = (reason: string): string => (/set by hand/i.test(reason) ? `${reason}: stays until pressed again` : reason);
 const lower1 = (s: string): string => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
 
 export const ROLL_KEYS: Record<RollBarOption, string> = { dis: 'X', normal: '', adv: 'A', clockwork: '=', inspiration: '*' };
 export const SNEAK_KEY = 'B';
 const SNEAK_ORDER: SneakMode[] = ['auto', 'apply', 'hold'];
 /** What each option is, said in full for labels read aloud. */
-const FULL: Record<RollBarOption, string> = { dis: 'Disadvantage', normal: 'Normal', adv: 'Advantage', clockwork: 'Clockwork Amulet, the d20 counts as 10 on the next attack roll', inspiration: 'Spend Inspiration' };
+const FULL: Record<RollBarOption, string> = { dis: 'Disadvantage', normal: 'Normal', adv: 'Advantage', clockwork: 'Clockwork Amulet, the d20 counts as 10 on the next attack roll', inspiration: 'Inspiration: advantage on one roll' };
 
 /** What pressing an option of the roll bar does: a second press of the one that is set goes back to a normal roll. */
 export function useRollBarPress(): (id: RollBarOption) => void {
@@ -47,7 +52,7 @@ export function useRollBarPress(): (id: RollBarOption) => void {
 function isSet(live: ReturnType<typeof usePlay>['live'], id: RollBarOption): boolean {
   if (id === 'clockwork') return live.clockworkArmed;
   if (id === 'inspiration') return live.rollBar.value === 'inspiration' || (live.inspiration && !!live.rollBar.options.find((x) => x.id === 'inspiration')?.sticky);
-  if (id === 'normal') return live.rollMode === 'normal' && !live.clockworkArmed;
+  if (id === 'normal') return live.rollMode === 'normal' && !live.clockworkArmed && !isSet(live, 'inspiration');
   return live.rollMode === id && !live.clockworkArmed;
 }
 
@@ -58,6 +63,8 @@ export function useSneakCycle(): () => void {
 
 export function RollBar() {
   const { view, live, act, sneak } = usePlay();
+  const tip = useTip();
+  const rulings = rulingsOf(useSheet((s) => s.character));
   const press = useRollBarPress();
   const rows = useStageRows();
   const combat = live.tab === 'combat';
@@ -71,7 +78,20 @@ export function RollBar() {
   // ---- the dice each mode means for these rows
   const advPools = new Set(outs.map((x) => (x.spec.elvenAccuracy ? 3 : 2)));
   const advDice = advPools.size > 1 ? '2 or 3 d20' : `${[...advPools][0] ?? 2}d20`;
-  const sub: Record<RollBarOption, string> = { dis: '2d20 · lowest', normal: '1d20', adv: `${advDice} · highest`, clockwork: 'd20 = 10 · next attack', inspiration: 'advantage on one roll' };
+  // Inspiration: the plate says whether he holds it; pressing it spends what he holds on the next roll
+  const insp = live.rollBar.options.find((x) => x.id === 'inspiration');
+  const inspOn = isSet(live, 'inspiration');
+  const inspNote = insp?.sticky && live.inspiration ? 'held: on the next roll' : insp?.available ? (inspOn ? 'spent on the next roll' : 'held: press to spend') : inspOn ? 'none held: rule bent' : 'none held';
+  const sub: Record<RollBarOption, string> = { dis: '2d20 · lowest', normal: '1d20', adv: `${advDice} · highest`, clockwork: 'd20 = 10 · next attack', inspiration: inspNote };
+  // the rule card of each key: the item that gives the option, or the rule
+  const amulet = live.rollBar.options.find((x) => x.id === 'clockwork');
+  const termOf: Record<RollBarOption, string | undefined> = {
+    dis: 'adv-modes',
+    normal: 'adv-modes',
+    adv: 'adv-modes',
+    clockwork: live.items.find((i) => !!amulet && amulet.label.startsWith(i.name))?.term,
+    inspiration: 'inspiration-rule',
+  };
 
   const option = (id: RollBarOption, label: string, extra?: ReactNode) => {
     const opt = live.rollBar.options.find((x) => x.id === id);
@@ -79,7 +99,7 @@ export function RollBar() {
     const on = isSet(live, id);
     const key = ROLL_KEYS[id];
     // the reason it cannot be used now takes the note's place, in its first few words (the label read aloud says it in full)
-    const note = !opt.available && opt.reason ? opt.reason.replace(/:.*$/, '') : (extra ?? sub[id]);
+    const note = id === 'inspiration' ? sub[id] : !opt.available && opt.reason ? opt.reason.replace(/:.*$/, '') : (extra ?? sub[id]);
     return (
       <button
         type="button"
@@ -93,6 +113,7 @@ export function RollBar() {
           if (id !== 'normal') fx.play(on ? 'disarm' : 'arm', { at: e.currentTarget, valence: id === 'dis' ? 'harm' : 'favour' });
           press(id);
         }}
+        {...tip(termOf[id])}
       >
         {key && <Key>{key}</Key>}
         <span className="rk__l">
@@ -112,11 +133,15 @@ export function RollBar() {
   const yes = sneaky.filter((x) => x.s?.applies);
   const no = sneaky.filter((x) => x.s && !x.s.applies);
   const tail = (reason: string | undefined) => cap1((reason ?? '').replace(/^[^:]*:\s*/, '').replace(/^ranged:\s*/i, ''));
+  // used this turn already: by the old sheet's ruling the dice are added again, and the bar says so
+  const usedAgain = live.economy.sneak && rulings.sneakAttackNotLimitedPerTurn && yes.length > 0;
   const sneakLine =
     live.sneakMode === 'hold'
       ? 'Held: no Sneak Attack dice until you change this.'
       : live.sneakMode === 'apply'
         ? `Added to the next damage roll, whatever the rules say. Then back to Auto.`
+        : usedAgain
+          ? 'Used this turn. Your ruling adds it again (Rulings, J: once a turn by the book).'
         : yes.length === 0
           ? `Not allowed now: ${tail(no[0]?.s?.reason)}.`
           : no.length === 0
@@ -144,13 +169,13 @@ export function RollBar() {
           {o.adv.map((r) => (
             <span key={`a${r}`} className="why" data-kind="adv">
               <Mark group="situation" id="advantage" size={11} />
-              {plainReason(r)}
+              {byHand(plainReason(r))}
             </span>
           ))}
           {o.dis.map((r) => (
             <span key={`d${r}`} className="why" data-kind="dis">
               <Mark group="situation" id="disadvantage" size={11} />
-              {plainReason(r)}
+              {byHand(plainReason(r))}
             </span>
           ))}
           {o.canceled && <span className="rollbar__note">Advantage and disadvantage cancel: one d20.</span>}
@@ -169,11 +194,11 @@ export function RollBar() {
           {option('adv', 'Advantage')}
         </div>
         {ownsClock && option('clockwork', 'Clockwork')}
-        {option('inspiration', 'Spend Inspiration')}
+        {option('inspiration', 'Inspiration')}
       </div>
       {combat && sneaky.length > 0 && (
         <div className="rollbar__extra" data-territory="offence" data-on={sneakOk}>
-          <span className="rollbar__lab">
+          <span className="rollbar__lab" {...tip('sneak-attack')}>
             <Mark group="action" id="once" size={13} />
             Sneak Attack
             <Key>{SNEAK_KEY}</Key>

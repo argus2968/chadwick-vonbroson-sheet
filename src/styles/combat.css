@@ -2354,3 +2354,322 @@
   color: var(--ink-3);
   white-space: nowrap;
 }
+
+/* ---- the footnote mark is always above the press target (styles fix, proof round).
+   The row's lift on hover is a transform on the header, which made the header a stacking context
+   at level 0: the mark inside it (z-index 3) then sat under the press target (z-index 2) for as
+   long as the pointer was on the row, so a hand moving onto the [?] never reached it and a click
+   on it rolled. The header is now a level of its own above the press target at all times; it lets
+   presses through, and only the mark and the mode switch take the pointer. The mark also carries a
+   pad around it, so the 2 to 7 px a row or a card lifts never takes it from under the pointer.
+   scripts/checks/fn-approach.mjs walks the pointer onto every mark in small steps. */
+.atk__body,
+.chk__body {
+  position: relative;
+  z-index: 3;
+  pointer-events: none;
+}
+:is(.atk__body, .chk__body) :is(.fn, .modes) {
+  pointer-events: auto;
+}
+:is(.atk__fn, .tile__fn, .atk__dfn, .kit__fn)::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+/* a card lifts under the pointer: its mark's pad reaches down as far as the card lifts */
+.tile__fn::after {
+  inset: -7px -7px -10px -9px;
+}
+
+/* ===================================================================  play fixes (proof round) */
+
+/* ---- the caption: the line for the DM is never cut and never scrolled. The box keeps the rows of
+   a whole exchange (an attack with its damage, and a follow-up roll) and grows only for a longer one */
+.caption__text {
+  height: auto;
+  min-height: calc(var(--cap-lines) * 14px);
+  overflow: visible;
+}
+@container sheet (min-width: 1180px) {
+  .sheet__frame {
+    --cap-lines: 4;
+  }
+}
+
+/* ---- the strip: dice added to the d20 (Bless) are printed as dice; Lucky's die is printed once, named */
+.strip__extra,
+.strip__lucky {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.strip__extra .die {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+.strip__extra .die[data-sides='4'] {
+  padding-top: 7px;
+}
+.strip__extra small,
+.strip__lucky small {
+  font: 700 11px/1 var(--font-m);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+/* damage after a natural 1 can still be rolled (nothing blocks), but it is not the next step */
+.strip__keys .btn[data-dim] {
+  opacity: 0.62;
+  box-shadow: inset 0 0 0 2px var(--ink-3);
+}
+.strip__keys .btn[data-dim]:hover,
+.strip__keys .btn[data-dim]:focus-visible {
+  opacity: 1;
+}
+/* a verdict of several words is set smaller, so it stays on the disc */
+.verdict[data-long] {
+  font-size: max(17px, calc(24 * var(--u, 1px)));
+  white-space: normal;
+  max-width: calc(250 * var(--u, 1px));
+  line-height: 1.02;
+}
+
+/* ---- a long list of attacks: the key that shows the rest */
+.atks__more {
+  justify-self: start;
+  margin: 6px 0 0 16px;
+  min-height: 24px;
+  padding: 0 10px;
+  background: var(--plate);
+  color: var(--on-plate);
+  font-size: 11.5px;
+  font-weight: 900;
+  font-stretch: 78%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 3px 0 var(--ink-3);
+}
+.atks__more:hover {
+  transform: translateY(-1px);
+}
+
+/* ---- a rider's follow-up key on the strip: one line, as wide as its words. It names the rider
+   without the attack's own name and prints the dice it rolls ("Move Trigger 2d8 [R]"); the full
+   name on a 92 px column wrapped to three lines in a two-line key (styles fix, proof round) */
+.strip__keys .btn:has(.strip__rider) {
+  flex: none;
+  white-space: nowrap;
+}
+.strip__rider {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1;
+}
+.strip__rider .dmg {
+  font-size: 12px;
+  gap: 2px;
+}
+.strip__rider .dmg .mark {
+  color: currentColor;
+}
+
+/* ---- the rule note: a line of its own inside the caption box, above the line for the DM. It lies
+   over nothing; the rows the box keeps hold it and the text together in an ordinary exchange */
+.caption__body {
+  display: grid;
+  align-content: start;
+  row-gap: 3px;
+  min-height: calc(var(--cap-lines) * 14px + 4px);
+  margin-top: 4px;
+}
+.caption__body .caption__text {
+  margin: 0;
+  min-height: 0;
+}
+.sheet__frame .caption__body .rulenote {
+  position: static;
+  max-width: none;
+  justify-self: start;
+  transform: none;
+  box-shadow: inset 0 0 0 2px var(--danger, var(--offence)), 3px 3px 0 var(--ink);
+  padding: 2px 3px 2px 0;
+  margin-bottom: 2px;
+}
+.caption__body .rulenote__list {
+  align-self: center;
+}
+.caption__body .rulenote__x {
+  width: 20px;
+  height: 20px;
+}
+
+.atkedit__row {
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+}
+.atkedit__row > .atkedit__kind {
+  grid-column: 2;
+}
+.atkedit__copy {
+  min-height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 800;
+  font-stretch: 80%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.atkedit__copy:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.atkedit__row:not(:has(form)) > :nth-last-child(2) {
+  grid-column: 4;
+}
+.atkedit__row:not(:has(form)) > :last-child {
+  grid-column: 5;
+}
+
+/* ---- one column: the outcome first (the sun, the scene tabs, the dice pad), then how to roll, then
+   the line for the DM and the strip directly over the rows. The strip stays at the top of the window
+   while the rows scroll, so a roll made on any row lands on the screen it was pressed on. */
+.strip-slot {
+  display: contents;
+}
+@container sheet (max-width: 820px) {
+  .sheet__frame .outcome {
+    order: 3;
+  }
+  .sheet__frame .outcome[data-split] {
+    grid-template-rows: calc(392 * var(--u)) auto;
+    grid-template-areas:
+      '. tabs'
+      'pad pad';
+  }
+  .sheet__frame .rollbar {
+    order: 4;
+  }
+  .sheet__frame .combat {
+    order: 5;
+    row-gap: 10px;
+  }
+  /* in the stage's grid they take the next rows (their area names belong to the outcome's grid) */
+  .sheet__frame .strip-slot > :is(.caption, .strip) {
+    grid-area: auto;
+    height: auto;
+  }
+  .strip-slot > .caption {
+    margin-right: 5px;
+  }
+  .strip-slot > .strip {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    min-height: 150px;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 6px var(--pad) 4px;
+    background: var(--paper);
+    box-shadow: 0 3px 0 var(--ink);
+  }
+  /* the footnote mark is a 44 px target of its own here: on a phone it is the only way to a row's rule card */
+  .sheet .fn {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -8px;
+    background: none;
+    box-shadow: none;
+  }
+  .sheet .fn::after {
+    display: none;
+  }
+  /* the damage key's mark keeps to the key's lower right corner */
+  .sheet__frame .atk__dmain {
+    position: relative;
+  }
+  .sheet__frame .atk__dfn {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    top: auto;
+    margin: 0;
+  }
+  .sheet__frame .dmgbtn__foot {
+    padding-right: 44px;
+  }
+  .sheet .fn > i {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+    font-style: normal;
+    font-weight: 900;
+    font-size: 13px;
+  }
+}
+
+/* play fixes (proof round): in the compact band the pad's column is 178 to 242 px, so seven keys in
+   one row were 23 px wide and their labels ran into the cut of the die. Two rows of four keep every
+   key at the size it has on the standard band; the d100 takes the two last places. */
+@container sheet (min-width: 821px) and (max-width: 1179px) {
+  .pad__dice {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .pad__die[data-sides='100'] {
+    grid-column: span 2;
+  }
+  .pad__die[data-sides='100'] i {
+    border-radius: 17px;
+  }
+}
+
+/* play fixes (proof round): the reasons under the dice end on a whole line in every band. The clamp
+   was two lines everywhere: the compact band has room for five and printed "…" in the middle of a
+   text it then went on to print, and on the standard band 5 px of a third line showed above the keys. */
+.sheet__frame .strip__why {
+  --why-lines: 2;
+  -webkit-line-clamp: var(--why-lines);
+  line-clamp: var(--why-lines);
+  align-self: start;
+  max-height: calc(var(--why-lines) * 13px);
+}
+@container sheet (min-width: 821px) and (max-width: 1179px) {
+  .sheet__frame .strip__why {
+    --why-lines: 5;
+  }
+}
+@container sheet (max-width: 820px) {
+  .sheet__frame .strip__why {
+    display: block;
+    -webkit-line-clamp: none;
+    line-clamp: none;
+    max-height: none;
+  }
+}
+
+/* play fixes (proof round): a missed attack with two boosts on offer (Favored by the Gods, Lucky) put
+   456 px of keys in a 394 px row: the boosts were squeezed until "Lucky" lost its first letter and
+   the longer name ran to three lines. Crowded, a name takes two lines in a narrower measure and
+   Clear keeps its key cap (its name is read out, and Esc is printed). No key shrinks below its text. */
+@container sheet (min-width: 1180px) {
+  .strip__keys[data-crowd] .strip__boost {
+    max-width: 72px;
+    text-wrap: balance;
+  }
+  .strip__keys[data-crowd] .strip__away-w {
+    display: none;
+  }
+  .strip__keys[data-crowd] .btn {
+    flex-shrink: 0;
+  }
+}

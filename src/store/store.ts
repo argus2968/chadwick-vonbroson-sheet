@@ -112,10 +112,13 @@ export function createSheetStore(options: SheetStoreOptions = {}): StoreApi<Shee
           });
         } catch (e) {
           if (e instanceof CommandError) return { ok: false, error: e.message };
-          throw e;
+          // Any other failure inside a command is a refusal too: the draft is thrown away and the
+          // saved Character is untouched, so one bad call can never break the store.
+          return { ok: false, error: `${command.name} failed: ${e instanceof Error ? e.message : String(e)}. Nothing changed.` };
         }
         const [next, patches, inverse] = result;
-        if (!patches.length) return { ok: true, text: null };
+        // Nothing changed: no undo step and no log line, but what the command reported still goes back.
+        if (!patches.length) return { ok: true, text: null, ...(warnings.length ? { warnings } : {}) };
         const step: UndoStep = { command: command.name, text: text ?? command.name, patches, inverse };
         commit(next, { past: [...get().past, step].slice(-UNDO_CAP), future: [] });
         return { ok: true, text, ...(roll ? { roll } : {}), ...(warnings.length ? { warnings } : {}) };

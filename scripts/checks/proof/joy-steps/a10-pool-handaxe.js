@@ -1,0 +1,42 @@
+// Add a pool (Bardic-style "Luck of the Road", 2, short rest), leave edit mode, roll the custom attack.
+const out = {};
+const c = () => lib.sheet(page);
+const f = page.locator('form').filter({ hasText: /Add pool/i }).last();
+out.formText = (await f.innerText()).replace(/\s+/g, ' ').slice(0, 300);
+await f.locator('input').first().fill('Action Surge');
+await page.waitForTimeout(100);
+await f.getByRole('button', { name: 'Increase Maximum' }).click();
+await page.waitForTimeout(100);
+const y = await f.evaluate((el) => el.getBoundingClientRect().top + document.querySelector('.app').scrollTop);
+await page.evaluate((yy) => document.querySelector('.app')?.scrollTo(0, yy), Math.max(0, y - 500));
+await page.waitForTimeout(250);
+await lib.shot(page, 'a66-pool-form');
+await f.getByRole('button', { name: 'Add pool' }).click();
+await page.waitForTimeout(500);
+out.pool = (await c()).resources.filter((r) => /action surge/i.test(r.name)).map((r) => JSON.stringify(r));
+// leave edit mode
+await lib.blurAll(page);
+await page.keyboard.press('F2');
+await page.waitForTimeout(500);
+await page.evaluate(() => document.querySelector('.app')?.scrollTo(0, 0));
+await page.waitForTimeout(300);
+out.pageH = await lib.pageHeight(page);
+out.rows = (await lib.rowYs(page)).map((r) => `${r.id}@${r.y}/${r.h}`).join(' ');
+out.keys = await page.evaluate(() => [...document.querySelectorAll('[data-row]')].map((e) => `${e.getAttribute('data-row')}:${e.querySelector('.atk__go')?.getAttribute('aria-keyshortcuts') ?? '-'}`).join(' '));
+// roll the Handaxe by pointer (no key past the six)
+const go = page.getByRole('button', { name: /^Roll to hit with Handaxe/ });
+out.handaxeLabel = await go.getAttribute('aria-label');
+await lib.faces(page, [[15, 20]]);
+await go.click({ position: { x: 1500, y: 20 } }).catch(async (e) => { out.clickErr = String(e).slice(0, 120); });
+await page.waitForTimeout(1300);
+out.hit = await lib.stripText(page);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1400);
+out.dmg = await lib.stripText(page);
+out.dm = ((await lib.dmText(page)) ?? []).slice(-1)[0];
+await page.mouse.move(2, 2);
+await page.evaluate(() => document.querySelector('.app')?.scrollTo(0, 500));
+await page.waitForTimeout(300);
+await lib.shot(page, 'a67-handaxe-rolled-scrolled');
+await page.evaluate(() => document.querySelector('.app')?.scrollTo(0, 0));
+return out;

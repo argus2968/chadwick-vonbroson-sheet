@@ -135,7 +135,8 @@ describe('the name plate carries tooltip keys (identity.terms)', () => {
     const c = seed();
     const v = buildView(c, derive(c, rulingsOf(c)), rulingsOf(c));
     const race = c.features.find((f) => f.source.kind === 'race')!;
-    expect(v.identity.terms).toEqual({ classes: 'multiclass-breakdown', race: race.ck ?? `feature:${race.id}`, alignment: 'alignment-law', level: 'hp-breakdown' });
+    // the class line and alignment have cards built from the live character, not the old glossary's Chadwick text
+    expect(v.identity.terms).toEqual({ classes: 'identity:classes', race: race.ck ?? `feature:${race.id}`, alignment: 'identity:alignment', level: 'hp-breakdown' });
     // a character with no race feature gets no race key, not a key that leads nowhere
     const bare = { ...c, features: c.features.filter((f) => f.source.kind !== 'race') };
     expect(buildView(bare, derive(bare, rulingsOf(bare)), rulingsOf(bare)).identity.terms?.race).toBeUndefined();

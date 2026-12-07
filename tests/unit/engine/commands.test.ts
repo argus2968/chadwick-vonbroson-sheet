@@ -273,7 +273,7 @@ describe('casting from a chosen source', () => {
 
   it('refuses a source that does not hold the spell or has none left', () => {
     const c = seed();
-    expect(refusal(c, C.castSpell({ spell: 'guidance', source: { kind: 'slot' } }))).toBe('Guidance is not a spell he casts with a slot.');
+    expect(refusal(c, C.castSpell({ spell: 'guidance', source: { kind: 'slot' } }))).toBe('Guidance is not a spell cast with a slot (a cantrip, or not on the sheet).');
     expect(refusal(c, C.castSpell({ spell: 'death-ward', source: { kind: 'ring', itemId: 'ring-of-spell-storing' } }))).toBe('Ring of Spell Storing holds no Death Ward.');
     expect(refusal(c, C.castSpell({ spell: 'bless', source: { kind: 'scroll', itemId: 'spell-scroll-shield' } }))).toBe('Spell Scroll: Shield does not cast Bless.');
     const noSlots = chain(c, C.castSpell({ spell: 'shield', source: { kind: 'slot' } }), C.castSpell({ spell: 'shield', source: { kind: 'slot' } }));
@@ -518,9 +518,22 @@ describe('items', () => {
     expect(item(two, 'spell-scroll-absorb-elements').qty).toBe(5);
     expect(item(two, 'coins-pp').qty).toBe(147);
     expect(item(two, 'coins-gp').qty).toBe(5);
+    // Short of coin it still scribes, takes nothing and warns (the old sheet refused: tests/oracle/README.md).
     const broke = chain(seed(), C.setCoins({ denomination: 'gp', qty: 24 }), C.setCoins({ denomination: 'pp', qty: 2 }));
-    expect(refusal(broke, C.scribeScroll({ spell: 'Shield' }))).toBe('Need 25 gp to scribe!');
-    expect(refusal(seed(), C.scribeScroll({ spell: 'wall-of-force' }))).toMatch(/Only 1st-level scrolls/);
+    const unpaid = applyCommand(broke, C.scribeScroll({ spell: 'Shield' }), ctx());
+    if (!unpaid.ok) throw new Error(unpaid.error);
+    expect(unpaid.warnings?.[0]).toMatchObject({ code: 'scroll-cost-not-paid', source: 'XGtE p. 133' });
+    expect(item(unpaid.character, 'coins-gp').qty).toBe(24);
+    expect(item(unpaid.character, 'spell-scroll-shield').qty).toBe(7);
+  });
+
+  it('scrolls of every level cost what the XGtE p. 133 table says (the old sheet scribed 1st level only)', () => {
+    const rich = run(seed(), C.setCoins({ denomination: 'pp', qty: 600 })).character;
+    const wall = run(rich, C.scribeScroll({ spell: 'wall-of-force' }));
+    expect(wall.text).toBe('Scribed Wall of Force scroll (level 5, 4 workweeks, -500 pp)');
+    expect(item(wall.character, 'coins-pp').qty).toBe(100);
+    const fresh = wall.character.items.find((i) => i.name === 'Spell Scroll: Wall of Force');
+    expect(fresh).toMatchObject({ rarity: 'rare', note: '5th level' });
   });
 
   it('a scroll of a spell he has no scroll of yet is a new item beside the other scrolls', () => {
@@ -593,9 +606,9 @@ describe('conditions, states, switches', () => {
 
   it('Mounted and the mount movement mode go together, both ways', () => {
     const viaState = run(seed(), C.toggleSelfState({ id: 'mounted' })).character;
-    expect(viaState.movement.mode).toBe('pegasus');
+    expect(viaState.movement.mode).toBe('mount');
     expect(run(viaState, C.toggleSelfState({ id: 'mounted' })).character.movement.mode).toBe('boots');
-    const viaMode = run(seed(), C.setMovementMode({ mode: 'pegasus' })).character;
+    const viaMode = run(seed(), C.setMovementMode({ mode: 'mount' })).character;
     expect(viaMode.combat.selfStates).toEqual(['mounted']);
     expect(run(viaMode, C.setMovementMode({ mode: 'foot' })).character.combat.selfStates).toEqual([]);
     expect(run(seed(), C.setMovementMode({ mode: 'boots' })).text).toBeNull();
@@ -695,11 +708,11 @@ describe('new turn and rests', () => {
   });
 
   it('a Long Rest ends states but keeps the oil; it leaves the movement mode alone, as the old sheet did', () => {
-    const c = chain(seed(), C.toggleSelfState({ id: 'oil-fom' }), C.setMovementMode({ mode: 'pegasus' }), C.toggleSelfState({ id: 'hidden' }), C.toggleTargetState({ id: 'ally-5ft' }));
+    const c = chain(seed(), C.toggleSelfState({ id: 'oil-fom' }), C.setMovementMode({ mode: 'mount' }), C.toggleSelfState({ id: 'hidden' }), C.toggleTargetState({ id: 'ally-5ft' }));
     const rested = run(c, C.longRest({})).character;
     expect(rested.combat.selfStates).toEqual(['oil-fom']);
     expect(rested.combat.targetStates).toEqual([]);
-    expect(rested.movement.mode).toBe('pegasus');
+    expect(rested.movement.mode).toBe('mount');
   });
 
   it('a Short Rest refills short-rest pools only', () => {

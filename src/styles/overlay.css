@@ -7,14 +7,19 @@
 .insert {
   position: fixed;
   top: var(--insert-top, 0px);
-  right: 0;
+  right: var(--insert-right, 0px);
   bottom: 0;
-  width: min(100vw, max(560px, 75vw), 980px);
+  /* over the sheet's side column only (PanelHost measures it), so the attack rows stay in reach */
+  width: var(--insert-w, min(100vw, max(560px, 75vw), 980px));
   z-index: 26;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--paper);
   box-shadow: -8px 0 0 var(--ink), -16px 8px 0 var(--plate-1);
+}
+/* widened on request: over the attacks too, for long editing */
+.insert[data-wide='true'] {
+  width: min(calc(100vw - var(--insert-right, 0px)), max(560px, 75vw), 980px);
 }
 .insert[data-beside='true'] {
   position: sticky;
@@ -52,6 +57,12 @@
 .insert__head .tool--paper {
   color: var(--on-plate);
   box-shadow: inset 0 -2px 0 var(--on-plate);
+}
+/* a pressed tool on the insert head (Pinned, Widen): the signal plate with its own ink */
+.insert__head .tool--paper[aria-pressed='true'] {
+  background: var(--signal);
+  color: var(--on-signal);
+  box-shadow: inset 0 -2px 0 var(--lip, var(--ink));
 }
 .insert__head .tool--paper:hover {
   background: var(--on-plate);
@@ -1011,4 +1022,11 @@
   .inv__load {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* a control's card (a roll button, a switch) is not pinned by resting on the control: its lock bar
+   stays empty until the pointer reaches the card (play fixes, proof round) */
+.tip[data-slow='true'][data-locked='false'] .tip__lock::after {
+  animation: none;
+  transform: scaleX(0);
 }

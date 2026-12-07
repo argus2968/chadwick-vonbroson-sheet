@@ -6,7 +6,32 @@
  * shorthand is expanded; anything else is left as written.
  */
 const RULES: [RegExp, string][] = [
+  // the old sheet's controls, said for this sheet
+  [/Toggle <em>Dark\/Fog ≤10'<\/em> in the Env\/Self bar to auto-apply 3d20↑ on melee!/g, 'Press <strong>K</strong> and pick <em>Darkness or fog within 10 ft</em>: melee attacks then roll 3d20 and keep the highest.'],
+  [/\(click Doff on ([^)]*?) for 2H Longbow\)/g, '(stow the $1 with its switch on the sheet: the longbow needs both hands)'],
+  [/\bclick Doff\b/g, 'stow'],
   [/\(1\/SR\)/g, '(once per short rest)'],
+  [/\b1\/SR\b/g, 'once per short rest'],
+  [/\b1\/LR\b/g, 'once per long rest'],
+  [/\b(\d+)\/LR\b/g, '$1 per long rest'],
+  [/\b(\d+)\/SR\b/g, '$1 per short rest'],
+  [/\b1\/Dawn\b/gi, 'once per day, at dawn'],
+  [/\bV-only\b/g, 'verbal only'],
+  [/\bBoom\. Blade\b/g, 'Booming Blade'],
+  [/\bSorc slots\b/g, 'sorcerer spell slots'],
+  [/\bSorc \((\d+)\)/g, 'sorcerer slots ($1)'],
+  [/\bSorc\b/g, 'Sorcerer'],
+  [/\bSwash\b/g, 'Swashbuckler'],
+  [/\bBM\b/g, 'Battle Master'],
+  [/\bHD\b/g, 'hit dice'],
+  [/\bLv (\d+)/g, 'level $1'],
+  [/(\d+)(st|nd|rd|th)-[Ll]v\b/g, '$1$2-level'],
+  [/\bConc-Safe\b/g, 'Concentration-safe'],
+  [/\bInvis\b/g, 'Invisibility'],
+  [/\bDisadv\b/g, 'disadvantage'],
+  [/\b2H\b/g, 'two-handed'],
+  [/(\d+)-hr\b/g, '$1-hour'],
+  [/(\d+)-Hr\b/g, '$1-Hour'],
   [/\(1\/LR\)/g, '(once per long rest)'],
   [/\(PB\/LR\)/g, '(proficiency bonus times per long rest)'],
   [/(\d+)×\/LR\b/g, '$1 times per long rest'],
@@ -37,6 +62,8 @@ const RULES: [RegExp, string][] = [
   [/\bWIS\b/g, 'Wisdom'],
   [/\bCHA\b/g, 'Charisma'],
   [/(\d+)'(?=\s|$|[),.;])/g, '$1 ft'],
+  [/(\d)d20↑ Advantage/g, 'advantage on $1d20 (keep the highest)'],
+  [/(\d)d20↑ Advantage/g, 'advantage on $1d20 (keep the highest)'],
   [/(\d)d20↑/g, '$1d20 keep the highest'],
 ];
 

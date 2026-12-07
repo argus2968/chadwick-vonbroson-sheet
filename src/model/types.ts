@@ -305,6 +305,15 @@ export type WeightSource = 'sheet' | 'phb' | 'split' | 'user' | 'none';
  */
 export type RecordOrigin = 'official' | 'homebrew';
 
+/**
+ * The colour territory a record prints in, when it says so itself: healing (heal), spell sources
+ * and planar magic (arcane), armor and wards (defence), attacks and harm (offence), the turn and
+ * its rerolls (tempo). Absent = decided by what the record does (its effects, its damage, its
+ * kind: src/ui/theme/territory.ts). A homebrew pool, feature or item whose effects say nothing
+ * sets it here, through the same update commands as any other field.
+ */
+export type RecordTerritory = 'heal' | 'arcane' | 'defence' | 'offence' | 'tempo';
+
 export interface StoredSpell {
   /** Spell id when the spell has a record in `Character.spells`, else a slug of the name. */
   spell: string;
@@ -330,6 +339,8 @@ export interface Item {
   source: string | null;
   loc: ItemLoc;
   effects: Effect[];
+  /** Its colour territory, when its kind and effects cannot say (see RecordTerritory). null = cleared. */
+  territory?: RecordTerritory | null;
   /** Only on containers. */
   container?: {
     capacityLb: number;
@@ -378,6 +389,23 @@ export interface Place {
 
 export type FeatureSourceKind = 'class' | 'subclass' | 'race' | 'feat' | 'background' | 'gift' | 'custom';
 
+/**
+ * How a feature is used, when it is something he does (Misty Step from a feat, Second Wind, Action
+ * Surge, a homebrew boon): what it costs, the pool it spends and the dice it rolls. Bonus-action
+ * and reaction cards are built from it, and `useFeature` carries it out for any character.
+ */
+export interface FeatureActivation {
+  cost: ActionCost;
+  /** Pool spent per use. Absent: the pool the feature itself provides (its `resource` effect), if any. */
+  pool?: string;
+  /** Healing rolled and applied on use, e.g. "1d10+3". */
+  heal?: string;
+  /** Dice rolled and reported on use (damage, a bonus), e.g. "2d6". */
+  roll?: string;
+  /** Choices offered when it is used (Cunning Action: Dash, Disengage, Hide). */
+  options?: string[];
+}
+
 export interface Feature {
   id: string;
   name: string;
@@ -390,6 +418,10 @@ export interface Feature {
   /** For features that are a pick among options (Fighting Style). */
   choice?: string;
   effects: Effect[];
+  /** How it is used, when it is used (see FeatureActivation). */
+  activation?: FeatureActivation;
+  /** Its colour territory, when its effects cannot say (see RecordTerritory). null = cleared. */
+  territory?: RecordTerritory | null;
   origin?: RecordOrigin;
   legacy?: { from: string; rowName?: string };
 }
@@ -496,6 +528,8 @@ export type Recharge = 'short' | 'long' | 'dawn' | 'dusk' | 'manual';
 export interface ResourcePool {
   id: string;
   name: string;
+  /** The pool holds spell slots of this level (1 to 9). Absent: read from an id ending "-slots-N", else not slots. */
+  slotLevel?: number;
   owner: { kind: 'feature' | 'item'; id: string };
   /** 'pb' = equals the proficiency bonus. */
   max: number | 'pb';
@@ -509,6 +543,8 @@ export interface ResourcePool {
   ck: string | null;
   /** Size of the die when the pool is dice (Superiority Dice). */
   die?: number;
+  /** Its colour territory, when its owner's effects cannot say (see RecordTerritory). null = cleared. */
+  territory?: RecordTerritory | null;
   origin?: RecordOrigin;
 }
 
@@ -612,7 +648,8 @@ export interface ConcentrationCheck {
 }
 
 export interface Movement {
-  mode: 'foot' | 'boots' | 'pegasus';
+  /** On foot, flying with an item that gives a fly speed, or riding the mount. */
+  mode: 'foot' | 'boots' | 'mount';
   /** How the boots' flight is ruled. 'standard' is Charlie's ruling; the others are kept from the old sheet. */
   bootsMode: 'standard' | 'sprint50' | 'raw-broom';
   /** Free-text speed typed over the computed one; empty = use the computed speed. */
@@ -666,6 +703,26 @@ export interface Identity {
     bodyWeightLb: number;
   };
   roleplay: { personality: string; ideals: string; bonds: string; flaws: string };
+  /** The portrait: a scaled image as a data URL (640 px on the long side), like `Item.image`. It travels with the export. */
+  portrait?: string | null;
+}
+
+/**
+ * One class the character has levels in. The list is the truth for class levels, hit dice per
+ * level, the spellcasting ability and the saving throws of the first class (PHB p. 164: a
+ * multiclass character gains the save proficiencies of the first class only).
+ */
+export interface CharacterClass {
+  id: string;
+  name: string;
+  subclass?: string;
+  level: number;
+  /** Sides of the hit die: 6, 8, 10, 12. */
+  hitDie: number;
+  /** null = the class casts no spells. */
+  spellcasting: AbilityKey | null;
+  /** Saving throws the class gives when it is the first class. */
+  saves: AbilityKey[];
 }
 
 export interface ToolProficiency {
@@ -688,7 +745,8 @@ export interface Proficiencies {
 export interface RoadmapLevel {
   level: number;
   classLabel: string;
-  classes: { sorcerer: number; fighter: number; rogue: number };
+  /** Class levels at this level of the plan, by class id. */
+  classes: Record<string, number>;
   /** Max HP at CON 14 under the max-HP-per-level house rule, as the old sheet tabulates it. */
   hp: number;
   hitDice: Record<HitDieSize, number>;
@@ -701,8 +759,14 @@ export interface RoadmapLevel {
 }
 
 export interface Campaign {
-  /** 0 = unfound, 1 = located, 2 = secured. Seven entries. */
+  /** The tracker's segment states: 0 = unfound, 1 = located, 2 = secured; one per segment. */
   rodSegments: number[];
+  /** The tracker's title and segment names. Absent = the shipped tracker (src/model/catalog/campaign.ts); null = no tracker. */
+  tracker?: { title: string; segments: string[] } | null;
+  /** Labels he gave the campaign's text fields and the franchise section ('franchise'); absent = the shipped labels. */
+  labels?: Record<string, string>;
+  /** Text fields he took off the campaign panel (their text is kept). */
+  hidden?: string[];
   acqRole: string;
   acqHq: string;
   /** "Waterdeep, Acq Inc & Rod of Seven Parts ledger" box of the old sheet. */
@@ -811,6 +875,11 @@ export interface Character {
   updatedAt: number;
   identity: Identity;
   level: number;
+  /**
+   * The classes and their levels. Absent in older saves: the engine then reads them from the
+   * class label when every part is a known class, else from the old sheet's split by level.
+   */
+  classes?: CharacterClass[];
   abilities: Record<AbilityKey, number>;
   proficiencies: Proficiencies;
   items: Item[];
@@ -822,7 +891,8 @@ export interface Character {
   vitals: Vitals;
   combat: CombatState;
   movement: Movement;
-  mount: Mount;
+  /** The steed or companion he rides; null = none. */
+  mount: Mount | null;
   campaign: Campaign;
   /** His planned build, level 7 to 17. Data, so the plan can be edited later. */
   progression: RoadmapLevel[];

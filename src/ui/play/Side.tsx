@@ -9,7 +9,7 @@ import type { DefenseOption } from '../view/controller';
 import type { ReactionView, RollSpec } from '../view/types';
 import { Icon } from '../icons';
 import { Mark, PoolMark } from '../seams/marks';
-import { Btn, DamageLine, Key, Stamp, rangeOf, useRoll } from '../primitives/kit';
+import { Btn, DamageLine, Key, Stamp, averageOf, rangeOf, useRoll } from '../primitives/kit';
 import { ItemMark } from '../primitives/ItemCard';
 import { Term, useTip } from '../primitives/Tooltip';
 import { describeWhere, signed } from '../view/format';
@@ -19,6 +19,7 @@ import { TerritoryMark } from '../theme/TerritoryMark';
 import { itemTags, reactionTags, territoryOf } from '../theme/territory';
 import { skillKeyFromName } from '../../model/catalog/rules';
 import { outlookWords, plainLine } from './combat/words';
+import { useMoment } from './combat/moment';
 import { useEditing } from './editing/editMode';
 import { Pencil } from './editing/parts';
 import { AbilitiesEdit, Proficiencies, SkillsEdit } from './editing/railEdits';
@@ -31,7 +32,7 @@ import { WarnMark, useRuleWarnings } from './widgets/RuleWarnings';
  * Every row is always printed, so typing changes ink and never layout.
  */
 export function Defend() {
-  const { view, live, act, ac, defense, sourceCount } = usePlay();
+  const { view, live, act, ac, defense, sourceCount, sneak } = usePlay();
   const roll = useRoll();
   const tip = useTip();
   const [attackRoll, setAttackRoll] = useState('');
@@ -52,11 +53,32 @@ export function Defend() {
     act.resolveDefense('none', undefined, dmg);
     clear();
   };
+  const spent = live.economy.reaction;
+  // the reaction that answers best (the lit row) and the first source that can pay for it now: Shift+Enter in a field uses it
+  const bestOption = def.options.find((o) => o.best && o.id !== 'none');
+  const bestRow = bestOption ? view.reactions.find((r) => r.id === bestOption.id) : undefined;
+  const bestSource = bestRow?.sources?.find((s) => sourceCount(bestRow.id, s.id) > 0 && !s.caveat);
+  const canBest = !!bestOption && !!bestRow && !spent && (bestRow.sources ? !!bestSource : true);
+  const useBest = () => {
+    if (!canBest || !bestOption || !bestRow) return;
+    act.setPreview(null);
+    act.resolveDefense(bestOption.id, bestSource?.id, dmg);
+    if (!bestRow.sources) useMoment.getState().show({ title: bestRow.name, sub: bestOption.note, territory: 'defence', rollSeq: live.lastRoll?.seq ?? null });
+    if (bestOption.outcome.kind !== 'hit') clear();
+  };
+  /** Enter takes the damage in full; Shift+Enter uses the best reaction. From either field. */
+  const onFieldKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.shiftKey) useBest();
+    else takeNone();
+  };
 
   const row = (r: ReactionView) => {
     const attack = r.attackId ? view.attacks.find((a) => a.id === r.attackId) : undefined;
     const o = option(r.id);
-    const spent = live.economy.reaction;
+    const sa = attack ? sneak(attack) : null;
     // an attack made as a reaction is offence; a reaction with nothing else to say is what this block is for: defence
     const territory = attack ? territoryOf(reactionTags(r, attack), 'offence') : territoryOf(reactionTags(r), 'defence');
     const fx = caveat && r.sources?.some((s) => s.caveat === caveat) ? caveat : o && o.outcome.kind !== 'take' ? `${o.note}: ${o.outcome.kind === 'miss' ? 'the attack misses' : 'it still hits'}.` : o && o.outcome.kind === 'take' ? `${o.note}: take ${o.outcome.amount}.` : plainLine(r.effect);
@@ -67,8 +89,9 @@ export function Defend() {
         </span>
         <div className="react__top">
           <span className="react__name">
+            {/* the name is not a tab stop: Tab from the damage field lands on what can be pressed */}
             {r.term ? (
-              <Term k={r.term} quiet>
+              <Term k={r.term} quiet tab={false}>
                 {r.name}
               </Term>
             ) : (
@@ -81,8 +104,9 @@ export function Defend() {
                 <button type="button" className="src src--hit plate" data-roll={attack.toHit.id} aria-label={`Roll to hit with ${attack.name}, ${signed(attack.toHit.bonus)}`} onClick={(e) => attack.toHit && roll(attack.toHit, e)} {...tip(`roll:${attack.toHit.id}`)}>
                   <b>{signed(attack.toHit.bonus)}</b> to hit
                 </button>
-                <button type="button" className="src plate" onClick={() => act.rollDamage(attack.id)} aria-label={`Roll damage for ${attack.name}`}>
-                  <DamageLine spec={attack.damage} compact />
+                <button type="button" className="src plate" onClick={() => act.rollDamage(attack.id)} aria-label={`Roll damage for ${attack.name}, average ${averageOf(attack.damage, attack.sneak && sa?.applies ? attack.sneak.dice : 0).toFixed(1)}`}>
+                  {/* the same dice the roll adds: Sneak Attack is printed when the row carries it, struck through while it does not apply */}
+                  <DamageLine spec={attack.damage} compact {...(attack.sneak && sa ? { sneak: { dice: attack.sneak.dice, applies: sa.applies } } : {})} />
                 </button>
               </>
             ) : r.sources ? (
@@ -144,13 +168,29 @@ export function Defend() {
                 Take {o.outcome.amount}
               </Btn>
             ) : (
-              <Btn size="sm" tone={territory ?? 'paper'} disabled={spent} onClick={() => act.castReaction(r.id)}>
+              <Btn
+                size="sm"
+                tone={territory ?? 'paper'}
+                disabled={spent}
+                onClick={() => {
+                  act.castReaction(r.id);
+                  useMoment.getState().show({ title: r.name, sub: plainLine(r.effect), territory: territory ?? 'defence', rollSeq: live.lastRoll?.seq ?? null });
+                }}
+              >
                 Use
               </Btn>
             )}
           </span>
         </div>
-        <p className="react__fx">{fx}</p>
+        <p className="react__fx">
+          {fx}
+          {attack && <span className="react__avg">. Average {averageOf(attack.damage, attack.sneak && sa?.applies ? attack.sneak.dice : 0).toFixed(1)}.</span>}
+          {canBest && bestRow?.id === r.id && (
+            <span className="react__best">
+              <Key>⇧Enter</Key>
+            </span>
+          )}
+        </p>
       </li>
     );
   };
@@ -158,12 +198,12 @@ export function Defend() {
   return (
     <section className="defend" aria-label="Off your turn" data-territory="defence" data-verdict={def.verdict ?? 'none'}>
       <header className="defend__head">
-        <span className="lab lab--plate">
-          <TerritoryMark territory="defence" size={12} /> Off your turn
+        <span className="lab lab--plate" data-used={spent || undefined}>
+          <TerritoryMark territory="defence" size={12} /> {spent ? 'Reaction used' : 'Off your turn'}
         </span>
         <label>
           <span className="cap">Attack</span>
-          <input className="field" inputMode="numeric" placeholder="vs AC" data-hotkey="d" value={attackRoll} onChange={(e) => setAttackRoll(e.target.value.replace(/\D/g, '').slice(0, 2))} />
+          <input className="field" inputMode="numeric" placeholder="vs AC" aria-label="The attack roll against you" data-hotkey="d" value={attackRoll} onKeyDown={onFieldKey} onChange={(e) => setAttackRoll(e.target.value.replace(/\D/g, '').slice(0, 2))} />
           <Key>D</Key>
         </label>
         <label>
@@ -174,21 +214,19 @@ export function Defend() {
             placeholder="0"
             value={damage}
             onChange={(e) => setDamage(e.target.value.replace(/\D/g, '').slice(0, 3))}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              e.stopPropagation();
-              takeNone();
-            }}
+            aria-label="The damage of the attack"
+            onKeyDown={onFieldKey}
           />
         </label>
         <span className="defend__verdict" aria-live="polite">
+          {/* one slot, one width: the armor class, or whether the typed roll hits it */}
           {def.verdict ? (
             <Stamp tone={def.verdict === 'hit' ? 'offence' : 'defence'} size="sm">
-              {def.verdict === 'hit' ? `Hits AC ${ac}` : `Misses AC ${ac}`}
+              <span className="sr-only">{def.verdict === 'hit' ? `Hits armor class ${ac}` : `Misses armor class ${ac}`}</span>
+              <span aria-hidden="true">{def.verdict === 'hit' ? 'Hits' : 'Miss'}</span>
             </Stamp>
           ) : (
-            <span className="defend__ac">{live.economy.reaction ? 'Reaction used' : live.resistAll ? 'Resistance' : `AC ${ac}`}</span>
+            <span className="defend__ac">AC {ac}</span>
           )}
         </span>
       </header>
@@ -238,14 +276,16 @@ function RollRow({ spec, name, sub, rank, warn }: { spec: RollSpec; name: string
 /** Senses that have an entry in the rules glossary, by the word the sheet prints. */
 const SENSE_TERM: Record<string, string> = { blindsight: 'blind-fighting', darkvision: 'shadar-kai-race' };
 
-export function Reference() {
-  const { view, live, act } = usePlay();
-  const tip = useTip();
+/**
+ * The reference. `foot` (default) keeps the items at hand and the index of features at its end;
+ * the sheet turns it off where it prints those two under the stage instead (`ReferenceFoot`).
+ */
+export function Reference({ foot = true }: { foot?: boolean }) {
+  const { view } = usePlay();
   const editAbilities = useEditing('abilities');
   const editSkills = useEditing('skills');
   const editProfs = useEditing('proficiencies');
   const v = view.vitals;
-  const items = view.quickItemIds.map((id) => live.items.find((i) => i.id === id)).filter((i) => i !== undefined);
   const facts: [string, string, string?, string?][] = [
     ...v.passives.map((p): [string, string, undefined, string] => [`Passive ${p.label}`, String(p.value), undefined, `card:passive-${p.label.toLowerCase()}`]),
     ['Proficiency bonus', signed(v.proficiencyBonus), undefined, view.terms?.proficiencyBonus],
@@ -347,83 +387,118 @@ export function Reference() {
           <Proficiencies editing={editProfs} />
         </section>
 
-        <section className="ref__sec">
-          <h3 className="lab">
-            Items at hand
-            <button type="button" className="lab__go" onClick={() => act.openPanel('inventory')}>
-              All <Key>I</Key>
-            </button>
-          </h3>
-          <ul className="qis">
-            {items.map((it) => {
-              const heal = it.use?.heal ? rangeOf(it.use.heal) : null;
-              const territory = territoryOf(itemTags(it));
-              return (
-                <li key={it.id} className="qi" data-territory={territory ?? undefined} data-empty={it.qty === 0}>
-                  <button
-                    type="button"
-                    className="qi__main"
-                    onClick={() => {
-                      act.selectItem(it.id);
-                      act.openPanel('inventory');
-                    }}
-                    {...tip(`item:${it.id}`)}
-                  >
-                    <span className="qi__icon">
-                      <ItemMark item={it} size={13} />
-                    </span>
-                    <span className="qi__name">{it.name}</span>
-                    <i className="lead" />
-                    <span className="qi__meta">
-                      <span className="qi__where" data-at={it.where.at}>
-                        {describeWhere(it, live.items)}
-                      </span>
-                      <span className="qi__qty">×{it.qty}</span>
-                    </span>
-                  </button>
-                  {it.use ? (
-                    <Btn
-                      size="sm"
-                      tone={territory ?? 'ink'}
-                      disabled={it.qty === 0}
-                      onPointerEnter={() => heal && it.qty > 0 && act.setPreview({ kind: 'heal', ...heal })}
-                      onPointerLeave={() => heal && act.setPreview(null)}
-                      onClick={() => {
-                        act.setPreview(null);
-                        act.useItem(it.id);
-                      }}
-                    >
-                      {it.use.label}
-                    </Btn>
-                  ) : (
-                    <span className="qi__none" />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
-        <section className="ref__sec">
-          <h3 className="lab">
-            Features
-            <button type="button" className="lab__go" onClick={() => act.openPanel('features')}>
-              All <Key>F</Key>
-            </button>
-          </h3>
-          {/* an index of names in two columns: what each does is on its card (hover or press) and in
-              the Features panel (F); the full list used to make the side column ~1,000 px taller */}
-          <ul className="feats feats--index">
-            {view.features.map((f, i) => (
-              <li key={`${f.id ?? f.name}:${i}`} title={`${f.name} (${f.source}): ${plainLine(f.brief)}`}>
-                {f.term ? <Term k={f.term} quiet>{f.name}</Term> : <b>{f.name}</b>}
-                <small className="feats__src">{f.source}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {foot && (
+          <>
+            <ItemsAtHand />
+            <FeatureIndex />
+          </>
+        )}
       </aside>
     </>
+  );
+}
+
+/** The items he can use from where he stands: a row each, with the key that uses it. */
+function ItemsAtHand() {
+  const { view, live, act } = usePlay();
+  const tip = useTip();
+  const items = view.quickItemIds.map((id) => live.items.find((i) => i.id === id)).filter((i) => i !== undefined);
+  return (
+    <section className="ref__sec">
+      <h3 className="lab">
+        Items at hand
+        <button type="button" className="lab__go" onClick={() => act.openPanel('inventory')}>
+          All <Key>I</Key>
+        </button>
+      </h3>
+      <ul className="qis">
+        {items.map((it) => {
+          const heal = it.use?.heal ? rangeOf(it.use.heal) : null;
+          const territory = territoryOf(itemTags(it));
+          return (
+            <li key={it.id} className="qi" data-territory={territory ?? undefined} data-empty={it.qty === 0}>
+              <button
+                type="button"
+                className="qi__main"
+                onClick={() => {
+                  act.selectItem(it.id);
+                  act.openPanel('inventory');
+                }}
+                {...tip(`item:${it.id}`)}
+              >
+                <span className="qi__icon">
+                  <ItemMark item={it} size={13} />
+                </span>
+                <span className="qi__name">{it.name}</span>
+                <i className="lead" />
+                <span className="qi__meta">
+                  <span className="qi__where" data-at={it.where.at}>
+                    {describeWhere(it, live.items)}
+                  </span>
+                  <span className="qi__qty">×{it.qty}</span>
+                </span>
+              </button>
+              {it.use ? (
+                <Btn
+                  size="sm"
+                  tone={territory ?? 'ink'}
+                  disabled={it.qty === 0}
+                  onPointerEnter={() => heal && it.qty > 0 && act.setPreview({ kind: 'heal', ...heal })}
+                  onPointerLeave={() => heal && act.setPreview(null)}
+                  onClick={() => {
+                    act.setPreview(null);
+                    act.useItem(it.id);
+                  }}
+                >
+                  {it.use.label}
+                </Btn>
+              ) : (
+                <span className="qi__none" />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** The features as an index of names: what each does is on its card and in the Features panel. */
+function FeatureIndex() {
+  const { view, act } = usePlay();
+  return (
+    <section className="ref__sec">
+      <h3 className="lab">
+        Features
+        <button type="button" className="lab__go" onClick={() => act.openPanel('features')}>
+          All <Key>F</Key>
+        </button>
+      </h3>
+      {/* an index of names in two columns: what each does is on its card (hover or press) and in
+          the Features panel (F); the full list used to make the side column ~1,000 px taller */}
+      <ul className="feats feats--index">
+        {view.features.map((f, i) => (
+          <li key={`${f.id ?? f.name}:${i}`} title={`${f.name} (${f.source}): ${plainLine(f.brief)}`}>
+            {f.term ? <Term k={f.term} quiet>{f.name}</Term> : <b>{f.name}</b>}
+            <small className="feats__src">{f.source}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The items at hand and the index of features as a foot under the stage. The sheet prints it there
+ * in the bands where the bonus action cards and the pools stand in the side column (Sheet.tsx), so
+ * the two columns stay about as long as each other.
+ */
+export function ReferenceFoot() {
+  return (
+    <aside className="ref ref--foot" aria-label="Items at hand and features">
+      <ItemsAtHand />
+      <FeatureIndex />
+    </aside>
   );
 }
 

@@ -69,6 +69,21 @@ describe('loading', () => {
     expect(get().character.vitals.hp).toBe(12);
   });
 
+  it('mends a save with one bad field: keeps the game, resets the field, says which', () => {
+    const mine = makeDefaultCharacter();
+    mine.vitals.hp = 12;
+    const raw = JSON.parse(JSON.stringify(mine)) as Record<string, unknown> & { abilities: Record<string, unknown> };
+    raw.abilities.STR = 'banana';
+    const text = JSON.stringify(raw);
+    const storage = memoryStorage({ [STORAGE_KEY]: text });
+    const res = loadCharacter(storage);
+    expect(res.origin).toBe('saved');
+    expect(res.character.vitals.hp).toBe(12);
+    expect(res.character.abilities.STR).toBe(makeDefaultCharacter().abilities.STR);
+    expect(res.problems[0]).toMatch(/abilities\.STR was "banana"/);
+    expect(storage.data[REJECTED_KEY]).toBe(text);
+  });
+
   it('keeps a copy of a save it cannot read and says so', () => {
     const storage = memoryStorage({ [STORAGE_KEY]: '{"schemaVersion":3,"items":"nope"}' });
     const res = loadCharacter(storage);

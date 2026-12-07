@@ -13,7 +13,7 @@ import type { PoolView } from '../../../engine/panels';
 import { skillKeyFromName } from '../../../model/catalog/rules';
 import type { HitDieSize, ResourcePool } from '../../../model/types';
 import { useSheet } from '../../../store/store';
-import { AddButton, DeleteButton, NumberField, POOL_FIELDS, RECHARGE_OPTIONS, RankToggle, RecordForm, SelectField, TextField, UndoStrip, emitEditEvent, type Rank } from '../../edit';
+import { AddButton, DeleteButton, NumberField, POOL_FIELDS, RECHARGE_OPTIONS, TERRITORY_OPTIONS, RankToggle, RecordForm, SelectField, TextField, UndoStrip, emitEditEvent, type Rank } from '../../edit';
 import { usePlay } from '../../view/PlayContext';
 import { signed } from '../../view/format';
 import { WarnMark, useRuleWarnings } from '../widgets/RuleWarnings';
@@ -186,6 +186,8 @@ const slug = (name: string): string =>
 const HIT_DICE: HitDieSize[] = ['d6', 'd8', 'd10'];
 
 /** The kit's recharge options with labels short enough for one line of the rail (a short-rest pool also comes back on a long rest). */
+/** The territory a pool prints in, in words short enough for one line of the rail ('' = by what its owner does). */
+const TERRITORY_SHORT = TERRITORY_OPTIONS.map((o) => ({ ...o, label: o.value === '' ? 'Ink: auto' : o.label.replace(/ \(.*\)$/, '') }));
 const RECHARGE_SHORT = RECHARGE_OPTIONS.map((o) => ({ ...o, label: o.value === 'short' ? 'Short rest' : o.value === 'dusk' ? 'Sunset' : o.label }));
 
 /**
@@ -234,6 +236,14 @@ export function PoolsEdit() {
               onCommit={(v) => act.command('update:resources', { id: p.id, patch: { max: v ?? 0 } })}
             />
             <SelectField size="sm" variant="list" name={`${p.name} recharges`} value={p.recharge} options={RECHARGE_SHORT} onCommit={(recharge) => act.command('update:resources', { id: p.id, patch: { recharge, legacyRest: LEGACY_REST[recharge as ResourcePool['recharge']] } })} />
+            <SelectField
+              size="sm"
+              variant="list"
+              name={`${p.name} prints in`}
+              value={character.resources.find((r) => r.id === p.id)?.territory ?? ''}
+              options={TERRITORY_SHORT}
+              onCommit={(territory) => act.command('update:resources', { id: p.id, patch: { territory: territory || null } })}
+            />
             <WarnMark match={p.id} />
             <DeleteButton size="sm" label={`Delete pool ${p.name}`} onClick={() => remove(p)} />
             {p.maxRule === 'pb' && <small className="pooled__rule">The maximum follows the proficiency bonus. A number typed here replaces it.</small>}
@@ -247,8 +257,9 @@ export function PoolsEdit() {
             title="New pool"
             recordType="pool"
             commitLabel="Add pool"
-            fields={POOL_FIELDS}
-            value={{ name: '', recharge: 'long', max: 1, cur: 1, die: null } as Record<string, unknown>}
+            // "Left now" follows the maximum until he types a number of its own
+            fields={POOL_FIELDS.map((f) => (f.key === 'cur' ? { ...f, nullable: true, placeholder: 'Full', hint: 'Empty: as many as the maximum' } : f))}
+            value={{ name: '', recharge: 'long', max: 1, cur: null, die: null, territory: '' } as Record<string, unknown>}
             onCancel={() => setAdding(false)}
             onCommit={(d) => {
               const name = String(d.name ?? '').trim();
@@ -266,6 +277,7 @@ export function PoolsEdit() {
                 ck: null,
                 origin: 'homebrew',
                 ...(typeof d.die === 'number' ? { die: d.die } : {}),
+                ...(typeof d.territory === 'string' && d.territory ? { territory: d.territory as NonNullable<ResourcePool['territory']> } : {}),
               };
               act.command('add:resources', { value });
               setAdding(false);

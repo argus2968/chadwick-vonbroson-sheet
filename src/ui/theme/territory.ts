@@ -97,6 +97,22 @@ export const BEHAVIOUR_EFFECTS: Readonly<Record<string, readonly EffectTag[]>> =
   'reliable-talent': ['reroll'],
   'action-surge': ['extra-action'],
   alert: ['initiative'],
+  // what a consumable does while it lasts (the keys of its timed effect, its state, its behaviour)
+  antitoxin: ['save-bonus'],
+  'oil-of-slipperiness': ['ward'],
+  'oil-fom': ['ward'],
+};
+
+/**
+ * Spells whose school does not say what casting them is for: restoration is abjuration by school
+ * and healing by what it does. Keyed by the spell's id (a 5e spell, whoever has it).
+ */
+export const SPELL_EFFECTS: Readonly<Record<string, readonly EffectTag[]>> = {
+  'lesser-restoration': ['restoration'],
+  'greater-restoration': ['restoration'],
+  'cure-wounds': ['healing'],
+  'healing-word': ['healing'],
+  'false-life': ['temp-hp'],
 };
 
 /** Damage that is mind or raw magic: an attack that deals it first is arcane. */
@@ -165,7 +181,27 @@ export function territoryOf(tags: TerritoryTags, fallback: Territory | null = nu
 export interface EffectLike {
   type: string;
   key?: string;
-  use?: { kind: string };
+  use?: { kind: string; effect?: string; state?: string };
+  spell?: string;
+}
+
+/**
+ * What using an item does, as effect tags, for a thing that is used up or cast from (a potion, an
+ * oil, a tattoo, a scroll): the named effect of its consumable, and the spell it casts when the
+ * spell's school does not say (restoration). Only what the two tables list; anything else adds
+ * nothing and the item keeps the territory of its kind. The adapter puts the answer on the item's
+ * view record as `tags`.
+ */
+export function tagsOfUse(effects: readonly EffectLike[]): string[] {
+  const used = effects.some((e) => e.type === 'consumable' || e.type === 'cast');
+  if (!used) return [];
+  const out: string[] = [];
+  for (const e of effects) {
+    if (e.type === 'cast' && e.spell) out.push(...(SPELL_EFFECTS[e.spell] ?? []));
+    else if (e.type === 'consumable') out.push(...(BEHAVIOUR_EFFECTS[e.use?.effect ?? ''] ?? []), ...(BEHAVIOUR_EFFECTS[e.use?.state ?? ''] ?? []));
+    else if (e.type === 'special' && e.key && e.key !== 'death-ward') out.push(...(BEHAVIOUR_EFFECTS[e.key] ?? []));
+  }
+  return [...new Set(out)];
 }
 
 /** Effect tags and behaviour keys of a model record's effects, in the record's order. */

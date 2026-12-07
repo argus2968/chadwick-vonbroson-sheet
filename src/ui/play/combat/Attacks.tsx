@@ -10,6 +10,7 @@
  * and the row rolls the damage. A weapon with more than one way of attacking (melee, thrown) is one
  * row with a switch.
  */
+import { useState } from 'react';
 import { AttacksEdit } from '../editing/AttacksEdit';
 import { usePlay } from '../../view/PlayContext';
 import type { AttackView, DamageType } from '../../view/types';
@@ -125,7 +126,7 @@ function AttackRow({ group, index, leadSignature }: { group: AttackGroup; index:
               ))}
               {hotkey && (
                 <span className="modes__k" aria-hidden="true">
-                  <Key>⇧{hotkey}</Key>
+                  <Key>Shift {hotkey}</Key>
                 </span>
               )}
             </span>
@@ -195,15 +196,31 @@ function AttackRow({ group, index, leadSignature }: { group: AttackGroup; index:
   );
 }
 
+/** A list longer than this shows its first rows and a key for the rest, so the cards and pools under it stay near the first screen. */
+const ROWS_SHOWN = 8;
+
 /** The attack rows of the stage. */
 export function Attacks() {
   const rows = useStageRows();
+  const { live } = usePlay();
   const { signature } = useLeadOutlook();
+  const [all, setAll] = useState(false);
+  // the row whose roll is on the strip is always shown, wherever it is in the list
+  const last = live.lastRoll;
+  const onId = last?.kind === 'd20' ? last.spec.attack?.id : last?.attackId;
+  const long = rows.length > ROWS_SHOWN + 1;
+  const shown = !long || all ? rows : rows.filter((r, i) => i < ROWS_SHOWN || r.id === onId);
+  const more = rows.length - shown.length;
   return (
     <>
       <ul className="atks" aria-label="Attacks">
-        {rows.map((r, i) => (r.group ? <AttackRow key={r.group.key} group={r.group} index={i} leadSignature={signature} /> : null))}
+        {shown.map((r) => (r.group ? <AttackRow key={r.group.key} group={r.group} index={rows.indexOf(r)} leadSignature={signature} /> : null))}
       </ul>
+      {long && (
+        <button type="button" className="atks__more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show the first ' + ROWS_SHOWN : more + ' more attack' + (more === 1 ? '' : 's') + ' (their keys still roll them)'}
+        </button>
+      )}
       <AttacksEdit />
     </>
   );

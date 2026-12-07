@@ -62,13 +62,13 @@ export type { LegacyDomView, LegacyRollMod, LegacyRollMods } from './legacyView'
 // panels: rule warnings, rulings and house rules, the level plan, the play guide
 export { ABILITY_SCORE_CAP, introducedWarnings, ruleWarnings } from './warnings';
 export type { RuleWarningEntry, WarningSeverity } from './warnings';
-export { RULING_INFO, listHouseRules, listRulings } from './rulingsCatalog';
-export type { HouseRuleId, HouseRuleView, ReviewVerdict, RulingInfo, RulingView } from './rulingsCatalog';
-export { levelRoadmap, previewLevel } from './levels';
-export type { Change, LevelPreview, LevelRow } from './levels';
+export { DATA_FIXES, RULING_INFO, listDataFixes, listHouseRules, listRulings } from './rulingsCatalog';
+export type { DataFixId, DataFixView, HouseRuleId, HouseRuleView, ReviewVerdict, RulingInfo, RulingView } from './rulingsCatalog';
+export { levelLadder, levelRoadmap, previewLevel } from './levels';
+export type { Change, LadderRung, LevelPreview, LevelRow } from './levels';
 export { previewCommand } from './preview';
 export type { CommandPreview } from './preview';
 export { evaluateExpression, playbookValues, playbookView, renderPlaybookText, unresolvedPlaceholders } from './playbook';
 export type { PlaybookCardView, PlaybookValues, PlaybookView } from './playbook';
-export { FEATURE_GROUPS, campaignView, featureGroups, poolViews } from './panels';
+export { FEATURE_GROUPS, campaignLabel, campaignView, featureGroups, poolViews, trackerOf } from './panels';
 export type { CampaignView, FeatureGroup, PoolView } from './panels';

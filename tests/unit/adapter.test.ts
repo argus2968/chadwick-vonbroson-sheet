@@ -117,7 +117,8 @@ describe('the view comes from the Character in the store', () => {
     const m = c().view.mount!;
     expect([m.name, m.hpMax, m.ac, m.acWithShield]).toEqual(['Pegasus Steed', 59, 12, 17]);
     expect(m.attack.toHit.bonus).toBe(6);
-    expect(m.saves.map((s) => s.ability)).toEqual(['DEX', 'WIS', 'CHA']);
+    // all six: the stated saves, the rest from the MM p. 250 scores
+    expect(m.saves.map((s) => s.ability)).toEqual(['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']);
   });
 
   it('renders any character: other level, no features, no mount items, a custom attack', () => {

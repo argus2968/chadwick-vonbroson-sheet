@@ -582,8 +582,14 @@
 .hp[data-preview='harm'] .hp__note b {
   background: var(--offence-hot);
 }
+/* one line in the 216 px hit point column of the standard band: the condensed sans, not the mono
+   (which is 28 px too wide for it and dropped "heals" onto a line of its own) */
 .hp__hint {
   color: var(--cream-3);
+  font-family: var(--font-d);
+  font-size: 11.5px;
+  font-stretch: 82%;
+  letter-spacing: 0.02em;
 }
 .hp__scale {
   margin-top: 6px;
@@ -2067,5 +2073,218 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
+  }
+}
+
+/* ===================================================================  play fixes (proof round) */
+
+/* ---- a moment on the disc: what happened that was not a roll (a spell cast, a teleport, a rest, a
+   level, getting back up), in a few words set as large as the disc takes, in the ink of what it was */
+.sun__body--moment {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  row-gap: 12px;
+  padding: 26px 34px 70px 4px;
+  text-align: center;
+}
+.sun__word {
+  max-width: 262px;
+  font: 900 96px/0.86 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: normal;
+  text-shadow: 5px 4px 0 var(--cast);
+  animation: slam 180ms steps(3, end) both;
+}
+.sun__kind.sun__kind--moment {
+  position: static;
+  max-width: 236px;
+  font-size: max(12px, var(--sun-small, 11px));
+  font-weight: 700;
+  line-height: 1.2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sun__word {
+    animation: none;
+  }
+}
+/* at 0 hit points the rows of the stage step back: the death save is the one thing to do (they still roll) */
+.sheet[data-zero='true'] :is(.atks, .scene__cols) {
+  opacity: 0.5;
+  filter: saturate(0.35);
+  transition: opacity 120ms steps(2, end);
+}
+.sheet[data-zero='true'] :is(.atks, .scene__cols):is(:hover, :focus-within) {
+  opacity: 1;
+  filter: none;
+}
+
+/* ---- the foot of the side mast: the count of rule warnings in its own reserved place, then the
+   saved note. The count takes the note's place when it shows, so the row keeps one height */
+.mast--side .mast__foot {
+  grid-area: saved;
+  align-self: center;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.mast__foot:has(.tool--warn) .mast__saved {
+  display: none;
+}
+/* a character with no once-a-turn rider: the token's room stays, so the turn block keeps its shape */
+.econ--none {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---- hit points at 0: the numeral keeps its room (hidden), the death saves are laid over it and
+   over the ticket beside it; the mast keeps its height, so nothing below moves */
+.hp__body {
+  position: relative;
+}
+.hp__body[data-down] .hp__rest {
+  visibility: hidden;
+  pointer-events: none;
+}
+.hp__ds {
+  position: absolute;
+  z-index: 26;
+  /* it stands on the lower edge of the numeral's room and never reaches down over the amount and
+     Heal under it; a plate with more to say (a ruling's note) grows upward instead */
+  right: 0;
+  bottom: 0;
+  left: calc(-1 * var(--ds-over, 0px));
+  min-height: 100%;
+  display: grid;
+}
+/* with no ticket beside it (a narrow column) the plate stands in the flow and takes the room it needs */
+.hp__ds[data-wide='false'] {
+  position: static;
+}
+.hp__body[data-down]:has(.hp__ds[data-wide='false']) .hp__rest {
+  display: none;
+}
+/* the hint keeps to its own two rows whatever it says, so a preview never changes the block's height */
+.hp__note {
+  height: 26px;
+  align-content: start;
+  overflow: visible;
+}
+
+/* ---- the concentration save prompt: one row, in the concentration bar's own place and height */
+.hp__save:has(.concsave) {
+  flex-wrap: nowrap;
+}
+.concsave {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  height: 24px;
+  animation: stamp 130ms steps(3, end);
+}
+.concsave__what {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  background: var(--t, var(--arcane));
+  color: var(--on-t, var(--on-arcane));
+  font: 800 11px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.concsave__what b {
+  flex: none;
+  color: inherit;
+  font-weight: 900;
+}
+.concsave__k {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+  font-stretch: 76%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 3px 0 var(--edge, var(--ink-3));
+  transform: translateY(-2px);
+  transition: transform 70ms var(--ease);
+}
+.concsave__k:hover {
+  transform: translateY(-3px);
+}
+.concsave__k:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.concsave__k--roll {
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
+/* ---- edit mode keeps the mast's height: the editors of speed and of the maximum are laid over
+   lines of their own block instead of adding rows (the attack list under the mast does not move) */
+.ticket__move {
+  position: relative;
+}
+.ticket__move > .ticket__edit {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--ticket-size, 64px) + 6px);
+  right: 4px;
+  bottom: 3px;
+  width: auto;
+  margin: 0;
+}
+.hp__body > .hpmax {
+  position: absolute;
+  z-index: 27;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+}
+
+/* ---- the concentration bar is one line at every width and in every theme (it wrapped in the
+   narrow hit point column and in the serif theme, and the stage under it moved when it did) */
+.conc__btn .conc__say {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.conc__pre,
+.conc__short {
+  font-style: normal;
+}
+.conc__short {
+  display: none;
+}
+@container sheet (max-width: 1179px) {
+  .conc[data-on='true'] .conc__pre {
+    display: none;
+  }
+  .conc__pre--long {
+    display: none;
+  }
+  .conc__short {
+    display: inline;
   }
 }

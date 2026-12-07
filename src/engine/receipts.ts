@@ -65,7 +65,7 @@ export function rollStatus(character: Character, rulings: Rulings = rulingsOf(ch
   ];
   if (c.vitals.exhaustion) parts.push(`Exh ${c.vitals.exhaustion}`);
   if (d.ring) parts.push(`${SPELL_STORE_LABEL} ${d.ring.levelsStored}/${d.ring.capacity}`);
-  for (const pool of c.resources) if (slotLevelOfPool(pool.id) != null) parts.push(poolText(d, pool));
+  for (const pool of c.resources) if (slotLevelOfPool(pool) != null) parts.push(poolText(d, pool));
   return `[${parts.join(' · ')}]`;
 }
 
@@ -146,7 +146,7 @@ export function stateSnapshot(character: Character, rulings: Rulings = rulingsOf
   if (d.ring) pools.push(`${SPELL_STORE_LABEL} ${d.ring.levelsStored}/${d.ring.capacity}`);
   for (const { legacyKey } of DM_POOLS) for (const pool of c.resources) if (pool.legacyKey === legacyKey) pools.push(poolText(d, pool));
   for (const pool of c.resources) {
-    if (slotLevelOfPool(pool.id) != null && !DM_POOLS.some((p) => p.legacyKey === pool.legacyKey)) pools.push(poolText(d, pool));
+    if (slotLevelOfPool(pool) != null && !DM_POOLS.some((p) => p.legacyKey === pool.legacyKey)) pools.push(poolText(d, pool));
   }
 
   const segments = [

@@ -6,7 +6,9 @@
  * appends the log line. Rules commands (damage, rests, casting, new turn, level-up) are built
  * with the same `defineCommand` in the engine stage; see RulesCommands in src/engine/types.ts.
  */
+import { current, isDraft } from 'immer';
 import type { Draft } from 'immer';
+import { characterSchema } from '../model/schema';
 import { proficiencyBonus } from '../model/catalog/rules';
 import { isInContainer, isSlot, itemById, locationLabel, sameLoc } from '../model/inventory';
 import type {
@@ -17,6 +19,7 @@ import type {
   ItemLoc,
   JournalEntry,
   LogKind,
+  Mount,
   Place,
   PlaybookCard,
   ResourcePool,
@@ -311,7 +314,15 @@ function listCommands<T extends { id: string; name: string }>(key: 'features' | 
   return recordListCommands<T>(key, label, (c) => c[key] as unknown as T[]);
 }
 
-const featureCommands = listCommands<Feature>('features', 'feature');
+/** Removing a feature also removes the pools it owns (Lucky's points go with the Lucky feat), in the same undo step. */
+const featureCommands = recordListCommands<Feature>('features', 'feature', (c) => c.features as Feature[], undefined, (c, feature) => {
+  const owned = c.resources.filter((r) => r.owner?.kind === 'feature' && r.owner.id === feature.id);
+  if (!owned.length) return '';
+  const gone = new Set(owned.map((r) => r.id));
+  c.resources = c.resources.filter((r) => !gone.has(r.id));
+  for (const owner of [...c.features, ...c.items]) owner.effects = owner.effects.filter((e) => !(e.type === 'resource' && gone.has(e.pool)));
+  return ` Its ${owned.length === 1 ? 'pool' : 'pools'} went with it: ${owned.map((r) => r.name).join(', ')}.`;
+});
 export const addFeature = featureCommands.add;
 export const updateFeature = featureCommands.update;
 export const removeFeature = featureCommands.remove;
@@ -405,7 +416,7 @@ export interface SetFieldArgs {
   text?: string;
 }
 
-const PROTECTED_ROOTS = new Set(['schemaVersion', 'log', 'items', 'features', 'spells', 'attacks', 'resources', 'places', 'playbook']);
+const PROTECTED_ROOTS = new Set(['schemaVersion', 'log', 'items', 'features', 'spells', 'attacks', 'resources', 'places', 'playbook', 'mount', 'classes', 'progression']);
 
 /**
  * Sets one plain field by path. For text boxes, toggles and numbers that carry no rules.
@@ -423,5 +434,41 @@ export const setField = defineCommand<SetFieldArgs>('setField', 'edit', (c, { pa
   const last = path[path.length - 1]!;
   if (JSON.stringify(node[last]) === JSON.stringify(value)) return;
   node[last] = value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  // The value carries no schema of its own, so the whole Character is checked: a value of the
+  // wrong shape is refused here instead of being saved and losing the game at the next load.
+  const check = characterSchema.safeParse(isDraft(c) ? current(c) : c);
+  if (!check.success) {
+    const issue = check.error.issues[0];
+    throw new CommandError(`${path.join('.')}: ${issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : 'not valid'}. Nothing changed.`);
+  }
   return text ?? `Edited ${path.join('.')}.`;
+});
+
+// --- the mount or companion -------------------------------------------------------------------
+
+/** Gives the character a mount (or replaces the one he has). */
+export const addMount = defineCommand<{ mount: Mount }>('addMount', 'edit', (c, { mount }) => {
+  const had = c.mount?.name ?? null;
+  c.mount = JSON.parse(JSON.stringify(mount)) as Draft<Mount>;
+  return had ? `Mount: ${had} replaced by ${mount.name}.` : `Mount added: ${mount.name}.`;
+});
+
+/** Changes fields of the mount (not its id). */
+export const updateMount = defineCommand<{ patch: Partial<Omit<Mount, 'id'>> }>('updateMount', 'edit', (c, { patch }) => {
+  if (!c.mount) throw new CommandError('There is no mount on the sheet (addMount adds one).');
+  const before = JSON.stringify(c.mount);
+  Object.assign(c.mount, JSON.parse(JSON.stringify(patch)));
+  if (c.mount.hp > c.mount.maxHp) c.mount.hp = c.mount.maxHp;
+  if (JSON.stringify(c.mount) === before) return;
+  return `${c.mount.name}: edited.`;
+});
+
+/** Removes the mount: he gets off it first, and nothing on the sheet points at it any more. */
+export const removeMount = defineCommand('removeMount', 'edit', (c) => {
+  if (!c.mount) return;
+  const name = c.mount.name;
+  c.mount = null;
+  if (c.movement.mode === 'mount') c.movement.mode = 'foot';
+  c.combat.selfStates = c.combat.selfStates.filter((s) => s !== 'mounted');
+  return `Mount removed: ${name}.`;
 });

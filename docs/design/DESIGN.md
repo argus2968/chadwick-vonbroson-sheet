@@ -2,7 +2,7 @@
 
 Built in `src/ui/**` and `src/styles/**`, driven by the view model and the controller, so it serves
 any 5e character. Paper is the default theme; Dark is a nocturne print tuned ink by ink; Grimoire
-has first-pass values (section 2, `docs/design/COLOR.md`). Frames:
+is the same sheet printed as a rulebook (section 11). Frames:
 `node scripts/shots.mjs` writes the Milestone 3 layout frames to `docs/design/shots/m3/layout/`;
 `node scripts/shots-colour.mjs` writes the colour frames (every theme, every state) to
 `docs/design/shots/m3/colour/`;
@@ -172,8 +172,29 @@ The sheet is laid out, never scaled. Code: `src/styles/layout.css` (the grid and
   | --- | --- | --- |
   | one column | up to 820 | play order: name, hit points, armor class and turn, outcome, attacks, reactions, states, bonus actions, pools, DM line, reference; panel tabs become a bar fixed to the bottom; every control 44 px or more |
   | compact | 821 to 1179 | side column 290 to 370 px, its mast stacked (armor class over this turn); attack columns narrower; the rail's two groups stacked; reference in one column |
-  | standard | 1180 to 1699 | the Milestone 2 composition |
-  | wide | 1700 and up | the side column holds the reference in two columns; damage plates wider |
+  | standard | 1180 to 1699 | the Milestone 2 composition, with the turn beside the attacks (below) |
+  | wide | 1700 and up | the side column holds the reference in two columns; damage plates wider; from 2200 the stage has a second column of its own for the cards, the pools and the rail |
+
+- **The turn on one screen (1180 to 2199).** In the standard and wide bands `Sheet.tsx` prints the
+  bonus action cards and the pools in the side column: this turn's tokens, the cards, the
+  reactions, the pools, then the mount and the reference. With the attacks beside them the three
+  kinds of move of a turn and what pays for them are on the first screen at 1280 x 1300, and the
+  situation rail stands directly under the rows (it ends at y 1293 in Paper, 1287 in Grimoire).
+  The items at hand and the index of features move under the stage (`.ref--foot`: items two to a
+  line, features in three columns), so the two columns end within about 60 px of each other. The
+  placement is in React (one copy of each part, in the column it belongs to), decided by the
+  sheet's own width, which a `ResizeObserver` measures before paint; `.sheet` carries
+  `data-turn='beside'` and the rules are at the foot of `layout.css`. Below 1180 the side column
+  is too narrow for cards; from 2200 the stage keeps them in its own second column.
+- **The mark tile of an attack.** A plain weapon attack (territory offence, which every attack is)
+  prints its damage mark in the offence ink on the stock, inside a keyline; the tile floods with
+  the ink when the row is pointed at, focused or rolled, as the to-hit key beside it does. An
+  attack in another territory (Mind Sliver, arcane) keeps a solid tile and stands out of the
+  column. Six solid tiles under the sun were one wall of one ink (`territory.css`).
+- **The footnote mark.** The header of a row is a level of its own above the row's press target
+  and lets presses through; only the mark and a weapon's mode switch take the pointer, and the
+  mark carries a 7 px pad. `node scripts/checks/fn-approach.mjs` walks the pointer onto every mark
+  in 24 steps from four sides (a one-jump hover hid that the mark could not be reached).
 
 - **Graphic anchors** are sized from the layout. `--k` is the sun's scale (430 px across at 1; 0.56
   to 1.1 by band) and `--u` one sun pixel. The sun, its dot shadow, the verdict stamp and the quiet
@@ -205,4 +226,74 @@ The sheet is laid out, never scaled. Code: `src/styles/layout.css` (the grid and
   820 x 1180 and 390 x 844, a stress view (`?stress` on the dev server: three extra attacks, two
   extra pools, a longer feature list, one more class), dark, a roll, and panels; it fails on sideways
   page scroll, text wider than its box, text under 11 px, small text under 4.5:1 against the fill
-  under it, and controls under 44 px at 820 and narrower.
+  under it, and controls under 44 px at 820 and narrower. The contrast pass runs on the page
+  stretched to its whole height and on every panel in Paper, Dark and Grimoire; it prints how many
+  text boxes it measured and fails a frame that measured none (the tooltip and effects layers
+  cover the window and used to hide every box from the probe, so the pass had measured nothing).
+
+## 11. Grimoire (Milestone 3)
+
+Charlie, 2026-12-06: "Illuminated warm aged vellum, deep dragon-crimson, forest emerald, arcane
+amethyst, burnished antique brass/gold accents, classic display-serif headers (bundled offline),
+and engraved rule framing: zero cheesy AI slop, genuine high-craft tabletop book feel."
+
+The same sheet, the same information and controls in the same places as Paper and Dark; the
+material changes. The model is a well-made hardback rulebook: the stat block, the sidebar, the
+heraldic plate. Code: the `grimoire` block and the Grimoire material tokens at the foot of
+`src/styles/tokens.css`, `src/styles/theme-grimoire.css` (layered, last; every rule inside
+`:where(:root[data-theme='grimoire'])`, so a state rule elsewhere still wins as it does in the other
+themes), `src/styles/theme-grimoire-panels.css` (unlayered, for the surfaces whose own stylesheets
+are unlayered: Spells, Features, play guide, widgets, slips; plus Campaign and Levels), the fonts in
+`src/styles/fonts.css`, the ornaments in `src/assets/grimoire/`. Frames:
+`node scripts/shots-grimoire.mjs` (every state at 1280, 960 and 390 into
+`docs/design/shots/m3/grimoire/`; `--theme=paper --out=<dir>` for the same frames in Paper;
+`--boxes` lists every box the theme moves against Paper).
+
+| Element | Paper | Grimoire |
+| --- | --- | --- |
+| Stock | warm cream | aged vellum: a drawn tile of mottling and fibre (`vellum.webp`, 12.6 KB, `scripts/design/grimoire-vellum.mjs`), veiled with the stock colour and toned toward the page's edges |
+| Type | Archivo throughout, Plex Mono for values | EB Garamond (small capitals, lining tabular figures) for the name, every numeral, heads, notes and values; Archivo kept for the dense rows and the control labels |
+| Mast | charcoal slab cut on the bolt | a band of dark book cloth (a fine weave mask), cut square, a gilt fillet under its edge and an engraved gilt rule inside it |
+| Sun | vermilion disc, dot shadow | a medallion: brass ring between two engraved lines, a graduated limb (a tick every 6 degrees, heavier every 30), a gilt-diapered field in the ink of what was rolled, an engraved (hatched) shadow |
+| Plates | parallelograms, halftone | cut square, an engraved gilt rule inside the edge, each territory hatched as heraldry hatches its tincture (Petra Sancta): crimson vertical lines, blue horizontal, green from the upper left, purple from the upper right, brass in points |
+| Second plate | cobalt, out of register | gold leaf: `--plate-1` gilt, `--plate-2` the gilt's shaded side (the name's stamping, the lower fillet, the shield's bevel) |
+| Section heads | heavy caps on a thick rule | small capitals after a printer's ornament (four lozenges), a thick rule over a gilt hairline |
+| Cards | heavy black box, coloured offset | framed as a book frames a sidebar: a fine ink rule, a gap of stock, a gilt hairline, a gilt lozenge at each corner, a hard offset in the territory's ink (cards) or gilt (rule cards; the dark cloth when pinned) |
+| Panel heads | parallelogram flag | a square rubric in the territory's ink with an engraved gilt rule inside it |
+| Effects | vermilion, ochre, cobalt | crimson cut with gold leaf: the layer's key plate is the lit crimson, the spot burnished gilt, the second spot the deep crimson; healing keeps emerald |
+
+Inks (all measured by `node scripts/design/territory-check.mjs grimoire`; small type 4.5:1 or
+better on every ground, solids distinct for normal vision and the three dichromacies):
+
+| Territory | Solid | Ink on vellum | Hot on cloth | Lit on cloth |
+| --- | --- | --- | --- | --- |
+| offence (dragon crimson) | #84161c | #7b1419 | #ef7568 | #bf2f33 |
+| defence (lapis) | #1b3570 | #1b3570 | #8fa9e8 | #3565c4 |
+| tempo (burnished brass) | #b98d2e | #6c4f0e | #d6a840 | #c99b33 |
+| heal (forest emerald) | #17694a | #135a3f | #58c48a | #23744a |
+| arcane (amethyst) | #7a3fa6 | #6b3394 | #c4a4ee | #8549c0 |
+
+Why these choices:
+
+- **EB Garamond** (Georg Duffner and Octavio Pardo, after Garamont's roman in the 1592
+  Egenolff-Berner specimen): a book face with true small capitals, so a head can be set the way a
+  printer sets one instead of in shouted capitals, and with lining tabular figures, so every number
+  on the sheet is as fast to read as Paper's (`font-variant-numeric: lining-nums tabular-nums` is
+  set on the whole theme; Garamond's default figures are old-style and would not line up in a
+  column). One variable file, 400 to 800, latin subset, bundled. `EB Garamond Text` is the same
+  file at `size-adjust: 116%` for the places Paper sets 11 px monospace values: Garamond's
+  x-height is small. The dense rows (skills, saves, the reference) and the control labels keep
+  Archivo: rulebooks set their tables and stat details in a sans for the same reason, and the
+  controls stay chunky and obviously pressable.
+- **Engraving instead of halftone.** Paper's print physics is the comic press; the book's is the
+  engraver's burin. So screens are hatching, rules are fine and doubled, shading is cross-hatched,
+  and colour coding gains a second signal from heraldry (each territory has its own hatching
+  direction as well as its own ink and mark).
+- **No slop.** No scorched or torn edges, no glow, no faux leather or stitching, no gradients on
+  the gilt, no novelty face. Gold is a flat brass ink with a darker shaded side, as gold is printed.
+
+States: every state rule (advantage armed, a spent card, the stage at night, low hit points)
+prints in the Grimoire inks through the same tokens. The theme moves no control between zones;
+text set in a different face wraps differently, so heights shift by up to a line (at 1280 the
+mast is 8 px shorter and what is below moves up by that much; `--boxes` lists every difference).
+

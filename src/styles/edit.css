@@ -13,22 +13,22 @@
 .ek-btn,
 .ek-rankmark,
 .ek-toggle {
-  --ek-ink: var(--ink, #191715);
-  --ek-ink-2: var(--ink-2, #463f36);
-  --ek-ink-3: var(--ink-3, #5c5346);
-  --ek-paper: var(--paper, #efe5cf);
-  --ek-paper-2: var(--paper-2, #e2d4b5);
-  --ek-paper-3: var(--paper-3, #cfbf9c);
-  --ek-slab: var(--slab, #191715);
-  --ek-slab-2: var(--slab-2, #25211d);
-  --ek-cream: var(--cream, #f7efdc);
-  --ek-cream-2: var(--cream-2, #cfc4ac);
-  --ek-signal: var(--signal, var(--ochre, #e6a516));
-  --ek-on-signal: var(--on-signal, var(--on-ochre, #191715));
-  --ek-signal-ink: var(--signal-ink, var(--ochre-ink, #8a5c00));
-  --ek-danger: var(--danger, var(--vermilion, #c43614));
-  --ek-danger-ink: var(--danger-ink, var(--verm-ink, #a52b0d));
-  --ek-danger-hot: var(--danger-hot, var(--verm-hot, #e8502a));
+  --ek-ink: var(--ink);
+  --ek-ink-2: var(--ink-2);
+  --ek-ink-3: var(--ink-3);
+  --ek-paper: var(--paper);
+  --ek-paper-2: var(--paper-2);
+  --ek-paper-3: var(--paper-3);
+  --ek-slab: var(--slab);
+  --ek-slab-2: var(--slab-2);
+  --ek-cream: var(--cream);
+  --ek-cream-2: var(--cream-2);
+  --ek-signal: var(--signal);
+  --ek-on-signal: var(--on-signal);
+  --ek-signal-ink: var(--signal-ink);
+  --ek-danger: var(--danger);
+  --ek-danger-ink: var(--danger-ink);
+  --ek-danger-hot: var(--danger-hot);
   --ek-mono: var(--font-m, 'IBM Plex Mono', ui-monospace, monospace);
   --ek-disp: var(--font-d, 'Archivo', 'Arial Narrow', sans-serif);
   --ek-ease: var(--ease, cubic-bezier(0.2, 0.9, 0.25, 1.15));
@@ -153,7 +153,7 @@
   place-items: center;
   background: var(--ek-ink);
   color: var(--ek-paper);
-  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 -4px 0 var(--lip);
   transform: translateY(-2px);
   transition: transform 70ms var(--ek-ease);
   z-index: 1;
@@ -185,7 +185,7 @@
 }
 .ek-num__step:active:not(:disabled) {
   transform: translateY(1px);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 -1px 0 var(--lip);
   transition-duration: 25ms;
 }
 .ek-num__step:disabled {
@@ -199,7 +199,7 @@
   display: flex;
   align-items: center;
   background: var(--ek-paper-2);
-  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 4px 0 rgba(25, 23, 21, 0.16);
+  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 4px 0 var(--well);
   overflow: hidden;
 }
 .ek-num[data-warned='true'] .ek-num__well {
@@ -400,8 +400,9 @@
 .ek-select[data-open='true'] .ek-select__chev {
   transform: scaleY(-1);
 }
+/* the ring is drawn inside the control, like the number well's: outside, it covered the label above */
 .ek-select:focus-visible {
-  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), 0 0 0 3px var(--ek-paper), 0 0 0 6px var(--ek-signal);
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), inset 0 0 0 5px var(--ek-signal);
 }
 
 /* the list: a slab card with a hard offset shadow, cream type, the signal plate under the hand */
@@ -505,7 +506,7 @@
 .ek-rank__opt[aria-checked='true'] {
   background: var(--ek-ink);
   color: var(--ek-paper);
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 3px 0 var(--lip);
 }
 .ek-seg__opt:focus-visible,
 .ek-rank__opt:focus-visible {
@@ -597,14 +598,14 @@
 .ek-toggle[data-on='true'] span[data-side='on'] {
   background: var(--ek-ink);
   color: var(--ek-paper);
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 3px 0 var(--lip);
 }
 .ek-toggle[data-on='true'] span[data-side='on'] {
   background: var(--ek-ink);
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 -4px 0 var(--ek-signal);
+  box-shadow: inset 0 3px 0 var(--lip), inset 0 -4px 0 var(--ek-signal);
 }
 .ek-toggle:focus-visible {
-  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), 0 0 0 3px var(--ek-paper), 0 0 0 6px var(--ek-signal);
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), inset 0 0 0 5px var(--ek-signal);
 }
 
 /* ---- buttons: add plate, edit and delete squares */
@@ -700,7 +701,25 @@
 }
 .ek-icon[data-kind='delete']:hover:not(:disabled) {
   background: var(--ek-danger);
-  color: var(--cream, #f7efdc);
+  color: var(--cream);
+}
+/* the delete with its word: a bin and DELETE in the offence ink, wide enough not to be read as Close */
+.ek-icon--word {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 10px 0 8px;
+  color: var(--offence-ink, var(--ek-danger));
+}
+.ek-icon--word .ek-glyph {
+  width: 13px;
+  height: 13px;
+}
+.ek-icon__word {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 .ek-icon:active:not(:disabled) {
   transform: translateY(2px);
@@ -733,7 +752,7 @@
 }
 .ek-btn[data-tone='danger'] {
   background: var(--ek-danger);
-  color: var(--cream, #f7efdc);
+  color: var(--cream);
 }
 .ek-btn:hover:not(:disabled) {
   transform: translateY(-3px);
@@ -776,7 +795,7 @@
   width: 34px;
   padding: 10px;
   background: var(--ek-danger);
-  color: var(--cream, #f7efdc);
+  color: var(--cream);
 }
 .ek-undo__what {
   flex: 1;
@@ -802,7 +821,7 @@
   font-weight: 900;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow: 0 3px 0 #000;
+  box-shadow: 0 3px 0 var(--edge);
   transform: translateY(-1px);
 }
 .ek-undo__btn:active {

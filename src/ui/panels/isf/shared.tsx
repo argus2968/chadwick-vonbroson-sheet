@@ -89,6 +89,15 @@ export function useTombs() {
   const { act } = usePlay();
   const [tombs, setTombs] = useState<Tomb[]>([]);
   const lastStep = () => sheetStore().getState().past.at(-1);
+  // A deletion that Z took back (or any undo past it) is no longer a deletion: its strip goes, so it
+  // never offers to restore what is already there and never holds the lists down.
+  const past = useSheet((s) => s.past);
+  useEffect(() => {
+    setTombs((all) => {
+      const left = all.filter((t) => t.step === undefined || t.step === null || (past as unknown[]).includes(t.step));
+      return left.length === all.length ? all : left;
+    });
+  }, [past]);
   const remove = (label: string, run: () => boolean, restore: () => void) => {
     if (!run()) return;
     const step = lastStep();

@@ -9,6 +9,7 @@
  */
 import { ABILITIES } from '../model/catalog/rules';
 import type { Character, Spell } from '../model/types';
+import { campaignLabel, trackerOf } from '../engine/panels';
 import type { Derived, DerivedAttack } from '../engine/types';
 import {
   COST_LABEL,
@@ -276,7 +277,7 @@ export function buildDmMarkdown(c: Character, d: Derived, options: DmMarkdownOpt
 
   // ---- mount
   const m = c.mount;
-  if (m) {
+  if (m && d.mount) {
     push('', `## ${line(m.name)}`);
     push(
       `- ${m.summoned ? 'Summoned' : 'Not summoned'} · ${line(m.size)} ${line(m.creatureType)} · ${d.mount.hp} / ${d.mount.maxHp} HP · AC ${d.mount.ac}${d.mount.shieldShared ? ' (with his Shield spell)' : ''} · speed ${m.speed.walk} ft, fly ${m.speed.fly} ft` +
@@ -322,11 +323,12 @@ export function buildDmMarkdown(c: Character, d: Derived, options: DmMarkdownOpt
   // ---- campaign
   const cp = c.campaign;
   const campaignLines: string[] = [];
-  if (cp.acqRole || cp.acqHq) campaignLines.push(`- **Acquisitions Incorporated:** ${line(cp.acqRole) || '-'}${cp.acqHq ? ` (${line(cp.acqHq)})` : ''}`);
-  if (cp.rodSegments.length) {
+  if (cp.acqRole || cp.acqHq) campaignLines.push(`- **${campaignLabel(cp, 'franchise')}:** ${line(cp.acqRole) || '-'}${cp.acqHq ? ` (${line(cp.acqHq)})` : ''}`);
+  const tracker = trackerOf(cp);
+  if (cp.rodSegments.length && tracker) {
     const secured = cp.rodSegments.filter((x) => x === 2).length;
     const located = cp.rodSegments.filter((x) => x === 1).length;
-    campaignLines.push(`- **Rod of Seven Parts:** ${secured}/${cp.rodSegments.length} secured${located ? `, ${located} located` : ''}`);
+    campaignLines.push(`- **${tracker.title}:** ${secured}/${cp.rodSegments.length} secured${located ? `, ${located} located` : ''}`);
   }
   if (cp.rulings.length) campaignLines.push(`- **DM rulings to check:**`, ...cp.rulings.map((r) => `  - ${line(r)}`));
   if (cp.ledger.trim()) campaignLines.push('- **Ledger:**', block(cp.ledger));

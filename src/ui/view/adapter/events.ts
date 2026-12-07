@@ -66,7 +66,7 @@ export function playStateOf(c: Character, d: Derived): PlayState {
     lowHp: hp > 0 && hp <= max / 4,
     hpFraction: Math.max(0, Math.min(1, hp / max)),
     concentrating: !!c.combat.concentration,
-    mounted: c.combat.selfStates.includes('mounted') || c.movement.mode === 'pegasus',
+    mounted: c.combat.selfStates.includes('mounted') || c.movement.mode === 'mount',
     atZero: hp === 0,
     conditions: [...c.combat.conditions],
     states: [...c.combat.selfStates],

@@ -149,8 +149,12 @@ interface ScaleProps extends HTMLAttributes<HTMLDivElement> {
 /** A ruler with a solid bar for the value now and a dot screen for what is lost or previewed. */
 export function Scale({ max, value, ghost = null, ghostTone = 'harm', major, className, children, ...rest }: ScaleProps) {
   const pct = (v: number) => `${(Math.max(0, Math.min(max, v)) / max) * 100}%`;
-  const nums: number[] = [];
-  for (let v = 0; v <= max; v += major) nums.push(v);
+  const ticks: number[] = [];
+  for (let v = 0; v <= max; v += major) ticks.push(v);
+  // every tick is drawn; the numbers thin out so that at most eight are printed and none touch
+  // (102 hit points printed "90100": the labels of 90 and 100 ran together)
+  const every = [1, 2, 5, 10, 20, 50, 100].find((n) => Math.floor((ticks.length - 1) / n) + 1 <= 8) ?? 100;
+  const nums = ticks.filter((_, i) => i % every === 0);
   const lo = ghost === null ? value : Math.min(value, ghost);
   const hi = ghost === null ? value : Math.max(value, ghost);
   return (

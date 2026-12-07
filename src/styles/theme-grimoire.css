@@ -393,8 +393,9 @@
     outline-offset: -3px;
   }
   .dmgbtn .dmg {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 700;
+    column-gap: 2px;
   }
 
   /* the panel of switches: dark cloth in an engraved frame */
@@ -489,5 +490,387 @@
     font-stretch: 100%;
     text-transform: none;
     font-variant-caps: small-caps;
+  }
+
+  /* a rule card is a sidebar of the book: vellum, a fine ink rule, a gilt hairline inside it with
+     a lozenge at each corner, and a hard gilt edge where Paper had an ochre one. Pinned, the edge
+     is the dark cloth. The bar along the top fills in gilt. */
+  .tip {
+    background: var(--g-corners), var(--g-stock);
+    background-size: 11px 11px, 11px 11px, 11px 11px, 11px 11px, auto, 1024px 1024px;
+    box-shadow: var(--g-card), 5px 5px 0 var(--gilt), 0 0 0 1.5px var(--ink);
+  }
+  .tip[data-depth='1'],
+  .tip[data-depth='3'] {
+    box-shadow: var(--g-card), 5px 5px 0 var(--gilt-deep), 0 0 0 1.5px var(--ink);
+  }
+  .tip[data-locked='true'] {
+    box-shadow: var(--g-card), 8px 8px 0 var(--slab), 0 0 0 1.5px var(--ink);
+  }
+  .tip__lock {
+    left: 6px;
+    right: 6px;
+    top: 6px;
+    height: 3px;
+    background: transparent;
+  }
+  .tip__lock::after {
+    background: var(--gilt);
+  }
+  .tip[data-locked='true'] .tip__lock::after {
+    background: var(--gilt-deep);
+  }
+  .tip__title {
+    font-size: 18px;
+    line-height: 1.05;
+  }
+  .tip__no {
+    clip-path: none;
+    font-family: var(--font-b);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--gilt-hot);
+    outline: 1px solid var(--slab);
+  }
+  .tip__state {
+    font-family: var(--font-b);
+    font-variant-caps: all-small-caps;
+    text-transform: none;
+    letter-spacing: 0.08em;
+    font-size: 13px;
+  }
+  .tip[data-locked='true'] .tip__state {
+    transform: none;
+    outline: 1px solid var(--gilt-hot);
+    outline-offset: -3px;
+    padding: 2px 7px;
+  }
+  .tip__sum .tip__total {
+    box-shadow: inset 0 2px 0 var(--ink), inset 0 4px 0 var(--paper), inset 0 5px 0 var(--gilt);
+  }
+  .tip__note {
+    background: var(--g-or), var(--paper-2);
+    box-shadow: inset 2px 0 0 var(--offence), inset 4px 0 0 var(--paper-2), inset 5px 0 0 var(--gilt);
+  }
+  .tip__foot {
+    margin: 0 1px 1px;
+    box-shadow: inset 0 1px 0 var(--gilt-hot);
+  }
+
+  /* an insert is a plate of the book bound in at the right: its head is the dark cloth with a
+     gilt fillet under it */
+  .insert__head {
+    box-shadow: inset 0 -2px 0 var(--slab), inset 0 -3px 0 var(--gilt-hot);
+  }
+  .insert {
+    box-shadow: -6px 0 0 var(--slab), -7px 0 0 var(--gilt-hot), -14px 7px 0 var(--gilt-deep);
+  }
+  .insert[data-beside='true'] {
+    box-shadow: -5px 0 0 var(--slab), -6px 0 0 var(--gilt-hot);
+  }
+
+  /* concentration: set in small capitals, so the idle plate's words keep to one line */
+  .conc__btn > span:not(.conc__sigil) {
+    font-family: var(--font-b);
+    font-weight: 700;
+    font-size: 15.5px;
+    letter-spacing: 0.06em;
+    text-transform: none;
+    font-variant-caps: all-small-caps;
+    line-height: 1.05;
+  }
+
+  /* ================================================================================  effects */
+  /* Every sequence that brings no inks of its own prints crimson cut with gold leaf: the key
+     plate is the lit crimson (it reads on vellum and on the cloth), the spot is burnished gilt. */
+  .fx-layer {
+    --fx-key: var(--verm-lit);
+    --fx-spot: var(--gilt-hot);
+    --fx-spot-2: var(--vermilion);
+  }
+}
+
+/* ==========================================================  the labels the other zones added */
+/* The heads of the outcome strip and the combat zone (the ledger, the dice pad, the line for the
+   DM, the roll-mode bar) are labels, not controls: they take the book's small capitals, like the
+   section heads. The controls under them keep the sans, chunky and plainly pressable. */
+:where(:root[data-theme='grimoire']) {
+  :is(.ledger__lab, .pad__lab, .caption__lab, .rollbar__cap, .rollbar__lab) {
+    font-family: var(--font-b);
+    font-weight: 700;
+    font-stretch: 100%;
+    font-size: 13.5px;
+    letter-spacing: 0.08em;
+    text-transform: none;
+    font-variant-caps: all-small-caps;
+  }
+  .caption__lab {
+    font-size: 14.5px;
+  }
+  .rollbar__mode {
+    font-family: var(--font-b);
+    font-weight: 800;
+    font-stretch: 100%;
+    font-size: 21px;
+    letter-spacing: 0.05em;
+    text-transform: none;
+    font-variant-caps: small-caps;
+  }
+}
+
+/* ================================================  the plates and keys of the combat zone and rail */
+/* The to-hit keys, the roll bar and its keys, the Sneak Attack segment, the dice pad, the scene
+   tabs, the situation switches, the condition key, the pool bands and the spell sources were still
+   Paper's: slanted cuts, sans capitals, bare plates. They take the book's treatment here: cut
+   square, an engraved gilt rule inside the edge, the ink's heraldic hatching, and their names in
+   the serif's small capitals. Sizes and boxes are unchanged, so each stays as chunky to press. */
+:where(:root[data-theme='grimoire']) {
+  /* ---- the to-hit key: a square plate of cloth with an engraved rule; its numeral in the serif */
+  .tohit {
+    clip-path: inset(0 0 0 -100vw);
+    outline: 1px solid var(--gilt-hot);
+    outline-offset: -4px;
+  }
+  .chk .tohit {
+    clip-path: none;
+  }
+  .tohit__n {
+    font-family: var(--font-b);
+    font-weight: 800;
+    font-stretch: 100%;
+    font-size: calc(var(--hit-size, 54px) * 1.1);
+    line-height: 0.76;
+    letter-spacing: -0.02em;
+  }
+  .tohit--save .tohit__n {
+    font-size: calc(var(--hit-size, 54px) * 0.9);
+  }
+  .chk .tohit__n {
+    font-size: calc(var(--hit-size, 54px) * 0.88);
+  }
+  .tohit__pool {
+    font-family: var(--font-d);
+    letter-spacing: 0.04em;
+  }
+  /* armed, pointed at or rolled: the plate floods with the attack's ink, hatched as its tincture */
+  :is(.atk, .chk):has(.atk__go:hover) .tohit,
+  :is(.atk, .chk):has(.atk__go:focus-visible) .tohit,
+  :is(.atk, .chk)[data-on='true'] .tohit {
+    background-image: var(--t-hatch, none);
+  }
+  .tohit[data-mode='adv'] .tohit__pool {
+    background: var(--g-or), var(--signal);
+  }
+  /* the mark tile of a plain weapon attack: square, on vellum, its keyline inside a gilt rule */
+  .atk[data-territory='offence'] .atk__tile::after {
+    clip-path: inset(3px);
+  }
+  .atk[data-territory='offence'] .atk__tile {
+    outline-color: var(--gilt);
+    outline-offset: -6px;
+  }
+  .atk:not([data-territory='offence']) .atk__tile,
+  .atk[data-territory='offence']:is(:has(.atk__go:hover), :has(.atk__go:focus-visible), [data-on='true']) .atk__tile {
+    background-image: var(--t-hatch, none);
+    outline-color: var(--gilt-hot);
+    outline-offset: -4px;
+  }
+
+  /* ---- the roll bar: a band of cloth, cut square, with the band's engraved rule */
+  .rollbar__slab {
+    clip-path: none;
+    outline: 1px solid var(--gilt-hot);
+    outline-offset: -3px;
+  }
+  .rollbar__slab::after {
+    mask-size: 6px 4px;
+    opacity: 0.06;
+  }
+  .rk {
+    box-shadow: inset 0 -4px 0 var(--edge), inset 0 0 0 1px var(--gilt-deep);
+  }
+  .rk:hover {
+    box-shadow: inset 0 -4px 0 var(--edge), inset 0 0 0 1px var(--gilt-hot);
+  }
+  .rk[aria-pressed='true'] {
+    background-image: var(--g-field);
+    background-size: auto, 1024px 1024px;
+    box-shadow: inset 0 3px 0 var(--lip), inset 0 0 0 1px var(--slab), inset 0 0 0 3px var(--cream), inset 0 0 0 4px var(--gilt);
+  }
+  .rk[data-opt='adv'][aria-pressed='true'],
+  .rk[data-opt='inspiration'][aria-pressed='true'] {
+    background-image: var(--g-or);
+    background-size: 4px 4px;
+    box-shadow: inset 0 3px 0 var(--lip), inset 0 0 0 1px var(--slab), inset 0 0 0 3px var(--signal), inset 0 0 0 4px var(--gilt-deep);
+  }
+  .rk[data-opt='dis'][aria-pressed='true'] {
+    background-image: var(--g-gules);
+    background-size: auto;
+  }
+  .rk__l b,
+  .seg3__o,
+  .tab,
+  .conds__add,
+  .rail__tab,
+  .rail__ctab,
+  .pool__name,
+  .src,
+  .cstamp__off,
+  .cstamp--exh {
+    font-family: var(--font-b);
+    font-stretch: 100%;
+    text-transform: none;
+    font-variant-caps: all-small-caps;
+  }
+  .rk__l b {
+    font-weight: 800;
+    font-size: 14.5px;
+    letter-spacing: 0.025em;
+    line-height: 0.9;
+  }
+  .rk__l small {
+    font-family: var(--font-b);
+    font-stretch: 100%;
+    font-size: 11.5px;
+    letter-spacing: -0.01em;
+    line-height: 1;
+  }
+  /* Sneak Attack: three tabs in one engraved frame */
+  .seg3 {
+    box-shadow: inset 0 0 0 1px var(--gilt-deep);
+  }
+  .seg3__o {
+    font-weight: 800;
+    font-size: 14.5px;
+    letter-spacing: 0.07em;
+    padding-bottom: 4px;
+  }
+  .seg3__o:is([aria-checked='true'], [aria-pressed='true']) {
+    background-image: var(--g-field);
+    background-size: auto, 1024px 1024px;
+    box-shadow: inset 0 3px 0 var(--lip), inset 0 0 0 1px var(--gilt);
+  }
+
+  /* ---- the scene tabs: tabs of the book, small capitals over a gilt rule */
+  .tab {
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+  }
+
+  /* ---- the dice pad: turned brass dice with an engraved edge; the count in a ruled box */
+  /* (the die's plate and numeral are --die and --on-die in tokens.css: cloth and gilt) */
+  .pad__die b {
+    font-family: var(--font-b);
+    font-weight: 800;
+    font-stretch: 100%;
+    font-size: 13px;
+  }
+  .pad__die[data-sides='4'] b {
+    font-size: 12px;
+  }
+  .pad__count {
+    box-shadow: inset 0 0 0 1px var(--ink), inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--gilt);
+  }
+  .pad__count b {
+    font-family: var(--font-b);
+    font-weight: 700;
+    font-size: 15px;
+  }
+
+  /* ---- the situation switches: plates on the cloth, each in an engraved rule; the group's ink is
+     its rubric tab, hatched */
+  .rail__tab {
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    background-image: var(--g-or);
+    background-size: 4px 4px;
+  }
+  .rail__grp--target .rail__tab {
+    background-image: var(--g-gules);
+    background-size: auto;
+  }
+  .rail__ctab {
+    font-weight: 800;
+    font-size: 13px;
+    background-image: var(--g-field);
+    background-size: auto, 1024px 1024px;
+  }
+  /* a switch's name stays in the condensed sans: the serif is a third wider and would wrap it */
+  .sw--lead {
+    outline: 1px solid color-mix(in srgb, var(--g, var(--gilt-hot)) 55%, transparent);
+    outline-offset: -4px;
+  }
+  .conds__add {
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: 0.08em;
+    background-image: var(--g-field);
+    background-size: auto, 1024px 1024px;
+    box-shadow: inset 0 -5px 0 var(--lip), inset 0 0 0 1px var(--slab), inset 0 0 0 3px var(--cream), inset 0 0 0 4px var(--gilt), 4px 4px 0 var(--gilt-deep);
+  }
+  .conds__add b {
+    font-family: var(--font-b);
+    font-weight: 700;
+  }
+  .conds__add:hover,
+  .conds__add[aria-expanded='true'] {
+    background-image: var(--g-or);
+    background-size: 4px 4px;
+  }
+  .conds__none {
+    font-size: 13px;
+  }
+  .cstamp__off,
+  .cstamp--exh {
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: 0.06em;
+    background-image: var(--g-gules);
+    box-shadow: 3px 3px 0 var(--edge), inset 0 0 0 1px var(--gilt-hot), inset 0 0 0 3px var(--offence);
+  }
+  .cstamp[data-valence='favour'] .cstamp__off {
+    background-image: var(--g-or);
+    background-size: 4px 4px;
+    box-shadow: 3px 3px 0 var(--edge), inset 0 0 0 1px var(--slab);
+  }
+  .cstamp[data-valence='none'] .cstamp__off {
+    background-image: none;
+    box-shadow: 3px 3px 0 var(--edge), inset 0 0 0 1px var(--slab);
+  }
+
+  /* ---- the pool bands: each a rubric in its ink, hatched as its tincture, a gilt rule under it */
+  .pool__name {
+    font-weight: 800;
+    font-size: 13.5px;
+    letter-spacing: 0.07em;
+    background-image: var(--t-hatch, none);
+    box-shadow: inset -1px 0 0 var(--paper), inset 0 -1px 0 var(--gilt-hot);
+  }
+  .pool__re {
+    font-size: 12.5px;
+  }
+  .stub {
+    font-family: var(--font-b);
+    font-weight: 700;
+    font-stretch: 100%;
+    font-size: 13.5px;
+  }
+
+  /* ---- a spell's sources on a reaction: small plates in the arcane ink, hatched */
+  .src {
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    background-image: var(--t-hatch, none);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt-hot) 70%, transparent);
+  }
+  .src[aria-disabled='true'] {
+    background-image: repeating-linear-gradient(-45deg, var(--paper-3) 0 1.5px, transparent 1.5px 5px);
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  }
+  .src b {
+    font-family: var(--font-b);
+    font-size: 13px;
   }
 }

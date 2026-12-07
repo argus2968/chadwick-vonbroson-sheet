@@ -2,6 +2,7 @@
  * Chadwick's real default state, transcribed from the old sheet's makeDefaultState()
  * (legacy/index.html 1329-1404). Personal details are Charlie's and must never change here.
  */
+import { CHADWICK_CLASSES } from './catalog/classes';
 import { DEFAULT_PLAYBOOK } from './catalog/playbook';
 import { ROADMAP } from './catalog/roadmap';
 import { SKILLS } from './catalog/rules';
@@ -63,6 +64,7 @@ export function makeDefaultCharacter(): Character {
       },
     },
     level: 7,
+    classes: clone(CHADWICK_CLASSES),
     abilities: { STR: 8, DEX: 18, CON: 14, INT: 10, WIS: 14, CHA: 16 },
     proficiencies: {
       saves: ['CON', 'WIS', 'CHA'],

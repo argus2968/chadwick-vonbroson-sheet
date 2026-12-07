@@ -32,9 +32,9 @@ describe('search index', () => {
     expect(count('attack')).toBe(character.attacks.length);
     expect(count('pool')).toBe(character.resources.length);
     expect(count('playbook')).toBe(12);
-    expect(count('ruling')).toBe(30);
+    expect(count('ruling')).toBe(38);
     expect(count('house-rule')).toBe(2);
-    expect(index.docs).toHaveLength(80 + 11 + 6 + 15 + 43 + 25 + 12 + character.attacks.length + character.resources.length + 12 + 30 + 2);
+    expect(index.docs).toHaveLength(80 + 11 + 6 + 15 + 43 + 25 + 12 + character.attacks.length + character.resources.length + 12 + 38 + 2);
     expect(index.folded).toHaveLength(index.docs.length);
   });
 

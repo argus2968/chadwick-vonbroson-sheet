@@ -8,7 +8,7 @@ import { Term } from '../../primitives/Tooltip';
 import { PoolMark } from '../../seams/marks';
 import { lookupTerm } from '../../tooltips/source';
 import { signed } from '../../view/format';
-import { ROW_KEYS } from './words';
+import { rowKeyAt } from './words';
 
 /**
  * A footnote mark: the small trigger that opens a rule card. The control beside it only ever acts,
@@ -96,7 +96,7 @@ export function useLeadOutlook(): { lead: RollOutlook; signature: string; outs: 
 /** The attack's name for labels, with its mode ("Silvered Dagger, thrown") when one weapon has a row per mode. */
 export const attackLabel = (a: AttackView): string => (a.modeLabel ? `${a.name}, ${a.modeLabel.toLowerCase()}` : a.name);
 
-export const rowKey = (index: number): string | undefined => ROW_KEYS[index];
+export const rowKey = (index: number): string | undefined => rowKeyAt(index);
 
 interface ToHitProps {
   /** The bonus the d20 adds. */

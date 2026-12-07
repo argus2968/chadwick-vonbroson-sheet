@@ -5,8 +5,9 @@
  *
  * An upgrade only adds what is missing and never changes a record the player has.
  */
+import { impliedClassList } from './catalog/classes';
 import { DEFAULT_PLAYBOOK } from './catalog/playbook';
-import { SPELL_SCHOOL, withExtraAttacks } from './templates';
+import { PEGASUS_TEMPLATE, SPELL_SCHOOL, withExtraAttacks } from './templates';
 import type { Character } from './types';
 
 export interface Upgrade {
@@ -41,6 +42,24 @@ export const UPGRADES: Upgrade[] = [
     apply(c) {
       if (c.playbook) return c;
       return { ...c, playbook: JSON.parse(JSON.stringify(DEFAULT_PLAYBOOK)) as typeof DEFAULT_PLAYBOOK };
+    },
+  },
+  {
+    id: 'm3-mount-scores',
+    text: "Added the Pegasus's ability scores (MM p. 250), so all six of its saves can be rolled.",
+    apply(c) {
+      if (!c.mount || c.mount.id !== PEGASUS_TEMPLATE.id) return c;
+      // only the scores that are missing; a score he typed stays
+      return { ...c, mount: { ...c.mount, abilities: { ...PEGASUS_TEMPLATE.abilities, ...c.mount.abilities } } };
+    },
+  },
+  {
+    id: 'm3-class-list',
+    text: 'Recorded the classes and their levels as a class list.',
+    apply(c) {
+      if (c.classes) return c;
+      const row = c.progression.find((r) => r.level === c.level);
+      return { ...c, classes: impliedClassList(c.identity.classLabel, c.level, row?.classes) };
     },
   },
 ];

@@ -41,7 +41,8 @@ function CheckRow({ card, index }: { card: CheckCard; index: number }) {
             </span>
           </p>
         )}
-        <p className="atk__l3">{card.use}</p>
+        {/* a tool's line of use is often just its rank again ("Proficient"): the head already says it */}
+        {card.use && card.use.trim().toLowerCase() !== RANK[card.rank]?.toLowerCase() && <p className="atk__l3">{card.use}</p>}
         {would && (
           <p className="atk__woulds">
             <span className="atk__would">If set: {outlookWords(would)}</span>

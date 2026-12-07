@@ -661,10 +661,80 @@
     grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
     align-items: start;
   }
-  .lv-prev {
+  .lv-side {
     position: sticky;
     top: 0;
   }
+}
+.lv-side {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+/* a level outside the plan: a thin rung, the number and the words "not planned" */
+.lv-rung[data-planned='false'] .lv-rung__btn {
+  min-height: 30px;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+}
+.lv-rung[data-planned='false'] .lv-rung__no {
+  font-size: 18px;
+  background: transparent;
+  color: var(--ink-3);
+}
+.lv-rung__open {
+  font: 600 11px var(--font-m);
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.lv-clear {
+  margin-left: auto;
+  padding: 3px 9px 4px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.lv-clear[data-armed='true'] {
+  background: var(--offence, var(--danger-ink));
+  color: var(--on-offence, var(--paper));
+  box-shadow: none;
+}
+.lv-empty {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--slab, var(--ink));
+  color: var(--cream, var(--paper));
+  box-shadow: 5px 5px 0 var(--signal);
+}
+.lv-empty b {
+  font-size: 18px;
+  font-weight: 900;
+  font-stretch: 64%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.lv-empty p {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.lv-note {
+  font: 600 12px/1.4 var(--font-m);
+  color: var(--ink-2);
+}
+.lv-plan__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .lv-ladder {
   display: grid;
@@ -748,18 +818,20 @@
   outline: 3px solid var(--signal);
   outline-offset: 2px;
 }
-/* the current level: a solid slab */
+/* the current level: a solid slab. It is the slab token with the slab's type (cream, and the -hot
+   inks for the coloured facts), never --ink as a ground: in Dark --ink is cream, and the hot inks
+   on a cream card read 1.6:1 */
 .lv-rung[data-current='true'] .lv-rung__btn {
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: 4px 4px 0 var(--signal);
+  background: var(--slab);
+  color: var(--cream);
+  box-shadow: 4px 4px 0 var(--signal), inset 0 0 0 2px var(--slab-3);
 }
 .lv-rung[data-current='true'] .lv-rung__no {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--cream);
+  color: var(--slab);
 }
 .lv-rung[data-current='true'] .lv-rung__facts {
-  color: var(--paper-3);
+  color: var(--cream-2);
 }
 .lv-rung[data-current='true'] .lv-rung__facts [data-territory] {
   color: var(--t-hot);
@@ -1076,6 +1148,15 @@
   .lv-rung__btn:hover {
     transform: translateY(-2px);
   }
+  /* a level outside the plan: a narrow plate with its number only */
+  .lv-rung[data-planned='false'] .lv-rung__btn {
+    grid-template-columns: 1fr;
+    width: 38px;
+    min-height: 72px;
+  }
+  .lv-rung[data-planned='false'] .lv-rung__main {
+    display: none;
+  }
 }
 @container insert (max-width: 420px) {
   .cj-seg__state {
@@ -1143,4 +1224,83 @@
   .search__line {
     height: 44px;
   }
+}
+
+/* ---- campaign data: the tracker editor, field labels, the sign-off list */
+.cj-tedit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.cj-tedit__foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cj-x--word {
+  width: auto;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--offence-ink, var(--danger-ink));
+}
+.cj-labels {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.cj-labels__list {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.cj-labels__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.cj-labels__row[data-shown='false'] {
+  opacity: 0.6;
+}
+.cj-sign {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: var(--slab, var(--ink));
+  box-shadow: 6px 6px 0 var(--signal);
+}
+.cj-sign > .cj-sub {
+  color: var(--cream, var(--paper));
+}
+.cj-sign__item {
+  display: grid;
+  gap: 6px;
+}
+.cj-sign__quote {
+  font: 600 12px/1.4 var(--font-m);
+  color: var(--cream-2, var(--paper-3));
+}
+.cj-rules__slot {
+  display: grid;
+  gap: 8px;
+}
+.cj-rules__group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 3px solid var(--ink);
+}
+.cj-rules__all {
+  justify-self: start;
+}
+.lv-empty--warn {
+  background: var(--offence, var(--ink));
+  color: var(--on-offence, var(--paper));
+  box-shadow: 5px 5px 0 var(--ink);
 }

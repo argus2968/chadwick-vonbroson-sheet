@@ -150,11 +150,13 @@ export function App() {
   const controller = import.meta.env.DEV && isStress() ? withStress(session) : session;
   const ref = useRef(controller);
   ref.current = controller;
+  // The computed cards (card:*, roll:*, feature:*, ...) must exist before the first render: a Term
+  // that finds no card renders plain text and only becomes a trigger when something re-renders it.
+  useState(() => configureTerms({ dynamic: makeDynamicTerms(() => ref.current) }));
   const [marks, setMarks] = useState(() => window.location.hash === '#marks');
   useHotkeys(controller);
 
   useEffect(() => {
-    configureTerms({ dynamic: makeDynamicTerms(() => ref.current) });
     setSound(usePrefs.getState().sound);
     const stopAudio = connectAudio();
     const onHash = () => setMarks(window.location.hash === '#marks');

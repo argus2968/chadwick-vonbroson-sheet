@@ -255,6 +255,7 @@ const itemLoc = z.union([
 ]);
 
 const recordOrigin = z.enum(['official', 'homebrew']).optional();
+const recordTerritory = z.enum(['heal', 'arcane', 'defence', 'offence', 'tempo']).nullable().optional();
 
 export const itemSchema = z.object({
   id: z.string().min(1),
@@ -298,6 +299,7 @@ export const itemSchema = z.object({
     .optional(),
   coin: z.object({ denomination: z.enum(['cp', 'sp', 'ep', 'gp', 'pp']), gpValue: z.number() }).optional(),
   image: z.string().nullable().optional(),
+  territory: recordTerritory,
   origin: recordOrigin,
   legacy: z
     .object({
@@ -323,6 +325,16 @@ export const featureSchema = z.object({
   detail: z.string().nullable(),
   choice: z.string().optional(),
   effects: z.array(effectSchema),
+  activation: z
+    .object({
+      cost: actionCost,
+      pool: z.string().optional(),
+      heal: z.string().optional(),
+      roll: z.string().optional(),
+      options: z.array(z.string()).optional(),
+    })
+    .optional(),
+  territory: recordTerritory,
   origin: recordOrigin,
   legacy: z.object({ from: z.string(), rowName: z.string().optional() }).optional(),
 });
@@ -399,6 +411,8 @@ export const resourceSchema = z.object({
   legacyKey: z.string(),
   ck: z.string().nullable(),
   die: z.number().optional(),
+  slotLevel: z.number().int().min(1).max(9).optional(),
+  territory: recordTerritory,
   origin: recordOrigin,
 });
 
@@ -422,7 +436,7 @@ const hitDie = z.object({ cur: z.number().min(0), max: z.number().min(0) });
 const roadmapLevel = z.object({
   level: z.number().int(),
   classLabel: z.string(),
-  classes: z.object({ sorcerer: z.number(), fighter: z.number(), rogue: z.number() }),
+  classes: z.record(z.string(), z.number()),
   hp: z.number(),
   hitDice: z.object({ d6: z.number(), d8: z.number(), d10: z.number() }),
   sneakDice: z.number(),
@@ -437,6 +451,16 @@ const logEntry = z.object({
   kind: z.enum(['roll', 'spend', 'restore', 'hp', 'item', 'condition', 'effect', 'rest', 'turn', 'edit', 'level', 'system']),
   command: z.string(),
   text: z.string(),
+});
+
+export const characterClassSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  subclass: z.string().optional(),
+  level: z.number().int().min(0).max(20),
+  hitDie: z.number().int().min(4).max(12),
+  spellcasting: abilityKey.nullable(),
+  saves: z.array(abilityKey),
 });
 
 export const characterSchema = z.object({
@@ -460,8 +484,10 @@ export const characterSchema = z.object({
       bodyWeightLb: z.number(),
     }),
     roleplay: z.object({ personality: z.string(), ideals: z.string(), bonds: z.string(), flaws: z.string() }),
+    portrait: z.string().nullable().optional(),
   }),
   level: z.number().int().min(1).max(20),
+  classes: z.array(characterClassSchema).optional(),
   abilities: z.record(abilityKey, z.number()),
   proficiencies: z.object({
     saves: z.array(abilityKey),
@@ -512,7 +538,8 @@ export const characterSchema = z.object({
     concentrationCheck: z.object({ dc: z.number(), damage: z.number(), dismissed: z.boolean().optional() }).nullable().optional(),
   }),
   movement: z.object({
-    mode: z.enum(['foot', 'boots', 'pegasus']),
+    // 'pegasus' is the name older saves used for riding the mount.
+    mode: z.preprocess((v) => (v === 'pegasus' ? 'mount' : v), z.enum(['foot', 'boots', 'mount'])),
     bootsMode: z.enum(['standard', 'sprint50', 'raw-broom']),
     speedOverride: z.string(),
   }),
@@ -539,9 +566,12 @@ export const characterSchema = z.object({
     }),
     sharedSpells: z.array(z.string()),
     source: z.string(),
-  }),
+  }).nullable(),
   campaign: z.object({
-    rodSegments: z.array(z.number().int().min(0).max(2)).length(7),
+    rodSegments: z.array(z.number().int().min(0).max(2)).max(20),
+    tracker: z.object({ title: z.string(), segments: z.array(z.string()).max(20) }).nullable().optional(),
+    labels: z.record(z.string(), z.string()).optional(),
+    hidden: z.array(z.string()).optional(),
     acqRole: z.string(),
     acqHq: z.string(),
     ledger: z.string(),

@@ -12,6 +12,7 @@ import type {
   AbilityKey,
   ActionCost,
   Character,
+  CharacterClass,
   ConcentrationId,
   ConditionId,
   DamageType,
@@ -145,6 +146,8 @@ export interface DerivedAttack {
 
 export interface DerivedResource {
   id: string;
+  /** The pool's own spell slot level, when it states one (see slotLevelOfPool). */
+  slotLevel?: number;
   name: string;
   cur: number;
   max: number;
@@ -157,7 +160,10 @@ export interface Derived {
   level: number;
   proficiencyBonus: number;
   cantripTier: 1 | 2 | 3 | 4;
-  classes: { sorcerer: number; fighter: number; rogue: number };
+  /** Class levels by class id. */
+  classes: Record<string, number>;
+  /** The classes in order (see buildFacts: the character's list, its label, or the old split). */
+  classList: CharacterClass[];
   abilities: Record<AbilityKey, DerivedAbility>;
 
   /** Features that only matter as on/off to rules. */
@@ -253,7 +259,7 @@ export interface Derived {
   };
 
   movement: {
-    mode: 'foot' | 'boots' | 'pegasus';
+    mode: 'foot' | 'boots' | 'mount';
     walk: number;
     /** Boots' flying speed right now (0 when over capacity, petrified, or without the boots). */
     fly: number;
@@ -281,7 +287,8 @@ export interface Derived {
 
   attacks: DerivedAttack[];
 
-  mount: { ac: number; shieldShared: boolean; hp: number; maxHp: number };
+  /** null when the character has no mount. */
+  mount: { ac: number; shieldShared: boolean; hp: number; maxHp: number } | null;
 
   /** Text lines for whatever is active, for the status strip (conditions, states, timed effects). */
   active: { id: string; label: string; kind: 'condition' | 'self-state' | 'target-state' | 'effect' | 'concentration'; text: string | null }[];
@@ -586,7 +593,7 @@ export interface RulesCommands {
   setExhaustion(args: { level: number }): Command;
   setConcentration(args: { on: ConcentrationId | null }): Command;
   setRollMode(args: { mode: RollMode }): Command;
-  setMovementMode(args: { mode: 'foot' | 'boots' | 'pegasus' }): Command;
+  setMovementMode(args: { mode: 'foot' | 'boots' | 'mount' }): Command;
   toggleEconomy(args: { slot: 'action' | 'bonus' | 'reaction' | 'sneakAttack' }): Command;
   /** Start of his turn: clears the turn economy and one-turn effects, re-enables the Cloak unless suppressed. */
   newTurn(args: void): Command;

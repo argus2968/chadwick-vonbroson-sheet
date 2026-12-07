@@ -840,7 +840,16 @@
   box-shadow: inset 5px 0 0 var(--cp-signal);
 }
 .cp-status__detail {
-  font: 500 10.5px var(--font-m, monospace);
+  display: block;
+  font: 500 11px var(--font-m, monospace);
+  color: var(--cp-ink);
+}
+.cp-status__why summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--cp-ink);
 }
 

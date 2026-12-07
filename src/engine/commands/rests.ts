@@ -24,6 +24,12 @@ export function restCommands(rulings: Rulings, casting: ReturnType<typeof castin
   }
 
   function endTimed(c: Sheet, when: EndsOn): void {
+    // review N5: off, the Absorb Elements rider lasts through his next turn only: the first New
+    // Turn after it starts marks it as this turn's, the next one ends it
+    if (when === 'new-turn' && !rulings.absorbElementsLastsUntilUsed) {
+      endEffects(c, (e) => e.key === 'absorb-elements' && e.duration.kind === 'until-next-turn');
+      for (const e of c.combat.effects) if (e.key === 'absorb-elements' && e.duration.kind === 'until-triggered') e.duration = { kind: 'until-next-turn' };
+    }
     // §7.11: the old New Turn ends every "resist all", the one-minute potion included.
     const strictTurn = when === 'new-turn' && !rulings.newTurnEndsAllResistance;
     endEffects(c, (e) => TIMED_EFFECT_LIFE[e.key].endsOn.includes(when) && !(strictTurn && e.duration.kind !== 'until-next-turn'));

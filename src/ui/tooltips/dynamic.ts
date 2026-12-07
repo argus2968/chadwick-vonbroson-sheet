@@ -53,6 +53,24 @@ function featureCard(id: string): TipEntry | undefined {
   return { title: f.name, tag, body: [plainWords(f.brief), f.detail ?? ''].filter(Boolean).join('<br>') };
 }
 
+/** The class line of the name plate, from the live character: level, class label, what each class and subclass gives, hit dice. */
+function classesCard(): TipEntry {
+  const c = termsCharacter();
+  const groups = new Map<string, string[]>();
+  for (const f of c.features) {
+    if (f.source.kind !== 'class' && f.source.kind !== 'subclass') continue;
+    const label = f.source.label.replace(/\s+\d+$/, '');
+    groups.set(label, [...(groups.get(label) ?? []), f.name]);
+  }
+  const dice = (Object.entries(c.vitals.hitDice) as [string, { max: number }][]).filter(([, h]) => h.max > 0).map(([d, h]) => `${h.max}${d}`);
+  return {
+    title: c.identity.classLabel || `Level ${c.level}`,
+    tag: `Character level ${c.level}`,
+    body: [...groups.entries()].map(([label, names]) => `<strong>${label}:</strong> ${names.join(', ')}.`).join('<br>') || 'No class features recorded yet.',
+    lines: dice.length ? [`Hit dice: ${dice.join(' + ')}.`] : [],
+  };
+}
+
 /** A pool of uses: how many are left, what it belongs to, when it comes back. */
 function poolCard(id: string): TipEntry | undefined {
   const c = termsCharacter();
@@ -166,16 +184,26 @@ export function makeDynamicTerms(get: () => PlayController): TermSource {
       return undefined;
     }
     if (key === 'proficiency-bonus') {
+      // built from the live character: the old glossary entry names one character's features
       const pb = view.vitals.proficiencyBonus;
-      const rule = baseTerms()['prof-bonus'];
+      const ch = termsCharacter();
+      const pbPools = ch.resources.filter((r) => r.max === 'pb').map((r) => r.name);
       return {
         title: `Proficiency bonus ${signed(pb)}`,
-        tag: rule?.tag || 'PHB p. 15',
-        body: rule?.body || 'Added to attack rolls, ability checks and saving throws you are proficient in, and to your spell save DC and spell attack.',
-        ...(rule?.note ? { note: rule.note } : {}),
+        tag: 'PHB p. 15, p. 163',
+        body: `Added to attack rolls, ability checks and saving throws you are proficient in, and to your spell save DC and spell attack. Expertise adds it twice (${signed(2 * pb)}).${pbPools.length ? ` It is also how many uses you get of ${pbPools.join(', ')}.` : ''}`,
         parts: [{ label: `Character level ${termsCharacter().level}`, value: pb }],
         total: signed(pb),
         lines: ['+2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16, +6 at 17 to 20.'],
+      };
+    }
+    if (key === 'identity:classes') return classesCard();
+    if (key === 'identity:alignment') {
+      const ch = termsCharacter();
+      return {
+        title: ch.identity.alignment || 'Alignment',
+        tag: 'PHB p. 122',
+        body: 'Your character’s moral and ethical outlook. It describes how the character tends to act; it does not limit what the character may do.',
       };
     }
     if (key.startsWith('feature:')) return featureCard(key.slice(8));

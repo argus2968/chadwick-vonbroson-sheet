@@ -84,13 +84,22 @@ describe('rule warnings: a pure list for any character', () => {
     const first = run('setAbilityScore', { ability: 'STR', score: 21 }, sheet.getState());
     expect(first.ok).toBe(true);
     expect(first.ok && first.warnings?.map((w) => w.code)).toEqual(['ability-above-20']);
-    // Already bent: a second edit that adds nothing new reports nothing.
+    // Bent further: the warning's text changed (22, not 21), so it is reported again with the new number.
     const second = run('setAbilityScore', { ability: 'STR', score: 22 }, sheet.getState());
-    expect(second.ok && second.warnings).toBeUndefined();
+    expect(second.ok && second.warnings?.map((w) => w.text)).toEqual([expect.stringContaining('Strength is 22')]);
     expect(sheet.getState().character.abilities.STR).toBe(22);
+    // An edit that leaves the bend as it was reports nothing.
+    const other = run('setAbilityScore', { ability: 'DEX', score: 17 }, sheet.getState());
+    expect(other.ok && other.warnings).toBeUndefined();
     // A fourth attunement is applied and reported.
     const attune = run('addItem', { item: amulet }, sheet.getState());
     expect(attune.ok && attune.warnings?.[0]).toMatchObject({ code: 'attunement-limit', recordId: 'amulet-of-health', source: 'DMG p. 138' });
+    // A fifth is reported too: the count in the warning moved.
+    const fifth = run('addItem', { item: { ...amulet, id: 'amulet-two', name: 'Amulet Two' } }, sheet.getState());
+    expect(fifth.ok && fifth.warnings?.[0]).toMatchObject({ code: 'attunement-limit', text: expect.stringContaining('5 items are attuned') });
+    // A current HP above the maximum is capped, and the result says so.
+    const hp = run('setHp', { hp: 500 }, sheet.getState());
+    expect(hp.ok && hp.warnings?.[0]?.code).toBe('hp-capped-at-max');
   });
 
   it('a cast from a slot of a spell he does not know is applied with a warning', () => {
@@ -112,7 +121,7 @@ describe('rule warnings: a pure list for any character', () => {
 describe('rulings and house rules, stored with the character', () => {
   it('one list of every switch with title, the books with page, the old sheet, and the value now', () => {
     const list = listRulings(seed());
-    expect(list).toHaveLength(30);
+    expect(list).toHaveLength(38);
     expect(list.map((r) => r.id)).toEqual(RULING_IDS);
     for (const r of list) {
       expect(r.title.length, r.id).toBeGreaterThan(5);
@@ -531,8 +540,8 @@ describe('panel views', () => {
     const { campaignView, featureGroups, poolViews } = await import('../../../src/engine/panels');
     const c = chain(seed(), ['setRodSegment', { index: 0, state: 2 }], ['setRodSegment', { index: 1, state: 1 }]);
     const v = campaignView(c);
-    expect(v.tracker.badge).toBe('1 / 7 Secured (1 Located)');
-    expect(v.tracker.segments.slice(0, 3).map((s) => `${s.symbol} ${s.name} ${s.label}`)).toEqual(['● I Secured', '◐ II Located', '○ III Unfound']);
+    expect(v.tracker!.badge).toBe('1 / 7 Secured (1 Located)');
+    expect(v.tracker!.segments.slice(0, 3).map((s) => `${s.symbol} ${s.name} ${s.label}`)).toEqual(['● I Secured', '◐ II Located', '○ III Unfound']);
     expect(v.fields.map((f) => f.label)).toEqual(['Acq Inc Franchise Role', 'Waterdeep HQ & Standing', 'Waterdeep, Acq Inc & Rod of Seven Parts Ledger', 'DM Rulings & Session Notes', 'Combat Notes']);
     expect(v.fields[0]!.value).toBe('Field Operative / Decisionist');
     const groups = featureGroups(seed());

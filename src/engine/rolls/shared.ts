@@ -67,7 +67,7 @@ export function advantageSourceNames(f: Facts, tag: RollTag): string[] {
 
 /** The mount's short name, from its id: "pegasus" -> "Pegasus" (as in derive's speed text). */
 export function mountLabel(c: Character): string {
-  return c.mount.id
+  return (c.mount?.id ?? 'mount')
     .split('-')
     .map((s) => (s ? s[0]!.toUpperCase() + s.slice(1) : s))
     .join(' ');

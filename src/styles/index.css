@@ -12,3 +12,5 @@
 @import "./layout.css" layer(components);
 /* the Grimoire theme's own material (vellum, serif, engraved rules); keep it last */
 @import "./theme-grimoire.css" layer(components);
+/* the Grimoire theme on the surfaces whose stylesheets are unlayered (panels, widgets, slips) */
+@import "./theme-grimoire-panels.css";

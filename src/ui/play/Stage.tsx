@@ -56,7 +56,12 @@ export function SceneTabs() {
   );
 }
 
-export function Stage() {
+/**
+ * `turnBeside`: the sheet prints the bonus action cards and the pools in the side column, beside
+ * the attacks (Sheet.tsx decides it by the sheet's width), so the stage leaves them out and the
+ * situation rail stands directly under the rows.
+ */
+export function Stage({ turnBeside = false }: { turnBeside?: boolean }) {
   const { view, live } = usePlay();
   useCombatKeys();
   useStateFeedback((id) => [...view.states.conditions, ...view.states.self].find((d) => d.id === id)?.valence);
@@ -65,6 +70,10 @@ export function Stage() {
       <i className="stage__alarm" aria-hidden="true" />
       <RollBar />
       <div className="combat">
+        {/* one column (a phone): the outcome strip and the line for the DM are printed here, under the
+            roll bar and over the rows, and the strip stays at the top of the window while the rows
+            scroll (Outcome.tsx puts them in; wider, the slot is empty) */}
+        <div className="strip-slot" data-strip-slot />
         <div className="swap">
           {/* the page wipes in from the left; the clip leaves the left edge open, where the to-hit keys bleed off the sheet */}
           <AnimatePresence initial={false}>
@@ -76,8 +85,8 @@ export function Stage() {
           </AnimatePresence>
         </div>
       </div>
-      <BonusTiles />
-      <Pools />
+      {!turnBeside && <BonusTiles />}
+      {!turnBeside && <Pools />}
       <Rail />
       <ConditionPicker />
     </main>

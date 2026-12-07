@@ -75,6 +75,22 @@ export interface Rulings {
   rulesTextAssumesSkillRanks: boolean;
   /** Not in section 7: weapon rows attack and deal damage with DEX, a finesse weapon too when STR is higher (legacy 1860-1861, 3281, 3286: every built-in row adds `dexMod`). false: a finesse weapon uses the better of STR and DEX (PHB p. 147). */
   weaponRowsAlwaysUseDex: boolean;
+  /** Review 5b [rolls]: underwater, a ranged weapon attack at long range only has disadvantage (legacy 1741). false: it misses automatically beyond normal range (PHB p. 198). */
+  underwaterLongRangeOnlyDisadvantage: boolean;
+  /** Review 5c: underwater, a thrown dagger is exempt from the penalty, like a dagger stab (legacy 1753). false: a thrown dagger has disadvantage; only the melee dagger is exempt (PHB p. 198 names the dagger in the melee list only). */
+  underwaterThrownDaggerExempt: boolean;
+  /** Review N1: banked Inspiration and the manual roll mode move the passive scores by 5 (legacy 1697-1704, 1724-1726). false: only real advantage or disadvantage on that check does (PHB p. 175). */
+  passivesCountInspirationAndRollMode: boolean;
+  /** Review N3 [commands]: a Long Rest stores each unused slot in the Ring, reaction spells included (legacy 4529-4530). false: a spell is stored by casting it, so leftover slots store only a spell that needs no trigger (DMG p. 192). */
+  longRestStoresReactionSpells: boolean;
+  /** Review N4: Blinded gives no disadvantage on melee attacks with Blind Fighting (legacy 1752; TCoE p. 41 lets him see within 10 ft). false: Blinded attack rolls have disadvantage whatever the senses (PHB p. 290). */
+  blindFightingIgnoresBlindedOnMelee: boolean;
+  /** Review N5 [commands]: the Absorb Elements +1d6 stays until a melee hit or a Long Rest (legacy 2682, 4541, 4427). false: it ends at the end of his next turn (XGtE p. 150). */
+  absorbElementsLastsUntilUsed: boolean;
+  /** Review N6 [commands]: a Spellwrought Tattoo needs no components at all (legacy 1289, 2192). false: it skips only material components; inside Silence its verbal component bends the rules (TCoE p. 135). */
+  tattoosNeedNoComponents: boolean;
+  /** Fix pass (M3): dropping to 0 hit points leaves concentration running, so Bless still adds to his death saves (legacy 4245-4260 handles only Death Ward at 0). false: falling unconscious ends concentration (PHB p. 203) and clears the pending concentration save. */
+  zeroHpKeepsConcentration: boolean;
 }
 
 /** The old sheet's behaviour: every switch on. */
@@ -109,6 +125,14 @@ export const LEGACY_RULINGS: Readonly<Rulings> = Object.freeze({
   healingKeepsDeathSavePips: true,
   rulesTextAssumesSkillRanks: true,
   weaponRowsAlwaysUseDex: true,
+  underwaterLongRangeOnlyDisadvantage: true,
+  underwaterThrownDaggerExempt: true,
+  passivesCountInspirationAndRollMode: true,
+  longRestStoresReactionSpells: true,
+  blindFightingIgnoresBlindedOnMelee: true,
+  absorbElementsLastsUntilUsed: true,
+  tattoosNeedNoComponents: true,
+  zeroHpKeepsConcentration: true,
 });
 
 /**

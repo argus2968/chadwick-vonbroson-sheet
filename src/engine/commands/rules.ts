@@ -104,7 +104,7 @@ export const SELF_STATE_RULES: Partial<Record<SelfStateId, SelfStateRule>> = {
 };
 
 /** The movement mode that means "on the mount", and the one he goes back to when he gets off. */
-export const RIDING_MODE: Movement['mode'] = 'pegasus';
+export const RIDING_MODE: Movement['mode'] = 'mount';
 export const DISMOUNTED_MODE: Movement['mode'] = 'boots';
 
 // --- concentration --------------------------------------------------------------------------------

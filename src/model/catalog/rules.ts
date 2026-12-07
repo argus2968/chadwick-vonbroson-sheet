@@ -91,14 +91,17 @@ export const CONDITION_IDS: ConditionId[] = CONDITIONS.map((c) => c.id);
 export const SELF_STATE_IDS: SelfStateId[] = SELF_STATES.map((c) => c.id);
 export const TARGET_STATE_IDS: TargetStateId[] = TARGET_STATES.map((c) => c.id);
 
-/** Concentration choices of the old sheet's select (legacy/index.html 636-643). */
-export const CONCENTRATION_OPTIONS: { id: ConcentrationId; label: string }[] = [
-  { id: 'bless', label: 'Bless (+1d4)' },
-  { id: 'guidance', label: 'Guidance (+1d4)' },
-  { id: 'wall-of-force', label: 'Wall of Force' },
-  { id: 'greater-invis', label: 'Greater Invis' },
-  { id: 'pass-without-trace', label: 'Pass w/o Trace (+10)' },
-  { id: 'ring', label: 'Ring Spell' },
+/**
+ * Concentration choices of the old sheet's select (legacy/index.html 636-643). `label` is the old
+ * sheet's text (the log lines keep it); `name` is the plain name the screen shows.
+ */
+export const CONCENTRATION_OPTIONS: { id: ConcentrationId; label: string; name: string }[] = [
+  { id: 'bless', label: 'Bless (+1d4)', name: 'Bless' },
+  { id: 'guidance', label: 'Guidance (+1d4)', name: 'Guidance' },
+  { id: 'wall-of-force', label: 'Wall of Force', name: 'Wall of Force' },
+  { id: 'greater-invis', label: 'Greater Invis', name: 'Greater Invisibility' },
+  { id: 'pass-without-trace', label: 'Pass w/o Trace (+10)', name: 'Pass without Trace' },
+  { id: 'ring', label: 'Ring Spell', name: 'A spell from the Ring' },
 ];
 
 /** Trance tool presets of the old sheet (legacy/index.html 508-511). */

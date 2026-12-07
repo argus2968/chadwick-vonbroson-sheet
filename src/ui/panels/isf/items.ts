@@ -59,6 +59,8 @@ export interface ItemDraft extends Record<string, unknown> {
   charges: { max: number | null; recharge: string };
   source: string;
   note: string;
+  /** '' = decided by what the item does. */
+  territory: string;
 }
 
 export function draftOfItem(c: Character, item: Item): ItemDraft {
@@ -74,6 +76,7 @@ export function draftOfItem(c: Character, item: Item): ItemDraft {
     charges: { max: pool && typeof pool.max === 'number' ? pool.max : null, recharge: pool?.recharge ?? 'long' },
     source: item.source ?? '',
     note: item.note ?? '',
+    territory: item.territory ?? '',
   };
 }
 
@@ -88,6 +91,7 @@ export const blankItemDraft = (loc = 'carried'): ItemDraft => ({
   charges: { max: null, recharge: 'long' },
   source: '',
   note: '',
+  territory: '',
 });
 
 const text = (s: string) => (s.trim() ? s.trim() : null);
@@ -108,6 +112,7 @@ export function itemOfDraft(d: ItemDraft, id: string): Item {
     source: text(d.source),
     loc: locOfKey(d.loc),
     effects: [],
+    ...(d.territory ? { territory: d.territory as NonNullable<Item['territory']> } : {}),
     origin: 'homebrew',
   };
 }
@@ -131,6 +136,7 @@ export function callsOfEdit(c: Character, item: Item, d: ItemDraft): Call[] {
     patch.attunement = d.attunement.required ? { required: true, attuned: d.attunement.attuned } : null;
   if (d.source !== before.source) patch.source = text(d.source);
   if (d.note !== before.note) patch.note = text(d.note);
+  if ((d.territory ?? '') !== before.territory) patch.territory = d.territory || null;
   if (Object.keys(patch).length) calls.push({ name: 'updateItem', args: { id: item.id, patch } });
   if (d.loc !== before.loc) calls.push({ name: 'moveItem', args: { id: item.id, to: locOfKey(d.loc) } });
   if (d.charges.max !== before.charges.max || (d.charges.max != null && d.charges.recharge !== before.charges.recharge))

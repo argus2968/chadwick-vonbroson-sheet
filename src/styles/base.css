@@ -646,3 +646,71 @@ button.stamp:hover {
   overflow-x: clip;
   min-height: 100%;
 }
+
+/* ---- the dice of the quick dice pad print in --die (tokens.css): the plate on Paper and Grimoire,
+   a light plate on Dark and on the stage at night, where a plate-coloured die could not be seen.
+   The caption's label tab stands on the same night ground. (Two classes, so these hold over the
+   pad's own rules in combat.css, which is imported later.) */
+.pad .pad__die {
+  color: var(--on-die);
+}
+.pad .pad__die i,
+.pad .pad__step:not(:disabled) {
+  background: var(--die);
+}
+.pad .pad__step:not(:disabled) {
+  color: var(--on-die);
+}
+.pad .pad__die:is(:hover, :focus-visible) i,
+.pad .pad__step:hover:not(:disabled) {
+  background: var(--signal);
+}
+.pad .pad__die:is(:hover, :focus-visible),
+.pad .pad__step:hover:not(:disabled) {
+  color: var(--on-signal);
+}
+.sheet[data-unseen='true'] .caption .caption__lab {
+  background: var(--night-plate);
+  color: var(--night-on-plate);
+}
+
+/* ---- small corrections that hold in every theme (styles fix, proof round). Each selector carries
+   two classes, so it holds over the one-class rule it corrects in a stylesheet imported later. */
+
+/* the reason under INITIATIVE and the word under the speed: the condensed sans, not the mono. Two
+   sources of advantage ("set by hand, Sentinel Shield") then take two lines, not four, and the
+   ticket keeps its height when advantage is armed */
+.ticket .ticket__why {
+  font: 600 11.5px/1.1 var(--font-d);
+  font-stretch: 84%;
+  letter-spacing: 0.01em;
+}
+
+/* the footnote mark keeps to the name: NAME [?] and then the weapon, the ability or the rank. When
+   a row is short of room it is that label that goes to the next line, never the mark alone */
+.atk__l1 > .atk__fn {
+  order: 1;
+}
+.atk__l1 > .atk__weapon {
+  order: 2;
+}
+
+/* a rule warning on an ability score hangs on the score's corner: in the 18 px score column it
+   pushed the check and save keys of that row out of line with the rows above and below */
+.abil .abil__score {
+  position: relative;
+}
+.abil__score .warnmark {
+  position: absolute;
+  left: 100%;
+  top: -9px;
+  margin-left: -5px;
+}
+
+/* a located part of the tracker: its state word on a plate of its own (on the dot screen of the
+   half-laid tile it could not be read) */
+.cj-seg[data-state='1'] .cj-seg__state {
+  padding: 1px 4px;
+  background: var(--ink);
+  color: var(--paper);
+}

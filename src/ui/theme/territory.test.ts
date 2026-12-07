@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeDefaultCharacter } from '../../model/seed';
 import type { AttackView, BonusActionView, DamageSpec, DamageType, ItemView, PlayView, Pool, ReactionView } from '../view/types';
 import type { AmountResult, D20Result } from '../view/controller';
-import { BEHAVIOUR_EFFECTS, EFFECT_TERRITORY, TERRITORIES, attackTags, bonusTags, itemTags, reactionTags, tagsOfEffects, territoryOf, territoryOfPool, territoryOfRoll, territoryRank } from './territory';
+import { BEHAVIOUR_EFFECTS, EFFECT_TERRITORY, TERRITORIES, attackTags, bonusTags, itemTags, reactionTags, tagsOfEffects, tagsOfUse, territoryOf, territoryOfPool, territoryOfRoll, territoryRank } from './territory';
 
 const dmg = (...types: DamageType[]): DamageSpec => ({ terms: types.map((type) => ({ count: 1, sides: 8, kind: 'weapon', type, label: type })), flat: 0, type: types[0] ?? 'damage' });
 const attack = (over: Partial<AttackView>): AttackView => ({ id: 'a', name: 'A', weapon: '', range: '', cost: 'action', delivery: 'melee', damage: dmg('piercing'), notes: [], ...over });
@@ -193,5 +193,38 @@ describe('tags from view records', () => {
     expect(territoryOfRoll(d20('attack', 'gone'), attacks)).toBe('offence');
     expect(territoryOfRoll(d20('skill'), attacks)).toBeNull();
     expect(territoryOfRoll(d20('check'), attacks)).toBeNull();
+  });
+});
+
+describe('a record names its own territory, and what using an item does comes before its kind', () => {
+  const c = makeDefaultCharacter();
+  const item = (id: string) => c.items.find((i) => i.id === id)!;
+  const view = (id: string, over: Partial<ItemView> = {}): ItemView => {
+    const i = item(id);
+    const tags = tagsOfUse(i.effects);
+    return { id: i.id, name: i.name, kind: i.kind as ItemView['kind'], qty: i.qty, where: { at: 'unplaced' }, ...(tags.length ? { tags } : {}), ...(i.territory ? { territory: i.territory } : {}), ...over };
+  };
+  it('a restoration tattoo is heal, though a tattoo is arcane by kind and the spell abjuration by school', () => {
+    expect(tagsOfUse(item('tattoo-greater-restoration').effects)).toEqual(['restoration']);
+    expect(territoryOf(itemTags(view('tattoo-greater-restoration')))).toBe('heal');
+  });
+  it('an antitoxin and an oil that wards are defence, though a potion is heal by kind', () => {
+    expect(territoryOf(itemTags(view('antitoxin')))).toBe('defence');
+    expect(territoryOf(itemTags(view('oil-of-slipperiness')))).toBe('defence');
+  });
+  it('a healing potion stays heal; a potion whose effect is not listed keeps the territory of its kind', () => {
+    expect(territoryOf(itemTags({ ...view('potion-of-superior-healing'), use: { label: 'Drink', cost: 'action', heal: dmg() } }))).toBe('heal');
+    expect(tagsOfUse(item('potion-of-invulnerability').effects)).toEqual([]);
+    expect(territoryOf(itemTags(view('potion-of-invulnerability')))).toBe('heal');
+  });
+  it('an item that is not used up or cast from gets no use tags (its kind and attunement decide)', () => {
+    for (const i of c.items) if (!i.effects.some((e) => e.type === 'consumable' || e.type === 'cast')) expect(tagsOfUse(i.effects)).toEqual([]);
+  });
+  it('the territory on a record wins: a homebrew pool, card or item prints in the ink it names', () => {
+    const none = { bonusActions: [], rollBoosts: [], reactions: [] };
+    expect(territoryOfPool({ id: 'ki', kind: 'pool' }, none)).toBeNull();
+    expect(territoryOfPool({ id: 'ki', kind: 'pool', territory: 'heal' }, none)).toBe('heal');
+    expect(territoryOf(bonusTags({ id: 'homebrew-mend', territory: 'heal' }))).toBe('heal');
+    expect(territoryOf(itemTags(view('antitoxin', { territory: 'arcane' })))).toBe('arcane');
   });
 });

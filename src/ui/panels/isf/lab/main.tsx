@@ -4,7 +4,7 @@
  * the panels on their own; the play screen mounts the same components through PanelHost.
  */
 import '../../../../export/boot';
-import { StrictMode, useEffect, useRef, type ComponentType } from 'react';
+import { StrictMode, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './lab.css';
 import { usePlayController } from '../../../view/adapter';
@@ -29,7 +29,7 @@ function Lab() {
   const c = usePlayController();
   const ref = useRef(c);
   ref.current = c;
-  useEffect(() => configureTerms({ dynamic: makeDynamicTerms(() => ref.current) }), []);
+  useState(() => configureTerms({ dynamic: makeDynamicTerms(() => ref.current) }));
   useEffect(() => {
     document.documentElement.dataset.theme = q.get('theme') ?? c.live.theme;
   }, [c.live.theme]);

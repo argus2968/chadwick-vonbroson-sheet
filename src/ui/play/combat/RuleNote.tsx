@@ -2,8 +2,9 @@
  * The rule note: what the last action bent, said once and never in the way. Guardrails warn and
  * never block, so a press that goes against the rules (Sneak Attack applied without advantage, the
  * Clockwork Amulet with no charge, a condition he is immune to) is carried out, and this slip says
- * what it bent and where the rule is written. It is laid over the corner of the caption box, so it
- * moves nothing, and it goes with the next action, its × or Esc.
+ * what it bent and where the rule is written. It has a line of its own inside the caption box, above
+ * the line for the DM: it lies over no text and no control, and the rows the box keeps usually hold
+ * it, so nothing moves. It goes with the next action, its × or Esc.
  *
  * A refusal (malformed or impossible: no uses left) prints here too, in the same place.
  */

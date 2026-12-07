@@ -66,6 +66,20 @@ export const ABILITY_OPTIONS = opts([
   ['CHA', 'CHA'],
 ]);
 
+/**
+ * The colour territory of a record ('' stands for the model's absent field: decided by what the
+ * record does). For homebrew whose effects say nothing: a healing feature, a pool of ki.
+ */
+export const TERRITORY_OPTIONS = opts([
+  ['', 'By what it does'],
+  ['heal', 'Healing (emerald)'],
+  ['arcane', 'Arcane (amethyst)'],
+  ['defence', 'Defence (cobalt)'],
+  ['offence', 'Offence (vermilion)'],
+  ['tempo', 'Tempo (ochre)'],
+]);
+const TERRITORY_FIELD: FieldSpec = { key: 'territory', label: 'Prints in', kind: 'select', options: TERRITORY_OPTIONS, span: 2 };
+
 export const FEATURE_SOURCE_OPTIONS = opts([
   ['class', 'Class'],
   ['subclass', 'Subclass'],
@@ -95,6 +109,7 @@ export function itemFields(locationOptions: SelectOption<string>[] = []): FieldS
     { key: 'charges.max', label: 'Charges', kind: 'number', min: 0, nullable: true, hint: 'Empty: no charges', span: 2 },
     { key: 'charges.recharge', label: 'Charges come back', kind: 'select', options: RECHARGE_OPTIONS, span: 2, when: (d) => typeof (d.charges as { max?: unknown } | undefined)?.max === 'number' },
     { key: 'source', label: 'Book and page', kind: 'text', placeholder: 'DMG p. 158', span: 2 },
+    TERRITORY_FIELD,
     { key: 'note', label: 'Note', kind: 'textarea', span: 6 },
   ];
 }
@@ -133,10 +148,22 @@ export const SPELL_FIELDS: FieldSpec[] = [
 export const FEATURE_FIELDS: FieldSpec[] = [
   { key: 'name', label: 'Name', kind: 'text', required: true, span: 4 },
   { key: 'source.kind', label: 'Comes from', kind: 'select', options: FEATURE_SOURCE_OPTIONS, span: 2 },
-  { key: 'source.label', label: 'Source', kind: 'text', placeholder: 'Rogue', span: 3 },
-  { key: 'source.level', label: 'At level', kind: 'number', min: 1, max: 20, nullable: true, span: 3 },
-  { key: 'brief', label: 'In one line', kind: 'text', required: true, span: 6 },
+  { key: 'source.label', label: 'Source', kind: 'text', placeholder: 'Rogue', span: 2 },
+  { key: 'source.level', label: 'At level', kind: 'number', min: 1, max: 20, nullable: true, span: 2 },
+  TERRITORY_FIELD,
+  { key: 'brief', label: 'In one line', kind: 'text', span: 6, hint: 'Optional: left empty, the first sentence of the rules text is used' },
   { key: 'detail', label: 'Rules text', kind: 'textarea', span: 6 },
+];
+
+/** A play guide card. Steps are one per line. */
+export const PLAYBOOK_FIELDS: FieldSpec[] = [
+  { key: 'name', label: 'Name', kind: 'text', required: true, span: 4 },
+  { key: 'category', label: 'Category', kind: 'text', placeholder: 'offense', span: 2 },
+  { key: 'badge', label: 'Badge', kind: 'text', placeholder: '0 slots · hit and run', span: 6 },
+  { key: 'when', label: 'When', kind: 'text', span: 6 },
+  { key: 'stepsText', label: 'Steps, one per line', kind: 'textarea', span: 6 },
+  { key: 'payoff', label: 'Payoff', kind: 'text', span: 6 },
+  { key: 'raw', label: 'Rule reference', kind: 'text', span: 6 },
 ];
 
 /** Resource pool. `max` may be the word 'pb' in the model (equals the proficiency bonus): the consumer maps it. */
@@ -146,6 +173,7 @@ export const POOL_FIELDS: FieldSpec[] = [
   { key: 'max', label: 'Maximum', kind: 'number', min: 0, step: 1, span: 2 },
   { key: 'cur', label: 'Left now', kind: 'number', min: 0, step: 1, span: 2 },
   { key: 'die', label: 'Die size', kind: 'number', min: 2, max: 20, step: 2, nullable: true, hint: 'For dice pools', span: 2 },
+  TERRITORY_FIELD,
 ];
 
 export const FIELDS = { item: ITEM_FIELDS, attack: ATTACK_FIELDS, spell: SPELL_FIELDS, feature: FEATURE_FIELDS, pool: POOL_FIELDS } as const;

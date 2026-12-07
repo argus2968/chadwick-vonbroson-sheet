@@ -94,6 +94,27 @@ plates are mostly not counted; Paper; "before" is the layout pass's frame of the
 | 1280 x 1300, advantage armed | 8.1% | 9.7% | 0.7% | 1.7% | 1.1% |
 | 960 x 1040 at rest | 11.1% | 5.1% | 0.5% | 2.2% | 1.6% |
 
+After the turn was set beside the attacks and the weapon tiles stopped printing solid (proof
+round; frames in `docs/design/shots/m3/proof/styles-fix/final/`, from the built single file):
+
+| Frame | vermilion | ochre | emerald | cobalt | amethyst |
+| --- | --- | --- | --- | --- | --- |
+| 1280 x 1300 at rest, Paper | 8.2% | 4.3% | 1.9% | 1.3% | 2.5% |
+| 1280 x 1300 at rest, Dark | 8.3% | 4.3% | 1.9% | 1.4% | 2.9% |
+| 1280 x 1300 at rest, Grimoire (crimson, brass) | 4.1% | 7.4% | 1.7% | 0.6% | 2.5% |
+| 1280 whole page at rest, Paper | 6.4% | 3.3% | 1.6% | 1.1% | 1.9% |
+| 1920 x 1080 at rest, Paper | 7.3% | 3.4% | 1.6% | 1.3% | 2.0% |
+
+The disc alone is 6.1 points of the vermilion on the first screen (measured on the frame: the
+region of the disc holds 6.1% of the frame's pixels in vermilion, the main column under it 0.8%,
+the side column 0.8%), so vermilion stays the largest single ink while the disc is the offence ink
+at rest. Outside the disc the five inks are level: vermilion 1.9%, emerald 1.9%, amethyst 2.5%,
+cobalt 1.3%, ochre 4.3%.
+Emerald, amethyst and cobalt together went from 4.1% to 5.7% of that screen, and they now stand
+as blocks beside the attacks (two cards, eight pool bands) instead of under the fold.
+
+The earlier table (stage A):
+
 Dark measures the same within 0.1 points. Emerald and amethyst now hold about as much of the page
 as cobalt. Vermilion is still the largest ink, because the disc and the blade are the frame of the
 composition. The first screen at 1280 x 1300 holds the mast, the attacks and the reference, which
@@ -108,7 +129,11 @@ heal turns the sun emerald.
 `territoryOf(tags, fallback)` reads a record's universal tags in a fixed order; the first that
 answers wins:
 
-1. `territory` on the record: an explicit override, for what tags cannot decide.
+1. `territory` on the record: an explicit override, for what tags cannot decide. It is a field of
+   the model (`RecordTerritory` on an item, a feature and a resource pool: src/model/types.ts),
+   set through the same `update:*` commands as any field and offered in the item, feature and pool
+   editors as "Prints in". The adapter carries it to the view record. A homebrew pool or feature
+   whose effects say nothing prints in the ink it names.
 2. It restores hit points (healing, temporary hit points, restoration): heal. A fire cantrip that
    heals is pressed for the healing.
 3. It deals damage: offence, or arcane when its first damage type is psychic or force. A weapon
@@ -127,6 +152,10 @@ Tags come from the record:
   a pool the territory of what it pays for; `territoryOfRoll` gives a result its ink on the sun.
 - `tagsOfEffects` reads a model record's effects (armor class bonus, resistance, cast, attack,
   advantage, speed, a healing consumable).
+- `tagsOfUse` reads what using an item does, for a thing that is used up or cast from: the named
+  effect of its consumable (an antitoxin is a save bonus, an oil that wards is a ward: defence)
+  and the spell it casts when the school does not say (`SPELL_EFFECTS`: restoration is heal). The
+  adapter puts the answer on the item's view record as `tags`, so it comes before the item's kind.
 - `EFFECT_TERRITORY` is the vocabulary (healing, temp-hp, ac, resistance, ward, teleport,
   spell-storage, advantage, reroll, movement and so on).
 - `BEHAVIOUR_EFFECTS` says what the engine's named behaviours do (the `special` effect keys:

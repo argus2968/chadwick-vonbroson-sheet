@@ -47,7 +47,8 @@ const errors = [];
 const failed = [];
 
 const DICE = [0.67, 0.55, 0.8, 0.35, 0.62, 0.48, 0.9, 0.3];
-const DICE_CRIT = [0.97, 0.55, 0.8, 0.35, 0.62, 0.48, 0.9, 0.3];
+// every die rolls its highest face, so the first d20 is a natural 20
+const DICE_CRIT = [0.97];
 
 async function open({ w, h, theme: th, dice = DICE }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: w <= 820 });
@@ -57,9 +58,12 @@ async function open({ w, h, theme: th, dice = DICE }) {
       sessionStorage.setItem('shots.cleared', '1');
     }
     // fixed dice: the sheet draws its dice from crypto.getRandomValues (one 32-bit number a die)
+    // the effects draw from Math.random (a fixed cycle of its own); the dice from crypto
+    const shapes = [0.67, 0.55, 0.8, 0.35, 0.62, 0.48, 0.9, 0.3];
+    let k = 0;
+    Math.random = () => shapes[k++ % shapes.length];
     let i = 0;
     const next = () => cycle[i++ % cycle.length];
-    Math.random = next;
     const real = crypto.getRandomValues.bind(crypto);
     crypto.getRandomValues = (buf) => {
       if (!(buf instanceof Uint32Array) || buf.length !== 1) return real(buf);

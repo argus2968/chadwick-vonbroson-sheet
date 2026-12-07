@@ -8,7 +8,7 @@
  */
 import { isLegacyState, migrateLegacyState } from '../legacy/migrate';
 import { LEGACY_STORAGE_KEY } from '../legacy/types';
-import { parseCharacter } from '../model/schema';
+import { characterSchema, parseCharacter } from '../model/schema';
 import { makeDefaultCharacter } from '../model/seed';
 import type { Character } from '../model/types';
 import { upgradeCharacter } from '../model/upgrade';
@@ -90,6 +90,14 @@ export function loadCharacter(storage: StorageLike): LoadResult {
     } catch {
       /* nothing more can be done */
     }
+    // Keep the game: only the fields that fail are put back to the defaults, and each is named.
+    const repaired = repairCharacter(saved.value);
+    if (repaired) {
+      problems.push(
+        `The saved game had ${repaired.fixed.length === 1 ? 'a field' : `${repaired.fixed.length} fields`} it could not read; ${repaired.fixed.length === 1 ? 'it was' : 'they were'} reset and everything else was kept: ${repaired.fixed.join('; ')}. The original is kept under "${REJECTED_KEY}".`,
+      );
+      return { character: upgraded(repaired.character), origin: 'saved', problems };
+    }
     problems.push(
       `The saved game could not be read (${parsed.errors[0] ?? 'not valid JSON'}). A copy was kept under "${REJECTED_KEY}".`,
     );
@@ -147,4 +155,59 @@ export function importJson(text: string): ImportResult {
   }
   const parsed = parseCharacter(data);
   return parsed.ok ? { ok: true, character: upgraded(parsed.character), from: 'v3' } : { ok: false, errors: parsed.errors };
+}
+
+/**
+ * A save that fails validation, mended field by field: each failing path is set to the default
+ * character's value at that path (or removed when the defaults have none there), up to 40 times.
+ * Returns null when the data is not an object or cannot be mended.
+ */
+export function repairCharacter(data: unknown): { character: Character; fixed: string[] } | null {
+  if (data == null || typeof data !== 'object' || Array.isArray(data)) return null;
+  // Only a save whose shape is whole is mended: one missing a whole section is not this game.
+  for (const [key, schema] of Object.entries(characterSchema.shape)) {
+    if (!(key in data) && !(schema as { safeParse(v: unknown): { success: boolean } }).safeParse(undefined).success) return null;
+  }
+  const draft = JSON.parse(JSON.stringify(data)) as Record<string, unknown>;
+  const defaults = makeDefaultCharacter() as unknown as Record<string, unknown>;
+  const fixed: string[] = [];
+  for (let pass = 0; pass < 40; pass++) {
+    const res = characterSchema.safeParse(draft);
+    if (res.success) return fixed.length ? { character: res.data as Character, fixed } : null;
+    const issue = res.error.issues[0]!;
+    const path = issue.path.filter((k): k is string | number => typeof k !== 'symbol');
+    if (!path.length) return null;
+    // Inside a list, the record that holds the fault is dropped whole (another record at the same
+    // index of the defaults would be a different thing); elsewhere the field takes the default.
+    const firstIndex = path.findIndex((k) => typeof k === 'number');
+    const target = firstIndex >= 0 ? path.slice(0, firstIndex + 1) : path;
+    const parent = get(draft, target.slice(0, -1));
+    if (parent == null || typeof parent !== 'object') return null;
+    const key = target[target.length - 1]!;
+    const was = (parent as Record<string | number, unknown>)[key];
+    const fallback = firstIndex >= 0 ? undefined : get(defaults, target);
+    if (fallback === undefined) {
+      if (Array.isArray(parent) && typeof key === 'number') parent.splice(key, 1);
+      else delete (parent as Record<string | number, unknown>)[key];
+      fixed.push(`${target.join('.')} (${short(was)}) removed`);
+    } else {
+      (parent as Record<string | number, unknown>)[key] = JSON.parse(JSON.stringify(fallback));
+      fixed.push(`${target.join('.')} was ${short(was)}, now ${short(fallback)}`);
+    }
+  }
+  return null;
+}
+
+function get(root: unknown, path: (string | number)[]): unknown {
+  let node = root;
+  for (const k of path) {
+    if (node == null || typeof node !== 'object') return undefined;
+    node = (node as Record<string | number, unknown>)[k];
+  }
+  return node;
+}
+
+function short(v: unknown): string {
+  const t = v === undefined ? 'missing' : JSON.stringify(v);
+  return t.length > 40 ? `${t.slice(0, 37)}...` : t;
 }

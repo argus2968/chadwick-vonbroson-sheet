@@ -1,24 +1,19 @@
 /**
  * The line for the DM, as the caption box of the outcome: the exact text a paste gives, always in
- * the same place under the sun and the dice. It says whether that text is on the clipboard now,
- * carries the Copy key, and the switch that copies every line as it is written.
+ * the same place under the sun and the dice, whole (the box keeps the rows of an ordinary exchange
+ * and grows for a longer one; nothing is cut or scrolled away). It says whether that text is on the
+ * clipboard now, carries the Copy key, and the switch that copies every line as it is written.
  *
  * The ledger is what the strip shows while no roll is on it: the last things that happened.
  */
-import { useEffect, useRef } from 'react';
 import { usePlay } from '../../view/PlayContext';
 import { Icon } from '../../icons';
 import { Key } from '../../primitives/kit';
+import { RuleNote } from './RuleNote';
 
 export function Caption() {
   const { live, act, dmText } = usePlay();
   const copied = dmText !== '' && live.copiedText === dmText;
-  const body = useRef<HTMLPreElement>(null);
-  // a line added to the caption (a follow-up roll) is shown: the box keeps its height and scrolls
-  useEffect(() => {
-    const el = body.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [dmText]);
   return (
     <section className="caption" data-copied={copied} data-empty={dmText === ''} aria-label="For the DM">
       <header className="caption__head">
@@ -36,9 +31,15 @@ export function Caption() {
           <Key>M</Key>
         </button>
       </header>
-      <pre className="caption__text" ref={body} tabIndex={dmText === '' ? -1 : 0} aria-label="The text a paste gives">
-        {dmText || 'Roll, cast, take damage: the line to paste to the DM is written here.'}
-      </pre>
+      {/* never cut and never scrolled: the box keeps the rows of a whole exchange and grows past them.
+          A bent rule is said on a line of its own inside the box, over nothing: the rows the box keeps
+          usually hold it, so nothing moves */}
+      <div className="caption__body">
+        <RuleNote />
+        <pre className="caption__text" aria-label="The text a paste gives">
+          {dmText || 'Roll, cast, take damage: the line to paste to the DM is written here.'}
+        </pre>
+      </div>
     </section>
   );
 }

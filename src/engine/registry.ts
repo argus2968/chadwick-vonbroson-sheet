@@ -28,6 +28,7 @@ import {
 import { CAMPAIGN_FIELDS } from '../model/catalog/campaign';
 import { RULING_IDS } from './rulings';
 import * as generic from '../store/commands';
+import * as classCommands from './commands/classes';
 import type { Command, CommandContext, CommandOutcome } from '../store/commands';
 import { sheetStore } from '../store/store';
 import type { DispatchResult } from '../store/store';
@@ -184,7 +185,7 @@ register('remove:playbook', 'Removes a play guide card.', z.object({ id }), gene
 register('add:journal', 'Adds a journal entry to the campaign.', z.object({ value: journalEntrySchema, index: whole.min(0).optional() }), generic.addJournalEntry);
 register('update:journal', 'Changes a journal entry.', z.object({ id, patch: journalEntrySchema.omit({ id: true }).partial() }), generic.updateJournalEntry);
 register('remove:journal', 'Removes a journal entry.', z.object({ id }), generic.removeJournalEntry);
-register('add:places', 'Adds a place off his person where items can be left.', z.object({ value: placeSchema, index: whole.min(0).optional() }), generic.addPlace);
+register('add:places', "Adds a place off the character's person where items can be left.", z.object({ value: placeSchema, index: whole.min(0).optional() }), generic.addPlace);
 register('update:places', 'Renames a place or changes its note.', z.object({ id, patch: placeSchema.omit({ id: true }).partial() }), generic.updatePlace);
 register('remove:places', 'Removes a place; what was left there becomes unplaced.', z.object({ id }), generic.removePlace);
 register(
@@ -193,6 +194,22 @@ register(
   z.object({ path: z.array(z.union([z.string(), z.number()])).min(1), value: z.unknown(), text: z.string().optional() }),
   generic.setField,
 );
+
+const mountSchema = characterSchema.shape.mount.unwrap();
+register('addMount', 'Gives the character a mount or companion it can ride (replaces the one it has).', z.object({ mount: mountSchema }), generic.addMount);
+register('updateMount', 'Changes fields of the mount (name, hit points, AC, speeds, attack, saves, shared spells ...).', z.object({ patch: mountSchema.omit({ id: true }).partial() }), generic.updateMount);
+register('removeMount', 'Removes the mount; the character gets off it first.', none, () => generic.removeMount());
+
+const classSchema = characterSchema.shape.classes.unwrap().element;
+register(
+  'addClass',
+  'Adds a class: a whole record (value), or a class name and level (a PHB class or the Artificer fills hit die, spellcasting ability and saves). The character level follows the sum of the class levels.',
+  z.object({ value: classSchema.optional(), name: z.string().min(1).optional(), level: whole.min(1).max(20).optional(), subclass: z.string().optional() }),
+  classCommands.addClass,
+);
+register('updateClass', 'Changes fields of one class (name, subclass, level, hit die, spellcasting ability, saves).', z.object({ id, patch: classSchema.omit({ id: true }).partial() }), classCommands.updateClass);
+register('setClassLevel', 'Sets the level of one class (0 to 20); the character level follows the sum.', z.object({ id, level: whole.min(0).max(20) }), classCommands.setClassLevel);
+register('removeClass', 'Removes a class from the list; the character level follows the sum.', z.object({ id }), classCommands.removeClass);
 
 // --- hit points ---------------------------------------------------------------------------------
 
@@ -226,7 +243,7 @@ register(
 );
 register(
   'storeSpellInRing',
-  'Puts a spell into the Ring of Spell Storing; `fromSlot` spends one of his slots for it.',
+  "Puts a spell into the Ring of Spell Storing; `fromSlot` spends one of the character's spell slots for it.",
   z.object({ itemId: id, spell: id, level: whole.min(1).max(9), fromSlot: z.boolean() }),
   rules('storeSpellInRing'),
 );
@@ -244,11 +261,11 @@ register('addCoins', 'Gains (or with a negative number spends) coins of one deno
 // --- conditions, states, switches ---------------------------------------------------------------
 
 register('toggleCondition', 'Takes a condition on or off, with its side effects and refusals.', z.object({ id: conditionId }), rules('toggleCondition'));
-register('toggleSelfState', 'Takes one of his own states on or off (Hidden, Steady Aim, Dodging, Mounted ...).', z.object({ id: selfStateId }), rules('toggleSelfState'));
+register('toggleSelfState', "Takes one of the character's own states on or off (Hidden, Steady Aim, Dodging, Mounted ...).", z.object({ id: selfStateId }), rules('toggleSelfState'));
 register('toggleTargetState', 'Takes a target state on or off (ally within 5 ft, long range ...).', z.object({ id: targetStateId }), rules('toggleTargetState'));
 register('setCover', 'Sets cover: 0, +2 or +5.', z.object({ cover }), rules('setCover'));
 register('setExhaustion', 'Sets the exhaustion level, 0 to 6.', z.object({ level: whole.min(0).max(6) }), rules('setExhaustion'));
-register('setConcentration', 'Sets what he concentrates on, or null for nothing.', z.object({ on: z.string().min(1).nullable() }), rules('setConcentration'));
+register('setConcentration', 'Sets what the character concentrates on, or null for nothing.', z.object({ on: z.string().min(1).nullable() }), rules('setConcentration'));
 register('toggleGuidance', 'Guidance on or off.', none, () => rulesCommand('toggleGuidance', undefined));
 register('keepConcentration', 'The concentration save was made: clears the pending save.', none, () => rulesCommand('keepConcentration', undefined));
 register('dropConcentration', 'Concentration ends.', none, () => rulesCommand('dropConcentration', undefined));
@@ -271,7 +288,7 @@ register('setClockworkArmed', 'Arms the Clockwork Amulet for the next attack rol
 
 // --- turn and rests -----------------------------------------------------------------------------
 
-register('newTurn', 'Start of his turn: tokens reset, one-turn effects end, the Cloak comes back on unless suppressed.', none, () => rulesCommand('newTurn', undefined));
+register('newTurn', "Start of the character's turn: tokens reset, one-turn effects end, the Cloak comes back on unless suppressed.", none, () => rulesCommand('newTurn', undefined));
 register('shortRest', 'Short Rest.', none, () => rulesCommand('shortRest', undefined));
 register('rechargeAt', 'Dawn or dusk: refills the pools that recharge then.', z.object({ when: z.enum(['dawn', 'dusk']) }), rules('rechargeAt'));
 register(
@@ -283,7 +300,27 @@ register(
 
 // --- the character ------------------------------------------------------------------------------
 
-register('applyLevel', 'Applies a level of the plan (up or down).', z.object({ level: whole.min(1).max(20) }), rules('applyLevel'));
+register(
+  'applyLevel',
+  'Applies a level (up or down). A level in the plan applies its row; a level outside it moves the hit dice and max HP by the one kind of hit die in use, or by `hitDie` when given.',
+  z.object({ level: whole.min(1).max(20), hitDie: z.enum(['d6', 'd8', 'd10']).optional() }),
+  rules('applyLevel'),
+);
+register(
+  'setPlanRow',
+  'Adds a level to the level plan or replaces its row: class label, max HP, hit dice in total at that level, Sneak Attack dice and a description.',
+  z.object({
+    level: whole.min(1).max(20),
+    classLabel: z.string(),
+    hp: whole.min(1),
+    hitDice: z.object({ d6: whole.min(0).optional(), d8: whole.min(0).optional(), d10: whole.min(0).optional() }),
+    sneakDice: whole.min(0).optional(),
+    description: z.string().optional(),
+  }),
+  rules('setPlanRow'),
+);
+register('removePlanRow', 'Takes one level out of the level plan.', z.object({ level: whole.min(1).max(20) }), rules('removePlanRow'));
+register('clearPlan', 'Empties the level plan; the character keeps its level and everything it has.', none, () => rulesCommand('clearPlan', undefined));
 register('setAbilityScore', 'Sets an ability score, 1 to 30 (above 20 with a rule warning). CON moves max HP.', z.object({ ability: abilityKey, score: whole.min(1).max(30) }), rules('setAbilityScore'));
 register('setFightingStyle', 'Chooses the fighting style.', z.object({ style: z.enum(['blind-fighting', 'defense']) }), rules('setFightingStyle'));
 register('setSneakDice', 'Sets the Sneak Attack dice by hand; null goes back to the plan.', z.object({ dice: whole.min(1).nullable() }), rules('setSneakDice'));
@@ -296,7 +333,7 @@ register('setMountHp', "Sets the mount's hit points; without `hp`, back to its m
 
 // --- named actions, reactions, finished rolls ---------------------------------------------------
 
-register('ravenQueenStep', 'Blessing of the Raven Queen: bonus action, 30 ft teleport, resistance to all damage until his next turn.', none, () => rulesCommand('ravenQueenStep', undefined));
+register('ravenQueenStep', 'Blessing of the Raven Queen: bonus action, 30 ft teleport, resistance to all damage until the start of the next turn.', none, () => rulesCommand('ravenQueenStep', undefined));
 register('uncannyDodge', 'Uncanny Dodge: uses the reaction.', none, () => rulesCommand('uncannyDodge', undefined));
 register('reactionAttack', 'Uses an attack row as a reaction (War Caster, Riposte / Brace); Riposte spends a superiority die.', z.object({ attackId: id }), rules('reactionAttack'));
 register(
@@ -321,7 +358,7 @@ register(
 );
 register(
   'useFeature',
-  "Uses a feature that throws no dice, by its behaviour: Steady Aim, Cunning Action (option 'Dash', 'Disengage' or 'Hide'). Marks the bonus action.",
+  "Uses a feature: Steady Aim, Cunning Action (option 'Dash', 'Disengage' or 'Hide'), or any feature from its own `activation` (cost, the pool it spends, the dice it heals or rolls). A feature without one marks the bonus action and spends the pool it provides. An empty pool is used anyway, with a rule warning.",
   z.object({ featureId: id, option: z.string().optional() }),
   rules('useFeature'),
 );
@@ -351,7 +388,13 @@ register(
   z.object({ id: rulingId, value: z.boolean() }),
   rules('setRuling'),
 );
-register('resetRulings', 'Every table ruling back to the default.', none, () => rulesCommand('resetRulings', undefined));
+register('resetRulings', 'Every table ruling back to the default, and the house rules back on (max HP per level, standard boots flight).', none, () => rulesCommand('resetRulings', undefined));
+register(
+  'setDataFix',
+  "A data change from the rules review on or off: T4 (longbow row: silvered arrows), T6 (pouch 2 lb, thieves' tools 1 lb), T12 (Rewarded background text), N2 (DM granted the extra proficiencies). Never on by default; see listDataFixes().",
+  z.object({ id: z.enum(['T4', 'T6', 'T12', 'N2']), on: z.boolean() }),
+  rules('setDataFix'),
+);
 register(
   'setSpeed',
   "Speed corrections: `walk` replaces the features' base walking speed (null = from the features), `bonus` adds feet, `text` is shown instead of the computed speed ('' = computed).",
@@ -380,8 +423,22 @@ register(
   z.object({ itemId: id, max: z.number().min(0).nullable(), cur: z.number().min(0).optional(), recharge: recharge.optional() }),
   rules('setItemCharges'),
 );
-register('setRodSegment', 'Sets a campaign tracker segment: 0 unfound, 1 located, 2 secured; without `state` it cycles.', z.object({ index: whole.min(0).max(6), state: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional() }), rules('setRodSegment'));
+register('setRodSegment', 'Sets a campaign tracker segment: 0 unfound, 1 located, 2 secured; without `state` it cycles.', z.object({ index: whole.min(0).max(19), state: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional() }), rules('setRodSegment'));
 register('setCampaignText', 'Sets a campaign text: acqRole, acqHq, ledger, sessionNotes or combatNotes.', z.object({ field: campaignField, text: z.string() }), rules('setCampaignText'));
+register(
+  'setCampaignTracker',
+  'The campaign tracker as data: its title and segment names (the number of names is its size, up to 20). Creates one when the character has none; states are kept by position.',
+  z.object({ title: z.string().optional(), segments: z.array(z.string()).min(1).max(20).optional() }),
+  rules('setCampaignTracker'),
+);
+register('removeCampaignTracker', 'Takes the campaign tracker off the character.', none, () => rulesCommand('removeCampaignTracker', undefined));
+register(
+  'setCampaignLabel',
+  "Renames a campaign text field (acqRole, acqHq, ledger, sessionNotes, combatNotes) or the section of the two short fields ('franchise'); '' puts the shipped label back.",
+  z.object({ field: z.union([campaignField, z.literal('franchise')]), label: z.string() }),
+  rules('setCampaignLabel'),
+);
+register('setCampaignFieldShown', 'Shows or hides a campaign text field on the panel; its text is kept.', z.object({ field: campaignField, shown: z.boolean() }), rules('setCampaignFieldShown'));
 register('setDmRulings', 'Replaces the list of DM rulings to check, one per entry.', z.object({ rulings: z.array(z.string()) }), rules('setDmRulings'));
 register(
   'importCharacter',

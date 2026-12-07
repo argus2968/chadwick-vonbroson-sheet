@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { evaluateRoll, saveAutoFail, sneakAttackVerdict } from '../../../src/engine/rollmods';
+import { ruleWarnings } from '../../../src/engine/warnings';
 import { LEGACY_RULINGS, RULINGS, withRulings } from '../../../src/engine/rulings';
 import type { RollContext } from '../../../src/engine/types';
 import { LEVEL_11_ATTACK } from '../../../src/model/catalog/roadmap';
@@ -49,7 +50,7 @@ describe('rulings', () => {
   it('the app runs with the old sheet rulings, and every switch of those is on', () => {
     expect(RULINGS).toEqual(LEGACY_RULINGS);
     expect(Object.values(LEGACY_RULINGS).every((v) => v === true)).toBe(true);
-    expect(Object.keys(LEGACY_RULINGS)).toHaveLength(30);
+    expect(Object.keys(LEGACY_RULINGS)).toHaveLength(38);
   });
 
   it('withRulings changes only what it is given', () => {
@@ -181,12 +182,31 @@ describe('evaluateRoll: the dice pool (must not regress)', () => {
     expect(evaluateRoll(hidden, BB).dice).toBe(3);
   });
 
-  it('an attack row without the Elven Accuracy flag rolls two dice', () => {
+  it('Elven Accuracy comes from the feat and the ability of the row, not from its switch', () => {
+    // A DEX row without the switch still gets three dice: he has the feat (XGtE p. 74).
     const c = chadwick({ mode: 'adv' }, (ch) => {
       ch.attacks.find((a) => a.id === 'atk-bb')!.elven = false;
     });
-    expect(evaluateRoll(c, BB).dice).toBe(2);
+    expect(evaluateRoll(c, BB).dice).toBe(3);
     expect(evaluateRoll(c, OA).dice).toBe(3);
+    // A STR row (a custom quarterstaff) gets two; switched on by hand it gets three, with a warning.
+    const staff = { id: 'atk-staff', name: 'Quarterstaff', kind: 'melee' as const, weapon: null, spell: null, cost: 'action' as const, builtin: null, sneak: false, elven: false, ck: null, note: '', custom: { stat: 'STR' as const, bonus: 0, damage: '1d6' } };
+    const str = chadwick({ mode: 'adv' }, (ch) => {
+      ch.attacks.push(staff);
+    });
+    expect(evaluateRoll(str, attack('atk-staff')).dice).toBe(2);
+    const forced = chadwick({ mode: 'adv' }, (ch) => {
+      ch.attacks.push({ ...staff, elven: true });
+    });
+    expect(evaluateRoll(forced, attack('atk-staff')).dice).toBe(3);
+    expect(ruleWarnings(forced).some((w) => w.code === 'elven-accuracy-override' && w.recordId === 'atk-staff')).toBe(true);
+    expect(ruleWarnings(c).some((w) => w.code === 'elven-accuracy-override')).toBe(false);
+    // Without the feat a DEX row rolls two.
+    const noFeat = chadwick({ mode: 'adv' }, (ch) => {
+      ch.features = ch.features.filter((f) => !f.effects.some((e) => e.type === 'special' && e.key === 'elven-accuracy'));
+      for (const a of ch.attacks) a.elven = false;
+    });
+    expect(evaluateRoll(noFeat, BB).dice).toBe(2);
   });
 
   it('the plain spell attack gets three dice only with the Elven Accuracy feat', () => {
@@ -386,7 +406,8 @@ describe('Sneak Attack verdict (the old canSneakAttack, with the reason)', () =>
     });
     expect(sneakAttackVerdict(override, 'atk-bb').dice).toBe(6);
     const offRoadmap = chadwick({}, (c) => {
-      c.level = 5; // no roadmap row: Rogue 3 by the class split, 2d6
+      c.level = 5; // no roadmap row and no class list (an older save): Rogue 3 by the class split, 2d6
+      delete c.classes;
     });
     expect(sneakAttackVerdict(offRoadmap, 'atk-bb').dice).toBe(2);
   });

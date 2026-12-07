@@ -74,6 +74,10 @@ the new play widgets are still to be built. The old sheet is `legacy/index.html`
   Containers are items with a `container` block (Bag of Holding: 500 lb, contents do not count toward
   load, 1 action to retrieve). Stashes are `places` (seed: Waterdeep stable).
 - **Load** = everything in a slot or carried (`carriedLoadLb`), 76 lb by default; capacity = STR x 15.
+- **Territory.** An item, a feature and a resource pool may carry `territory` (`RecordTerritory`:
+  heal, arcane, defence, offence, tempo; null or absent = decided by what the record does). It is
+  the record's own say over the ink it prints in, for homebrew whose effects tell nothing; it is
+  set by `update:items`, `update:features` and `update:resources` like any other field.
 - **Features.** One record each (25 by default), with `source {kind, label, level}`. A pick among
   options is `choice` (Fighting Style).
 - **Spells.** One record per spell. Where a spell can be cast from is data elsewhere: the Sorcerer
@@ -83,6 +87,18 @@ the new play widgets are still to be built. The old sheet is `legacy/index.html`
 - **Resources.** One pool per limited-use thing, owned by a feature or item, `max` a number or `'pb'`.
 - **Live state.** `vitals`, `combat` (conditions, self states, target states, cover, concentration,
   turn economy, roll mode, timed `effects`), `movement`, `mount`.
+- **Classes** (fix pass, 2026-12-06). `classes: {id, name, subclass?, level, hitDie, spellcasting,
+  saves}[]` is the truth for class levels, hit points per level, the spellcasting ability and the
+  first class's saving throws (`src/model/catalog/classes.ts` fills a record from a class name).
+  An older save without the list gets it once at load (upgrade `m3-class-list`: from its label when
+  every part is a known class, else the old sheet's split). Commands: `addClass`, `updateClass`,
+  `setClassLevel`, `removeClass`; editing the class label moves the list; `applyLevel` keeps it in
+  step. **Mount** is nullable (`addMount`, `updateMount`, `removeMount`); riding is movement mode
+  `mount`. **Features** may carry `activation {cost, pool?, heal?, roll?, options?}`: bonus-action
+  and reaction cards are built from it and `useFeature` carries it out for any character. **Pools**
+  may state `slotLevel` (spell slots named any way). `setField` checks the whole Character against
+  the schema and refuses a value of the wrong shape; a failure inside any command is a refusal,
+  never a throw; a save with a bad field is mended field by field at load and the screen says which.
 - **Campaign, progression, settings, log, migrationNotes.**
 
 ### Effect vocabulary

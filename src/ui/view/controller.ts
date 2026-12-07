@@ -70,6 +70,12 @@ export interface D20Result {
   nat1: boolean;
   /** Dice spent on the roll after it was made (Lucky, Favored by the Gods). */
   boosts?: { name: string; sides: number; dice: number[]; kind: 'extra-d20' | 'add-dice' }[];
+  /** Whether the roll boosts can still be spent on this roll, by the engine (a mount's own roll takes neither). Absent: both can. */
+  can?: { lucky: boolean; favored: boolean };
+  /** What else the roll decided, in a few words (a mount's attack rolls its damage with it: "Hit deals 11 (2+5+4 B)"). */
+  note?: string;
+  /** Dice rolled with the d20 and added to it (Bless, Guidance): part of `bonus`, listed so a screen can print them as dice. */
+  extras?: { label: string; sides: number; dice: number[] }[];
 }
 
 export interface DiceGroup {
@@ -139,7 +145,7 @@ export interface LiveState {
   /** What switched the cloak off: damage (back on your next turn) or a condition (back when it ends). */
   cloakOffBy: 'damage' | 'condition' | null;
   resistAll: boolean;
-  moveMode: 'foot' | 'boots' | 'pegasus';
+  moveMode: 'foot' | 'boots' | 'mount';
   concentration: string | null;
   concentrationDc: number | null;
   inspiration: boolean;
@@ -236,7 +242,7 @@ export interface PlayActions {
   resolveDefense(optionId: string, sourceId: string | undefined, damage: number | null): void;
   answerConcentration(kept: boolean): void;
 
-  setMoveMode(mode: 'foot' | 'boots' | 'pegasus'): void;
+  setMoveMode(mode: 'foot' | 'boots' | 'mount'): void;
   setConcentration(id: string | null): void;
   toggleInspiration(): void;
   setCover(cover: 0 | 2 | 5): void;

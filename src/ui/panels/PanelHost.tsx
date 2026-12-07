@@ -40,8 +40,12 @@ const PENDING: Record<PanelId, string> = {
   sheet: 'The classic character sheet layout, live, and the page that prints.',
 };
 
-/** Two panels fit beside the sheet from this window width (each narrower, see panels-jl.css). */
-export const TWO_MIN_WIDTH = PIN_MIN_WIDTH;
+/**
+ * Two panels fit beside the sheet from this window width. Between PIN_MIN_WIDTH and this, the
+ * pinned panel stays beside the sheet and a second panel comes over the sheet's side column, so the
+ * play surface keeps its full width (at 1920 two columns beside it squeezed the sheet to 800 px).
+ */
+export const TWO_MIN_WIDTH = 2300;
 
 function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
@@ -62,18 +66,29 @@ export function usePinColumns(): 0 | 1 | 2 {
   return wide ? (two ? 2 : 1) : 0;
 }
 
-/** The panels on screen, left to right. */
-export function useVisiblePanels(): PanelId[] {
+/** Where the open panels go: beside the sheet (columns of the desk) or over the sheet's side column. */
+function usePlacement(): { beside: PanelId[]; over: PanelId | null } {
   const { live } = usePlay();
   const pinned = usePins((s) => s.pinned);
   const cols = usePinColumns();
-  if (cols === 0) return live.panel ? [live.panel] : [];
-  if (cols === 1) return live.panel ? [live.panel] : pinned ? [pinned] : [];
-  return [...new Set([pinned, live.panel].filter((p): p is PanelId => !!p))];
+  if (cols === 0) return { beside: [], over: live.panel ?? null };
+  if (cols === 2) return { beside: [...new Set([pinned, live.panel].filter((p): p is PanelId => !!p))], over: null };
+  // one column beside: the pinned panel keeps it; another panel opened comes over the side column
+  if (pinned && live.panel && live.panel !== pinned) return { beside: [pinned], over: live.panel };
+  return { beside: live.panel ? [live.panel] : pinned ? [pinned] : [], over: null };
 }
 
-function Insert({ id, beside }: { id: PanelId; beside: boolean }) {
+/** The panels on screen, left to right: the ones beside the sheet, or the one over it on a narrower window. */
+export function useVisiblePanels(): PanelId[] {
+  const cols = usePinColumns();
+  const { beside, over } = usePlacement();
+  if (cols === 0) return over ? [over] : [];
+  return beside;
+}
+
+function Insert({ id, beside, wide, onWide }: { id: PanelId; beside: boolean; wide?: boolean; onWide?(): void }) {
   const { live, act } = usePlay();
+  const cols = usePinColumns();
   const pinned = usePins((s) => s.pinned);
   const togglePin = usePins((s) => s.togglePin);
   const unpin = usePins((s) => s.unpin);
@@ -95,6 +110,7 @@ function Insert({ id, beside }: { id: PanelId; beside: boolean }) {
       ref={ref}
       className="insert"
       data-beside={beside}
+      data-wide={wide || undefined}
       data-pinned={pinned === id}
       aria-label={meta?.name}
       initial={{ x: '104%' }}
@@ -106,7 +122,12 @@ function Insert({ id, beside }: { id: PanelId; beside: boolean }) {
         <h2 className="insert__title">{meta?.name}</h2>
         <Key>{meta?.hotkey}</Key>
         <span className="insert__grow" />
-        {beside && (
+        {!beside && onWide && (
+          <button type="button" className="tool tool--paper" aria-pressed={!!wide} onClick={onWide} aria-label={wide ? 'Narrow the panel to the side column: the attacks stay in reach' : 'Widen the panel over the attacks'}>
+            {wide ? 'Narrow' : 'Widen'}
+          </button>
+        )}
+        {(beside || cols > 0) && (
           <button type="button" className="tool tool--paper" aria-pressed={pinned === id} onClick={() => togglePin(id)} aria-label={pinned === id ? `Unpin ${meta?.name}` : `Pin ${meta?.name} beside the sheet`}>
             {pinned === id ? 'Pinned' : 'Pin'}
           </button>
@@ -130,30 +151,49 @@ function Insert({ id, beside }: { id: PanelId; beside: boolean }) {
 }
 
 /**
- * Where an insert over the sheet starts: under the outcome strip while that is on screen, so hit
+ * Where an insert over the sheet goes. Top: under the outcome strip while that is on screen, so hit
  * points and the last roll stay in view; from the top of the window when the strip has scrolled
- * away or too little room would be left.
+ * away or too little room would be left. Across: over the sheet's side column only, from the right
+ * edge of the play column to the sheet's right edge, so every attack row (its name, to-hit and
+ * damage plates) stays in reach while a panel is open; the whole window at one-column widths.
  */
-function useInsertTop(active: boolean) {
+function useInsertPlace(active: boolean) {
   useLayoutEffect(() => {
     if (!active) return;
     const app = document.querySelector<HTMLElement>('.app');
+    const root = document.documentElement.style;
     let raf = 0;
     const place = () => {
       raf = 0;
+      const w = window.innerWidth;
       const deck = document.querySelector<HTMLElement>('.deck');
       const bottom = deck ? deck.getBoundingClientRect().bottom + 6 : 0;
-      const top = window.innerWidth <= 820 || window.innerHeight - bottom < 420 ? 0 : Math.max(0, bottom);
-      document.documentElement.style.setProperty('--insert-top', `${Math.round(top)}px`);
+      const top = w <= 820 || window.innerHeight - bottom < 420 ? 0 : Math.max(0, bottom);
+      root.setProperty('--insert-top', `${Math.round(top)}px`);
+      const sheet = document.querySelector<HTMLElement>('.sheet')?.getBoundingClientRect();
+      const main = document.querySelector<HTMLElement>('.sheet__main')?.getBoundingClientRect();
+      if (w <= 820 || !sheet || !main) {
+        root.setProperty('--insert-right', '0px');
+        root.setProperty('--insert-w', `${w}px`);
+        return;
+      }
+      const right = Math.max(0, Math.round(w - sheet.right));
+      const width = Math.max(420, Math.round(sheet.right - main.right - 10));
+      root.setProperty('--insert-right', `${right}px`);
+      root.setProperty('--insert-w', `${Math.min(width, w - right)}px`);
     };
     const queue = () => {
       if (!raf) raf = requestAnimationFrame(place);
     };
     place();
+    const ro = new ResizeObserver(queue);
+    const main = document.querySelector<HTMLElement>('.sheet__main');
+    if (main) ro.observe(main);
     app?.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     return () => {
       cancelAnimationFrame(raf);
+      ro.disconnect();
       app?.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
     };
@@ -166,14 +206,15 @@ function useInsertTop(active: boolean) {
  * beside the sheet, and one panel can be pinned there while another is opened next to it.
  */
 export function PanelHost() {
-  const cols = usePinColumns();
-  const shown = useVisiblePanels();
-  useInsertTop(cols === 0 && shown.length > 0);
+  const { beside, over } = usePlacement();
+  const [wide, setWide] = useState(false);
+  useInsertPlace(!!over);
   return (
     <AnimatePresence>
-      {shown.map((id) => (
-        <Insert key={id} id={id} beside={cols > 0} />
+      {beside.map((id) => (
+        <Insert key={id} id={id} beside />
       ))}
+      {over && <Insert key={`over-${over}`} id={over} beside={false} wide={wide} onWide={() => setWide((v) => !v)} />}
     </AnimatePresence>
   );
 }

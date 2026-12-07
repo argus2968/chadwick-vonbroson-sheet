@@ -9,11 +9,20 @@
  * Controls that act when pressed (roll buttons, switches; `useTip`) open their card after
  * OPEN_SLOW_MS (280 ms). Pressing one, by pointer or by Enter/Space, cancels its waiting card and
  * puts away its unpinned one, and the card stays shut until the pointer leaves the control: a card
- * never opens, and so never pins itself, as a side effect of rolling.
+ * never opens, and so never pins itself, as a side effect of rolling. Such a card is never pinned
+ * by resting on the control either: it pins when the pointer moves onto the card (or on a click of
+ * a term inside it).
+ *
+ * A card opens only for a pointer that moved onto its term. An element that appears under a
+ * resting pointer (the death save plate when he drops to 0, a row that slides under the hand) opens
+ * nothing until the pointer really moves.
+ *
+ * A nested card never lies on another open card: it takes the first free place beside the card
+ * that holds its term, then beside or under the whole group (placeNested).
  */
 import { createContext, createElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react';
+import { autoUpdate, flip, offset, shift, useFloating, type Middleware } from '@floating-ui/react';
 import { AnimatePresence, motion } from 'motion/react';
 import clsx from 'clsx';
 import { parseRich } from '../../rules';
@@ -37,8 +46,16 @@ interface Tip {
   slow: boolean;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 interface Api {
-  enter(k: string, anchor: HTMLElement, depth: number, slow?: boolean): void;
+  /** `at`: where the pointer was when it came onto the term. Left out for the keyboard and for a pointer that has since moved. */
+  enter(k: string, anchor: HTMLElement, depth: number, slow?: boolean, at?: Point): void;
+  /** The pointer moved on a term: opens the card that was held back because the term came to a resting pointer. */
+  moved(anchor: HTMLElement): void;
   leave(depth: number): void;
   pin(k: string, anchor: HTMLElement, depth: number): void;
   tipEnter(depth: number): void;
@@ -59,6 +76,8 @@ export function TipProvider({ children }: { children: ReactNode }) {
   const closeT = useRef<Timers>({});
   const lockT = useRef<Timers>({});
   const hover = useRef<Record<number, boolean>>({});
+  /** The pointer is on the card itself at each depth (not only on its term). */
+  const onCard = useRef<Record<number, boolean>>({});
   /** The card element at each depth, so a nested card can sit beside its parent instead of on top of it. */
   const cards = useRef<Record<number, HTMLElement | null>>({});
   const lockDue = useRef<Record<number, boolean>>({});
@@ -69,6 +88,10 @@ export function TipProvider({ children }: { children: ReactNode }) {
    * roll button and resting on it must never open, and so never pin, its card as a side effect.
    */
   const pressed = useRef<HTMLElement | null>(null);
+  /** Where the pointer last really moved to. A term that comes to it there (the page changed under a resting hand) opens nothing. */
+  const lastMove = useRef<Point | null>(null);
+  /** The term that came to a resting pointer: its card waits for the pointer to move. */
+  const held = useRef<{ k: string; anchor: HTMLElement; depth: number; slow: boolean } | null>(null);
   const ids = useRef(0);
 
   const api = useMemo<Api>(() => {
@@ -88,7 +111,8 @@ export function TipProvider({ children }: { children: ReactNode }) {
       setTips((prev) => [...prev.slice(0, depth), { id: ++ids.current, k, anchor, depth, locked, slow }]);
       if (!locked) {
         lockT.current[depth] = window.setTimeout(() => {
-          if (hover.current[depth]) lockNow(depth);
+          // a control's card is never pinned by resting on the control: it pins when the pointer reaches the card
+          if (hover.current[depth] && (!slow || onCard.current[depth])) lockNow(depth);
           else lockDue.current[depth] = true;
         }, LOCK_MS);
       }
@@ -103,25 +127,38 @@ export function TipProvider({ children }: { children: ReactNode }) {
         });
       }, CLOSE_MS);
     };
-    return {
-      enter(k, anchor, depth, slow) {
+    const api: Api = {
+      enter(k, anchor, depth, slow, at) {
         if (depth >= MAX_DEPTH || !lookupTerm(k)) return;
         if (pressed.current === anchor) return;
+        // the term came to a pointer that has not moved: wait for a real move
+        if (at && lastMove.current && lastMove.current.x === at.x && lastMove.current.y === at.y) {
+          held.current = { k, anchor, depth, slow: !!slow };
+          return;
+        }
+        held.current = null;
         pressed.current = null;
         hover.current[depth] = true;
         clear(closeT, depth);
         const cur = tipsRef.current[depth];
         if (cur?.locked) return;
         if (cur && cur.k === k && cur.anchor === anchor) {
-          if (lockDue.current[depth]) lockNow(depth);
+          if (lockDue.current[depth] && !cur.slow) lockNow(depth);
           return;
         }
         clear(openT, depth);
         pending.current[depth] = { anchor, slow: !!slow };
         openT.current[depth] = window.setTimeout(() => openAt(k, anchor, depth, false, !!slow), slow ? OPEN_SLOW_MS : OPEN_MS);
       },
+      moved(anchor) {
+        const h = held.current;
+        if (!h || h.anchor !== anchor) return;
+        held.current = null;
+        api.enter(h.k, h.anchor, h.depth, h.slow);
+      },
       leave(depth) {
         hover.current[depth] = false;
+        held.current = null;
         pressed.current = null;
         pending.current[depth] = undefined;
         clear(openT, depth);
@@ -137,6 +174,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
       },
       tipEnter(depth) {
         for (let d = 0; d <= depth; d++) {
+          onCard.current[d] = true;
           hover.current[d] = true;
           clear(closeT, d);
           if (lockDue.current[d]) lockNow(d);
@@ -144,6 +182,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
       },
       tipLeave(depth) {
         for (let d = 0; d <= depth; d++) {
+          onCard.current[d] = false;
           hover.current[d] = false;
           scheduleClose(d);
         }
@@ -152,6 +191,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
         setTips((prev) => prev.slice(0, depth));
       },
     };
+    return api;
   }, []);
 
   useEffect(() => {
@@ -192,13 +232,18 @@ export function TipProvider({ children }: { children: ReactNode }) {
     const onPressKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') pressedOn(document.activeElement);
     };
+    const onMove = (e: PointerEvent) => {
+      lastMove.current = { x: e.clientX, y: e.clientY };
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keydown', onPressKey, true);
     window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointermove', onMove, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keydown', onPressKey, true);
       window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointermove', onMove, true);
     };
   }, []);
 
@@ -221,6 +266,58 @@ export function TipProvider({ children }: { children: ReactNode }) {
 }
 
 const number = (depth: number) => Array.from({ length: depth + 1 }, () => '1').join('.');
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+const overlap = (a: Box, b: Box): number => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+/**
+ * Where a nested card goes (viewport coordinates): the first place that lies on no other open card
+ * and inside the window. Tried in reading order: right of the card that holds its term, left of it,
+ * under it, over it; then right, left, under and over the whole group of open cards. With no free
+ * place (a small window) it takes the place that covers the least of the others.
+ */
+export function placeNested(size: { width: number; height: number }, term: Box, parent: Box, others: Box[], view: { width: number; height: number }): { x: number; y: number } {
+  const pad = 12;
+  const gap = 8;
+  const { width: w, height: h } = size;
+  const clampX = (x: number) => Math.max(pad, Math.min(view.width - pad - w, x));
+  const clampY = (y: number) => Math.max(pad, Math.min(view.height - pad - h, y));
+  const all = others.length ? others : [parent];
+  const group: Box = { left: Math.min(...all.map((b) => b.left)), top: Math.min(...all.map((b) => b.top)), right: Math.max(...all.map((b) => b.right)), bottom: Math.max(...all.map((b) => b.bottom)) };
+  const level = clampY(term.top - 16);
+  const spots: { x: number; y: number }[] = [
+    { x: parent.right + gap, y: level },
+    { x: parent.left - gap - w, y: level },
+    { x: clampX(parent.left), y: parent.bottom + gap },
+    { x: clampX(parent.left), y: parent.top - gap - h },
+    { x: group.right + gap, y: level },
+    { x: group.left - gap - w, y: level },
+    { x: clampX(parent.left), y: group.bottom + gap },
+    { x: clampX(parent.left), y: group.top - gap - h },
+    { x: clampX(group.left), y: group.bottom + gap },
+    { x: clampX(group.right - w), y: group.top - gap - h },
+  ];
+  const inside = (s: { x: number; y: number }) => s.x >= pad - 0.5 && s.y >= pad - 0.5 && s.x + w <= view.width - pad + 0.5 && s.y + h <= view.height - pad + 0.5;
+  const cover = (s: { x: number; y: number }) => others.reduce((n, b) => n + overlap({ left: s.x, top: s.y, right: s.x + w, bottom: s.y + h }, b), 0);
+  for (const s of spots) if (inside(s) && cover(s) === 0) return s;
+  // no free place: the least covering one, kept inside the window
+  let best = { x: clampX(spots[0]!.x), y: clampY(spots[0]!.y) };
+  let least = Infinity;
+  for (const s of spots) {
+    const c = { x: clampX(s.x), y: clampY(s.y) };
+    const n = cover(c);
+    if (n < least) {
+      least = n;
+      best = c;
+    }
+  }
+  return best;
+}
 
 function TipCard({ tip, api, cards, trail }: { tip: Tip; api: Api; cards: Record<number, HTMLElement | null>; trail: string[] }) {
   const entry = lookupTerm(tip.k);
@@ -249,11 +346,31 @@ function TipCard({ tip, api, cards, trail }: { tip: Tip; api: Api; cards: Record
       delete a.dataset.lock;
     };
   }, [tip.anchor, tip.locked, label]);
+  // a nested card is placed by placeNested, clear of every other open card
+  const nested = useMemo<Middleware>(
+    () => ({
+      name: 'nested',
+      fn({ rects }) {
+        const a = tip.anchor.getBoundingClientRect();
+        const p = cards[tip.depth - 1]?.getBoundingClientRect() ?? a;
+        const others: Box[] = [];
+        for (let d = 0; d < MAX_DEPTH; d++) {
+          const el = d === tip.depth ? null : cards[d];
+          if (!el || !el.isConnected) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width > 0) others.push(r);
+        }
+        return placeNested(rects.floating, a, p, others, { width: window.innerWidth, height: window.innerHeight });
+      },
+    }),
+    [tip.anchor, tip.depth, cards],
+  );
   const { refs, floatingStyles, isPositioned, placement } = useFloating({
     elements: { reference: tip.anchor },
     placement: tip.depth === 0 ? 'bottom-start' : 'right-start',
+    strategy: tip.depth === 0 ? 'absolute' : 'fixed',
     transform: false,
-    middleware: [offset(tip.depth === 0 ? 10 : 8), flip({ padding: 12 }), shift({ padding: 12 })],
+    middleware: tip.depth === 0 ? [offset(10), flip({ padding: 12 }), shift({ padding: 12 })] : [nested],
     whileElementsMounted: autoUpdate,
   });
   useLayoutEffect(() => {
@@ -274,6 +391,7 @@ function TipCard({ tip, api, cards, trail }: { tip: Tip; api: Api; cards: Record
       <motion.div
         className="tip"
         data-locked={tip.locked}
+        data-slow={tip.slow}
         data-depth={tip.depth}
         data-side={placement.split('-')[0]}
         role="dialog"
@@ -293,7 +411,7 @@ function TipCard({ tip, api, cards, trail }: { tip: Tip; api: Api; cards: Record
             <h4 className="tip__title">{entry.title}</h4>
             {entry.tag && <p className="tip__tag">{entry.tag}</p>}
           </div>
-          <span className="tip__state">{tip.locked ? 'Pinned' : 'Hold to pin'}</span>
+          <span className="tip__state">{tip.locked ? 'Pinned' : tip.slow ? 'Point here to pin' : 'Hold to pin'}</span>
         </header>
         <DepthCtx.Provider value={tip.depth + 1}>
           {entry.parts && (
@@ -359,10 +477,12 @@ interface TermProps {
   plain?: boolean;
   /** For names and labels: no underline until hovered. */
   quiet?: boolean;
+  /** false: left out of the tab order (a name beside the controls of a keyboard flow; its card still opens on hover and on a click). */
+  tab?: boolean;
 }
 
 /** A piece of text (or any element) that opens the rule card for `k`. Unknown keys render as plain content. */
-export function Term({ k, children, className, as = 'span', plain, quiet }: TermProps) {
+export function Term({ k, children, className, as = 'span', plain, quiet, tab }: TermProps) {
   const api = useContext(ApiCtx);
   const depth = useContext(DepthCtx);
   if (!api || !lookupTerm(k) || depth >= MAX_DEPTH) return <>{children}</>;
@@ -370,11 +490,14 @@ export function Term({ k, children, className, as = 'span', plain, quiet }: Term
     as,
     {
       className: clsx('term', plain && 'term--plain', quiet && 'term--quiet', className),
-      tabIndex: 0,
+      tabIndex: tab === false ? -1 : 0,
       role: 'button',
       'aria-haspopup': 'dialog',
       onPointerEnter: (e: React.PointerEvent<HTMLElement>) => {
-        if (e.pointerType !== 'touch') api.enter(k, e.currentTarget, depth);
+        if (e.pointerType !== 'touch') api.enter(k, e.currentTarget, depth, false, { x: e.clientX, y: e.clientY });
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+        if (e.pointerType !== 'touch') api.moved(e.currentTarget);
       },
       onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
         if (e.pointerType !== 'touch') api.leave(depth);
@@ -401,6 +524,7 @@ export function Term({ k, children, className, as = 'span', plain, quiet }: Term
 
 export interface TipHandlers {
   onPointerEnter(e: React.PointerEvent<HTMLElement>): void;
+  onPointerMove(e: React.PointerEvent<HTMLElement>): void;
   onPointerLeave(e: React.PointerEvent<HTMLElement>): void;
   onFocus(e: React.FocusEvent<HTMLElement>): void;
   onBlur(): void;
@@ -417,7 +541,10 @@ export function useTip(): (k: string | undefined) => TipHandlers | undefined {
     if (!api || !k) return undefined;
     return {
       onPointerEnter: (e) => {
-        if (e.pointerType !== 'touch') api.enter(k, e.currentTarget, depth, true);
+        if (e.pointerType !== 'touch') api.enter(k, e.currentTarget, depth, true, { x: e.clientX, y: e.clientY });
+      },
+      onPointerMove: (e) => {
+        if (e.pointerType !== 'touch') api.moved(e.currentTarget);
       },
       onPointerLeave: (e) => {
         if (e.pointerType !== 'touch') api.leave(depth);

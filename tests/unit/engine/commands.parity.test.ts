@@ -414,13 +414,13 @@ describe('rules commands: parity on every recorded non-roll transition', () => {
 
   it('summons the mount when the Find Greater Steed tattoo is used, and when he gets on it', () => {
     const t = fixtures.transitions.find((x) => x.name === 'consumable-0-ticked')!;
-    expect(migrateLegacyState(t.before.state).mount.summoned).toBe(false);
-    expect(new Replay(t.before.state, rngFromValues([])).play(t.action).character.mount.summoned).toBe(true);
+    expect(migrateLegacyState(t.before.state).mount!.summoned).toBe(false);
+    expect(new Replay(t.before.state, rngFromValues([])).play(t.action).character.mount!.summoned).toBe(true);
     const ride = fixtures.transitions.find((x) => x.name === 'move-pegasus-sets-mounted')!;
-    expect(new Replay(ride.before.state, rngFromValues([])).play(ride.action).character.mount.summoned).toBe(true);
+    expect(new Replay(ride.before.state, rngFromValues([])).play(ride.action).character.mount!.summoned).toBe(true);
     // Getting off does not send the mount away.
     const off = fixtures.transitions.find((x) => x.name === 'move-foot-clears-mounted')!;
-    expect(new Replay(off.before.state, rngFromValues([])).play(off.action).character.mount.summoned).toBe(true);
+    expect(new Replay(off.before.state, rngFromValues([])).play(off.action).character.mount!.summoned).toBe(true);
   });
 
   it('marks the two recorded death saves from their rolled numbers', () => {

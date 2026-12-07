@@ -25,6 +25,9 @@ export const CAMPAIGN_TRACKER = {
   ] as TrackerState[],
 } as const;
 
+/** Title of the section with the role and headquarters fields (the shipped character's franchise). */
+export const FRANCHISE_TITLE = 'Acquisitions Incorporated';
+
 /** Text fields of the campaign: label and placeholder as the old sheet has them. */
 export const CAMPAIGN_FIELDS = {
   acqRole: { label: 'Acq Inc Franchise Role', placeholder: 'Franchise Position (e.g. Decisionist)' },

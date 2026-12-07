@@ -1,0 +1,10 @@
+import { launch, open } from './b12-lib.mjs';
+const b = await launch();
+const { page } = await open(b, { w: 1280, h: 1300 });
+console.log(await page.evaluate(() => document.querySelector('.atk .dmgbtn').outerHTML.slice(0,1500)));
+console.log(await page.evaluate(() => document.querySelector('.rider').outerHTML.slice(0,800)));
+console.log(await page.evaluate(() => document.querySelector('.atk .atk__fn').outerHTML.slice(0,500)));
+console.log(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b=>/undo/i.test(b.getAttribute('aria-label')||b.textContent)).map(b=>b.outerHTML.slice(0,300))));
+console.log(await page.evaluate(() => document.querySelector('.hp__adjust').outerHTML.slice(0,1200)));
+console.log(await page.evaluate(() => document.querySelector('.modes').outerHTML.slice(0,1200)));
+await b.close();

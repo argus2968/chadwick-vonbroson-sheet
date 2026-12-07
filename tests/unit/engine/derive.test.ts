@@ -439,7 +439,7 @@ describe('derive: states and conditions', () => {
   it('speed texts', () => {
     const text = (edit: (c: Character) => void) => derive(chadwick(edit)).movement.text;
     expect(text((c) => { c.movement.mode = 'foot'; })).toBe("30' (On Foot)");
-    expect(text((c) => { c.movement.mode = 'pegasus'; })).toBe("Pegasus Fly 90'");
+    expect(text((c) => { c.movement.mode = 'mount'; })).toBe("Pegasus Fly 90'");
     expect(text((c) => { c.combat.selfStates = ['steady-aim']; })).toBe("0' (Steady Aim)");
     expect(text((c) => { c.combat.selfStates = ['steady-aim']; c.combat.conditions = ['grappled']; })).toBe("0' (Steady Aim)");
     expect(text((c) => { c.combat.conditions = ['grappled']; })).toBe("0' (Immobilized)");
@@ -608,6 +608,8 @@ describe('derive: another character', () => {
     const c = makeDefaultCharacter();
     c.identity.name = 'Someone Else';
     c.level = 5;
+    // a save from before the class list: the classes come from the old split of the level
+    delete c.classes;
     c.abilities = { STR: 16, DEX: 12, CON: 15, INT: 10, WIS: 9, CHA: 8 };
     c.proficiencies.saves = ['STR', 'CON'];
     for (const k of Object.keys(c.proficiencies.skills) as (keyof typeof c.proficiencies.skills)[]) c.proficiencies.skills[k] = 0;

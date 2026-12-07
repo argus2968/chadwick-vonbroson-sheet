@@ -134,6 +134,10 @@ export function DeathSaves() {
   // marks left from an earlier fall: the ruling in use keeps them through healing (the books clear them)
   const leftOver = !last && (successes > 0 || failures > 0) && rulingsOf(character).healingKeepsDeathSavePips;
   const verdict = !last ? null : last.nat20 ? 'Natural 20' : last.nat1 ? 'Natural 1: two failures' : last.total >= DC ? 'Pass' : 'Failure';
+  // the boosted roll passes while the marks still say it failed: one press moves the mark (the ruling itself is left alone)
+  const rolledOne = !!last && last.dice.length > 0 && last.dice[0] === 1;
+  const canCount = marksKept && !!last && !failed && failures > 0 && successes < 3;
+  const countIt = () => set(successes + 1, failures - (rolledOne ? 2 : 1));
 
   return (
     <div ref={root} className="ds" data-state={state} role="group" aria-label="Death saves">
@@ -198,7 +202,16 @@ export function DeathSaves() {
           These marks are from an earlier fall: healing keeps them by a ruling on the Campaign panel (<Key>J</Key>). Clear them to start over.
         </p>
       )}
-      {marksKept && <p className="ds__note">The marks still show the first roll: a ruling on the Campaign panel. Press a pip to change one.</p>}
+      {marksKept && (
+        <p className="ds__note">
+          The marks still show the first roll (the old sheet's ruling, Rulings no. 12 on the Campaign panel, <Key>J</Key>).
+          {canCount && (
+            <button type="button" className="ds__count" onClick={countIt} aria-label="Count the changed roll: take the failure off and mark a pass">
+              Count it as a pass
+            </button>
+          )}
+        </p>
+      )}
 
       {boosts.length > 0 && (
         <div className="ds__boosts">

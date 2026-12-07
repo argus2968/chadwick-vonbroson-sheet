@@ -106,7 +106,7 @@ export function maxOf(c: Sheet | Character, pool: Pick<ResourcePool, 'max'>): nu
 export function slotPools(c: Sheet): { pool: Draft<ResourcePool>; level: number }[] {
   const out: { pool: Draft<ResourcePool>; level: number }[] = [];
   for (const pool of c.resources) {
-    const level = slotLevelOfPool(pool.id);
+    const level = slotLevelOfPool(pool);
     if (level != null) out.push({ pool, level });
   }
   return out.sort((a, b) => a.level - b.level);
@@ -247,6 +247,6 @@ export function applyCommand(character: Character, command: Command, ctx: Comman
     return { ok: true, character: next, ...out };
   } catch (e) {
     if (e instanceof CommandError) return { ok: false, error: e.message };
-    throw e;
+    return { ok: false, error: `${command.name} failed: ${e instanceof Error ? e.message : String(e)}. Nothing changed.` };
   }
 }

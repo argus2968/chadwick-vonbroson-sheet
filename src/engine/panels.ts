@@ -2,12 +2,13 @@
  * Small read-only views the side panels render from, for any character. Every value comes from
  * the Character; every change goes through the command named next to it.
  */
-import { CAMPAIGN_FIELDS, CAMPAIGN_TRACKER } from '../model/catalog/campaign';
+import { CAMPAIGN_FIELDS, CAMPAIGN_TRACKER, FRANCHISE_TITLE } from '../model/catalog/campaign';
 import type { CampaignTextField } from '../model/catalog/campaign';
 import type { Character, Feature, FeatureSourceKind, ResourcePool } from '../model/types';
 import { poolMax } from '../store/commands';
 
 export interface CampaignView {
+  /** null = the character keeps no tracker (setCampaignTracker adds one). */
   tracker: {
     title: string;
     hint: string;
@@ -16,22 +17,41 @@ export interface CampaignView {
     secured: number;
     located: number;
     segments: { index: number; name: string; state: 0 | 1 | 2; label: string; symbol: string }[];
-  };
-  /** Text fields with their labels and values; change with setCampaignText { field, text }. */
-  fields: { field: CampaignTextField; label: string; placeholder: string; value: string }[];
+  } | null;
+  /** Title of the section that holds the two short fields (role and headquarters). */
+  franchiseTitle: string;
+  /** Text fields with their labels and values; change with setCampaignText { field, text }, rename with setCampaignLabel, hide with setCampaignFieldShown. */
+  fields: { field: CampaignTextField; label: string; placeholder: string; value: string; shown: boolean }[];
   /** DM rulings to check; change with setDmRulings { rulings }. */
   dmRulings: string[];
   /** Journal entries, newest last; add:journal / update:journal / remove:journal. */
   journal: Character['campaign']['journal'];
 }
 
+/** The tracker as data: his own, the shipped one when the save has none written, or null. */
+export function trackerOf(campaign: Character['campaign']): { title: string; segments: string[] } | null {
+  if (campaign.tracker === null) return null;
+  if (campaign.tracker) return campaign.tracker;
+  return { title: CAMPAIGN_TRACKER.title, segments: CAMPAIGN_TRACKER.segments.slice(0, campaign.rodSegments.length || CAMPAIGN_TRACKER.segments.length) };
+}
+
+/** A campaign text field's label: his, or the shipped one. */
+export function campaignLabel(campaign: Character['campaign'], field: CampaignTextField | 'franchise'): string {
+  const own = campaign.labels?.[field]?.trim();
+  if (own) return own;
+  return field === 'franchise' ? FRANCHISE_TITLE : CAMPAIGN_FIELDS[field].label;
+}
+
 export function campaignView(character: Character): CampaignView {
   const segs = character.campaign.rodSegments;
   const secured = segs.filter((s) => s === 2).length;
   const located = segs.filter((s) => s === 1).length;
+  const t = trackerOf(character.campaign);
+  const hidden = new Set(character.campaign.hidden ?? []);
   return {
-    tracker: {
-      title: CAMPAIGN_TRACKER.title,
+    franchiseTitle: campaignLabel(character.campaign, 'franchise'),
+    tracker: !t ? null : {
+      title: t.title,
       hint: CAMPAIGN_TRACKER.hint,
       badge: `${secured} / ${segs.length} ${CAMPAIGN_TRACKER.securedLabel}${located ? ` (${located} ${CAMPAIGN_TRACKER.locatedLabel})` : ''}`,
       secured,
@@ -39,14 +59,15 @@ export function campaignView(character: Character): CampaignView {
       segments: segs.map((value, index) => {
         const state = (value === 1 || value === 2 ? value : 0) as 0 | 1 | 2;
         const info = CAMPAIGN_TRACKER.states[state]!;
-        return { index, name: CAMPAIGN_TRACKER.segments[index] ?? String(index + 1), state, label: info.label, symbol: info.symbol };
+        return { index, name: t.segments[index] || String(index + 1), state, label: info.label, symbol: info.symbol };
       }),
     },
     fields: (Object.keys(CAMPAIGN_FIELDS) as CampaignTextField[]).map((field) => ({
       field,
-      label: CAMPAIGN_FIELDS[field].label,
-      placeholder: CAMPAIGN_FIELDS[field].placeholder,
+      label: campaignLabel(character.campaign, field),
+      placeholder: character.campaign.labels?.[field] ? '' : CAMPAIGN_FIELDS[field].placeholder,
       value: character.campaign[field],
+      shown: !hidden.has(field),
     })),
     dmRulings: [...character.campaign.rulings],
     journal: character.campaign.journal,

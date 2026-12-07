@@ -7,10 +7,11 @@
 import { usePlay } from '../../view/PlayContext';
 import { Mark } from '../../seams/marks';
 import { Btn, LetteredPips, Pips, rangeOf } from '../../primitives/kit';
-import { Term } from '../../primitives/Tooltip';
+import { Term, useTip } from '../../primitives/Tooltip';
 import { sfx } from '../../seams/sound';
 import { TerritoryMark } from '../../theme/TerritoryMark';
 import { bonusTags, territoryOf, territoryOfPool, territoryRank } from '../../theme/territory';
+import { useMoment } from './moment';
 import { Fn } from './parts';
 import { plainLine } from './words';
 import { useEditing } from '../editing/editMode';
@@ -39,10 +40,13 @@ export function BonusTiles() {
         const heal = b.heal ? rangeOf(b.heal) : null;
         // what the action does decides its ink; its cost (a bonus action) is the mark on its sigil
         const territory = territoryOf(bonusTags(b));
+        // an action with no roll is answered by the disc: its name, what it does, in its ink
+        const moment = (option?: string) => useMoment.getState().show({ title: b.name, sub: option ?? cardLine(b.effect, !!pool), territory, rollSeq: live.lastRoll?.seq ?? null });
         const use = () => {
           sfx('click');
           act.setPreview(null);
           act.useBonusAction(b.id);
+          if (!b.heal) moment();
         };
         return (
           <li key={b.id} className="tile" data-territory={territory ?? undefined} data-spent={left === 0} data-used={live.economy.bonus} data-options={!!b.options}>
@@ -67,7 +71,15 @@ export function BonusTiles() {
             <div className="tile__act">
               {b.options ? (
                 b.options.map((o) => (
-                  <Btn key={o} tone="tempo" size="sm" onClick={() => act.useBonusAction(b.id, o)}>
+                  <Btn
+                    key={o}
+                    tone="tempo"
+                    size="sm"
+                    onClick={() => {
+                      act.useBonusAction(b.id, o);
+                      moment(o);
+                    }}
+                  >
                     {o}
                   </Btn>
                 ))
@@ -93,6 +105,7 @@ const RECHARGE: Record<string, string> = { 'short rest': 'Short rest', 'long res
 /** Every pool of uses as a punch row, and hit dice as tear-off stubs. */
 export function Pools() {
   const { view, live, act, preview } = usePlay();
+  const tip = useTip();
   // a stable sort: pools keep the character's order inside each territory
   // a spell-storing item is printed once, as its lettered pips: the derived count of its levels (same record, same rule card) is left out
   const lettered = new Set(view.pools.filter((p) => p.pips).map((p) => p.term));
@@ -153,6 +166,7 @@ export function Pools() {
                 className="stub"
                 data-torn={i >= left}
                 aria-label={i >= left ? `Restore a ${h.die} (${h.source})` : `Roll a ${h.die} hit die (${h.source}) and heal. Shift: only mark it spent.`}
+                {...tip(h.term ?? 'hit-dice')}
                 onClick={(e) => {
                   sfx('click');
                   if (i >= left) act.setHitDie(h.die, left + 1);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { usePlay } from '../view/PlayContext';
 import { useSheet } from '../../store/store';
 import { Icon } from '../icons';
@@ -90,7 +90,6 @@ function Tools() {
       </div>
       <div className="tools__row">
         <EditTool />
-        <WarnCount />
         <button type="button" className="tool" aria-pressed={live.autoCopy} onClick={act.toggleAutoCopy} aria-label={`Copy each roll for the DM as it is made: ${live.autoCopy ? 'on' : 'off'}`}>
           Auto-copy
         </button>
@@ -124,7 +123,7 @@ function MoveTicket() {
   const flying = /fly/i.test(sp.unit);
   const speedTerm = flying ? view.terms?.fly : view.terms?.speed;
   // each way of travelling opens the card of what gives it: the item, the mount
-  const modeTerm = (m: (typeof view.vitals.moveModes)[number]): string | undefined => (m.id === 'pegasus' ? view.mount?.term : m.id === 'boots' ? live.items.find((i) => i.name === m.name)?.term : view.terms?.speed);
+  const modeTerm = (m: (typeof view.vitals.moveModes)[number]): string | undefined => (m.id === 'mount' ? view.mount?.term : m.id === 'boots' ? live.items.find((i) => i.name === m.name)?.term : view.terms?.speed);
   return (
     <div className="ticket" data-editing={editing || undefined}>
       <i className="ticket__p2" aria-hidden="true" />
@@ -139,7 +138,7 @@ function MoveTicket() {
           </span>
         </span>
       </button>
-      <div className="ticket__move" data-zero={sp.zero} data-preview={preview.speed !== null}>
+      <div className="ticket__move" data-zero={sp.zero} data-preview={preview.speed !== null} {...tip(speedTerm)}>
         <Num value={sp.value} className="ticket__n" />
         <span className="ticket__l">
           <b>
@@ -156,6 +155,7 @@ function MoveTicket() {
             <Pencil section="move" label="speed" className="ticket__pencil" />
           </span>
         </span>
+        {editing && <SpeedEdit />}
       </div>
       <div className="ticket__modes" role="radiogroup" aria-label="Movement">
         {view.vitals.moveModes.map((m) => (
@@ -176,7 +176,6 @@ function MoveTicket() {
             <span className="mode__speed">{m.speed}</span>
           </button>
         ))}
-        {editing && <SpeedEdit />}
       </div>
     </div>
   );
@@ -184,9 +183,11 @@ function MoveTicket() {
 
 function Concentration() {
   const { view, live, act } = usePlay();
+  const tip = useTip();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const now = view.vitals.concentrationOptions.find((o) => o.id === live.concentration);
+  const spell = view.spells?.find((s) => s.id === live.concentration);
+  const now = view.vitals.concentrationOptions.map((o) => ({ ...o, term: spell?.id === o.id ? spell.term : undefined })).find((o) => o.id === live.concentration);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -211,11 +212,24 @@ function Concentration() {
   };
   return (
     <div className="conc" data-on={!!now} data-territory="arcane" ref={ref}>
-      <button type="button" className="conc__btn" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+      <button type="button" className="conc__btn" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)} {...tip(now?.term ?? 'concentration')}>
         <span className="conc__sigil">
           <Mark group="situation" id="concentration" size={14} />
         </span>
-        <span>{now ? `Concentrating: ${now.name}` : 'Not concentrating'}</span>
+        {/* one line at every width: the word gives way before the spell's name does */}
+        <span className="conc__say">
+          {now ? (
+            <>
+              <i className="conc__pre">Concentrating: </i>
+              {now.name}
+            </>
+          ) : (
+            <>
+              Not <i className="conc__pre conc__pre--long">concentrating</i>
+              <i className="conc__short">conc.</i>
+            </>
+          )}
+        </span>
         <Icon name="chevron-down" size={10} />
       </button>
       {open && (
@@ -255,7 +269,27 @@ function HitPoints() {
   // Dropping to 0 is its own event: the drop sequence, then the death save plate slams in.
   const now = useRef<HTMLSpanElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
+  const body = useRef<HTMLDivElement | null>(null);
   const prev = useRef(live.hp);
+  // At 0 the death saves take the numeral's room and the ticket's beside it (he neither moves nor
+  // rolls initiative while he is down), so the mast keeps its height and nothing under it moves.
+  const [over, setOver] = useState(0);
+  useLayoutEffect(() => {
+    if (!down) return;
+    const measure = () => {
+      const b = body.current?.getBoundingClientRect();
+      const t = box.current?.closest('.mast')?.querySelector('.ticket')?.getBoundingClientRect();
+      // the ticket stands beside the numeral: the plate reaches over it
+      // (in the one-column band every control is 44 px for touch: there the plate stands in the flow and takes the room it needs)
+      const narrow = (box.current?.closest('.sheet')?.getBoundingClientRect().width ?? 9999) <= 820;
+      const beside = !narrow && !!b && !!t && t.right <= b.left + 2 && t.top < b.bottom && t.bottom > b.top;
+      setOver(beside && b && t ? Math.round(b.left - t.left) : 0);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (box.current) ro.observe(box.current);
+    return () => ro.disconnect();
+  }, [down]);
   useEffect(() => {
     const lost = prev.current - live.hp;
     const rose = prev.current === 0 && live.hp > 0;
@@ -371,11 +405,14 @@ function HitPoints() {
         </label>
       </div>
 
-      {down ? (
-        // at 0 hit points the numeral gives its place to the death saves
-        <DeathSaves />
-      ) : (
-        <>
+      <div ref={body} className="hp__body" data-down={down || undefined}>
+        {/* at 0 hit points the death saves are laid over the numeral, which keeps its room */}
+        {down && (
+          <div className="hp__ds" style={{ ['--ds-over' as string]: `${over}px` }} data-wide={over > 0}>
+            <DeathSaves />
+          </div>
+        )}
+        <div className="hp__rest" aria-hidden={down || undefined}>
           <div className="hp__nums" aria-label={`${live.hp} of ${max} hit points${live.tempHp ? `, ${live.tempHp} temporary` : ''}`}>
             <span ref={now} className="hp__now" data-ghost={!!pv}>
               <SplitFlap value={hp} onFlip={() => sfx('flap', 0, 0.5)} />
@@ -384,7 +421,13 @@ function HitPoints() {
               {pv && <em className="hp__real">now {live.hp}</em>}
               {temp > 0 && <i className="hp__plus">+{temp} temp</i>}
               <b>
-                /{max}
+                {maxTerm ? (
+                  <Term k={maxTerm} quiet>
+                    /{max}
+                  </Term>
+                ) : (
+                  `/${max}`
+                )}
                 <WarnMark match="max-hp-override" onSlab />
               </b>
             </span>
@@ -421,7 +464,7 @@ function HitPoints() {
             ghostTone={pv && pv.delta < 0 ? 'harm' : 'good'}
             major={10}
             role="slider"
-            tabIndex={0}
+            tabIndex={down ? -1 : 0}
             aria-label="Hit points: drag left for damage, right to heal, or use the arrow keys and Enter"
             aria-valuemin={0}
             aria-valuemax={max}
@@ -441,10 +484,9 @@ function HitPoints() {
               </>
             )}
           </Scale>
-        </>
-      )}
-
-      {editing && <MaxHpEdit />}
+        </div>
+        {editing && <MaxHpEdit />}
+      </div>
 
       <form className="hp__adjust" onSubmit={submit('damage')}>
         <span className="hp__amount">
@@ -476,20 +518,24 @@ function HitPoints() {
 
       <div className="hp__save" data-on={live.concentrationDc !== null} aria-live="polite">
         {live.concentrationDc !== null ? (
-          <>
-            <span>
-              {view.vitals.concentrationOptions.find((x) => x.id === live.concentration)?.name ?? 'Concentration'}: save <b>DC {live.concentrationDc}</b>
+          // one row in the bar's own place: the roll answers it (a pass keeps, a failure drops); Kept and Lost rule by hand
+          <div className="concsave" data-territory="arcane" role="group" aria-label={`Concentration save, DC ${live.concentrationDc}`}>
+            <span className="concsave__what">
+              <Term k={view.terms?.concentrationSave ?? 'card:concentration-save'} quiet>
+                {view.vitals.concentrationOptions.find((x) => x.id === live.concentration)?.name ?? 'Concentration'}
+              </Term>{' '}
+              <b>DC {live.concentrationDc}</b>
             </span>
-            <Btn tone="defence" size="sm" onClick={() => act.roll({ ...conSave, label: `${conSave.label} (DC ${live.concentrationDc})` })}>
-              Roll
-            </Btn>
-            <Btn size="sm" onClick={() => act.answerConcentration(true)}>
+            <button type="button" className="concsave__k concsave__k--roll" data-concentration-roll aria-keyshortcuts="C" aria-label={`Roll the concentration save against DC ${live.concentrationDc}`} onClick={() => act.roll({ ...conSave, label: `${conSave.label} (DC ${live.concentrationDc})` })}>
+              Roll <Key>C</Key>
+            </button>
+            <button type="button" className="concsave__k" aria-label="Concentration kept, ruled by hand" onClick={() => act.answerConcentration(true)}>
               Kept
-            </Btn>
-            <Btn size="sm" onClick={() => act.answerConcentration(false)}>
+            </button>
+            <button type="button" className="concsave__k" aria-label="Concentration lost, ruled by hand" onClick={() => act.answerConcentration(false)}>
               Lost
-            </Btn>
-          </>
+            </button>
+          </div>
         ) : (
           <Concentration />
         )}
@@ -506,7 +552,7 @@ function ArmorClass() {
   const tip = useTip();
   const editing = useEditing('ac');
   const cloakOn = preview.cloakOn ?? live.cloakOn;
-  const suppressedBy = preview.cloakOn === false ? preview.cloakSuppressedBy : cloakSuppressedBy;
+  const suppressedBy = (preview.cloakOn === false ? preview.cloakSuppressedBy : cloakSuppressedBy) ?? (live.exhaustion >= 5 ? `at exhaustion ${live.exhaustion}` : null);
   const shieldPreview = preview.ac !== null && !live.shieldUp;
   const bonus = view.vitals.shieldSpellBonus;
   return (
@@ -590,7 +636,7 @@ function ArmorClass() {
           </Term>
           <b>{cloakOn ? 'Active' : suppressedBy ? 'Suppressed' : 'Off'}</b>
         </p>
-        <p className="ac__cloak-l2">{cloakOn ? 'Attackers have disadvantage until you take damage.' : suppressedBy ? `Suppressed while ${suppressedBy}.` : 'You took damage: back at the start of your next turn.'}</p>
+        <p className="ac__cloak-l2">{cloakOn ? 'Attackers have disadvantage until you take damage.' : suppressedBy ? `Suppressed while ${suppressedBy}.` : live.cloakOffBy === 'condition' ? 'Off: back when what suppresses it ends.' : 'You took damage: back at the start of your next turn.'}</p>
       </div>
     </div>
   );
@@ -603,8 +649,10 @@ const ECONOMY = [
 ] as const;
 
 function Turn() {
-  const { live, act } = usePlay();
+  const { view, live, act } = usePlay();
   const tip = useTip();
+  // a once-a-turn rider is on the sheet only when a row can carry it (no Sneak Attack feature, no token)
+  const hasSneak = view.attacks.some((a) => !!a.sneak);
   const press = (key: 'action' | 'bonus' | 'reaction' | 'sneak') => {
     sfx('click');
     act.toggleEconomy(key);
@@ -624,11 +672,15 @@ function Turn() {
           </button>
         ))}
       </div>
-      <button type="button" className="econ econ--once" data-used={live.economy.sneak} aria-pressed={live.economy.sneak} aria-label={`Sneak Attack this turn: ${live.economy.sneak ? 'used' : 'available'}`} onClick={() => press('sneak')} {...tip('sneak-attack')}>
-        <Mark group="action" id="once" size={16} />
-        <span>Sneak Attack</span>
-        <i>{live.economy.sneak ? 'used' : 'ready'}</i>
-      </button>
+      {hasSneak ? (
+        <button type="button" className="econ econ--once" data-used={live.economy.sneak} aria-pressed={live.economy.sneak} aria-label={`Sneak Attack this turn: ${live.economy.sneak ? 'used' : 'available'}`} onClick={() => press('sneak')} {...tip('sneak-attack')}>
+          <Mark group="action" id="once" size={16} />
+          <span>Sneak Attack</span>
+          <i>{live.economy.sneak ? 'used' : 'ready'}</i>
+        </button>
+      ) : (
+        <span className="econ econ--none" aria-hidden="true" />
+      )}
       <Btn tone="tempo" size="sm" k="N" className="turn__new" onClick={act.newTurn}>
         New turn
       </Btn>
@@ -639,11 +691,13 @@ function Turn() {
 /** What is true now, as stamps: conditions, the Shield spell, wards. The bed wraps onto more lines as it fills. */
 function Bed() {
   const { view, live, act } = usePlay();
+  const tip = useTip();
   const conds = view.states.conditions.filter((d) => live.conditions.includes(d.id));
-  const all: { key: string; node: React.ReactNode }[] = [];
+  const all: { key: string; term?: string | undefined; node: React.ReactNode }[] = [];
   for (const d of conds)
     all.push({
       key: d.id,
+      term: d.term,
       node: (
         <Stamp tone={d.valence === 'favour' ? 'tempo' : 'offence'} size="sm" label={`${d.name}: remove`} onClick={() => act.toggleState('conditions', d.id)}>
           <Mark group="condition" id={d.tag} size={14} />
@@ -652,16 +706,16 @@ function Bed() {
       ),
     });
   if (live.exhaustion > 0) all.push({ key: 'exh', node: <Stamp tone="offence" size="sm"><Mark group="condition" id="exhaustion" size={11} /><Term k="exhaustion-rules" quiet>Exhaustion {live.exhaustion}</Term></Stamp> });
-  if (live.shieldUp) all.push({ key: 'shield', node: <Stamp tone="defence" size="sm" label="Shield spell: end" onClick={act.toggleShieldSpell}>Shield +{view.vitals.shieldSpellBonus}</Stamp> });
+  if (live.shieldUp) all.push({ key: 'shield', term: 'shield-spell', node: <Stamp tone="defence" size="sm" label="Shield spell: end" onClick={act.toggleShieldSpell}>Shield +{view.vitals.shieldSpellBonus}</Stamp> });
   if (live.resistAll) all.push({ key: 'resist', node: <Stamp tone="defence" size="sm">Resistance</Stamp> });
   if (live.ward) all.push({ key: 'ward', node: <Stamp tone="defence" size="sm">{view.vitals.ward.name}</Stamp> });
-  if (live.inspiration) all.push({ key: 'insp', node: <Stamp tone="tempo" size="sm" label="Inspiration: remove" onClick={act.toggleInspiration}>Inspiration</Stamp> });
+  if (live.inspiration) all.push({ key: 'insp', term: 'inspiration-rule', node: <Stamp tone="tempo" size="sm" label="Inspiration: remove" onClick={act.toggleInspiration}>Inspiration</Stamp> });
   return (
     <div className="bed" aria-label="In effect">
       <span className="cap">In effect</span>
       {all.length === 0 && <span className="bed__none">Nothing</span>}
       {all.map((s) => (
-        <span key={s.key} className="bed__s">
+        <span key={s.key} className="bed__s" {...tip(s.term)}>
           {s.node}
         </span>
       ))}
@@ -755,7 +809,11 @@ export function MastSide() {
       <ArmorClass />
       <Turn />
       <Bed />
-      <span className="mast__saved">Saved in this browser</span>
+      {/* the count of rule warnings prints here, in its own reserved place, so nothing above wraps or moves when a rule is bent */}
+      <div className="mast__foot">
+        <WarnCount />
+        <span className="mast__saved">Saved in this browser</span>
+      </div>
       <RestSheet />
     </div>
   );

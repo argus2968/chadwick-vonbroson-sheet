@@ -58,21 +58,13 @@ export function NameEdit() {
   );
 }
 
-interface ClassRow {
-  name: string;
-  level: number;
-}
-const labelOf = (rows: ClassRow[]): string =>
-  rows
-    .filter((r) => r.name.trim())
-    .map((r) => `${r.name.trim()} ${r.level}`)
-    .join(' / ');
-
 /**
  * The line under the name, as a pressable plate while the name plate is being edited: it opens a
- * slip with the classes and their levels (rows that can be added and deleted), race, alignment,
- * background and player. The class line is the header the character carries (identity.classLabel);
- * the level that drives the numbers is applied on the Levels panel, and the slip says so.
+ * slip with the classes (class, subclass and level; rows that can be added and deleted), race,
+ * alignment, background and player. Each row is a class record of the character: every change is
+ * a class command (addClass, updateClass, setClassLevel, removeClass), so the engine reads the same
+ * classes the plate prints, and the character level follows the sum of the class levels. What a
+ * level brings (hit points, hit dice, features) is applied on the Levels panel, and the slip says so.
  */
 export function IdentEdit() {
   const { view, act } = usePlay();
@@ -80,9 +72,8 @@ export function IdentEdit() {
   const id = view.identity;
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const rows: ClassRow[] = id.classes.map((c) => ({ name: c.name, level: c.level }));
+  const rows = id.classes.map((c) => ({ id: c.id ?? '', className: c.className ?? c.name, subclass: c.subclass ?? '', level: c.level }));
   const total = rows.reduce((n, r) => n + r.level, 0);
-  const setRows = (next: ClassRow[]) => act.command('updateIdentity', { patch: { classLabel: labelOf(next) } });
   const patch = (key: 'race' | 'alignment' | 'background' | 'player') => (value: string) => act.command('updateIdentity', { patch: { [key]: value } });
   return (
     <>
@@ -97,20 +88,21 @@ export function IdentEdit() {
         {id.alignment && <span className="ident__r">{id.alignment}</span>}
       </button>
       {open && (
-        <Slip anchor={anchor} title="Classes and identity" onClose={() => setOpen(false)} width={348}>
+        <Slip anchor={anchor} title="Classes and identity" onClose={() => setOpen(false)} width={400}>
           <div className="cls">
             <span className="ek-label">Classes and levels</span>
             <ul className="cls__rows">
               {rows.map((r, i) => (
-                <li key={i} className="cls__row">
-                  <TextField size="sm" name={`Class ${i + 1}`} value={r.name} required onCommit={(v) => setRows(rows.map((x, k) => (k === i ? { ...x, name: v } : x)))} />
-                  <NumberField size="sm" name={`${r.name} level`} value={r.level} min={1} max={20} onCommit={(v) => setRows(rows.map((x, k) => (k === i ? { ...x, level: v ?? 1 } : x)))} />
-                  <DeleteButton size="sm" label={`Delete class ${r.name}`} disabled={rows.length <= 1} onClick={() => setRows(rows.filter((_, k) => k !== i))} />
+                <li key={r.id || i} className="cls__row cls__row--rec">
+                  <TextField size="sm" name={`Class ${i + 1}`} value={r.className} required onCommit={(v) => v !== r.className && act.command('updateClass', { id: r.id, patch: { name: v } })} />
+                  <TextField size="sm" name={`${r.className} subclass`} value={r.subclass} placeholder="Subclass" onCommit={(v) => v !== r.subclass && act.command('updateClass', { id: r.id, patch: { subclass: v } })} />
+                  <NumberField size="sm" name={`${r.className} level`} value={r.level} min={1} max={20} onCommit={(v) => (v ?? 1) !== r.level && act.command('setClassLevel', { id: r.id, level: v ?? 1 })} />
+                  <DeleteButton size="sm" label={`Delete class ${r.className}`} disabled={rows.length <= 1} onClick={() => act.command('removeClass', { id: r.id })} />
                 </li>
               ))}
             </ul>
             <div className="cls__foot">
-              <AddButton size="sm" label="Add a class" onClick={() => setRows([...rows, { name: 'New class', level: 1 }])}>
+              <AddButton size="sm" label="Add a class" onClick={() => act.command('addClass', { name: 'New class', level: 1 })}>
                 Add class
               </AddButton>
               <p className="cls__sum" data-off={total !== id.level}>
@@ -118,7 +110,7 @@ export function IdentEdit() {
               </p>
             </div>
             <p className="slip__note">
-              These are the names on the plate. The level that sets hit points, proficiency and features is applied on the Levels panel.
+              The character level follows the class levels. What a level brings (hit points, hit dice, features) is applied on the Levels panel.
               <button
                 type="button"
                 className="slip__link"
@@ -205,7 +197,7 @@ export function MaxHpEdit() {
   const warned = ruleWarnings(character).filter((w) => w.code === 'max-hp-override');
   return (
     <div className="hpmax" data-override={override}>
-      <NumberField size="sm" label="Maximum" name="Maximum hit points" value={max} min={1} max={999} warnings={warned.map((w) => ({ id: w.id, text: w.text, ...(w.source ? { source: w.source } : {}) }))} onCommit={(v) => act.command('setMaxHp', { maxHp: v ?? rule })} />
+      <NumberField size="sm" label="Maximum" name="Maximum hit points" value={max} min={1} max={999} warnings={warned.map((w) => ({ id: w.id, text: w.text, ...(w.source ? { source: w.source } : {}) }))} onCommit={(v) => (v ?? rule) !== max && act.command('setMaxHp', { maxHp: v ?? rule })} />
       <p className="hpmax__rule">
         <span>
           {house ? 'House rule (full die each level)' : 'Fixed average each level'}: <b>{rule}</b>
@@ -250,14 +242,15 @@ export function AcEdit() {
         {manual.acMisc !== 0 && (
           <li className="acedit__row">
             <span className="acedit__fixed">Manual adjustment</span>
-            <NumberField size="sm" name="Manual adjustment" value={manual.acMisc} signed min={-20} max={20} onCommit={(v) => act.command('setAcModifier', { value: v ?? 0 })} />
+            <NumberField size="sm" name="Manual adjustment" value={manual.acMisc} signed min={-20} max={20} onCommit={(v) => (v ?? 0) !== manual.acMisc && act.command('setAcModifier', { value: v ?? 0 })} />
             <DeleteButton size="sm" label="Delete the manual adjustment" onClick={() => act.command('setAcModifier', { value: 0 })} />
           </li>
         )}
         {mods.map((m) => (
           <li key={m.id} className="acedit__row">
-            <TextField size="sm" name="Modifier name" value={m.label} required onCommit={(v) => act.command('updateAcModifier', { id: m.id, label: v })} />
-            <NumberField size="sm" name={`${m.label} value`} value={m.value} signed min={-20} max={20} onCommit={(v) => act.command('updateAcModifier', { id: m.id, value: v ?? 0 })} />
+            {/* a commit of the value it already has (Enter, then leaving the field) is not a change: no command, no undo step */}
+            <TextField size="sm" name="Modifier name" value={m.label} required onCommit={(v) => v !== m.label && act.command('updateAcModifier', { id: m.id, label: v })} />
+            <NumberField size="sm" name={`${m.label} value`} value={m.value} signed min={-20} max={20} onCommit={(v) => (v ?? 0) !== m.value && act.command('updateAcModifier', { id: m.id, value: v ?? 0 })} />
             <DeleteButton size="sm" label={`Delete modifier ${m.label}`} onClick={() => act.command('removeAcModifier', { id: m.id })} />
           </li>
         ))}

@@ -619,3 +619,103 @@
     grid-template-areas: 'ac' 'turn' 'bed' 'tools' 'saved';
   }
 }
+
+/* ===== the turn on one screen (standard and wide: the sheet 1180 to 2199 px wide) =====
+   In these bands Sheet.tsx prints the bonus action cards and the pools in the side column (it sets
+   data-turn='beside' on .sheet): the cards under this turn's tokens, the reactions under them, the
+   pools under those. With the attacks beside them, the three kinds of move of a turn and what
+   pays for them are on the first screen at 1280 x 1300, and the situation rail stands directly
+   under the rows. The items at hand and the index of features go under the stage (.ref--foot),
+   so the two columns end near each other. Nothing here is a fixed height. */
+.sheet__side > .bonus,
+.sheet__side > .pools {
+  margin-left: 0;
+}
+/* two cards to a line in the side column; one line of four where it is wide enough */
+.sheet__side > .bonus {
+  --tile-min: 172px;
+}
+/* the foot under the stage: the items at hand two to a line, then the features as an index in as
+   many columns as fit */
+.ref--foot {
+  row-gap: 12px;
+  margin: 14px 0 0 16px;
+}
+.sheet__frame .ref--foot .qis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  column-gap: 24px;
+}
+.sheet__frame .ref--foot .feats--index {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  column-gap: 20px;
+}
+@container sheet (min-width: 1700px) {
+  .ref.ref--foot {
+    display: grid;
+    columns: auto;
+  }
+  .ref.ref--foot > .ref__sec {
+    margin-bottom: 0;
+  }
+}
+/* the room the rail needs above the fold comes out of the gaps, never out of a control */
+.sheet[data-turn='beside'] .sheet__frame {
+  --rk-h: 37px;
+}
+.sheet[data-turn='beside'] .outcome {
+  margin-top: 2px;
+}
+.sheet[data-turn='beside'] .stage {
+  row-gap: 5px;
+}
+.sheet[data-turn='beside'] .atks {
+  gap: 4px;
+}
+.sheet[data-turn='beside'] .atkedit--off {
+  margin-top: 2px;
+  min-height: 0;
+  height: 16px;
+}
+.sheet[data-turn='beside'] .rail {
+  margin-top: 0;
+}
+
+/* ===== compact, the tools: two lines in the narrow side column (they wrapped to four) =====
+   The two rows run on as one line that breaks where it must; the key caps are left out here (the
+   keys still work, and search lists them) and a theme is its name without its chip (the one in
+   use is the lit one). */
+@container sheet (min-width: 821px) and (max-width: 1179px) {
+  .mast--side .tools {
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 3px 2px;
+  }
+  .mast--side .tools :is(.tools__row, .themes) {
+    display: contents;
+  }
+  .mast--side .tools .tool {
+    padding-inline: 3px;
+    font-stretch: 70%;
+    letter-spacing: 0.02em;
+  }
+  .mast--side .tools .tool .key,
+  .mast--side .tools .themes__chip {
+    display: none;
+  }
+}
+
+/* ===== wide: the roll bar's keys keep the width of a key =====
+   On a stage 1,000 px wide and more the five mode keys stretched to 230 to 290 px each, with their
+   two short lines at one end of an empty plate. They take the room their words need and no more. */
+@container sheet (min-width: 1700px) {
+  .sheet__frame .rollbar__three {
+    flex: 0 1 auto;
+  }
+  .sheet__frame .rk {
+    flex: 0 1 auto;
+    min-width: 168px;
+  }
+}

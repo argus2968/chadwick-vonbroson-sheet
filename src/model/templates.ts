@@ -1312,7 +1312,8 @@ export const PEGASUS_TEMPLATE: Mount = {
   size: 'Large',
   creatureType: 'Celestial',
   speed: { walk: 60, fly: 90 },
-  abilities: { INT: 10 },
+  // MM p. 250 (Pegasus), the stat block Find Greater Steed uses
+  abilities: { STR: 18, DEX: 15, CON: 16, INT: 10, WIS: 15, CHA: 13 },
   saves: { DEX: 4, WIS: 4, CHA: 3 },
   telepathy: '1 mile',
   attack: { name: 'Hooves', toHit: 6, damage: [{ count: 2, sides: 6 }], flat: 4, damageType: 'bludgeoning' },

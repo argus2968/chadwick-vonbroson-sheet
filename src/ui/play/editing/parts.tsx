@@ -127,6 +127,9 @@ interface ChipsProps {
   onRemove(value: string): void;
 }
 
+/** "an armor proficiency", "a language". */
+const article = (noun: string): string => (/^[aeiou]/i.test(noun.trim()) ? 'an' : 'a');
+
 /** A plain list of words as chips: each has an x, and a field at the end adds one on Enter. */
 export function Chips({ noun, values, onAdd, onRemove }: ChipsProps) {
   const [text, setText] = useState('');
@@ -160,8 +163,8 @@ export function Chips({ noun, values, onAdd, onRemove }: ChipsProps) {
         <input
           type="text"
           value={text}
-          placeholder={`Add a ${noun}`}
-          aria-label={`Add a ${noun}`}
+          placeholder={`Add ${article(noun)} ${noun}`}
+          aria-label={`Add ${article(noun)} ${noun}`}
           autoComplete="off"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

@@ -9,7 +9,7 @@
 import { isHeld, sameLoc } from '../../model/inventory';
 import type { Item, ItemLoc } from '../../model/types';
 import { defineCommand } from '../../store/commands';
-import type { CommandOutcome, CommandRoll } from '../../store/commands';
+import type { CommandOutcome, CommandRoll, RuleWarning } from '../../store/commands';
 import { TIMED_EFFECT_RULES } from '../derive/registry';
 import { rollTerms } from '../dice';
 import type { Rulings } from '../rulings';
@@ -120,8 +120,13 @@ export function itemCommands(rulings: Rulings, casting: ReturnType<typeof castin
           texts.push(`${spell?.name ?? TIMED_EFFECT_RULES[key].label}${item.kind === 'tattoo' ? ' Tattoo' : ''} ACTIVE (${durationText(life.duration)}, drop to 1 HP instead of 0)!`);
         } else texts.push(`${TIMED_EFFECT_RULES[key].label} ACTIVE (${durationText(life.duration)})`);
       }
-      if (done.summoned) texts.push(`${c.mount.name} summoned!`);
-      return { text: `${texts.length ? texts.join(' ') : `Used ${item.name} (${item.qty} left)`}${where}`, kind: texts.length ? 'effect' : 'item' };
+      if (done.summoned && c.mount) texts.push(`${c.mount.name} summoned!`);
+      // review N6: off, a tattoo still has its verbal component; inside Silence it is used and warned
+      const warnings: RuleWarning[] = [];
+      if (item.kind === 'tattoo' && !rulings.tattoosNeedNoComponents && c.combat.selfStates.includes('silence') && (spell?.components ? spell.components.v : true)) {
+        warnings.push({ code: 'verbal-in-silence', text: `${spell?.name ?? item.name} from ${item.name} has a verbal component; a Spellwrought Tattoo skips only the material component, and inside Silence a spell with a verbal component cannot be cast.`, source: 'TCoE p. 135, PHB p. 275', recordId: spell?.id ?? item.id });
+      }
+      return { text: `${texts.length ? texts.join(' ') : `Used ${item.name} (${item.qty} left)`}${where}`, kind: texts.length ? 'effect' : 'item', ...(warnings.length ? { warnings } : {}) };
     }
 
     return `Used 1 ${item.name} (${item.qty} left)${where}`;

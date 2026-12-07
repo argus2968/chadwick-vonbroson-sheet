@@ -16,8 +16,9 @@ import type { Character, HitDieSize } from '../model/types';
 import { poolMax } from '../store/commands';
 import type { RuleWarning } from '../store/commands';
 import { derive } from './derive';
-import { buildFacts, effectsOf } from './derive/facts';
+import { ELVEN_ACCURACY_ABILITIES, attackAbilityOf, buildFacts, effectsOf, has } from './derive/facts';
 import { rulingsOf } from './rulings';
+import { DEFAULT_LEVEL_PLAN } from './commands/rules';
 import type { Rulings } from './rulings';
 
 export type WarningSeverity = 'warning' | 'info';
@@ -80,7 +81,13 @@ function computeWarnings(c: Character, rulings: Readonly<Rulings>): RuleWarningE
   // skill and tool proficiencies are not checked: a class's skill picks are not recorded as
   // effects, so an unsourced proficiency cannot be told from a pick. Expertise and save
   // proficiencies come only from named features, so those are checked.
-  const grants = effectsOf(f, 'proficiency').map((e) => e.effect);
+  const grants: { category: string; value: string; rank?: number }[] = effectsOf(f, 'proficiency').map((e) => e.effect);
+  // The level plan is a source too: a row at or below his level that raises the plan's Expertise
+  // (Rogue 6 in Chadwick's plan) grants it, as applyLevel sets it.
+  const planExpertise = DEFAULT_LEVEL_PLAN.expertise;
+  if (planExpertise && c.progression.some((r) => r.level <= c.level && r.expertiseUpgrade)) {
+    grants.push({ category: 'skill', value: planExpertise.skill, rank: 2 }, { category: 'tool', value: planExpertise.tool, rank: 2 });
+  }
   const grantsSkill = (key: string, name: string, rank: number) =>
     grants.some((g) => g.category === 'skill' && (g.value === key || g.value.toLowerCase() === name.toLowerCase()) && (g.rank ?? 1) >= rank);
   for (const skill of SKILLS) {
@@ -108,13 +115,28 @@ function computeWarnings(c: Character, rulings: Readonly<Rulings>): RuleWarningE
       );
     }
   }
+  // The first class gives its saving throws (PHB p. 164: a later class adds none).
+  const firstClass = f.classList.find((k) => k.level > 0);
   for (const ability of c.proficiencies.saves) {
-    const granted = grants.some((g) => g.category === 'save' && g.value === ability);
+    const granted = grants.some((g) => g.category === 'save' && g.value === ability) || !!firstClass?.saves.includes(ability);
     if (!granted) {
       out.push(
         entry('save-proficiency-not-granted', `Proficiency in ${ABILITY_NAME[ability]} saving throws: no class, feat or item on the sheet grants it.`, {
           recordId: `save:${ability}`,
           source: 'PHB p. 179',
+        }),
+      );
+    }
+  }
+
+  // --- class levels against the character level ---------------------------------------------------
+  if (c.classes) {
+    const total = c.classes.reduce((n, k) => n + k.level, 0);
+    if (total !== c.level) {
+      out.push(
+        entry('class-levels-mismatch', `The class levels add up to ${total}; the character level is ${c.level}. The proficiency bonus follows the character level.`, {
+          severity: 'info',
+          source: 'PHB p. 163',
         }),
       );
     }
@@ -131,6 +153,20 @@ function computeWarnings(c: Character, rulings: Readonly<Rulings>): RuleWarningE
     );
   }
 
+  // --- Elven Accuracy switched on by hand where the feat does not reach --------------------------
+  for (const attack of c.attacks) {
+    if (!attack.elven) continue;
+    const ability = attackAbilityOf(f, attack);
+    const hasFeat = has(f, 'elven-accuracy');
+    if (hasFeat && ability && ELVEN_ACCURACY_ABILITIES.includes(ability)) continue;
+    const why = !hasFeat
+      ? 'no feat on the sheet gives Elven Accuracy'
+      : ability
+        ? `it rolls with ${ABILITY_NAME[ability]}; the feat covers Dexterity, Intelligence, Wisdom and Charisma attack rolls only`
+        : 'it makes no attack roll';
+    out.push(entry('elven-accuracy-override', `${attack.name}: three dice with advantage are switched on by hand, but ${why}.`, { recordId: attack.id, source: 'XGtE p. 74' }));
+  }
+
   // --- limited-use pools and hit dice ------------------------------------------------------------
   for (const pool of c.resources) {
     const max = poolMax(c, pool);
@@ -141,7 +177,7 @@ function computeWarnings(c: Character, rulings: Readonly<Rulings>): RuleWarningE
   for (const die of Object.keys(c.vitals.hitDice) as HitDieSize[]) {
     const pool = c.vitals.hitDice[die];
     if (pool.cur > pool.max) {
-      out.push(entry('hit-dice-above-max', `${pool.cur} ${die} Hit Dice left; he has ${pool.max} in all.`, { recordId: `hit-dice:${die}`, source: 'PHB p. 186' }));
+      out.push(entry('hit-dice-above-max', `${pool.cur} ${die} Hit Dice left; the character has ${pool.max} in all.`, { recordId: `hit-dice:${die}`, source: 'PHB p. 186' }));
     }
   }
 
@@ -180,7 +216,7 @@ function computeWarnings(c: Character, rulings: Readonly<Rulings>): RuleWarningE
   // --- load --------------------------------------------------------------------------------------
   if (!d.load.withinCapacity) {
     out.push(
-      entry('load-over-capacity', `He carries ${round1(d.load.carried)} lb; his carrying capacity is ${d.load.capacity} lb (Strength × 15).`, {
+      entry('load-over-capacity', `Carried load ${round1(d.load.carried)} lb; carrying capacity ${d.load.capacity} lb (Strength × 15).`, {
         source: 'PHB p. 176',
       }),
     );
@@ -210,8 +246,10 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
  * (`own`), without duplicates. This is what a command result returns.
  */
 export function introducedWarnings(before: Character, after: Character, own: RuleWarning[] = []): RuleWarning[] {
-  const known = new Set(ruleWarnings(before).map((w) => w.id));
-  const added = ruleWarnings(after).filter((w) => !known.has(w.id));
+  // A warning counts as new when it was not there, or when its text changed (a 5th attuned item
+  // keeps the id of the 4th's warning, but the count in it moved).
+  const known = new Map(ruleWarnings(before).map((w) => [w.id, w.text]));
+  const added = ruleWarnings(after).filter((w) => known.get(w.id) !== w.text);
   const out: RuleWarning[] = [...own];
   const seen = new Set(own.map((w) => `${w.code}:${w.recordId ?? ''}`));
   for (const w of added) {

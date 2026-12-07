@@ -119,7 +119,7 @@ describe('planRoll: titles, bonuses and what the roll will use', () => {
     expect(t(DEATH)).toEqual(['Death Saving Throw (+2)', 2]);
     expect(t({ kind: 'mount-save' })).toEqual(['Pegasus DEX/WIS Save (+4)', 4]);
     expect(t({ kind: 'mount-save', ability: 'CHA' })).toEqual(['Pegasus CHA Save (+3)', 3]);
-    expect(t({ kind: 'mount-save', ability: 'STR' })).toEqual(['Pegasus STR Save (+0)', 0]);
+    expect(t({ kind: 'mount-save', ability: 'STR' })).toEqual(['Pegasus STR Save (+4)', 4]);
     expect(t({ kind: 'mount-attack' })).toEqual(['Pegasus Hooves (+6)', 6]);
   });
 

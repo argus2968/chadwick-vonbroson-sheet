@@ -317,7 +317,7 @@ export const GLOSSARY_BUILDERS: Record<string, GlossaryBuilder> = {
     raw: '<strong>2014 RAW Note:</strong> Forgoing the d20 skips rolling two dice under Disadvantage, BUT you still technically have Disadvantage (so Sneak Attack stays blocked per PHB p. 96!).'
   }),
   'pegasus-steed': ({ d }) => ({
-    title: `Pegasus Steed (${d.mount.hp}/${d.mount.maxHp} HP · AC ${d.mount.ac})`, tag: 'Large Celestial · XGtE p. 156',
+    title: d.mount ? `Pegasus Steed (${d.mount.hp}/${d.mount.maxHp} HP · AC ${d.mount.ac})` : 'Pegasus Steed', tag: 'Large Celestial · XGtE p. 156',
     plain: `<strong>AC 12</strong> (<strong>17 w/ shared {{shield-spell|Shield}}!</strong>) · <strong>59 HP</strong> · Walk 60' / <strong>Fly 90'</strong> · INT 10 · Saves: DEX +4, WIS +4, CHA +3 · 1-mile telepathy.`,
     raw: '<strong>PHB p. 198 Controlled Mount:</strong> Moves on your turn &amp; takes Dash, <strong>Disengage</strong> (safe fly-by!), or Dodge. Self-cast Shield/Absorb/Greater Invis duplicate onto it!'
   }),

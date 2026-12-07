@@ -9,11 +9,12 @@
  */
 import type { Character } from '../../model/types';
 import { defineCommand } from '../../store/commands';
-import type { CommandOutcome, RuleWarning } from '../../store/commands';
+import type { CommandOutcome, CommandRoll, RuleWarning } from '../../store/commands';
+import { parseDamageFormula, rollDie } from '../dice';
 import type { Rulings } from '../rulings';
 import type { DamageChanges, DamageResult, RollChanges, RollResult } from '../types';
 import { REACTION_ATTACK_RULES, TIMED_EFFECT_LIFE } from './rules';
-import { endConcentration, endEffects, markEconomy, maxOf, ownersWithSpecial, poolOfSpecial, refuse, startEffect } from './support';
+import { endConcentration, endEffects, healBy, markEconomy, maxOf, ownersWithSpecial, poolOfSpecial, refuse, rollLine, startEffect, viewOf } from './support';
 import type { Sheet } from './support';
 
 /** Applies what one d20 roll used up or marked. */
@@ -88,7 +89,7 @@ export function actionCommands(rulings: Rulings) {
     } else delete c.combat.spendInspirationNext;
     if (option === 'clockwork') {
       const pool = poolOfSpecial(c, 'clockwork-amulet');
-      if (!ownersWithSpecial(c, 'clockwork-amulet').length) warnings.push({ code: 'clockwork-not-owned', text: 'No Clockwork Amulet among his things: the roll is made normally.' });
+      if (!ownersWithSpecial(c, 'clockwork-amulet').length) warnings.push({ code: 'clockwork-not-owned', text: "No Clockwork Amulet among the character's things: the roll is made normally." });
       else if (pool && pool.cur <= 0) warnings.push({ code: 'clockwork-no-charge', text: 'The Clockwork Amulet has no charge left (it recharges at dawn): the roll is made normally.', recordId: pool.id });
     }
     const label = { dis: 'disadvantage', normal: 'normal', adv: 'advantage', clockwork: 'Clockwork Amulet (the d20 counts as 10)', inspiration: 'spend Inspiration' }[option];
@@ -101,7 +102,7 @@ export function actionCommands(rulings: Rulings) {
    * Each marks the bonus action. Features with dice or a pool have their own commands
    * (secondWind, ravenQueenStep).
    */
-  const useFeature = defineCommand<{ featureId: string; option?: string }>('useFeature', 'turn', (c, { featureId, option }): string => {
+  const useFeature = defineCommand<{ featureId: string; option?: string }>('useFeature', 'turn', (c, { featureId, option }, ctx): string | CommandOutcome => {
     const feature = c.features.find((f) => f.id === featureId);
     if (!feature) refuse(`No feature with id "${featureId}".`);
     const keys = feature.effects.flatMap((e) => (e.type === 'special' ? [e.key] : []));
@@ -116,8 +117,48 @@ export function actionCommands(rulings: Rulings) {
       markEconomy(c, 'bonus');
       return `${feature.name}: ${pick}.`;
     }
-    markEconomy(c, 'bonus');
-    return `${feature.name} used.`;
+    // Any other feature, from its own record: the cost it states (a bonus action when it states
+    // none, as the old sheet's buttons were), the pool it spends, the dice it rolls. An empty pool
+    // does not stop it: the use is made and the result says what it bends.
+    const act = feature.activation;
+    const warnings: RuleWarning[] = [];
+    const poolIds = act?.pool ? [act.pool] : feature.effects.flatMap((e) => (e.type === 'resource' ? [e.pool] : []));
+    const pool = c.resources.find((r) => poolIds.includes(r.id));
+    let poolNote = '';
+    if (pool) {
+      const max = maxOf(c, pool);
+      if (pool.cur <= 0) warnings.push({ code: 'pool-empty', text: `${pool.name} has no uses left (${pool.cur}/${max}); it was used anyway.`, recordId: pool.id });
+      else pool.cur -= 1;
+      poolNote = ` (${pool.name} ${pool.cur}/${max})`;
+    }
+    markEconomy(c, act ? act.cost : 'bonus');
+    const formula = act?.heal ?? act?.roll;
+    const pick = option ? `: ${option}` : '';
+    if (!formula) return { text: `${feature.name} used${pick}.${poolNote}`, ...(warnings.length ? { warnings } : {}) };
+    const parsed = parseDamageFormula(formula, 0);
+    const groups = parsed.dice.map((t) => {
+      const rolls = Array.from({ length: t.count }, () => rollDie(ctx.rng, t.sides));
+      return { label: '', sides: t.sides, rolls, total: rolls.reduce((n, x) => n + x, 0) };
+    });
+    const total = Math.max(0, groups.reduce((n, g) => n + g.total, 0) + parsed.flat);
+    const dice = groups.map((g) => `${g.rolls.length}d${g.sides}[${g.rolls.join(',')}]`).join(' + ');
+    const flat = parsed.flat ? ` ${parsed.flat > 0 ? '+' : '-'} ${Math.abs(parsed.flat)}` : '';
+    let after = '';
+    if (act?.heal) {
+      const d = viewOf(c, rulings);
+      healBy(c, total, d.hp.effectiveMax, rulings);
+      after = ` → HP ${c.vitals.hp}/${d.hp.effectiveMax}`;
+    }
+    const roll: CommandRoll = {
+      kind: act?.heal ? 'healing' : 'dice',
+      title: feature.name,
+      total,
+      detail: `${dice}${flat}${after}${poolNote}`,
+      tag: act?.heal ? 'HEAL' : '',
+      tone: act?.heal ? 'crit' : '',
+      rolls: groups,
+    };
+    return { text: rollLine(roll), roll, ...(warnings.length ? { warnings } : {}) };
   });
 
   /**

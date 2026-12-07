@@ -94,3 +94,40 @@ export function outlookWords(o: RollOutlook): string {
 
 /** The row keys, in order: the top letter row, less the letters other controls use. */
 export const ROW_KEYS = ['Q', 'W', 'E', 'T', 'Y', 'O'] as const;
+/**
+ * Keys for the rows after the sixth. Every letter is taken by a control of the play screen, so they
+ * are the digits the scene tabs (1 2 3) and the death save (0) leave free: rows 7, 8 and 9 take
+ * their own number, rows 10 to 12 take 4, 5 and 6. A row past these has no key and prints no key cap.
+ */
+export const SPARE_ROW_KEYS = ['7', '8', '9', '4', '5', '6'] as const;
+/** The key of the row at this place on the stage, if it has one. */
+export const rowKeyAt = (index: number): string | undefined => ROW_KEYS[index] ?? SPARE_ROW_KEYS[index - ROW_KEYS.length];
+
+/** A reason the engine lower-cased after a colon ("applies: rakish Audacity") with its proper name's capital back. */
+export const properAfterColon = (text: string): string => text.replace(/: ([a-z])([a-z]* [A-Z])/,(_m, a: string, rest: string) => `: ${a.toUpperCase()}${rest}`);
+
+/**
+ * The reasons for advantage or disadvantage in plain words, without the mode said twice. A reason
+ * that is only the word itself ("Advantage") is replaced by what gives it, when the roll names it.
+ */
+export function plainReasons(reasons: string[], mode: 'advantage' | 'disadvantage', source?: string): string[] {
+  const bare = mode === 'advantage' ? /^adv(antage)?$/i : /^dis(adv(antage)?)?$/i;
+  const lead = mode === 'advantage' ? /^advantage /i : /^disadvantage /i;
+  return reasons.map((x) => {
+    const t = plainReason(x);
+    if (bare.test(t.trim())) return source ?? (mode === 'advantage' ? 'a feature or an item' : 'a condition');
+    return t.replace(lead, '');
+  });
+}
+
+/**
+ * A rider's name without the words it shares with its attack: on Booming Blade, "Booming Blade
+ * Move Trigger" is "Move Trigger". The follow-up key on the strip says what it rolls in one line.
+ */
+export function riderName(label: string, attackName: string): string {
+  const shared = new Set(attackName.toLowerCase().split(/\s+/));
+  const words = label.trim().split(/\s+/);
+  let i = 0;
+  while (i < words.length - 1 && shared.has(words[i]!.toLowerCase())) i++;
+  return words.slice(i).join(' ');
+}

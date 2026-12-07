@@ -1,0 +1,23 @@
+// Apply level 8 with a homebrew pool, a custom attack and a new item on the sheet: what survives? Then Z.
+const out = {};
+const c = () => lib.sheet(page);
+const snap = async () => { const x = await c(); return { cls: x.identity?.classLabel, maxHp: x.vitals.maxHp, pools: x.resources.map((r) => r.id).join(','), attacks: x.attacks.map((a) => a.id).join(','), lantern: x.items.some((i) => i.id === 'brass-lantern'), note: (x.campaign?.sessionNotes ?? '').slice(0, 20), rulings: JSON.stringify(x.settings?.rulings ?? {}), rod: JSON.stringify(x.campaign?.rodSegments) }; };
+await lib.blurAll(page);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+await page.keyboard.press('l');
+await page.waitForTimeout(600);
+out.before = await snap();
+await page.getByRole('button', { name: /Apply level 8/i }).click();
+await page.waitForTimeout(350);
+await lib.shot(page, 'a84-level-applied-350ms');
+await page.waitForTimeout(1000);
+out.after = await snap();
+out.dm = ((await lib.dmText(page)) ?? []).slice(-1)[0];
+await page.mouse.move(700, 300);
+await lib.shot(page, 'a85-level-applied');
+await lib.blurAll(page);
+await page.keyboard.press('z');
+await page.waitForTimeout(600);
+out.undone = await snap();
+return out;

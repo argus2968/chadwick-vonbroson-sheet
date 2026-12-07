@@ -1288,6 +1288,24 @@
 .mount__save:active {
   transform: translateY(2px);
 }
+/* a save it is proficient in: the plate is inked solid; the others are outlined */
+.mount__save[data-prof] {
+  background: var(--t);
+  color: var(--on-t);
+}
+.mount__prof {
+  width: 5px;
+  height: 5px;
+  align-self: center;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.mount__note--extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
 .mount__foot {
   display: flex;
   flex-wrap: wrap;
@@ -1338,4 +1356,84 @@
     height: 24px;
     min-height: 0;
   }
+}
+
+/* ---- the death saves laid over the ticket and the numeral (play fixes, proof round): the plate is
+   wide and low, so it is set in two columns and fits the room the numeral leaves: the pips beside
+   the roll, damage taken at 0 beside the roll boosts. It covers no control that he needs at 0 */
+.hp__ds[data-wide='true'] .ds {
+  margin: 0;
+  align-self: stretch;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto 1fr;
+  grid-template-areas:
+    'head head hit'
+    'pips roll roll'
+    'pips last last'
+    'boosts boosts boosts'
+    'note note note';
+  column-gap: 10px;
+  row-gap: 5px;
+  align-content: start;
+  padding: 14px 10px 6px;
+}
+.hp__ds[data-wide='true'] .ds__head {
+  grid-area: head;
+}
+.hp__ds[data-wide='true'] .ds__pips {
+  grid-area: pips;
+  align-self: center;
+}
+.hp__ds[data-wide='true'] :is(.ds__roll, .ds__final) {
+  grid-area: roll;
+}
+.hp__ds[data-wide='true'] .ds__last {
+  grid-area: last;
+  margin: 0;
+}
+.hp__ds[data-wide='true'] .ds__hit {
+  grid-area: hit;
+  align-self: center;
+  justify-self: end;
+}
+.hp__ds[data-wide='true'] .ds__boosts {
+  flex-wrap: nowrap;
+}
+/* while he is dying the plate itself says he is at 0: the head's room goes to damage taken at 0 */
+.hp__ds[data-wide='true'] .ds[data-state='dying'] .ds__state {
+  display: none;
+}
+.hp__ds[data-wide='true'] .ds__boost {
+  white-space: nowrap;
+}
+.hp__ds[data-wide='true'] .ds__boosts {
+  grid-area: boosts;
+  justify-self: start;
+}
+.hp__ds[data-wide='true'] .ds__note {
+  grid-area: note;
+  margin: 0;
+}
+.hp__ds[data-wide='true'] .ds__clear {
+  grid-area: boosts;
+  justify-self: start;
+  align-self: center;
+}
+
+/* the one-press correction beside the ruling's note */
+.ds__count {
+  margin-left: 6px;
+  padding: 1px 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--edge, rgb(0 0 0 / 0.5));
+}
+.ds__count:active {
+  transform: translateY(2px);
+  box-shadow: none;
 }

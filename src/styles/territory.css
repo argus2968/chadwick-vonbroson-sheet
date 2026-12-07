@@ -82,6 +82,8 @@
 .hp .btn:disabled {
   --b: color-mix(in srgb, var(--tone, var(--slab-3)) 56%, var(--slab));
   --c: var(--cream-2);
+  /* the label is set here too: an older rule (mast.css) gave it the faintest cream, 3:1 on the idle plate */
+  color: var(--c);
   background-image: none;
   box-shadow: inset 0 0 0 1.5px var(--tone, var(--slab-3));
 }
@@ -214,6 +216,36 @@
 }
 .atk[data-territory='arcane'] .atk__weapon {
   color: var(--t-ink);
+}
+/* Offence is what every attack is, so a plain weapon attack does not print its tile solid: six
+   solid tiles under the sun were one wall of the same ink, and the sun and the tiles hid each
+   other. Its damage mark is printed in the offence ink on the stock, inside a keyline, and the tile
+   floods with the ink when the row is pointed at, focused, or its roll is on the strip (the to-hit
+   key beside it does the same). An attack in any other territory (a spell of the mind, a healing
+   touch) keeps its solid tile, so it stands out of the column. The same rule as the bonus action
+   cards below: the ink a whole list shares is a mark, not a field. */
+.atk[data-territory='offence'] .atk__tile {
+  isolation: isolate;
+  background: var(--ink);
+  color: var(--t);
+  --mark-spot: var(--ink);
+}
+.atk[data-territory='offence'] .atk__tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--paper-2);
+  /* the tile's own cut (stage.css), drawn 3 px inside it */
+  clip-path: polygon(14px 3px, calc(100% - 3.3px) 3px, calc(100% - 9.7px) calc(100% - 3px), 3.5px calc(100% - 3px));
+}
+.atk[data-territory='offence']:is(:has(.atk__go:hover), :has(.atk__go:focus-visible), [data-on='true']) .atk__tile {
+  background: var(--t);
+  color: var(--on-t);
+  --mark-spot: var(--slab);
+}
+.atk[data-territory='offence']:is(:has(.atk__go:hover), :has(.atk__go:focus-visible), [data-on='true']) .atk__tile::after {
+  content: none;
 }
 .rider {
   color: var(--t-ink, var(--offence-ink));

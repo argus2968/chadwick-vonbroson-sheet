@@ -7,12 +7,14 @@
  *   needs attunement, it is attuned;
  * - an effect's own `when` adds requirements: held, attuned, armored, load-within-capacity.
  */
-import { classSplit } from '../../model/catalog/roadmap';
+import { impliedClassList } from '../../model/catalog/classes';
 import { ABILITY_KEYS, abilityMod, cantripTier, proficiencyBonus } from '../../model/catalog/rules';
 import { carriedLoadLb, carryCapacityLb, isHeld, isSlot } from '../../model/inventory';
 import type {
   AbilityKey,
+  AttackEntry,
   Character,
+  CharacterClass,
   ConditionId,
   Effect,
   EffectWhen,
@@ -26,7 +28,6 @@ import type {
 import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import { CONDITION_RULES, EXHAUSTION, sneakDiceForRogueLevel } from './registry';
-import type { ClassKey } from './registry';
 
 export interface EffectOwner {
   kind: 'item' | 'feature';
@@ -51,7 +52,10 @@ export interface Facts {
   level: number;
   pb: number;
   tier: 1 | 2 | 3 | 4;
-  classes: Record<ClassKey, number>;
+  /** Class levels by class id (0 for a class he has no levels in is not listed). */
+  classes: Record<string, number>;
+  /** The classes in order: the character's own list, else read from the label, else the old sheet's split. */
+  classList: CharacterClass[];
   mods: Record<AbilityKey, number>;
   conditions: ConditionId[];
   selfStates: SelfStateId[];
@@ -135,7 +139,9 @@ export function buildFacts(character: Character, rulings: Rulings = rulingsOf(ch
   const level = Math.max(1, Math.min(20, Math.floor(c.level) || 1));
   const pb = proficiencyBonus(level);
   const row = c.progression.find((r) => r.level === level);
-  const classes = row ? { ...row.classes } : classSplit(level);
+  const classList = classListOf(c, level, row?.classes);
+  const classes: Record<string, number> = {};
+  for (const k of classList) classes[k.id] = (classes[k.id] ?? 0) + k.level;
   const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(c.abilities[k])])) as Record<AbilityKey, number>;
 
   const conditions = c.combat.conditions;
@@ -177,7 +183,7 @@ export function buildFacts(character: Character, rulings: Rulings = rulingsOf(ch
   );
 
   const sneakDice =
-    c.settings.manual.sneakDiceOverride ?? row?.sneakDice ?? sneakDiceForRogueLevel(classes.rogue);
+    c.settings.manual.sneakDiceOverride ?? row?.sneakDice ?? sneakDiceForRogueLevel(classes.rogue ?? 0);
 
   return {
     character: c,
@@ -186,6 +192,7 @@ export function buildFacts(character: Character, rulings: Rulings = rulingsOf(ch
     pb,
     tier: cantripTier(level),
     classes,
+    classList,
     mods,
     conditions,
     selfStates,
@@ -224,3 +231,38 @@ export function speedWhenHolds(f: Facts, e: OwnedEffect<EffectOf<'speed'>>): boo
 export const exhaustedChecks = (f: Facts): boolean => f.exhaustion >= EXHAUSTION.checkDisadvantage;
 /** Exhaustion gives disadvantage on attacks, saves and death saves. */
 export const exhaustedAttacks = (f: Facts): boolean => f.exhaustion >= EXHAUSTION.attackSaveDisadvantage;
+
+/**
+ * The ability an attack row rolls with: a custom row's own stat, a weapon's ability ('finesse' =
+ * the better of STR and DEX, or DEX under `Rulings.weaponRowsAlwaysUseDex`), null for a row that
+ * makes no attack roll (a save, or a custom row with no ability).
+ */
+export function attackAbilityOf(f: Facts, attack: AttackEntry): AbilityKey | null {
+  if (attack.custom) return attack.custom.stat === 'SAVE' || attack.custom.stat === 'none' ? null : attack.custom.stat;
+  if (attack.kind === 'save') return null;
+  const weapon = attack.weapon ? f.character.items.find((i) => i.id === attack.weapon) : undefined;
+  const effect = weapon?.effects.find((e) => e.type === 'attack');
+  const a = effect && effect.type === 'attack' ? effect.profile.ability : 'DEX';
+  if (a === 'finesse') return !f.rulings.weaponRowsAlwaysUseDex && f.mods.STR > f.mods.DEX ? 'STR' : 'DEX';
+  return a;
+}
+
+/** Abilities whose attack rolls Elven Accuracy covers (XGtE p. 74). */
+export const ELVEN_ACCURACY_ABILITIES: readonly AbilityKey[] = ['DEX', 'INT', 'WIS', 'CHA'];
+
+/**
+ * Elven Accuracy covers this attack row: the character has the feat and the row rolls with DEX,
+ * INT, WIS or CHA. A row's own `elven` switch forces it on (a hand override; warnings.ts reports
+ * it when the rules would not give it).
+ */
+export function elvenAccuracyCovers(f: Facts, attack: AttackEntry): boolean {
+  if (attack.elven) return true;
+  const ability = attackAbilityOf(f, attack);
+  return has(f, 'elven-accuracy') && ability != null && ELVEN_ACCURACY_ABILITIES.includes(ability);
+}
+
+/** The classes of a character: its own list when it has one, else the list it is read as (see impliedClassList). */
+export function classListOf(c: Character, level: number, planned?: Record<string, number>): CharacterClass[] {
+  if (c.classes) return c.classes;
+  return impliedClassList(c.identity.classLabel, level, planned);
+}

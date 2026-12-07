@@ -26,6 +26,8 @@ import { AddButton, DeleteButton, EditButton, NumberField, RecordForm, SPELL_FIE
 import type { Character, Spell, SpellSchool } from '../../model/types';
 import { RuleStrip, Section, newId, plainWords, useCharacter, useTombs, RECHARGE_WORDS } from './isf/shared';
 import { coinTotals } from './isf/items';
+import { CONCENTRATION_ROLL_RULES } from '../../engine/rolls/registry';
+import { rulingsOf } from '../../engine/rulings';
 
 const SCHOOLS: SpellSchool[] = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'];
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
@@ -196,7 +198,14 @@ function SpellCard({ spell, onEdit, onDelete }: { spell: SpellView; onEdit(): vo
   const held = live.concentration === spell.id;
   const attackRow = c.attacks.find((a) => a.spell === spell.id && a.cost === 'action');
   const attack = attackRow ? view.attacks.find((a) => a.id === attackRow.id) : undefined;
-  const brief = plainWords(spell.brief || record?.meta || '');
+  // A spell that adds a die to attacks and saves (Bless) and a mount: whether the mount's rolls get
+  // it is the table's ruling (§7.15); the card says which is in force and switches it in one press.
+  const extra = CONCENTRATION_ROLL_RULES[spell.id]?.extraDie;
+  const mountRule = view.mount && extra && (extra.on.includes('attack') || extra.on.includes('save')) ? view.mount : null;
+  const mountAdds = !!mountRule && !rulingsOf(c).mountRollsIgnoreBless;
+  const mountWord = mountRule ? mountRule.name.split(/\s+/)[0]! : '';
+  let brief = plainWords(spell.brief || record?.meta || '');
+  if (mountRule && !mountAdds) brief = brief.replace(`You + ${mountWord} add `, 'You add ');
   const sources = spell.sources.filter((s) => s.kind !== 'at-will');
   return (
     <article className="spl-card" data-territory={territory ?? undefined} data-held={held} data-spell={spell.id} aria-label={`${spell.name}, ${spell.level === 0 ? 'cantrip' : `${ordinal(spell.level)} level`}`}>
@@ -232,6 +241,16 @@ function SpellCard({ spell, onEdit, onDelete }: { spell: SpellView; onEdit(): vo
           )}
         </p>
         {brief && <p className="spl-card__brief">{brief}</p>}
+        {mountRule && extra && (
+          <p className="spl-card__mount" data-on={mountAdds}>
+            <span>
+              {mountRule.name}: {mountAdds ? `its attack and saves get +${extra.dice.count}d${extra.dice.sides} while you concentrate.` : 'its own rolls leave it out (the table ruling).'}
+            </span>
+            <Btn size="sm" tone="arcane" aria-pressed={mountAdds} onClick={() => act.command('setRuling', { id: 'mountRollsIgnoreBless', value: mountAdds })}>
+              {mountAdds ? 'Leave it out' : `Include ${mountRule.name}`}
+            </Btn>
+          </p>
+        )}
         <div className="spl-card__cast" role="group" aria-label={`Cast ${spell.name}`}>
           {spell.level === 0 && attack && (
             <button

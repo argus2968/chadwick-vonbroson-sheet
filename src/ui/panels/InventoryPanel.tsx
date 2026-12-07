@@ -276,7 +276,6 @@ function Detail({ item, onDelete }: { item: ItemView; onDelete(item: ItemView): 
         </div>
         <span className="detail__tools">
           <EditButton label={`Edit ${item.name}`} onClick={() => setEditing(true)} />
-          <DeleteButton label={`Delete ${item.name}`} onClick={() => onDelete(item)} />
           <button type="button" className="tool tool--paper detail__close" aria-label="Close item detail" onClick={() => act.selectItem(null)}>
             <Icon name="close" size={11} />
           </button>
@@ -407,6 +406,12 @@ function Detail({ item, onDelete }: { item: ItemView; onDelete(item: ItemView): 
           ))}
         </div>
       )}
+      {/* Delete sits at the drawer's left foot, apart from Close (the only x, top right). Z or the strip takes it back. */}
+      <div className="detail__foot">
+        <DeleteButton className="detail__delete" label={`Delete ${item.name}`} onClick={() => onDelete(item)}>
+          Delete
+        </DeleteButton>
+      </div>
     </motion.div>
   );
 }

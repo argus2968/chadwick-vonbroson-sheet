@@ -1,0 +1,27 @@
+// Rules lens: death save flow probe (real pointer, then keyboard).
+import { launch, close, open, ui, sheet, faces, draws, key, click, settle } from './rules-lib.mjs';
+await launch();
+const { page, errors } = await open();
+const box = page.getByRole('textbox', { name: 'Amount of damage or healing', exact: true });
+await box.fill('70');
+const dmgBtn = page.getByRole('button', { name: 'Damage', exact: true });
+const bb = await dmgBtn.boundingBox();
+console.log('damage button box', bb);
+await dmgBtn.click();
+await settle(page, 1800);
+const pinned = await page.evaluate(() => [...document.querySelectorAll('*')].filter((e) => /^PINNED$/i.test(e.textContent?.trim() ?? '')).length);
+const rollBtn = page.getByRole('button', { name: /^Roll a death save/ }).first();
+const rb = await rollBtn.boundingBox();
+console.log('pinned labels after Damage click:', pinned, 'roll button box', rb, 'mouse was at', bb && [bb.x + bb.width / 2, bb.y + bb.height / 2]);
+await page.screenshot({ path: 'docs/design/shots/m3/proof/rules/zero-hp-after-damage-click.png' });
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.mouse.move(2, 2); await page.waitForTimeout(300);
+await key(page, 'a');
+await faces(page, [[4, 20], [12, 20], [3, 20]]);
+await rollBtn.click();
+await settle(page, 1500);
+let u = await ui(page);
+console.log('after pointer click:', JSON.stringify(u.engineRoll?.d20s), u.dmLines, await draws(page), JSON.stringify((await sheet(page)).vitals.deathSaves));
+console.log('hotkey attr', await rollBtn.getAttribute('data-hotkey'), await rollBtn.getAttribute('aria-keyshortcuts'));
+console.log(errors);
+await close();
