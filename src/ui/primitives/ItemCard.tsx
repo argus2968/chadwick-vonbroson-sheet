@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { motion } from 'motion/react';
 import type { ItemView } from '../view/types';
 import { Icon, itemIcon } from '../icons';
-import { useImages } from '../session/images';
+import { useImages } from '../view/images';
 
 export const lb = (n: number) => `${Math.round(n * 100) / 100} lb`;
 

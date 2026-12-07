@@ -7,8 +7,7 @@
 import type { PlayController } from '../view/controller';
 import type { RollSpec } from '../view/types';
 import { poolWords } from '../primitives/kit';
-import { describeWhere } from '../session/session';
-import { signed } from '../session/dice';
+import { describeWhere, signed } from '../view/format';
 import { rulesCard } from './rules';
 import { baseTerms, type TermSource } from './source';
 

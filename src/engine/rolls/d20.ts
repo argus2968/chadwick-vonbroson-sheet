@@ -13,7 +13,7 @@ import type { Character } from '../../model/types';
 import { CommandError } from '../../store/commands';
 import { buildFacts } from '../derive/facts';
 import { rollDice, rollDie, signed } from '../dice';
-import { RULINGS } from '../rulings';
+import { RULINGS, rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import type { Rng, RollChanges, RollEngine, RollPlan, RollResult } from '../types';
 import { DEATH_SAVE, FAVORED_DICE } from './registry';
@@ -306,7 +306,7 @@ function pairedModeAfterBoost(result: RollResult, rulings: Rulings): RollResult[
  * Refuses (CommandError) when the roll cannot take Lucky or no luck point is left. The point is
  * spent when the returned result is committed (`changes.spend`).
  */
-export function applyLucky(result: RollResult, character: Character, rng: Rng, rulings: Rulings = RULINGS): RollResult {
+export function applyLucky(result: RollResult, character: Character, rng: Rng, rulings: Rulings = rulingsOf(character)): RollResult {
   if (!result.canLucky) throw new CommandError('Lucky cannot be used on this roll.');
   const poolId = poolOfSpecial(buildFacts(character, rulings), 'lucky');
   const left = poolLeft(character, poolId);

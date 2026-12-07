@@ -16,7 +16,7 @@ import {
   TIMED_EFFECT_RULES,
   attackBehaviour,
 } from './derive/registry';
-import { RULINGS } from './rulings';
+import { rulingsOf } from './rulings';
 import type { Rulings } from './rulings';
 import type { RollContext, RollEngine, RollVerdict, SneakAttackVerdict } from './types';
 
@@ -205,7 +205,7 @@ export function evaluateRollWith(f: Facts, ctx: RollContext): RollVerdict {
 }
 
 /** Advantage, disadvantage and their reasons for one roll (the old `evaluateRollMods`). */
-export function evaluateRoll(character: Character, context: RollContext, rulings: Rulings = RULINGS): RollVerdict {
+export function evaluateRoll(character: Character, context: RollContext, rulings: Rulings = rulingsOf(character)): RollVerdict {
   return evaluateRollWith(buildFacts(character, rulings), context);
 }
 
@@ -222,7 +222,7 @@ export function saveAutoFailWith(f: Facts, ability: AbilityKey): ConditionId[] {
   });
 }
 
-export function saveAutoFail(character: Character, ability: AbilityKey, rulings: Rulings = RULINGS): ConditionId[] {
+export function saveAutoFail(character: Character, ability: AbilityKey, rulings: Rulings = rulingsOf(character)): ConditionId[] {
   return saveAutoFailWith(buildFacts(character, rulings), ability);
 }
 
@@ -262,7 +262,7 @@ export function sneakAttackVerdict(
   character: Character,
   attackId: string,
   roll?: Pick<RollVerdict, 'mode'>,
-  rulings: Rulings = RULINGS,
+  rulings: Rulings = rulingsOf(character),
 ): SneakAttackVerdict {
   const f = buildFacts(character, rulings);
   const attack = character.attacks.find((a) => a.id === attackId) ?? null;

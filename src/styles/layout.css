@@ -1,0 +1,621 @@
+/* THE LAYOUT. The sheet is laid out for the width it gets, never scaled.
+
+   .desk          the sheet and, on a window of 1900 px or more, up to two panels set beside it
+   .sheet         a size container (container name `sheet`): every band below asks its width
+   .sheet__frame  the grid: [main] the mast, the outcome strip and the stage, [gut] the gutter the
+                  mast's bolt cuts across, [side] the defend block and the reference, [tabs] the
+                  panel tabs on the page edge
+
+   Bands, by the sheet's width (the window's, less any panels beside it):
+     one column     up to 820 px   play order: name, hit points, armor class and turn, outcome,
+                                   attacks, reactions, states, then the reference. Touch targets
+                                   are 44 px.
+     compact        821 to 1179    two columns; the side column narrows and stacks its parts
+     standard       1180 to 1699   the composition Milestone 2 was drawn at (1280 is its centre)
+     wide           1700 and up    the side column takes two reference columns
+
+   Graphic anchors are sized from the layout. --k is the scale of the sun (the outcome disc, 430 px
+   across at 1) and of what is drawn around it; --u is one sun pixel (--k px). The sun hangs from
+   the outcome strip (--sun-y), so it always crosses the mast's lower edge whatever the mast's
+   height. Heights are never fixed: every zone grows with its content and pushes what is below it.
+
+   Type: no text on the sheet is set under 11 px at any width (scripts/shots.mjs checks it). */
+
+.desk {
+  --pin-w: clamp(560px, 24vw, 640px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-height: 100%;
+}
+.desk[data-beside='1'] {
+  grid-template-columns: minmax(0, 1fr) var(--pin-w);
+}
+.desk[data-beside='2'] {
+  grid-template-columns: minmax(0, 1fr) var(--pin-w) var(--pin-w);
+}
+.sheet {
+  container: sheet / inline-size;
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  min-width: 0;
+}
+
+/* ---- the frame: standard band values, overridden per band below */
+.sheet__frame {
+  --k: 1;
+  --u: calc(var(--k) * 1px);
+  --sun-y: calc(-388 * var(--u));
+  --sun-small: max(11px, calc(11px / var(--k)));
+  --side: clamp(364px, calc(33cqi - 8px), 462px);
+  --gut: clamp(24px, 3.9cqi, 56px);
+  /* the panel tabs: an 18 px strip and an 8 px gutter that keeps it clear of the reference rows */
+  --tabs-w: 26px;
+  --ptabs-top: 270px;
+  --name-size: clamp(36px, 3.95cqi, 64px);
+  --hp-size: clamp(108px, 11.7cqi, 160px);
+  --hp-max: 300px;
+  --ticket-size: 64px;
+  --hit-w: 124px;
+  --tile-w: 80px;
+  --dmg-w: 234px;
+  --hit-size: 54px;
+  --atk-size: 29px;
+  --rail-cols: 2;
+  --abil-cols: 2;
+  --ref-cols: 2;
+  --chk-cols: 2;
+  --tile-min: 168px;
+  --log-w: 250px;
+  position: relative;
+  display: grid;
+  grid-template-columns: [main] minmax(0, 1fr) [gut] var(--gut) [side] var(--side) [tabs] var(--tabs-w);
+  align-items: start;
+  max-width: 2600px;
+  margin: 0 auto;
+  padding-bottom: 28px;
+}
+.sheet__main {
+  grid-column: main;
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sheet__side {
+  grid-column: side;
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ptabs {
+  grid-column: tabs;
+  position: sticky;
+  top: 10px;
+  z-index: 22;
+  margin-top: var(--ptabs-top);
+  padding-left: 8px;
+}
+
+/* ---- the mast over the stage: name across, ident and the ticket under it, hit points beside */
+.mast--main {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(366 * var(--u)) minmax(150px, 202px) minmax(170px, var(--hp-max));
+  grid-template-areas:
+    '. name name'
+    '. ident hp'
+    '. ticket hp';
+  grid-template-rows: auto auto 1fr;
+  column-gap: 6px;
+  row-gap: 4px;
+  padding: 5px 0 30px;
+}
+.mast--main .name {
+  grid-area: name;
+  /* the name may run on over the gutter before it wraps */
+  margin-right: calc(10px - var(--gut));
+}
+.mast--main .ident {
+  grid-area: ident;
+}
+.mast--main .ticket {
+  grid-area: ticket;
+}
+.mast--main .hp {
+  grid-area: hp;
+  align-self: start;
+  margin-top: 5px;
+}
+/* the slab: bled off the left edge, cut on the bolt across the gutter */
+.mast--main :is(.mast__slab, .mast__p2, .mast__p3) {
+  top: 0;
+  bottom: 0;
+  left: -100vw;
+  right: calc(12px - var(--gut));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 88px), calc(100% - 58px) 100%, 100vw calc(100% - 20px), 0 calc(100% - 20px));
+}
+
+/* ---- the mast over the reference: tools, armor class beside this turn, what is in effect */
+.mast--side {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  grid-template-areas:
+    'tools tools'
+    'ac turn'
+    'bed saved';
+  grid-template-rows: auto 1fr auto;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 5px 0 30px;
+}
+.mast--side .tools {
+  grid-area: tools;
+}
+.mast--side .ac {
+  grid-area: ac;
+}
+.mast--side .turn {
+  grid-area: turn;
+}
+.mast--side .mast__saved {
+  grid-area: saved;
+  align-self: center;
+  text-align: right;
+}
+.mast--side .bed {
+  grid-area: bed;
+}
+/* its slab bleeds off the right edge and slopes up toward it; the left end tucks under the bolt */
+.mast--side :is(.mast__slab, .mast__p2, .mast__p3) {
+  top: 0;
+  bottom: 0;
+  left: calc(18px - var(--gut));
+  right: calc(-1 * (var(--tabs-w) + 100vw));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 100vw) calc(100% - 18px), 0 100%);
+}
+
+/* ---- the outcome: the sun hangs from the strip and crosses the mast's lower edge */
+.outcome {
+  position: relative;
+  margin-top: 10px;
+}
+.sun {
+  left: calc(-75 * var(--u));
+  top: var(--sun-y);
+  transform: scale(var(--k));
+  transform-origin: 0 0;
+}
+.sun__shade {
+  left: calc(-61 * var(--u));
+  top: calc(var(--sun-y) + 22 * var(--u));
+  transform: scale(var(--k));
+  transform-origin: 0 0;
+}
+.verdict {
+  left: calc(204 * var(--u));
+  top: calc(var(--sun-y) + 302 * var(--u));
+}
+.verdict[data-crit='true'] {
+  left: calc(96 * var(--u));
+  top: calc(var(--sun-y) + 340 * var(--u));
+}
+.imp {
+  left: 0;
+  top: calc(var(--sun-y) + 40 * var(--u));
+  transform: scale(var(--k));
+  transform-origin: 0 0;
+}
+.deck {
+  position: relative;
+  z-index: 21;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  column-gap: 8px;
+  align-items: start;
+  padding-left: calc(306 * var(--u));
+}
+
+/* ---- the stage */
+.stage__night {
+  top: 200px;
+  bottom: -28px;
+  left: -100vw;
+  right: -12px;
+}
+.stage {
+  row-gap: 8px;
+}
+/* the neck rises into the empty corner under the sun, beside the strip */
+.combat {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: -42px;
+}
+.rail,
+.bonus,
+.pools,
+.foot {
+  margin-left: 16px;
+}
+.rail {
+  margin-top: 2px;
+}
+.rail__cond {
+  grid-column: 1 / -1;
+}
+/* the exhaustion stepper needs two cells while the rail is split in two groups */
+.rail__minor .sw--exh {
+  grid-column: span 2;
+}
+
+/* ===== compact: 821 to 1179 ===== */
+@container sheet (max-width: 1179px) {
+  .sheet__frame {
+    --k: 0.8;
+    --side: clamp(290px, 31cqi, 370px);
+    --gut: clamp(20px, 3.6cqi, 44px);
+    --ptabs-top: 470px;
+    --name-size: clamp(32px, 4.2cqi, 50px);
+    --hit-w: 100px;
+    --tile-w: 56px;
+    --dmg-w: clamp(160px, 18cqi, 210px);
+    --hit-size: 44px;
+    --atk-size: 25px;
+    --ticket-size: 48px;
+    --rail-cols: 1;
+    --abil-cols: 1;
+    --ref-cols: 1;
+    --tile-min: 200px;
+    --log-w: 200px;
+  }
+  .mast--main {
+    grid-template-columns: calc(366 * var(--u)) minmax(150px, 190px) minmax(160px, var(--hp-max));
+    grid-template-areas:
+      '. name name'
+      '. ident ident'
+      '. ticket hp';
+  }
+  .rail__minor .sw--exh {
+    grid-column: auto;
+  }
+  .mast--side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'tools' 'ac' 'turn' 'bed' 'saved';
+    grid-template-rows: none;
+  }
+  .mast--side .mast__saved {
+    text-align: left;
+  }
+  /* the tools: four to a row in the narrow side column */
+  .tool {
+    padding: 0 3px;
+    letter-spacing: 0.03em;
+  }
+  /* the hit point column is narrow here: the amount takes a row, Damage and Heal share the next */
+  .hp__amount {
+    flex-basis: 100%;
+  }
+  .hp__adjust .btn {
+    flex: 1;
+  }
+  .conc__btn {
+    letter-spacing: 0.02em;
+  }
+}
+@container sheet (max-width: 1059px) {
+  .sheet__frame {
+    --k: 0.66;
+  }
+}
+
+/* ===== standard, upper half: 1400 to 1699 ===== */
+@container sheet (min-width: 1400px) {
+  .sheet__frame {
+    --k: 1.05;
+  }
+}
+
+/* ===== wide: 1700 and up. The reference runs in two columns. ===== */
+@container sheet (min-width: 1700px) {
+  .sheet__frame {
+    --k: 1.1;
+    --side: clamp(760px, 36cqi, 940px);
+    --ptabs-top: 270px;
+    --dmg-w: clamp(234px, 18cqi, 400px);
+  }
+  .ref {
+    display: block;
+    columns: 2;
+    column-gap: 28px;
+  }
+  .ref > .ref__sec {
+    break-inside: avoid;
+    margin-bottom: 8px;
+  }
+  .mast--side {
+    grid-template-columns: minmax(0, 420px) 150px minmax(0, 1fr);
+    grid-template-areas:
+      'tools tools tools'
+      'ac turn .'
+      'bed bed saved';
+  }
+}
+
+/* ===== one column: up to 820 ===== */
+@container sheet (max-width: 820px) {
+  .sheet__frame {
+    --k: 0.7;
+    --sun-y: calc(-40 * var(--u));
+    --pad: 14px;
+    --name-size: clamp(30px, 8.4cqi, 52px);
+    --hp-size: clamp(92px, 20cqi, 130px);
+    --ticket-size: 52px;
+    --hit-w: 92px;
+    --tile-w: 52px;
+    --hit-size: 42px;
+    --atk-size: 24px;
+    --rail-cols: 1;
+    --abil-cols: 2;
+    --ref-cols: 2;
+    --tile-min: 220px;
+    --pool-min: 120px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 0 var(--pad) 0;
+  }
+  /* the columns dissolve so their parts can take play order */
+  .sheet__main,
+  .sheet__side,
+  .stage {
+    display: contents;
+  }
+  .mast--main {
+    order: 1;
+  }
+  .mast--side {
+    order: 2;
+  }
+  .outcome {
+    order: 3;
+  }
+  .combat {
+    order: 4;
+  }
+  .defend {
+    order: 5;
+  }
+  .rail {
+    order: 6;
+  }
+  .bonus {
+    order: 7;
+  }
+  .pools {
+    order: 8;
+  }
+  .foot {
+    order: 9;
+  }
+  .ref {
+    order: 10;
+  }
+  .ptabs {
+    order: 11;
+  }
+  .stage__night,
+  .stage__alarm {
+    display: none;
+  }
+  /* at night each stage part prints on its own dark stock, edge to edge */
+  .sheet[data-unseen='true'] :is(.combat, .bonus, .pools, .foot) {
+    background: var(--paper);
+    margin-inline: calc(-1 * var(--pad));
+    padding: 8px var(--pad);
+  }
+
+  .mast--main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'name name'
+      'ident ident'
+      'ticket hp';
+    padding: 12px 0 14px;
+    margin-bottom: -12px;
+  }
+  .mast--main .name {
+    margin-right: 0;
+  }
+  .mast--main :is(.mast__slab, .mast__p2, .mast__p3) {
+    left: calc(-1 * var(--pad));
+    right: calc(-1 * var(--pad));
+    clip-path: none;
+  }
+  .mast--main .mast__p2,
+  .mast--main .mast__p3 {
+    display: none;
+  }
+  .mast--main .mast__hazard {
+    left: calc(-1 * var(--pad));
+    width: calc(100% + 2 * var(--pad));
+  }
+  /* the turn column holds three 44 px tokens with their labels: 184 px keeps "Reaction" off the edge */
+  .mast--side {
+    grid-template-columns: minmax(0, 1fr) 184px;
+    grid-template-areas:
+      'ac turn'
+      'bed bed'
+      'tools tools'
+      'saved saved';
+    grid-template-rows: auto;
+    padding: 10px 0 34px;
+  }
+  .mast--side .tools {
+    justify-content: flex-start;
+  }
+  .mast--side .mast__saved {
+    text-align: left;
+  }
+  .mast--side :is(.mast__slab, .mast__p2, .mast__p3) {
+    left: calc(-1 * var(--pad));
+    right: calc(-1 * var(--pad));
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), 0 100%);
+  }
+
+  /* the outcome: the sun bled off the left edge, the scene tabs beside it, the strip under both */
+  .outcome {
+    margin-top: 0;
+    display: grid;
+    grid-template-columns: calc(355 * var(--u) + 8px) minmax(0, 1fr);
+    grid-template-rows: calc(392 * var(--u)) auto;
+    grid-template-areas:
+      '. tabs'
+      'strip strip';
+    row-gap: 10px;
+  }
+  .deck {
+    display: contents;
+  }
+  .strip {
+    grid-area: strip;
+  }
+  .tabs {
+    grid-area: tabs;
+    align-self: center;
+  }
+
+  .combat {
+    margin-top: 0;
+  }
+  .rail,
+  .bonus,
+  .pools,
+  .foot {
+    margin-left: 0;
+  }
+  .rail {
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: calc(var(--pad) + 4px);
+  }
+  /* the exhaustion stepper has two 44 px buttons here: it takes the whole row */
+  .rail__minor .sw--exh {
+    grid-column: 1 / -1;
+  }
+  .foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .atk {
+    grid-template-columns: var(--hit-w) var(--tile-w) minmax(0, 1fr);
+    grid-template-areas:
+      'hit tile body'
+      'hit dmg dmg';
+  }
+  .atk > .hit {
+    grid-area: hit;
+  }
+  .atk__tile {
+    grid-area: tile;
+    min-height: 72px;
+  }
+  .atk__body {
+    grid-area: body;
+  }
+  .atk__dmg {
+    grid-area: dmg;
+    padding-top: 0;
+  }
+  .atk::before {
+    bottom: auto;
+    height: 72px;
+  }
+  .ptabs {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 25;
+    display: flex;
+    gap: 3px;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 6px var(--pad);
+    overflow-x: auto;
+    background: var(--paper);
+    box-shadow: 0 -3px 0 var(--ink);
+  }
+  .ptabs button {
+    writing-mode: horizontal-tb;
+    flex: none;
+    width: auto;
+    padding: 0 12px;
+  }
+
+  /* touch: every control is at least 44 px in each direction (inline rule terms in text excepted) */
+  .sheet :is(button:not(.term), [role='button']:not(.term), .field) {
+    min-height: 44px;
+  }
+  .sheet :is(.pip, .stub, .seg button, .tool, .sw--exh button, .econ, .ptabs button, .btn, .field, .src) {
+    min-width: 44px;
+  }
+  .sheet :is(.defend__head, .hp__temp, .strip__vs) .field {
+    width: 56px;
+  }
+  .sheet .pip {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+  .sheet .stub {
+    height: 44px;
+    line-height: 44px;
+  }
+  .sheet .rr,
+  .sheet .qi__main,
+  .sheet .kit__row {
+    min-height: 44px;
+  }
+  .sheet .btn,
+  .sheet .btn[data-size='sm'] {
+    height: auto;
+  }
+  .sheet .field {
+    font-size: 16px;
+  }
+  .sheet .ticket__init {
+    min-height: 70px;
+  }
+  .sheet .hp__scale {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .sheet .hp__scale .scale__nums span {
+    bottom: 2px;
+  }
+}
+@container sheet (max-width: 560px) {
+  .sheet__frame {
+    --k: 0.56;
+    --abil-cols: 1;
+    --ref-cols: 1;
+    --chk-cols: 1;
+    --tile-w: 44px;
+  }
+  .sw--lead {
+    --k: 24px;
+    gap: 4px;
+  }
+  /* the lead mark is drawn at the knob's size, so it never runs under the label */
+  .sw--lead .sw__knob .mark {
+    width: var(--k);
+    height: var(--k);
+  }
+  .mast--side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'ac' 'turn' 'bed' 'tools' 'saved';
+  }
+}

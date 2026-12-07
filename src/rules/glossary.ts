@@ -26,7 +26,7 @@
  * texts wrote in (Expertise on Stealth, Persuasion and Perception in the Reliable Talent floors and
  * the passive Perception line; proficiency in Investigation and Arcana in the INT tooltip).
  */
-import { RULINGS } from '../engine';
+import { rulingsOf } from '../engine';
 import type { Derived, Rulings } from '../engine';
 import { ABILITY_KEYS, CONDITION_IDS, SELF_STATE_IDS, SKILLS, TARGET_STATE_IDS } from '../model/catalog/rules';
 import type { AbilityKey, Character, ConditionId, SelfStateId, SkillKey, TargetStateId } from '../model/types';
@@ -51,7 +51,7 @@ export function isGlossaryKey(key: string): boolean {
 }
 
 /** All 80 entries for this state (the old `buildDynamicGlossary`). */
-export function buildGlossary(character: Character, derived: Derived, rulings: Rulings = RULINGS): Glossary {
+export function buildGlossary(character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): Glossary {
   const live = liveNumbers(character, derived, rulings);
   const out: Glossary = {};
   for (const key of GLOSSARY_KEYS) out[key] = GLOSSARY_BUILDERS[key]!(live);
@@ -59,13 +59,13 @@ export function buildGlossary(character: Character, derived: Derived, rulings: R
 }
 
 /** One of the 80 entries, or null when the key is not a glossary key. */
-export function glossaryEntry(key: string, character: Character, derived: Derived, rulings: Rulings = RULINGS): GlossaryEntry | null {
+export function glossaryEntry(key: string, character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): GlossaryEntry | null {
   return isGlossaryKey(key) ? GLOSSARY_BUILDERS[key]!(liveNumbers(character, derived, rulings)) : null;
 }
 
 // --- the rows of the sheet ----------------------------------------------------------------------
 
-export function abilityEntry(ability: AbilityKey, character: Character, derived: Derived, rulings: Rulings = RULINGS): GlossaryEntry | null {
+export function abilityEntry(ability: AbilityKey, character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): GlossaryEntry | null {
   return sheet.abilityEntry(ability, liveNumbers(character, derived, rulings));
 }
 
@@ -88,7 +88,7 @@ export function attackHitEntry(attackId: string, character: Character, derived: 
 }
 
 /** The damage button of an attack row, by attack id. */
-export function attackDamageEntry(attackId: string, character: Character, derived: Derived, rulings: Rulings = RULINGS): GlossaryEntry | null {
+export function attackDamageEntry(attackId: string, character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): GlossaryEntry | null {
   return sheet.attackDamageEntry(attackId, liveNumbers(character, derived, rulings), rulings);
 }
 
@@ -171,7 +171,7 @@ function resolveWith(key: string, live: Live, rulings: Rulings): GlossaryEntry |
  * - a save by `save-DEX` or the old bare `DEX`; a skill by `skill-perception` or the old display
  *   name `Perception`; a tool by `tool-thieves-tools` or its display name.
  */
-export function resolveTerm(key: string, character: Character, derived: Derived, rulings: Rulings = RULINGS): GlossaryEntry | null {
+export function resolveTerm(key: string, character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): GlossaryEntry | null {
   if (typeof key !== 'string' || !key) return null;
   return resolveWith(key, liveNumbers(character, derived, rulings), rulings);
 }
@@ -205,7 +205,7 @@ export function sheetTerms(derived: Derived): SheetTerm[] {
  * Every rules text for this state in one pass: the 80 glossary entries, then the rows of the
  * sheet. For callers that need all of them at once (search, the Markdown export).
  */
-export function buildAllTerms(character: Character, derived: Derived, rulings: Rulings = RULINGS): Record<string, GlossaryEntry> {
+export function buildAllTerms(character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): Record<string, GlossaryEntry> {
   const live = liveNumbers(character, derived, rulings);
   const out: Record<string, GlossaryEntry> = {};
   for (const key of GLOSSARY_KEYS) out[key] = GLOSSARY_BUILDERS[key]!(live);

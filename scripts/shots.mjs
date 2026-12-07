@@ -1,304 +1,260 @@
-// Headless screenshots of the play screen (Milestone 2). No window is shown.
-//   node scripts/shots.mjs                    builds, serves dist/, writes docs/design/shots/m2/*.png at full size
-//   node scripts/shots.mjs --scale=0.6        review frames at device scale 0.6 into docs/design/shots/m2/review/
-//   node scripts/shots.mjs --only=01,03       only the frames whose names start with these
-//   node scripts/shots.mjs --no-build         reuse the last build
-// It also asserts the layout law: attack rows, abilities and pools keep their boxes across states.
+// Headless frames of the play screen at the sizes the layout has to hold, with a layout check.
+// No window is shown. Milestone 3 layout frames go to docs/design/shots/m3/layout/.
+//
+//   node scripts/shots.mjs               frames + check at every size (dev server on port 5192:
+//                                        reuses one that is running, otherwise starts its own)
+//   node scripts/shots.mjs --only=960    only the frames whose names start with these (comma list)
+//   node scripts/shots.mjs --check-only  the check, no frames
+//   node scripts/shots.mjs --m2          the Milestone 2 frames at 1280 x 1300 (scripts/shots-m2.mjs)
+//
+// The check, at each size:
+//   - no sideways scroll of the page
+//   - no text container whose content is wider than its box (scrollWidth > clientWidth)
+//   - no text rendered under 11 px (computed size times any transform on the way up, so the sun's
+//     scale counts)
+//   - small text at 4.5:1 or better against the solid fill under it (screens, gradients and the
+//     sun's performance are not measured; disabled controls are exempt)
+//   - at 820 px and narrower, every control at least 44 x 44 px (inline rule terms in text excepted)
+// The stress frames use the dev-only `?stress` view (src/ui/play/stress.ts): three extra attacks,
+// two extra pools, a longer feature list and one more class, at 1280 and 960.
+// Exit code 1 when any check fails or the page logs an error.
 import { chromium } from 'playwright';
-import { preview, build } from 'vite';
+import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (process.argv.includes('--m2')) {
+  await import('./shots-m2.mjs');
+  process.exit(0);
+}
 const arg = (k) => (process.argv.find((a) => a.startsWith(k)) ?? '').slice(k.length);
-const scale = Number(arg('--scale=') || 1);
-const out = path.join(root, 'docs', 'design', 'shots', 'm2', ...(scale < 1 ? ['review'] : []));
-mkdirSync(out, { recursive: true });
 const only = arg('--only=').split(',').filter(Boolean);
-// --crop=x,y,w,h cuts every frame to that box (for looking closely); the file gets a -crop suffix
-const crop = arg('--crop=') ? arg('--crop=').split(',').map(Number) : null;
-const cropBox = crop ? { x: crop[0], y: crop[1], width: crop[2], height: crop[3] } : null;
 const want = (name) => only.length === 0 || only.some((o) => name.startsWith(o));
+const checkOnly = process.argv.includes('--check-only');
+const out = path.join(root, 'docs', 'design', 'shots', 'm3', 'layout');
+mkdirSync(out, { recursive: true });
 
-if (!process.argv.includes('--no-build')) await build({ root, logLevel: 'error' });
-const server = await preview({ root, logLevel: 'error', preview: { port: 5199, strictPort: false, open: false } });
-const url = server.resolvedUrls.local[0];
+const PORT = 5192;
+let server = null;
+let url = `http://localhost:${PORT}/`;
+const running = await fetch(url).then((r) => r.ok).catch(() => false);
+if (!running) {
+  server = await createServer({ root, logLevel: 'error', server: { port: PORT, strictPort: true, open: false } });
+  await server.listen();
+  url = server.resolvedUrls.local[0];
+}
 
 const browser = await chromium.launch({ headless: true });
 const errors = [];
-const boxes = {};
+const failures = [];
 
-async function open({ theme = 'paper', hash = '', dsf = scale } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1300 }, deviceScaleFactor: dsf, permissions: ['clipboard-read', 'clipboard-write'] });
+async function open({ w, h, query = '', theme = 'paper', dsf = 1 }) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dsf, hasTouch: w <= 820 });
+  // a fresh browser: no saved state, so every frame opens on the real defaults
+  await ctx.addInitScript(() => {
+    if (!sessionStorage.getItem('shots.cleared')) {
+      localStorage.clear();
+      sessionStorage.setItem('shots.cleared', '1');
+    }
+  });
   const page = await ctx.newPage();
-  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  await page.goto(url + hash, { waitUntil: 'networkidle' });
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${w}x${h}${query}: console: ${m.text()}`));
+  page.on('pageerror', (e) => errors.push(`${w}x${h}${query}: pageerror: ${e.message}`));
+  await page.goto(url + query, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
   if (theme === 'dark') await page.getByRole('button', { name: /Dark theme/ }).click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(700);
   return { ctx, page };
 }
-/** Type that is cut off, and regions whose content runs past their box. Printed with --audit. */
-const audit = (page) =>
-  page.evaluate(() => {
-    const out = [];
-    for (const el of document.querySelectorAll('.sheet *')) {
-      const cs = getComputedStyle(el);
-      if (cs.overflow === 'visible' && cs.textOverflow !== 'ellipsis') continue;
-      if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2) out.push((el.className || el.tagName) + ' [' + el.scrollWidth + 'x' + el.scrollHeight + ' in ' + el.clientWidth + 'x' + el.clientHeight + '] ' + (el.textContent || '').slice(0, 50));
-    }
-    const reg = ['.ref', '.defend', '.bonus', '.pools', '.foot', '.rail', '.swap', '.strip', '.name', '.hp', '.ac', '.turn', '.tools', '.move', '.neck'].map((sel) => {
-      const el = document.querySelector(sel);
-      if (!el) return sel + ' missing';
+
+/** The layout check, run in the page. */
+const check = (page, touch) =>
+  page.evaluate((touch) => {
+    const res = { hscroll: null, clipped: [], small: [], touch: [], contrast: [], minFont: Infinity, height: 0 };
+    const app = document.querySelector('.app');
+    res.height = app ? app.scrollHeight : document.documentElement.scrollHeight;
+    const over = Math.max(app ? app.scrollWidth - app.clientWidth : 0, document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 1) res.hscroll = `page scrolls sideways by ${over}px`;
+    const label = (el) => {
+      const c = typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : el.tagName.toLowerCase();
+      return `${c} "${(el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
+    };
+    const visible = (el) => {
+      if (el.closest('[aria-hidden="true"], .sr-only')) return false;
       const r = el.getBoundingClientRect();
-      let bottom = r.bottom;
-      let right = r.right;
-      const over = [];
-      for (const c of el.querySelectorAll('*')) {
-        const cb = c.getBoundingClientRect();
-        if (cb.width && cb.height) {
-          bottom = Math.max(bottom, cb.bottom);
-          right = Math.max(right, cb.right);
-          if (cb.right > r.right + 1.5 && over.length < 4) over.push((c.className || c.tagName) + ':' + (c.textContent || '').slice(0, 24));
-        }
+      if (r.width < 1 || r.height < 1) return false;
+      const cs = getComputedStyle(el);
+      return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05;
+    };
+    for (const el of document.querySelectorAll('.sheet *, .insert *')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!own || !visible(el)) continue;
+      const cs = getComputedStyle(el);
+      // the scale of every transform on the way up (rotations count as 1)
+      let scale = 1;
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        const t = getComputedStyle(a).transform;
+        if (!t || t === 'none') continue;
+        const m = new DOMMatrixReadOnly(t);
+        scale *= Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
       }
-      return sel + ' box ' + Math.round(r.x) + ',' + Math.round(r.y) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' content to x' + Math.round(right) + ' y' + Math.round(bottom) + (over.length ? ' OVER ' + over.join(' | ') : '');
-    });
-    const secs = [...document.querySelectorAll('.ref__sec')].map((el) => Math.round(el.getBoundingClientRect().height));
-    return { clipped: out, reg, secs, doc: document.querySelector('.app').scrollHeight };
-  });
-/** The boxes the layout law is about. */
-const measure = (page) =>
-  page.evaluate(() => {
-    // measured from the sheet's own corner, so a jolt of the whole sheet (taking damage) is not a layout change
-    const o = document.querySelector('.sheet').getBoundingClientRect();
-    const r = (sel) => [...document.querySelectorAll(sel)].map((el) => {
-      const b = el.getBoundingClientRect();
-      return [b.x - o.x, b.y - o.y, b.width, b.height].map((v) => Math.round(v * 2) / 2).join(',');
-    });
-    return { atk: r('.atk'), hit: r('.atk .hit'), abil: r('.abil'), pool: r('.pool'), react: r('.react'), rr: r('.skills .rr') };
-  });
-async function shot(name, opts, steps, { settle = 600, clip, keep } = {}) {
+      const px = parseFloat(cs.fontSize) * scale;
+      res.minFont = Math.min(res.minFont, px);
+      if (px < 10.95 && res.small.length < 25) res.small.push(`${px.toFixed(1)}px ${label(el)}`);
+      // a text box whose content runs past its width (cut off, ellipsed or spilling over a neighbour)
+      const block = cs.display !== 'inline' && cs.display !== 'contents';
+      if (block && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && res.clipped.length < 25) res.clipped.push(`${el.scrollWidth} in ${el.clientWidth} ${label(el)}`);
+    }
+    // contrast of text against what is printed under it: the topmost solid fill under the text's
+    // centre (pointer events are switched on everywhere for the probe, so slabs and plates count)
+    const probe = document.createElement('style');
+    probe.textContent = '*{pointer-events:auto!important}';
+    document.head.append(probe);
+    const rgb = (c) => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+      return { r, g, b, a };
+    };
+    const lum = ({ r, g, b }) => {
+      const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const seen = new Set();
+    for (const el of document.querySelectorAll('.sheet *, .insert *')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!own || !visible(el) || el.closest('.sun, .verdict, .imp, button:disabled, [aria-disabled="true"]')) continue;
+      const cs = getComputedStyle(el);
+      const fg = rgb(cs.color);
+      if (!fg || fg.a < 0.5 || Number(cs.opacity) < 0.9) continue;
+      const r = el.getBoundingClientRect();
+      const x = r.left + Math.min(r.width / 2, 6);
+      const y = r.top + r.height / 2;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+      let bg = null;
+      const stack = document.elementsFromPoint(x, y);
+      // covered by something else (a panel over the sheet): not what is seen
+      if (!stack.length || !(stack[0] === el || el.contains(stack[0]) || stack[0].contains(el))) continue;
+      for (const under of stack) {
+        if (under !== el && el.contains(under)) continue; // a mark or dot inside the text
+        if (under instanceof SVGElement) break; // printed on a drawn shape: not measured
+        const ub = getComputedStyle(under);
+        const c = rgb(ub.backgroundColor);
+        if (c && c.a > 0.9 && ub.backgroundImage === 'none') {
+          bg = c;
+          break;
+        }
+        if (ub.backgroundImage !== 'none' && !ub.backgroundImage.startsWith('url')) break; // a screen or gradient: not measured
+      }
+      if (!bg) continue;
+      const [hi, lo] = [lum(fg), lum(bg)].sort((p, q) => q - p);
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      const key = label(el) + cs.color;
+      if (ratio < 4.5 && !seen.has(key) && res.contrast.length < 25) {
+        seen.add(key);
+        res.contrast.push(`${ratio.toFixed(2)}:1 ${label(el)} ${cs.color} on rgb(${bg.r}, ${bg.g}, ${bg.b})`);
+      }
+    }
+    probe.remove();
+    if (touch) {
+      for (const el of document.querySelectorAll('.sheet :is(button, [role="button"], [role="radio"], [role="tab"], [role="slider"], input, select)')) {
+        if (el.classList.contains('term') || el.type === 'file' || !visible(el)) continue;
+        const r = el.getBoundingClientRect();
+        if ((r.width < 43.5 || r.height < 43.5) && res.touch.length < 25) res.touch.push(`${Math.round(r.width)}x${Math.round(r.height)} ${label(el)}`);
+      }
+    }
+    return res;
+  }, touch);
+
+/** A frame of the window as it opens, and one of the whole page (the window stretched to the page's height). */
+async function frame(name, opts, steps) {
   if (!want(name)) return;
   const { ctx, page } = await open(opts);
   try {
-    const taken = steps ? await steps(page) : false;
-    if (!taken) {
-      await page.waitForTimeout(settle);
-      await page.screenshot({ path: path.join(out, `${name}${cropBox ? '-crop' : ''}.png`), ...(cropBox ? { clip: cropBox } : clip ? { clip } : {}) });
+    if (steps) await steps(page);
+
+    await page.waitForTimeout(400);
+    const res = await check(page, opts.w <= 820);
+    const fails = [];
+    if (res.hscroll) fails.push(res.hscroll);
+    if (res.clipped.length) fails.push(`text wider than its box:\n      ${res.clipped.join('\n      ')}`);
+    if (res.small.length) fails.push(`text under 11px:\n      ${res.small.join('\n      ')}`);
+    if (res.contrast.length) fails.push(`text under 4.5:1 contrast:\n      ${res.contrast.join('\n      ')}`);
+    if (res.touch.length) fails.push(`controls under 44px:\n      ${res.touch.join('\n      ')}`);
+    console.log(`${fails.length ? 'FAIL' : 'pass'} ${name}  page ${opts.w}x${res.height}, smallest text ${res.minFont.toFixed(1)}px`);
+    for (const f of fails) console.log(`    ${f}`);
+    if (fails.length) failures.push(name);
+    if (!checkOnly) {
+      await page.screenshot({ path: path.join(out, `${name}.png`) });
+      if (opts.full !== false && res.height > opts.h + 4) {
+        await page.setViewportSize({ width: opts.w, height: Math.min(res.height, 6000) });
+        await page.waitForTimeout(350);
+        await page.screenshot({ path: path.join(out, `${name}-full.png`) });
+      }
     }
-    if (keep) boxes[name] = await measure(page);
-    if (process.argv.includes('--audit')) console.log(name, JSON.stringify(await audit(page), null, 1));
-    console.log('shot', name);
   } catch (e) {
     errors.push(`${name}: ${e.message.split('\n')[0]}`);
   }
   await ctx.close();
 }
-const hit = (p, name = 'Booming Blade') => p.getByRole('button', { name: new RegExp(`^Roll to hit with ${name}`) });
-const sw = (p, name) => p.locator('.sw', { hasText: name }).first();
-const park = (p) => p.mouse.move(1010, 1290);
 
-await shot('01-rest', {}, null, { keep: true });
+const SIZES = [
+  [960, 1040],
+  [1280, 1300],
+  [1920, 1080],
+  [2560, 1440],
+  [820, 1180],
+  [390, 844],
+];
+for (const [w, h] of SIZES) await frame(`${w}x${h}`, { w, h });
 
-await shot('02-armed', {}, async (p) => {
-  await sw(p, 'Hidden').click();
-  await sw(p, 'Grants advantage').click();
-  await park(p);
-}, { keep: true });
+// elasticity: more content than this character has
+await frame('1280x1300-stress', { w: 1280, h: 1300, query: '?stress' });
+await frame('960x1040-stress', { w: 960, h: 1040, query: '?stress' });
+await frame('390x844-stress', { w: 390, h: 844, query: '?stress' });
 
-// a critical hit, caught mid-impact: real rolls, repeated until a natural 20 comes up
-await shot('03-impact', {}, async (p) => {
-  await sw(p, 'Grants advantage').click();
-  let hitShot = false;
-  for (let i = 0; i < 300; i++) {
-    await hit(p).click();
-    await p.waitForTimeout(580);
-    if (await p.locator('.sun[data-crit="true"]').count()) {
-      // mid-sequence: the dice have landed and the crit sequence is about a quarter of a second in
-      await p.screenshot({ path: path.join(out, '03-impact.png') });
-      await p.waitForTimeout(1400);
-      await p.keyboard.press('Enter');
-      await p.waitForTimeout(560);
-      await p.screenshot({ path: path.join(out, '03b-impact-damage.png') });
-      await p.waitForTimeout(1500);
-      await p.screenshot({ path: path.join(out, '03c-impact-settled.png') });
-      return true;
-    }
-    if (!hitShot) {
-      // an ordinary hit: its damage roll, caught as the cut lands
-      await p.keyboard.press('Enter');
-      await p.waitForTimeout(330);
-      await p.screenshot({ path: path.join(out, '03d-hit.png') });
-      hitShot = true;
-      await p.waitForTimeout(600);
-    }
-  }
-  throw new Error('no natural 20 in 300 rolls');
-});
-
-await shot('04-hurt', {}, async (p) => {
-  await p.locator('.conc__btn').click();
-  await p.getByRole('menuitemradio', { name: 'Bless' }).click();
-  await p.keyboard.press('h');
-  await p.keyboard.type('30');
-  await p.keyboard.press('Enter');
-  // mid-sequence: the damage arriving
-  await p.waitForTimeout(90);
-  await p.screenshot({ path: path.join(out, '04b-hurt-impact.png') });
-  await park(p);
-}, { keep: true });
-
-await shot('05-defend', {}, async (p) => {
-  await p.keyboard.press('d');
-  await p.keyboard.type('23');
-  await p.keyboard.press('Tab');
-  await p.keyboard.type('14');
-  await p.getByRole('button', { name: /^Shield from ring/ }).hover();
-}, { keep: true });
-
-// controls close-up at twice the size: switches at rest, hovered and armed, a to-hit plate under the pointer
-await shot('06-controls', { dsf: scale < 1 ? 1 : 2 }, async (p) => {
-  await sw(p, 'Dodging').click();
-  await sw(p, 'Ally within 5 ft').click();
-  await p.waitForTimeout(500);
-  await sw(p, 'Poisoned').click();
-  // mid-sequence: a condition landing
-  await p.waitForTimeout(170);
-  await p.screenshot({ path: path.join(out, '06b-condition-on.png'), clip: { x: 0, y: 700, width: 810, height: 480 } });
-  // the stamp has gone: three switches on, one under the pointer
-  await p.waitForTimeout(1100);
-  await sw(p, 'Squeezing').hover();
-}, { clip: { x: 0, y: 700, width: 810, height: 480 }, settle: 110 });
-
-await shot('07-marks', { hash: '#marks' });
-
-await shot('08-tooltip', {}, async (p) => {
-  await p.locator('.pools .term', { hasText: 'Masque Charm' }).click();
-  await p.waitForSelector('.tip');
-  await p.locator('.tip .term').first().hover();
+// themes and states at his main size
+await frame('1280x1300-dark', { w: 1280, h: 1300, theme: 'dark', full: false });
+await frame('1280x1300-rolled', { w: 1280, h: 1300, full: false }, async (p) => {
+  await p.getByRole('button', { name: /^Roll to hit with Booming Blade/ }).click();
   await p.waitForTimeout(900);
-});
-
-await shot('09-search', {}, async (p) => {
-  await p.keyboard.press('/');
-  await p.keyboard.type('rest');
-});
-
-await shot('10-inventory-drag', {}, async (p) => {
-  await p.keyboard.press('i');
-  await p.waitForTimeout(600);
-  const from = await p.locator('.item', { hasText: 'Silk Rope' }).boundingBox();
-  const to = await p.locator('.zone', { hasText: 'Carried' }).first().boundingBox();
-  await p.mouse.move(from.x + 60, from.y + 14);
-  await p.mouse.down();
-  await p.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
-  await p.mouse.move(to.x + 110, to.y + 70, { steps: 14 });
-});
-
-await shot('11-dark-rest', { theme: 'dark' });
-
-// review-only frames (names start with x): low hit points, a hit point pull held, the other scenes
-await shot('x-low', {}, async (p) => {
-  await p.keyboard.press('h');
-  await p.keyboard.type('55');
   await p.keyboard.press('Enter');
-  await park(p);
+  await p.waitForTimeout(1600);
 });
-await shot('x-scrub', {}, async (p) => {
-  await p.locator('.conc__btn').click();
-  await p.getByRole('menuitemradio', { name: 'Bless' }).click();
-  const box = await p.locator('.hp__scale').boundingBox();
-  await p.mouse.move(box.x + box.width - 6, box.y + 6);
-  await p.mouse.down();
-  await p.mouse.move(box.x + box.width - 96, box.y + 8, { steps: 8 });
+await frame('960x1040-rolled', { w: 960, h: 1040, full: false }, async (p) => {
+  await p.getByRole('button', { name: /^Roll to hit with Booming Blade/ }).click();
+  await p.waitForTimeout(1500);
 });
-await shot('x-explore', {}, async (p) => p.keyboard.press('2'));
-await shot('x-social', {}, async (p) => p.keyboard.press('3'));
 
-// --verify: the behaviours Milestone 1 got wrong, checked in a real page
-if (process.argv.includes('--verify')) {
-  const ok = (name, pass, detail = '') => console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? '  ' + detail : ''));
-  const { ctx, page: p } = await open({});
-  const title = () => p.locator('.sun__title').textContent().catch(() => null);
-  await hit(p).click();
-  await p.keyboard.press('Enter');
-  await p.waitForTimeout(80);
-  ok('Enter after a mouse click on a to-hit plate rolls damage', /: damage$/.test((await title()) ?? ''), String(await title()));
-  await p.keyboard.press('Escape');
-  await p.getByRole('button', { name: 'Short rest' }).click();
-  await p.keyboard.press('Enter');
-  ok('Enter after clicking a button does not press it again', (await p.locator('.foot__log li', { hasText: 'Short rest' }).count()) === 1);
-  const lucky = p.getByRole('group', { name: /^Lucky:/ });
-  await lucky.locator('.pip').first().click();
-  const afterSpend = await lucky.getAttribute('aria-label');
-  await lucky.locator('.pip').last().click();
-  ok('A pip press spends or restores exactly one', /2 of 3/.test(afterSpend ?? '') && /3 of 3/.test((await lucky.getAttribute('aria-label')) ?? ''), afterSpend ?? '');
-  const found = {};
-  for (const q of ['shield', 'potion', 'rest', 'rope', 'hidden', 'undo', 'inventory', 'dark', 'poisoned', 'hide', 'bless', 'ste', 'long rest']) {
-    await p.keyboard.press('/');
-    await p.keyboard.type(q);
-    await p.waitForTimeout(60);
-    found[q] = await p.locator('.search__row[data-selected="true"] .search__title').first().textContent().catch(() => '(none)');
-    if (process.argv.includes('--search-debug')) console.log(q, JSON.stringify(await p.locator('.search__row .search__title').allTextContents()).slice(0, 400));
-    await p.keyboard.press('Escape');
-  }
-  console.log('search first rows', JSON.stringify(found));
-  await p.getByRole('button', { name: /^Stealth,/ }).click();
-  await p.getByRole('button', { name: /^Arcana,/ }).click();
-  await p.locator('.pools .term', { hasText: 'Masque Charm' }).click();
-  await p.waitForSelector('.tip');
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(250);
-  const afterOne = { tips: await p.locator('.tip').count(), sun: await title() };
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(100);
-  ok('Escape closes one layer per press', afterOne.tips === 0 && afterOne.sun === 'Arcana' && (await title()) === null, JSON.stringify(afterOne));
-  await p.getByRole('button', { name: /^Stealth,/ }).click();
-  await p.getByRole('button', { name: /^Arcana,/ }).click();
-  await p.keyboard.press('z');
-  await p.waitForTimeout(80);
-  ok('Undo puts the outcome stage back', (await title()) === 'Stealth', String(await title()));
-  await p.getByRole('button', { name: /^Strength save/ }).hover();
-  await p.waitForSelector('.tip', { timeout: 3000 }).catch(() => {});
-  const card = (await p.locator('.tip').first().textContent().catch(() => '')) ?? '';
-  ok('A save opens a card with its parts', /Stone of Good Luck/.test(card) && /Blessing of Protection/.test(card) && /Strength modifier/.test(card), card.slice(0, 90));
-  await park(p);
-  ok('No native title attributes', (await p.locator('.sheet [title]').count()) === 0);
-  await p.keyboard.press('h');
-  await p.keyboard.type('12');
-  await p.keyboard.press('Enter');
-  await sw(p, 'Dodging').click();
-  await p.getByRole('button', { name: /Dark theme/ }).click();
-  await p.waitForTimeout(150);
-  await p.reload({ waitUntil: 'networkidle' });
-  await p.waitForTimeout(250);
-  const back = { hp: await p.locator('.hp__now [role="img"]').getAttribute('aria-label'), dodging: await sw(p, 'Dodging').getAttribute('aria-pressed'), theme: await p.evaluate(() => document.documentElement.dataset.theme) };
-  ok('Live state survives a reload', back.hp === '58' && back.dodging === 'true' && back.theme === 'dark', JSON.stringify(back));
+// panels: over the sheet below 1900 px, beside it from 1900, two side by side from 2400
+await frame('1280x1300-panel', { w: 1280, h: 1300, full: false }, async (p) => {
   await p.keyboard.press('i');
   await p.waitForTimeout(700);
-  const open1 = await p.locator('.insert').count();
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(60);
-  const during = await p.locator('.insert').count();
-  await p.waitForTimeout(400);
-  ok('The insert animates out as well as in', open1 === 1 && during === 1 && (await p.locator('.insert').count()) === 0);
-  await ctx.close();
-}
-
-// the layout law
-const names = Object.keys(boxes);
-if (names.length > 1) {
-  const base = boxes[names[0]];
-  const moved = [];
-  for (const n of names.slice(1)) for (const k of Object.keys(base)) if (JSON.stringify(base[k]) !== JSON.stringify(boxes[n][k])) moved.push(`${k} differs in ${n}`);
-  console.log(moved.length ? `LAYOUT MOVED\n${moved.join('\n')}` : `layout: ${Object.values(base).reduce((s, a) => s + a.length, 0)} boxes identical across ${names.join(', ')}`);
-  if (moved.length) errors.push('layout moved');
-}
+});
+await frame('960x1040-panel', { w: 960, h: 1040, full: false }, async (p) => {
+  await p.keyboard.press('i');
+  await p.waitForTimeout(700);
+});
+await frame('1920x1080-panel', { w: 1920, h: 1080, full: false }, async (p) => {
+  await p.keyboard.press('i');
+  await p.waitForTimeout(700);
+});
+await frame('2560x1440-panels', { w: 2560, h: 1440, full: false }, async (p) => {
+  await p.keyboard.press('i');
+  await p.waitForTimeout(500);
+  await p.getByRole('button', { name: /^Pin Inventory/ }).click();
+  await p.keyboard.press('f');
+  await p.waitForTimeout(700);
+});
+await frame('390x844-panel', { w: 390, h: 844, full: false }, async (p) => {
+  await p.getByRole('button', { name: /Inventory/ }).first().click();
+  await p.waitForTimeout(700);
+});
 
 await browser.close();
-await new Promise((r) => server.httpServer.close(r));
-console.log(errors.length ? `ERRORS\n${errors.join('\n')}` : 'no console errors');
-process.exit(errors.length ? 1 : 0);
+if (server) await server.close();
+if (errors.length) console.log(`ERRORS\n${errors.join('\n')}`);
+console.log(failures.length ? `layout check failed: ${failures.join(', ')}` : 'layout check passed at every size');
+process.exit(errors.length || failures.length ? 1 : 0);

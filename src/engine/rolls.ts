@@ -33,7 +33,7 @@ export { followUpLabel, planDamage, rollDamage, rollFollowUp } from './rolls/dam
 export type { PlanDamageOptions } from './rolls/damage';
 export { rollHitDie } from './rolls/hitdice';
 export type { HitDieOptions } from './rolls/hitdice';
-export { PAD_DICE, PAD_HEALING, rollPadHealing, rollQuickDie } from './rolls/pad';
+export { PAD_DICE, PAD_HEALING, rollAttackRider, rollPadHealing, rollQuickDie } from './rolls/pad';
 export type { PadHealing } from './rolls/pad';
 export { applyDamageRoll, applyHitDie, applyOutcome, applyRoll } from './rolls/apply';
 export { damageButtonLabel, rollBoosts, toLegacyDock } from './rolls/dock';
@@ -53,7 +53,7 @@ export { rollKind } from './rolls/shared';
 export type { RollKind } from './rolls/shared';
 export { isD20Result, isDamageResult, isSimpleRoll } from './rolls/types';
 export type { FollowUpRoll, HitDieRoll, RollOutcome, RolledGroup, SimpleRoll } from './rolls/types';
-export { DM_POOLS, rollReceipt, rollStatus, stateSnapshot } from './receipts';
+export { DM_POOLS, actionReceipt, rollReceipt, rollStatus, stateSnapshot } from './receipts';
 
 /** The RollEngine of the contract, as one object. */
 export const rollEngine: RollEngine = {

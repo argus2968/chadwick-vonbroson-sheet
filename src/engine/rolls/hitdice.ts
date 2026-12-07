@@ -6,7 +6,7 @@ import type { Character, HitDieSize } from '../../model/types';
 import { CommandError } from '../../store/commands';
 import { derive } from '../derive';
 import { rollDie, signed } from '../dice';
-import { RULINGS } from '../rulings';
+import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import type { Rng } from '../types';
 import type { HitDieRoll } from './types';
@@ -26,7 +26,7 @@ export function rollHitDie(
   die: HitDieSize,
   rng: Rng,
   options: HitDieOptions = {},
-  rulings: Rulings = RULINGS,
+  rulings: Rulings = rulingsOf(character),
 ): HitDieRoll {
   const c = character;
   const d = derive(c, rulings);

@@ -50,7 +50,7 @@ export function itemCommands(rulings: Rulings, casting: ReturnType<typeof castin
     const consumable = item.effects.find((e) => e.type === 'consumable');
     const cast = item.effects.find((e) => e.type === 'cast' && e.consumes === 'item');
     if (!consumable && cast?.type === 'cast' && item.kind === 'scroll') {
-      return { text: casting.cast(c, cast.spell, { kind: 'scroll', itemId }), kind: 'spend' };
+      return { ...casting.cast(c, cast.spell, { kind: 'scroll', itemId }), kind: 'spend' };
     }
     if (item.qty <= 0) refuse(`No ${item.name} left!`);
     const where = retrievalNote(c, item);

@@ -329,7 +329,9 @@ function convertBag(s: LegacyState, used: Set<string>, hasBag: boolean, notes: s
     }
     if (item) item.qty = qty;
   }
-  const withoutEmptySupplies = items.filter((i) => !(SUPPLY_ITEMS.some(([, id]) => id === i.id) && i.qty === 0));
+  // A used-up supply keeps its record at qty 0 (docs/ARCHITECTURE.md, decision 5): the old sheet kept
+  // the row and its counter, and its buttons answered "none left" instead of losing the item.
+  const withoutEmptySupplies = items;
 
   // Scrolls: counters for the three known ones, the text for anything else.
   const scrollTemplates: [keyof LegacyState['scrolls'], string][] = [
@@ -338,8 +340,10 @@ function convertBag(s: LegacyState, used: Set<string>, hasBag: boolean, notes: s
     ['bless', 'spell-scroll-bless'],
   ];
   for (const [key, id] of scrollTemplates) {
-    const qty = Math.max(0, Math.floor(num(s.scrolls[key])));
-    if (qty <= 0) continue;
+    const raw = s.scrolls?.[key];
+    const qty = Math.max(0, Math.floor(num(raw)));
+    // An empty counter keeps its record at qty 0 (decision 5); a save without the counter gets none.
+    if (qty <= 0 && raw == null) continue;
     const item = clone(ITEM_TEMPLATE_BY_ID[id]!);
     used.add(id);
     item.qty = qty;

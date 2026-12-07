@@ -20,7 +20,7 @@ const ALL = { limit: 1000 };
 const ids = (results: SearchResult[]) => results.map((r) => `${r.kind}:${r.id}`);
 
 describe('search index', () => {
-  it('holds the glossary, the three state tables, and every item, feature and spell', () => {
+  it('holds the glossary, the three state tables, every item, feature, spell, attack and pool, the play guide, the rulings and house rules', () => {
     const count = (kind: string) => index.docs.filter((d) => d.kind === kind).length;
     expect(count('glossary')).toBe(80);
     expect(count('self-state')).toBe(11);
@@ -29,7 +29,12 @@ describe('search index', () => {
     expect(count('item')).toBe(character.items.length);
     expect(count('feature')).toBe(character.features.length);
     expect(count('spell')).toBe(character.spells.length);
-    expect(index.docs).toHaveLength(80 + 11 + 6 + 15 + 43 + 25 + 12);
+    expect(count('attack')).toBe(character.attacks.length);
+    expect(count('pool')).toBe(character.resources.length);
+    expect(count('playbook')).toBe(12);
+    expect(count('ruling')).toBe(30);
+    expect(count('house-rule')).toBe(2);
+    expect(index.docs).toHaveLength(80 + 11 + 6 + 15 + 43 + 25 + 12 + character.attacks.length + character.resources.length + 12 + 30 + 2);
     expect(index.folded).toHaveLength(index.docs.length);
   });
 

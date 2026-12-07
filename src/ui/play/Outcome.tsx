@@ -1,7 +1,8 @@
 /**
  * The outcome stage. Every roll performs in one fixed home: the total lands in the sun (the big
  * vermilion disc in the corner of the mast), the dice, the reasons and the follow-ups print on the
- * strip beside it. Nothing here covers a control: the sun and the strip have their own ground, and
+ * strip beside it (`.deck`: the strip, then the scene tabs). The strip grows with what it holds;
+ * controls added to it (the DM caption, copy, a dice pad) go inside `.strip` and push the stage down. Nothing here covers a control: the sun and the strip have their own ground, and
  * the impact marks that cross the mast for a few stepped beats take no pointer events.
  * Order is cause, then effect: dice land, dropped dice go to a dot screen, the total slams in,
  * the verdict is stamped.
@@ -13,10 +14,12 @@ import type { RollBoost } from '../view/types';
 import { Icon } from '../icons';
 import { Mark, markDef } from '../seams/marks';
 import { Btn, Key } from '../primitives/kit';
-import { useImages } from '../session/images';
+import { useImages } from '../view/images';
 import { sfx } from '../seams/sound';
 import { fx } from '../seams/fx';
-import { signed } from '../session/dice';
+import { signed } from '../view/format';
+import { SceneTabs } from './Stage';
+import { territoryOf, territoryOfRoll } from '../theme/territory';
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -153,12 +156,12 @@ function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVer
       </p>
       <div className="strip__keys">
         {attack && (
-          <Btn tone="verm" size="sm" k="Enter" data-primary onClick={() => act.rollDamage(attack.id)}>
+          <Btn tone="offence" size="sm" k="Enter" data-primary onClick={() => act.rollDamage(attack.id)}>
             {r.nat20 ? 'Critical damage' : 'Roll damage'}
           </Btn>
         )}
         {boosts.map((b) => (
-          <Btn key={b.id} tone="ochre" size="sm" k={b.hotkey} onClick={() => act.boostRoll(b.id)}>
+          <Btn key={b.id} tone="tempo" size="sm" k={b.hotkey} onClick={() => act.boostRoll(b.id)}>
             {b.name} <small>{live.pools[b.poolId]}</small>
           </Btn>
         ))}
@@ -187,7 +190,7 @@ function AmountStrip({ r, still }: { r: AmountResult; still: boolean }) {
     <>
       <div className="strip__dice" data-kind={r.kind} data-many={r.groups.reduce((n, g) => n + g.dice.length, 0) > 8}>
         {r.groups.map((g, gi) => (
-          <span key={gi} className="grp" data-kind={g.kind}>
+          <span key={gi} className="grp" data-kind={g.kind} data-territory={g.kind === 'healing' ? 'heal' : (territoryOf({ damageTypes: g.type ? [g.type] : [] }) ?? undefined)}>
             <span className="grp__dice">
               {g.type && <Mark group="damage" id={g.type} size={15} />}
               {g.dice.map((d, i) => (
@@ -209,7 +212,7 @@ function AmountStrip({ r, still }: { r: AmountResult; still: boolean }) {
       <div className="strip__keys">
         {r.kind === 'damage' &&
           attack?.riders?.map((rd, i) => (
-            <Btn key={rd.id} tone="verm" size="sm" k={i === 0 ? 'R' : undefined} onClick={() => act.rollRider(attack.id, rd.id)}>
+            <Btn key={rd.id} tone="offence" size="sm" k={i === 0 ? 'R' : undefined} onClick={() => act.rollRider(attack.id, rd.id)}>
               {rd.label}
             </Btn>
           ))}
@@ -305,10 +308,12 @@ export function Outcome() {
   const kind = r ? (r.kind === 'd20' ? r.spec.kind : r.kind) : 'rest';
   const types = r && r.kind !== 'd20' ? [...new Set(r.groups.map((g) => g.type).filter((t) => t && markDef('damage', t)))] : [];
   const style = { ['--settle' as string]: `${settle}ms` };
+  // the sun prints in the ink of what was rolled: healing, a save, an arcane attack; a check lands on the stage's own
+  const territory = r ? territoryOfRoll(r, view.attacks) : null;
   return (
-    <>
+    <div className="outcome">
       <i className="sun__shade" aria-hidden="true" />
-      <div className="sun" data-kind={kind} data-crit={crit} data-on={!!r} data-still={still}>
+      <div className="sun" data-kind={kind} data-territory={territory ?? undefined} data-crit={crit} data-on={!!r} data-still={still}>
         <i className="sun__p2" aria-hidden="true" />
       <i className="sun__p3" aria-hidden="true" />
         <i className="sun__disc" aria-hidden="true" />
@@ -350,6 +355,7 @@ export function Outcome() {
           {verdict.text}
         </span>
       )}
+      <div className="deck">
       <section className="strip" data-on={!!r} aria-live="polite" aria-label="Roll result">
         {r ? (
           <div key={r.seq} className="strip__feed" data-still={still} style={style}>
@@ -374,7 +380,9 @@ export function Outcome() {
           </div>
         )}
       </section>
+      <SceneTabs />
+      </div>
       {r && !event && !still && !reduced() && <Impact r={r} settle={settle} />}
-    </>
+    </div>
   );
 }

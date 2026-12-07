@@ -13,12 +13,13 @@
  */
 import type { AttackEntry, Character } from '../../model/types';
 import { CommandError } from '../../store/commands';
+import type { RuleWarning } from '../../store/commands';
 import { derive } from '../derive';
 import { buildFacts } from '../derive/facts';
 import { attackBehaviour } from '../derive/registry';
 import { rollDice } from '../dice';
 import { evaluateRollWith, sneakAttackWith } from '../rollmods';
-import { RULINGS } from '../rulings';
+import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import type { DamagePlan, DamageResult, DamageTerm, FollowUpKey, Rng, RollEngine, RollResult } from '../types';
 import { FOLLOW_UPS, SNEAK_ATTACK, TIMED_DAMAGE_RIDERS, rollBehaviour } from './registry';
@@ -50,7 +51,7 @@ function weaponDiceCount(attack: AttackEntry, terms: DamageTerm[]): number {
   return firstOther === -1 ? terms.length : firstOther;
 }
 
-export function planDamage(character: Character, attackId: string, options: PlanDamageOptions = {}, rulings: Rulings = RULINGS): DamagePlan {
+export function planDamage(character: Character, attackId: string, options: PlanDamageOptions = {}, rulings: Rulings = rulingsOf(character)): DamagePlan {
   const c = character;
   const attack = c.attacks.find((a) => a.id === attackId);
   if (!attack) throw new CommandError(`No attack with id "${attackId}".`);
@@ -89,7 +90,14 @@ export function planDamage(character: Character, attackId: string, options: Plan
   const paired = pairs(options.afterRoll, attackId) ? options.afterRoll : null;
   // Sneak Attack goes by the attack roll that was made; without one, by how the roll would be made now (legacy 2627-2635).
   const mode = paired ? paired.pairedMode : evaluateRollWith(f, { kind: 'attack', attackId }).mode;
-  const sneakAttack = sneakAttackWith(f, attack, { mode });
+  const ruled = sneakAttackWith(f, attack, { mode });
+  // "Apply" on the Sneak Attack control: the dice go on whatever the rules say, with a warning (guardrails warn, they never block).
+  const forced = !!c.combat.sneakAttackForce && f.sneakDice > 0;
+  const sneakAttack = forced && !ruled.eligible ? { eligible: true, dice: f.sneakDice, reason: `Applied by hand (${ruled.reason})` } : ruled;
+  const warnings: RuleWarning[] =
+    forced && !ruled.eligible
+      ? [{ code: 'sneak-attack-not-eligible', text: `Sneak Attack added by hand; the rules would not add it here: ${ruled.reason}.`, source: 'PHB p. 96', recordId: attack.id }]
+      : [];
   const crit = !!(options.crit || c.combat.critNext || paired?.critical);
 
   const terms: DamageTerm[] = [...row.damage.terms];
@@ -130,7 +138,8 @@ export function planDamage(character: Character, attackId: string, options: Plan
     save: null,
     blockedBy: null,
     flatAfter,
-    changes: { sneakAttack: sneakAttack.eligible, absorb: absorbRider, critNext: c.combat.critNext, marks: null },
+    changes: { sneakAttack: sneakAttack.eligible, absorb: absorbRider, critNext: c.combat.critNext, marks: null, ...(forced && sneakAttack.eligible ? { sneakAttackForce: true } : {}) },
+    ...(warnings.length ? { warnings } : {}),
   };
 }
 
@@ -185,7 +194,7 @@ function followUpMath(character: Character, rulings: Rulings): FollowUpMath {
 }
 
 /** The old dock button's text for a follow-up: "+2d8 Moved!", "+1d8+3 Splash". */
-export function followUpLabel(character: Character, key: FollowUpKey, rulings: Rulings = RULINGS): string {
+export function followUpLabel(character: Character, key: FollowUpKey, rulings: Rulings = rulingsOf(character)): string {
   return FOLLOW_UPS[key].buttonLabel(followUpMath(character, rulings));
 }
 
@@ -193,7 +202,7 @@ export function followUpLabel(character: Character, key: FollowUpKey, rulings: R
  * A roll offered after a damage roll: the Booming Blade movement dice, the Green-Flame Blade
  * splash. Neither is part of the hit, so neither is ever doubled.
  */
-export function rollFollowUp(character: Character, key: FollowUpKey, rng: Rng, rulings: Rulings = RULINGS): FollowUpRoll {
+export function rollFollowUp(character: Character, key: FollowUpKey, rng: Rng, rulings: Rulings = rulingsOf(character)): FollowUpRoll {
   const rule = FOLLOW_UPS[key];
   const m = followUpMath(character, rulings);
   const dice = rule.dice(m);

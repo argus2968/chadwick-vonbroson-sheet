@@ -71,10 +71,12 @@ const SAMPLE: Record<string, unknown> = {
   setInspiration: { on: true },
   setCloakOn: { on: false },
   setSneakAttackOn: {},
+  setSneakAttackMode: { mode: 'hold' },
   setCritNext: {},
   setClockworkArmed: {},
   newTurn: undefined,
   shortRest: undefined,
+  rechargeAt: { when: 'dawn' },
   longRest: { storeUnusedSlots: [] },
   applyLevel: { level: 9 },
   setAbilityScore: { ability: 'CON', score: 16 },
@@ -89,6 +91,40 @@ const SAMPLE: Record<string, unknown> = {
   ravenQueenStep: undefined,
   uncannyDodge: undefined,
   reactionAttack: { attackId: 'atk-oa' },
+  setRollBar: { option: 'clockwork' },
+  useFeature: { featureId: 'cunning-action', option: 'Hide' },
+  'add:resources': { value: { id: 'ki', name: 'Ki', owner: { kind: 'feature', id: 'lucky' }, max: 3, cur: 3, recharge: 'short', legacyRest: 'manual', legacyKey: '', ck: null, origin: 'homebrew' } },
+  'update:resources': { id: 'lucky', patch: { max: 4 } },
+  'remove:resources': { id: 'masque-charm' },
+  'add:playbook': { value: { id: 'cb-new', name: 'Doorway Hold', category: 'defense', badge: 'AC {=ac}', when: 'In a corridor.', steps: ['Stand in the door.'], payoff: 'One at a time.', raw: 'PHB p. 191.', origin: 'homebrew' } },
+  'update:playbook': { id: 'cb-dive', patch: { badge: 'Dive' } },
+  'remove:playbook': { id: 'cb-surge' },
+  'add:journal': { value: { id: 'j1', at: 0, title: 'Session 1', text: 'Met the client.' } },
+  'update:journal': { id: 'j1', patch: { text: 'x' } },
+  'remove:journal': { id: 'j1' },
+  'add:places': { value: { id: 'safehouse', name: 'Safehouse', note: null } },
+  'update:places': { id: seed.places[0]!.id, patch: { note: 'paid to the tenday' } },
+  'remove:places': { id: seed.places[0]!.id },
+  setHouseRule: { id: 'maxHpPerLevel', on: false },
+  resetMaxHp: undefined,
+  setRuling: { id: 'sneakAttackNotLimitedPerTurn', value: false },
+  resetRulings: {},
+  setSpeed: { walk: 35, bonus: 10, text: '' },
+  setAcModifier: { value: 1 },
+  addTool: { name: "Navigator's Tools" },
+  removeTool: { toolId: 'forgery-kit' },
+  renameTool: { toolId: 'gaming-set', name: 'Dragonchess Set' },
+  addProficiency: { list: 'languages', value: 'Draconic' },
+  removeProficiency: { list: 'languages', value: 'Undercommon' },
+  setProficiencyList: { list: 'weapons', values: ['Simple', 'Martial'] },
+  updateIdentity: { patch: { alignment: 'Chaotic Good', roleplay: { flaws: 'Talks too much.' } } },
+  setItemCharges: { itemId: 'stone-of-good-luck', max: 3, recharge: 'dawn' },
+  setRodSegment: { index: 0 },
+  setCampaignText: { field: 'ledger', text: 'Owes the guild 10 gp.' },
+  setDmRulings: { rulings: ['Lucky from Rewarded'] },
+  importCharacter: { data: JSON.stringify(seed) },
+  resetCharacter: undefined,
+  recordRoll: { roll: { title: 'Quick d6', total: 4, detail: '1d6[4]', tag: 'd6' } },
   commitRoll: {
     roll: {
       title: 'Stealth (DEX)',
@@ -127,7 +163,7 @@ describe('the registry lists every command', () => {
   it.each(COMMAND_NAMES)('%s: its sample call runs on the default character', (name) => {
     const res = runOn(seed, name, SAMPLE[name], ctx());
     // Refusals are a legitimate answer to some samples on a fresh sheet (nothing to keep or drop); a throw is not.
-    if (!res.ok) expect(['storeSpellInRing']).toContain(name);
+    if (!res.ok) expect(['update:journal', 'remove:journal']).toContain(name);
     else expect(res.character.schemaVersion).toBe(3);
   });
 });

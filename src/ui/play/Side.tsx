@@ -12,10 +12,11 @@ import { Mark, PoolMark } from '../seams/marks';
 import { Btn, DamageLine, Key, Stamp, poolWords, rangeOf, useRoll } from '../primitives/kit';
 import { ItemMark } from '../primitives/ItemCard';
 import { Term, useTip } from '../primitives/Tooltip';
-import { describeWhere } from '../session/session';
+import { describeWhere, signed } from '../view/format';
 import { sfx } from '../seams/sound';
-import { signed } from '../session/dice';
 import { PANELS } from './panels';
+import { TerritoryMark } from '../theme/TerritoryMark';
+import { itemTags, reactionTags, territoryOf } from '../theme/territory';
 
 /**
  * Off your turn: type what the DM rolled, and every reaction shows what it would do and what it
@@ -49,9 +50,11 @@ export function Defend() {
     const attack = r.attackId ? view.attacks.find((a) => a.id === r.attackId) : undefined;
     const o = option(r.id);
     const spent = live.economy.reaction;
+    // an attack made as a reaction is offence; a reaction with nothing else to say is what this block is for: defence
+    const territory = attack ? territoryOf(reactionTags(r, attack), 'offence') : territoryOf(reactionTags(r), 'defence');
     const fx = caveat && r.sources?.some((s) => s.caveat === caveat) ? caveat : o && o.outcome.kind !== 'take' ? `${o.note}: ${o.outcome.kind === 'miss' ? 'the attack misses' : 'it still hits'}.` : o && o.outcome.kind === 'take' ? `${o.note}: take ${o.outcome.amount}.` : r.effect;
     return (
-      <li key={r.id} className="react" data-tone={r.sources ? 'cobalt' : attack ? 'verm' : 'ink'} data-best={o?.best} data-out={o?.outcome.kind} data-spent={spent}>
+      <li key={r.id} className="react" data-territory={territory ?? undefined} data-best={o?.best} data-out={o?.outcome.kind} data-spent={spent}>
         <span className="react__tile" aria-hidden="true">
           {r.school ? <Mark group="school" id={r.school} size={27} /> : attack ? <Mark group="delivery" id={attack.delivery} size={27} /> : <Mark group="action" id="reaction" size={24} />}
         </span>
@@ -89,6 +92,7 @@ export function Defend() {
                     key={s.id}
                     type="button"
                     className="src plate"
+                    data-territory="arcane"
                     data-caveat={!!s.caveat}
                     aria-disabled={off}
                     aria-label={`${r.name} from ${s.label.toLowerCase()}: ${count} left${s.caveat ? `. ${s.caveat}` : ''}`}
@@ -123,7 +127,7 @@ export function Defend() {
             ) : o && o.outcome.kind === 'take' ? (
               <Btn
                 size="sm"
-                tone="verm"
+                tone="offence"
                 disabled={spent}
                 onClick={() => {
                   act.resolveDefense(o.id, undefined, dmg);
@@ -133,7 +137,7 @@ export function Defend() {
                 Take {o.outcome.amount}
               </Btn>
             ) : (
-              <Btn size="sm" disabled={spent} onClick={() => act.castReaction(r.id)}>
+              <Btn size="sm" tone={territory ?? 'paper'} disabled={spent} onClick={() => act.castReaction(r.id)}>
                 Use
               </Btn>
             )}
@@ -145,10 +149,10 @@ export function Defend() {
   };
 
   return (
-    <section className="defend" aria-label="Off your turn" data-verdict={def.verdict ?? 'none'}>
+    <section className="defend" aria-label="Off your turn" data-territory="defence" data-verdict={def.verdict ?? 'none'}>
       <header className="defend__head">
-        <span className="lab lab--verm">
-          <Mark group="action" id="reaction" size={14} /> Off your turn
+        <span className="lab lab--plate">
+          <TerritoryMark territory="defence" size={12} /> Off your turn
         </span>
         <label>
           <span className="cap">Attack</span>
@@ -173,7 +177,7 @@ export function Defend() {
         </label>
         <span className="defend__verdict" aria-live="polite">
           {def.verdict ? (
-            <Stamp tone={def.verdict === 'hit' ? 'verm' : 'ink'} size="sm">
+            <Stamp tone={def.verdict === 'hit' ? 'offence' : 'defence'} size="sm">
               {def.verdict === 'hit' ? `Hits AC ${ac}` : `Misses AC ${ac}`}
             </Stamp>
           ) : (
@@ -185,7 +189,7 @@ export function Defend() {
       <div className="defend__none" data-on={!!none}>
         <span className="react__name">No reaction</span>
         <span className="react__fx">{none ? `${none.note}.` : 'Type the damage, then Enter takes it in full.'}</span>
-        <Btn size="sm" tone="verm" k="Enter" disabled={!none} onClick={takeNone}>
+        <Btn size="sm" tone="offence" k="Enter" disabled={!none} onClick={takeNone}>
           Take {none && none.outcome.kind === 'take' ? none.outcome.amount : ''}
         </Btn>
       </div>
@@ -298,8 +302,9 @@ export function Reference() {
         <ul className="qis">
           {items.map((it) => {
             const heal = it.use?.heal ? rangeOf(it.use.heal) : null;
+            const territory = territoryOf(itemTags(it));
             return (
-              <li key={it.id} className="qi" data-empty={it.qty === 0}>
+              <li key={it.id} className="qi" data-territory={territory ?? undefined} data-empty={it.qty === 0}>
                 <button
                   type="button"
                   className="qi__main"
@@ -314,15 +319,17 @@ export function Reference() {
                   </span>
                   <span className="qi__name">{it.name}</span>
                   <i className="lead" />
-                  <span className="qi__where" data-at={it.where.at}>
-                    {describeWhere(it, live.items)}
+                  <span className="qi__meta">
+                    <span className="qi__where" data-at={it.where.at}>
+                      {describeWhere(it, live.items)}
+                    </span>
+                    <span className="qi__qty">×{it.qty}</span>
                   </span>
-                  <span className="qi__qty">×{it.qty}</span>
                 </button>
                 {it.use ? (
                   <Btn
                     size="sm"
-                    tone="cobalt"
+                    tone={territory ?? 'ink'}
                     disabled={it.qty === 0}
                     onPointerEnter={() => heal && it.qty > 0 && act.setPreview({ kind: 'heal', ...heal })}
                     onPointerLeave={() => heal && act.setPreview(null)}

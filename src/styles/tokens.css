@@ -1,27 +1,44 @@
-/* THE INKS. One block for the sheet and for the marks / effects libraries.
-   Ink on paper is the default character: flat solids, dot and line screens, knockouts, off-register
-   second plates, hard offset ink shadows.
+/* THE INKS. Raw colour values are written in the three theme blocks below and nowhere else.
+   (Paper is also the default: its block is `:root, [data-theme='paper']`, so an element that
+   carries data-theme, such as a chip of the theme switch, prints in that theme's own inks.)
+   Component stylesheets use the semantic tokens and the territory attribute further down, so a
+   theme is a set of values: a fourth theme is one more block. Measured by
+   `node scripts/design/territory-check.mjs` (contrast and colour-blind distance, every theme).
+   Roles, values and results: docs/design/COLOR.md.
 
-   --paper      warm stock. --paper-2 / --paper-3 are the same stock one and two steps deeper
-                (plates, fields, punched holes).
-   --ink        the ink that prints on the stock: charcoal-black on Paper, cream on Dark.
-                --ink-2 / --ink-3 are soft and faint text (both 4.5:1 or better on --paper).
-   --slab       the charcoal mass itself (mast, rail). It stays dark in both themes.
-                --slab-2 / --slab-3 are steps up from it; --cream / --cream-2 / --cream-3 are the
-                type that prints on a slab.
-   --vermilion  offence and the stage: the sun, the blade, to-hit plates; harm when it escalates.
-                --verm is the same ink (short name). --verm-hot is vermilion on a slab,
-                --verm-ink is vermilion as small text on the stock.
-   --cobalt     magic and defence: spell pools, the Ring, the Shield spell, the second plate of the
-                armor class emblem. --cobalt-hot on a slab, --cobalt-ink as small text on the stock.
-   --ochre      armed, selected, advantage, your move. Always carries --on-ochre (charcoal) type.
-                --ochre-ink is ochre as small text on the stock.
-   --cyan --violet --magenta --green
-                spot inks for the second plate of a mark: cold; necrotic and poison; psychic and
-                charmed; acid. They print only inside marks and impact motifs, never as text.
-   Better and worse never rest on ink alone: they also change a form (solid / hollow, chevron up /
-   down, dice count, line screen). */
-:root {
+   STOCK AND TYPE
+   --paper      the stock. --paper-2 / --paper-3 are the same stock one and two steps deeper
+                (printed fields, punched holes).
+   --ink        what prints on the stock: type, rules, marks. --ink-2 / --ink-3 are soft and faint
+                type (4.5:1 or better on --paper and --paper-2).
+   --slab       the dark mass itself (mast, rail). --slab-2 / --slab-3 step up from it.
+                --cream / -2 / -3 are the type that prints on a slab; --cream-4 is disabled type.
+   --plate      a heavy plate standing on the stock (damage plate, mark tile, die, keycap, panel
+                head). Charcoal on Paper; graphite on Dark, so the masses recede and the inks carry.
+                --on-plate / --on-plate-2 are type and soft type on it.
+
+   THE FIVE INKS WITH A JOB. Each has a solid (a fill on the stock that carries type), -ink (small
+   text on the stock), -hot (small text and marks on a slab) and -lit (a fill on a slab that still
+   carries type):
+   --vermilion  offence: the sun, the blade, to-hit plates; danger when it escalates.
+   --cobalt     defence: armor class, wards, abjuration, resistance.
+   --ochre      tempo: the turn, advantage, what is armed or selected. Carries --on-ochre type.
+   --emerald    healing, temporary hit points, restoration; a pass.
+   --amethyst   arcane and planar magic: spell sources, concentration, attunement, psychic.
+   --cyan --violet --magenta --green --yellow
+                spot inks for the second plate of a mark (cold; necrotic; charm; acid). They print
+                only inside marks and impact motifs.
+
+   PRINT DETAILS
+   --edge       the hard under-edge a control on a slab is pressed down onto.
+   --lip        the darker lip inside a plate; --well the shade inside a field; --cast the hard
+                offset shadow of large type on a solid.
+   --hatch-on-signal / --rule-on-signal / --hatch-on-slab   line screens over those grounds.
+   --veil-1 / --veil-2   the line screen laid over the page behind search.
+   --opaque     the opaque value of a mask (not a colour that prints).
+   --night ...  the stage's stock and type while the character is unseen. */
+:root,
+[data-theme='paper'] {
   --paper: #efe5cf;
   --paper-2: #e2d4b5;
   --paper-3: #cfbf9c;
@@ -34,44 +51,315 @@
   --cream: #f7efdc;
   --cream-2: #cfc4ac;
   --cream-3: #b9ae95;
+  --cream-4: #9a907d;
+  --plate: #191715;
+  --on-plate: #efe5cf;
+  --on-plate-2: #cfc4ac;
+  --on-ink-2: #cfc4ac;
+
   --vermilion: #c43614;
   --verm: var(--vermilion);
-  --verm-hot: #e8502a;
+  --verm-hot: #f06038;
   --verm-ink: #a52b0d;
-  --cobalt: #2149b5;
-  --cobalt-hot: #5d82ee;
-  --cobalt-ink: #1b3c9a;
+  --verm-lit: #c43614;
+  --cobalt: #1d42a6;
+  --cobalt-hot: #7396f3;
+  --cobalt-ink: #1d3f9e;
+  --cobalt-lit: #3363d8;
   --ochre: #e6a516;
-  --ochre-ink: #8a5c00;
+  --ochre-hot: #e6a516;
+  --ochre-ink: #7a5200;
+  --ochre-lit: #e6a516;
   --on-ochre: #191715;
+  --emerald: #137a58;
+  --emerald-hot: #45bb86;
+  --emerald-ink: #0e6548;
+  --emerald-lit: #137a58;
+  --amethyst: #8f43ba;
+  --amethyst-hot: #c39cf2;
+  --amethyst-ink: #76309f;
+  --amethyst-lit: #9447c8;
   --cyan: #1597c2;
   --violet: #5b3aa9;
   --magenta: #cc2274;
   --green: #4b8f2e;
+  --yellow: #f2c61c;
+
+  --edge: #000000;
+  --lip: rgba(12, 10, 9, 0.32);
+  --well: rgba(25, 23, 21, 0.14);
+  --cast: rgba(12, 10, 9, 0.28);
+  --hatch-on-signal: rgba(25, 23, 21, 0.2);
+  --rule-on-signal: rgba(25, 23, 21, 0.45);
+  --hatch-on-slab: rgba(247, 239, 220, 0.16);
+  --veil-1: rgba(12, 10, 9, 0.5);
+  --veil-2: rgba(12, 10, 9, 0.34);
+  --opaque: #000000;
+
+  --night: #191715;
+  --night-2: #2a2622;
+  --night-3: #403a32;
+  --night-ink: #f7efdc;
+  --night-ink-2: #cfc4ac;
+  --night-ink-3: #a2977f;
+  --night-plate: #f7efdc;
+  --night-on-plate: #191715;
+  --night-on-plate-2: #463f36;
+
   --font-d: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
   --font-m: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0.9, 0.25, 1.15);
   /* a starved roller: sparse streaks where the stock shows through a solid */
   --dry: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='360'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.55' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -22 7.3'/%3E%3C/filter%3E%3Crect width='520' height='360' filter='url(%23f)'/%3E%3C/svg%3E");
-  --focus: 0 0 0 2px var(--paper), 0 0 0 5px var(--ochre);
+  --focus: 0 0 0 2px var(--paper), 0 0 0 5px var(--signal);
 }
+
+/* DARK: a nocturne print. Deep matte charcoal stock, an obsidian slab, graphite plates. Cream is
+   the type; the five inks are lifted until each reads on the dark stock and still carries cream
+   type, so the colour does the work the black masses do on Paper. */
 [data-theme='dark'] {
-  --cyan: #38b5df;
-  --violet: #8b6ce2;
-  --magenta: #ec4d9a;
-  --green: #73b84c;
-  --paper: #1e1c19;
-  --paper-2: #2b2824;
-  --paper-3: #3e3932;
+  --paper: #1c1a17;
+  --paper-2: #292622;
+  --paper-3: #3b3630;
   --ink: #f3ead6;
   --ink-2: #cfc5ad;
   --ink-3: #a59b86;
   --slab: #0b0a09;
-  --slab-2: #171513;
-  --slab-3: #2c2823;
-  --vermilion: #cf3c17;
+  --slab-2: #161412;
+  --slab-3: #2b2722;
+  --plate: #37322c;
+  --on-plate: #f3ead6;
+  --on-plate-2: #cfc5ad;
+  --on-ink-2: #4a443c;
+
+  --vermilion: #c63916;
+  --verm-hot: #f0683f;
   --verm-ink: #f0683f;
-  --cobalt: #2c56c9;
-  --cobalt-ink: #86a3f6;
+  --verm-lit: #c63916;
+  --cobalt: #3363d8;
+  --cobalt-hot: #8aa7f7;
+  --cobalt-ink: #8aa7f7;
+  --cobalt-lit: #3363d8;
   --ochre-ink: #e6a516;
+  --emerald: #117a58;
+  --emerald-hot: #4fcf96;
+  --emerald-ink: #4fcf96;
+  --emerald-lit: #117a58;
+  --amethyst: #9447c8;
+  --amethyst-hot: #c8a4f4;
+  --amethyst-ink: #c8a4f4;
+  --amethyst-lit: #9447c8;
+  --cyan: #38b5df;
+  --violet: #8b6ce2;
+  --magenta: #ec4d9a;
+  --green: #73b84c;
+
+  --well: rgba(0, 0, 0, 0.3);
+  --veil-1: rgba(0, 0, 0, 0.62);
+  --veil-2: rgba(0, 0, 0, 0.46);
+
+  --night: #0b0a09;
+  --night-2: #1a1816;
+  --night-3: #2f2b26;
+  --night-ink: #f3ead6;
+  --night-ink-2: #cfc5ad;
+  --night-ink-3: #a59b86;
+  --night-plate: #2f2b26;
+  --night-on-plate: #f3ead6;
+  --night-on-plate-2: #cfc5ad;
+}
+
+/* GRIMOIRE: first-pass values (traditional fantasy: aged vellum, dragon crimson, forest emerald,
+   arcane amethyst, burnished brass). Its art direction is a later pass; these keep every surface
+   legible and every pairing at 4.5:1 for text. */
+[data-theme='grimoire'] {
+  --paper: #f1e4c3;
+  --paper-2: #e5d3a8;
+  --paper-3: #d2bc8a;
+  --ink: #24140f;
+  --ink-2: #4d3a2a;
+  --ink-3: #624c39;
+  --slab: #24140f;
+  --slab-2: #33201a;
+  --slab-3: #4a3128;
+  --cream: #f6ebd0;
+  --cream-2: #d9c9a4;
+  --cream-3: #c2b08a;
+  --cream-4: #ac9a78;
+  --plate: #24140f;
+  --on-plate: #f1e4c3;
+  --on-plate-2: #d9c9a4;
+  --on-ink-2: #d9c9a4;
+
+  --vermilion: #8e1b1b;
+  --verm-hot: #ea6a5f;
+  --verm-ink: #7d1414;
+  --verm-lit: #c03030;
+  --cobalt: #1f3f7a;
+  --cobalt-hot: #8fa8e6;
+  --cobalt-ink: #1f3f7a;
+  --cobalt-lit: #3766c6;
+  --ochre: #b8892b;
+  --ochre-hot: #d3a23c;
+  --ochre-ink: #6f5110;
+  --ochre-lit: #c9972f;
+  --on-ochre: #24140f;
+  --emerald: #1f5f3a;
+  --emerald-hot: #55c489;
+  --emerald-ink: #1f5f3a;
+  --emerald-lit: #23744a;
+  --amethyst: #5b2d8a;
+  --amethyst-hot: #c3a2ef;
+  --amethyst-ink: #5b2d8a;
+  --amethyst-lit: #864bc2;
+  --cyan: #2a7f99;
+  --violet: #5a3b93;
+  --magenta: #a8285f;
+  --green: #4a7a2c;
+  --yellow: #d9b23a;
+
+  --edge: #120a07;
+  --lip: rgba(18, 10, 7, 0.34);
+  --well: rgba(36, 20, 15, 0.14);
+  --cast: rgba(18, 10, 7, 0.3);
+  --hatch-on-signal: rgba(36, 20, 15, 0.22);
+  --rule-on-signal: rgba(36, 20, 15, 0.5);
+  --hatch-on-slab: rgba(246, 235, 208, 0.16);
+
+  --night: #24140f;
+  --night-2: #33201a;
+  --night-3: #4a3128;
+  --night-ink: #f6ebd0;
+  --night-ink-2: #d9c9a4;
+  --night-ink-3: #c2b08a;
+  --night-plate: #f6ebd0;
+  --night-on-plate: #24140f;
+  --night-on-plate-2: #4d3a2a;
+}
+
+/* THE STAGE AT NIGHT (the character is unseen): the stage prints on its night stock, and the text
+   inks are the ones made for a dark ground. */
+.sheet[data-unseen='true'] .stage {
+  --paper: var(--night);
+  --paper-2: var(--night-2);
+  --paper-3: var(--night-3);
+  --ink: var(--night-ink);
+  --ink-2: var(--night-ink-2);
+  --ink-3: var(--night-ink-3);
+  --plate: var(--night-plate);
+  --on-plate: var(--night-on-plate);
+  --on-plate-2: var(--night-on-plate-2);
+  --verm-ink: var(--verm-hot);
+  --cobalt-ink: var(--cobalt-hot);
+  --ochre-ink: var(--ochre-hot);
+  --emerald-ink: var(--emerald-hot);
+  --amethyst-ink: var(--amethyst-hot);
+  --rail: var(--night-2);
+}
+
+/* THE SEMANTIC LAYER: what a surface means. Components use these, never an ink's name. It is
+   declared again where the inks are redefined locally (the stage at night), so it follows them.
+     --heal / --success    hit points regained, temporary hit points, potions, a pass   (emerald)
+     --arcane              spell sources, concentration, attunement, psychic            (amethyst)
+     --defence             armor class, wards, abjuration, a saving throw               (cobalt)
+     --offence / --danger  to-hit, damage; harm, a miss, low hit points                 (vermilion)
+     --signal              the turn, advantage, armed, selected                         (ochre)
+     --plate-1 / --plate-2 the under-plates of the print: the one that sits in register under the
+                           slab, and the one that will not (the Cloak of Displacement). */
+.sheet[data-unseen='true'] .stage,
+:root {
+  --heal: var(--emerald);
+  --heal-ink: var(--emerald-ink);
+  --heal-hot: var(--emerald-hot);
+  --heal-lit: var(--emerald-lit);
+  --on-heal: var(--cream);
+  --success: var(--heal);
+  --success-ink: var(--heal-ink);
+  --success-hot: var(--heal-hot);
+  --arcane: var(--amethyst);
+  --arcane-ink: var(--amethyst-ink);
+  --arcane-hot: var(--amethyst-hot);
+  --arcane-lit: var(--amethyst-lit);
+  --on-arcane: var(--cream);
+  --defence: var(--cobalt);
+  --defence-ink: var(--cobalt-ink);
+  --defence-hot: var(--cobalt-hot);
+  --defence-lit: var(--cobalt-lit);
+  --on-defence: var(--cream);
+  --offence: var(--vermilion);
+  --offence-ink: var(--verm-ink);
+  --offence-hot: var(--verm-hot);
+  --offence-lit: var(--verm-lit);
+  --on-offence: var(--cream);
+  --danger: var(--offence);
+  --danger-ink: var(--offence-ink);
+  --danger-hot: var(--offence-hot);
+  --on-danger: var(--on-offence);
+  --signal: var(--ochre);
+  --signal-ink: var(--ochre-ink);
+  --signal-hot: var(--ochre-hot);
+  --signal-lit: var(--ochre-lit);
+  --on-signal: var(--on-ochre);
+  --plate-1: var(--offence);
+  --plate-2: var(--defence);
+}
+
+/* TERRITORY: one attribute, five meanings. A component sets data-territory from the record's 5e
+   tags (src/ui/theme/territory.ts) and its styles use --t (the fill), --on-t (type on the fill),
+   --t-ink (text on the stock), --t-hot (text and marks on a slab) and --t-lit (a fill on a slab).
+   A thing with no territory has none of these: write var(--t, <the plain ink>). */
+[data-territory='heal'] {
+  --t: var(--heal);
+  --t-ink: var(--heal-ink);
+  --t-hot: var(--heal-hot);
+  --t-lit: var(--heal-lit);
+  --on-t: var(--on-heal);
+}
+[data-territory='arcane'] {
+  --t: var(--arcane);
+  --t-ink: var(--arcane-ink);
+  --t-hot: var(--arcane-hot);
+  --t-lit: var(--arcane-lit);
+  --on-t: var(--on-arcane);
+}
+[data-territory='defence'] {
+  --t: var(--defence);
+  --t-ink: var(--defence-ink);
+  --t-hot: var(--defence-hot);
+  --t-lit: var(--defence-lit);
+  --on-t: var(--on-defence);
+}
+[data-territory='offence'] {
+  --t: var(--offence);
+  --t-ink: var(--offence-ink);
+  --t-hot: var(--offence-hot);
+  --t-lit: var(--offence-lit);
+  --on-t: var(--on-offence);
+}
+[data-territory='tempo'] {
+  --t: var(--signal);
+  --t-ink: var(--signal-ink);
+  --t-hot: var(--signal-hot);
+  --t-lit: var(--signal-lit);
+  --on-t: var(--on-signal);
+}
+
+/* THE MARKS AND THE EFFECTS take their inks from the same tokens (src/ui/marks/inks.ts reads
+   --paper, --ink, --vermilion, --cobalt, --ochre, --emerald, --amethyst and the spot inks). The
+   tags that belong to a territory print in its ink: psychic and the mind-bending conditions and
+   schools in amethyst, the healing sequence in emerald. */
+:root {
+  --mark-damage-psychic-key: var(--amethyst);
+  --mark-damage-psychic-spot: var(--amethyst-hot);
+  --mark-damage-force-key: var(--amethyst);
+  --mark-damage-force-spot: var(--amethyst-hot);
+  --mark-condition-charmed-key: var(--amethyst);
+  --mark-school-enchantment-key: var(--amethyst);
+  --mark-school-illusion-key: var(--amethyst);
+  --mark-school-conjuration-key: var(--amethyst);
+  --mark-school-divination-key: var(--amethyst);
+  --mark-school-transmutation-key: var(--amethyst);
+  --fx-heal-key: var(--emerald);
+  --fx-heal-spot: var(--ochre);
+  --fx-heal-spot-2: var(--emerald-hot);
 }

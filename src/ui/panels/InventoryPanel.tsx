@@ -9,8 +9,8 @@ import { Btn, Num, Scale, Stamp } from '../primitives/kit';
 import { ItemCard, ItemFace, ItemMark, lb } from '../primitives/ItemCard';
 import { Rich } from '../primitives/Tooltip';
 import { lookupTerm } from '../tooltips/source';
-import { useImages } from '../session/images';
-import { describeWhere } from '../session/session';
+import { useImages } from '../view/images';
+import { describeWhere } from '../view/format';
 
 const stack = (i: ItemView) => (i.weight ?? 0) * i.qty;
 const sum = (list: ItemView[]) => Math.round(list.reduce((s, i) => s + stack(i), 0) * 100) / 100;

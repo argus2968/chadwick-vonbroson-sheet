@@ -51,9 +51,22 @@ export {
 export type { ParsedDamageFormula, RolledTerm } from './dice';
 
 // rule choices that differ from strict 2014 rules
-export { LEGACY_RULINGS, RULINGS, withRulings } from './rulings';
+export { LEGACY_RULINGS, RULINGS, RULING_IDS, isRulingId, rulingsOf, withRulings } from './rulings';
+export type { RulingId } from './rulings';
 export type { Rulings } from './rulings';
 
 // the old sheet's outputs under their old names, for the parity tests
 export { toLegacyDerivedView, toLegacyDomView, toLegacyRollMod, toLegacyRollMods } from './legacyView';
 export type { LegacyDomView, LegacyRollMod, LegacyRollMods } from './legacyView';
+
+// panels: rule warnings, rulings and house rules, the level plan, the play guide
+export { ABILITY_SCORE_CAP, introducedWarnings, ruleWarnings } from './warnings';
+export type { RuleWarningEntry, WarningSeverity } from './warnings';
+export { RULING_INFO, listHouseRules, listRulings } from './rulingsCatalog';
+export type { HouseRuleId, HouseRuleView, ReviewVerdict, RulingInfo, RulingView } from './rulingsCatalog';
+export { levelRoadmap, previewLevel } from './levels';
+export type { Change, LevelPreview, LevelRow } from './levels';
+export { evaluateExpression, playbookValues, playbookView, renderPlaybookText, unresolvedPlaceholders } from './playbook';
+export type { PlaybookCardView, PlaybookValues, PlaybookView } from './playbook';
+export { FEATURE_GROUPS, campaignView, featureGroups, poolViews } from './panels';
+export type { CampaignView, FeatureGroup, PoolView } from './panels';

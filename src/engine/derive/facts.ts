@@ -23,7 +23,7 @@ import type {
   TargetStateId,
   TimedEffectKey,
 } from '../../model/types';
-import { RULINGS } from '../rulings';
+import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import { CONDITION_RULES, EXHAUSTION, sneakDiceForRogueLevel } from './registry';
 import type { ClassKey } from './registry';
@@ -130,7 +130,7 @@ function whenHolds(w: EffectWhen, owner: EffectOwner, env: WhenEnv): boolean {
   }
 }
 
-export function buildFacts(character: Character, rulings: Rulings = RULINGS): Facts {
+export function buildFacts(character: Character, rulings: Rulings = rulingsOf(character)): Facts {
   const c = character;
   const level = Math.max(1, Math.min(20, Math.floor(c.level) || 1));
   const pb = proficiencyBonus(level);

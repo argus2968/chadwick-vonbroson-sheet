@@ -1,14 +1,15 @@
 /**
  * The contract between the screens and whatever holds the character. Components use only
- * `usePlay()` (see PlayContext.tsx), which returns a PlayController. Today `session/session.ts`
- * implements it on top of defaultView; the real store and engine replace that implementation.
+ * `usePlay()` (see PlayContext.tsx), which returns a PlayController. The adapter
+ * (src/ui/view/adapter, `usePlayController`) implements it on the real store and engine. See docs/ADAPTER.md.
  */
+import type { PlayState } from './feedback';
 import type { AttackView, Cost, DamageKind, DamageType, ItemView, PlayView, RollSpec, Where } from './types';
 
 export type RollMode = 'normal' | 'adv' | 'dis';
 export type CentreTab = 'combat' | 'explore' | 'social';
 export type PanelId = 'inventory' | 'spells' | 'features' | 'campaign' | 'levels' | 'sheet';
-export type Theme = 'paper' | 'dark';
+export type Theme = 'paper' | 'dark' | 'grimoire';
 export type StateGroup = 'conditions' | 'states' | 'targetStates';
 
 /** How a d20 roll would be made right now. */
@@ -18,6 +19,32 @@ export interface RollOutlook {
   adv: string[];
   dis: string[];
   canceled: boolean;
+  /** The Clockwork Amulet is armed and charged: no die, the d20 counts as 10 (disadvantage still counts for Sneak Attack). */
+  flat10?: boolean;
+}
+
+/** One option of the roll mode bar. */
+export interface RollBarOptionView {
+  id: RollBarOption;
+  label: string;
+  /** Whether it can be used now. An unavailable option can still be chosen; the change reports a rule warning. */
+  available: boolean;
+  /** Why not, when it is not available. */
+  reason?: string;
+  /** A short note on what it does, e.g. "Attack rolls only". */
+  note?: string;
+}
+export type RollBarOption = 'dis' | 'normal' | 'adv' | 'clockwork' | 'inspiration';
+
+/** The Sneak Attack control: add the dice when the rules allow, on the next damage roll whatever the rules say, or not until changed. */
+export type SneakMode = 'auto' | 'apply' | 'hold';
+
+/** A rule the last action bent; the action was done anyway. */
+export interface RuleWarningView {
+  code: string;
+  text: string;
+  source?: string;
+  recordId?: string;
 }
 
 export interface SneakOutlook {
@@ -129,6 +156,33 @@ export interface LiveState {
   copiedSeq: number | null;
   /** How many changes Undo can take back. */
   undoDepth: number;
+
+  // ---- added with the adapter (docs/ADAPTER.md) ----
+  /** How many undone changes Redo can bring back. */
+  redoDepth: number;
+  /** The roll mode bar: its value and each option with whether it is available. */
+  rollBar: { value: RollBarOption; options: RollBarOptionView[] };
+  /** The Sneak Attack control's setting. */
+  sneakMode: SneakMode;
+  /** Death save pips. */
+  deathSaves: { successes: number; failures: number };
+  /** At 0 hit points: the death save widget is shown. */
+  atZero: boolean;
+  /** The mount's hit points now, and whether it is summoned. */
+  mountHp: number;
+  mountSummoned: boolean;
+  /** Stored spells of the spell-storing item, in order (each takes `level` pips). */
+  ringSpells: { spell: string; name: string; level: number }[];
+  /** Active conditions and states, for the list of what is on now. */
+  active: { id: string; group: StateGroup | 'effect' | 'concentration'; name: string; tag: string; term?: string }[];
+  /** Rules the last action bent (it was done anyway). Empty when it bent none. */
+  warnings: RuleWarningView[];
+  /** The last refusal (a command that could not be carried out, e.g. no uses left), or null. */
+  refusal: string | null;
+  /** What holds right now, for state-driven feedback (also published on the feedback bus). */
+  playState: PlayState;
+  /** Clockwork Amulet armed for the next attack roll. */
+  clockworkArmed: boolean;
 }
 
 export interface PlayActions {
@@ -183,6 +237,37 @@ export interface PlayActions {
   selectItem(id: string | null): void;
   moveItem(id: string, where: Where): void;
   useItem(id: string): void;
+
+  // ---- added with the adapter (docs/ADAPTER.md) ----
+  /** Brings back the last change Undo took back. */
+  redo(): void;
+  /** The roll mode bar. */
+  setRollBar(option: RollBarOption): void;
+  /** The Sneak Attack control. */
+  setSneakMode(mode: SneakMode): void;
+  /** Quick dice pad: `count` dice of `sides` (d4 to d100). */
+  rollDice(sides: number, count?: number): void;
+  /** Rolls a death save with the bonuses that apply; a natural 20 regains 1 hit point, a natural 1 counts as two failures. */
+  rollDeathSave(): void;
+  /** Sets the death save pips by hand. */
+  setDeathSaves(successes: number, failures: number): void;
+  /** The mount's rolls, isolated from his states and roll mode: its attack (with damage), or a save. */
+  rollMount(which: 'attack' | 'save', ability?: 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA'): void;
+  setMountHp(hp: number): void;
+  /** Dawn or sunset: the pools that recharge then refill. */
+  rechargeAt(when: 'dawn' | 'dusk'): void;
+  /** Casts a spell from one of the sources in `view.spells[].sources` (by source id). */
+  castSpell(spellId: string, sourceId: string): void;
+  /** Puts a spell into the spell-storing item; `fromSlot` spends one of his slots for it. */
+  storeSpellInRing(spellId: string, level: number, fromSlot: boolean): void;
+  /** Scribes a 1st-level spell scroll for 25 gp. */
+  scribeScroll(spell: string): void;
+  /** Rolls a follow-up offered after a damage roll (Booming Blade movement, Green-Flame splash). Same as rollRider. */
+  rollFollowUp(attackId: string, key: string): void;
+  /** Any registered command by name with JSON arguments, the same call a remote caller makes (src/engine/registry.ts). */
+  command(name: string, args?: unknown): { ok: true; text: string | null } | { ok: false; error: string };
+  /** Clears the warnings and refusal of the last action. */
+  dismissWarnings(): void;
 }
 
 export interface LoadSummary {

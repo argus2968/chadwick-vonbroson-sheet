@@ -1,8 +1,53 @@
 # Architecture
 
-State on 2026-12-06: the foundation (model, seed, legacy migration, store, oracle fixtures, engine
-contract) exists and is tested. The engine implementation and the wiring of the screens to the
-store come next. The old sheet is `legacy/index.html`, unchanged.
+## What this grows into (Charlie, 2026-12-06)
+
+"Chadwick is ONLY the vertical-slice prototype." The product is "a complete, AAA GoTY-quality,
+AI-native D&D 5e Character System": any player builds, levels (1 to 20), multiclasses, customises
+and plays any character, with first-class homebrew, "zero paywalls, zero locked content". His full
+message is the addendum in `docs/design/BRIEF-M3.md`. The slice has to grow into that "without a
+rewrite", so these hold for every piece built now:
+
+1. **Commands are the only way state changes, and they are a public surface.** Every mutation is a
+   named command with schema-checked, JSON-serialisable arguments (`dispatch({ name, args })`). The
+   UI and a remote caller use the same commands: "An AI DM will plug directly into this character
+   system via a live command/state bridge (MCP / REST / WebSocket)", and an AI must be able to build
+   a whole character from a description or an uploaded sheet with nothing but commands. A command
+   result carries its receipt (the DM line) and any rule warnings. The command catalogue (names,
+   argument schemas, descriptions) is data that a bridge can list.
+2. **Content is data.** Classes, subclasses, races, backgrounds, feats, features, spells, items,
+   attacks and pools are records with effects (`src/model`), never branches on an id in
+   `src/engine` or `src/ui`. Homebrew is the same record types with a source tag. Level, class mix
+   and spell lists are data too: nothing assumes one class split, level 7, or Chadwick's ids.
+3. **Rulesets are configuration.** "Campaign rules and table rulings are configurable." The
+   switches in `src/engine/rulings.ts` are the first ruleset: stored with the character (later a
+   campaign), each with what the books say and what the table does.
+4. **Guardrails warn, they never block.** "When a player or AI manually overrides a stat,
+   proficiency, attunement cap, slot, or rule, it never blocks them — it allows the override and
+   surfaces a clean, non-blocking rule warning explaining what bends RAW." Schema validation rejects
+   malformed data only. Anything that is merely against the active ruleset is applied, and the
+   engine reports a rule warning (what it bends, the source page, which record) that the UI shows
+   without interrupting and that command results return to an AI caller.
+5. **Editors are generated from field lists**, so the same editor works for any record of a type.
+6. **Layout zones are elastic**: any number of attacks, pools, spells, classes and features.
+7. **Theme tokens are semantic** (meaning, not colour names), so a theme is a token set.
+8. **Feedback is event- and state-reactive.** Components and the adapter emit semantic play events
+   (kind, outcome, 5e tags such as damage type) and publish play state (Hidden, low hit points,
+   concentration); the effects layer and the audio engine subscribe. No component plays a sound
+   directly. The audio engine is to have `Master`, `SFX & Foley` and `Adaptive Music Stems` buses,
+   state-driven filters, pitch-climbing combo chains, damage-tag impact layers, and loadable sample
+   packs with the synthesized cues as fallback. State on 2026-12-06: the bus (`src/ui/view/feedback.ts`)
+   is live; `src/ui/audio/bridge.ts` maps play events to the synth's cues and the play state to a
+   master low-pass (Hidden, low HP, 0 HP). Buses, stems and sample packs are not built yet. Some
+   components still call `sfx('click')` on press; those calls predate the bus.
+
+Scope now: finish 100% of the Chadwick slice in `docs/design/BRIEF-M3.md`. Do not build the level
+1 to 20 builder or the bridge yet. "Zero Chadwick-only hacks that we'd have to rip out in Phase 2."
+
+State on 2026-12-06 (Milestone 3, integration): the engine is ported and the play screen runs on the
+real store through the adapter (`src/ui/view/adapter`, see `docs/ADAPTER.md`); the Milestone 2
+stand-in controller is deleted. Panel C (classic sheet and exports) is wired; the other panels and
+the new play widgets are still to be built. The old sheet is `legacy/index.html`, unchanged.
 
 ## Layout
 
@@ -72,6 +117,16 @@ carried), `setItemQty`, `addItem`, `updateItem`, `removeItem`, `setAttuned`, add
 features, spells and attacks, `spendResource`, `restoreResource`, `setResource`, `setField`.
 Rules commands (`RulesCommands` in `src/engine/types.ts`) are built with the same `defineCommand`
 and receive `ctx.now` and `ctx.rng`; all dice must come from `ctx.rng`.
+
+Every command is registered in `src/engine/registry.ts` with a summary and a zod schema for its
+JSON arguments; `listCommands()` returns the catalogue as JSON Schema (the seam for the AI DM
+bridge) and `run(name, args)` dispatches one call. The rulings switches are stored with the
+character (`settings.rulings`); `rulingsOf(character)` is the default for derive, rolls, receipts,
+rules texts and every registered rules command, so `setRuling` takes effect on the next command.
+The registry wraps every command so its result carries the rule warnings it introduced
+(`ruleWarnings(character)` in `src/engine/warnings.ts`); bending a rule is applied and warned, never
+refused. Import and reset are the undoable commands `importCharacter` and `resetCharacter`;
+`replace()` (which clears the history) is no longer used by the screens.
 
 ## Engine contract
 

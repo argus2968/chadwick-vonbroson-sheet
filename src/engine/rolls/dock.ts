@@ -8,7 +8,7 @@
  */
 import type { Character } from '../../model/types';
 import { rollReceipt } from '../receipts';
-import { RULINGS } from '../rulings';
+import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import { followUpLabel } from './damage';
 import { poolLeft } from './shared';
@@ -52,7 +52,7 @@ export function damageButtonLabel(outcome: RollOutcome): string | null {
 }
 
 /** The old dock for a finished roll. `character` is the Character after the roll's changes were applied. */
-export function toLegacyDock(character: Character, outcome: RollOutcome, rulings: Rulings = RULINGS): LegacyDock {
+export function toLegacyDock(character: Character, outcome: RollOutcome, rulings: Rulings = rulingsOf(character)): LegacyDock {
   const followUps = isDamageResult(outcome) ? outcome.plan.followUps : [];
   const label = (key: (typeof followUps)[number]) => (followUps.includes(key) ? followUpLabel(character, key, rulings) : null);
   return {

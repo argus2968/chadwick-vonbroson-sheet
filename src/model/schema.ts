@@ -254,6 +254,8 @@ const itemLoc = z.union([
   z.strictObject({ unplaced: z.literal(true) }),
 ]);
 
+const recordOrigin = z.enum(['official', 'homebrew']).optional();
+
 export const itemSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
@@ -295,6 +297,8 @@ export const itemSchema = z.object({
     })
     .optional(),
   coin: z.object({ denomination: z.enum(['cp', 'sp', 'ep', 'gp', 'pp']), gpValue: z.number() }).optional(),
+  image: z.string().nullable().optional(),
+  origin: recordOrigin,
   legacy: z
     .object({
       from: z.string(),
@@ -319,6 +323,7 @@ export const featureSchema = z.object({
   detail: z.string().nullable(),
   choice: z.string().optional(),
   effects: z.array(effectSchema),
+  origin: recordOrigin,
   legacy: z.object({ from: z.string(), rowName: z.string().optional() }).optional(),
 });
 
@@ -326,6 +331,7 @@ export const spellSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   level: z.number().int().min(0).max(9),
+  school: z.enum(['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation']).optional(),
   known: z.boolean(),
   knownVia: z.string().nullable(),
   castingTime: z.union([actionCost, z.literal('long')]).nullable(),
@@ -337,6 +343,7 @@ export const spellSchema = z.object({
   ck: z.string().nullable(),
   brief: z.string().nullable(),
   detail: z.string().nullable(),
+  origin: recordOrigin,
   legacy: z.object({ from: z.string(), name: z.string().optional() }).optional(),
 });
 
@@ -355,8 +362,29 @@ export const attackSchema = z.object({
   ck: z.string().nullable(),
   note: z.string(),
   custom: z
-    .object({ stat: z.union([abilityKey, z.literal('SAVE')]), bonus: z.number(), damage: z.string() })
+    .object({
+      stat: z.union([abilityKey, z.literal('SAVE'), z.literal('none')]),
+      bonus: z.number(),
+      damage: z.string(),
+      proficient: z.boolean().optional(),
+      damageTypes: z.array(damageType).optional(),
+      range: z.string().optional(),
+      properties: z.array(z.string()).optional(),
+      riders: z
+        .array(
+          z.object({
+            id: z.string().min(1),
+            name: z.string(),
+            dice: z.string(),
+            damageType: damageType.nullable().optional(),
+            note: z.string().optional(),
+          }),
+        )
+        .optional(),
+      saveAbility: abilityKey.optional(),
+    })
     .nullable(),
+  origin: recordOrigin,
   legacy: z.object({ from: z.string() }).optional(),
 });
 
@@ -371,7 +399,23 @@ export const resourceSchema = z.object({
   legacyKey: z.string(),
   ck: z.string().nullable(),
   die: z.number().optional(),
+  origin: recordOrigin,
 });
+
+export const playbookCardSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  category: z.string(),
+  badge: z.string(),
+  when: z.string(),
+  steps: z.array(z.string()),
+  payoff: z.string(),
+  raw: z.string(),
+  origin: recordOrigin,
+});
+
+export const journalEntrySchema = z.object({ id: z.string().min(1), at: z.number(), title: z.string(), text: z.string() });
+export const placeSchema = z.object({ id: z.string().min(1), name: z.string(), note: z.string().nullable() });
 
 const hitDie = z.object({ cur: z.number().min(0), max: z.number().min(0) });
 
@@ -429,7 +473,7 @@ export const characterSchema = z.object({
     tranceTools: z.tuple([z.string(), z.string()]),
   }),
   items: z.array(itemSchema),
-  places: z.array(z.object({ id: z.string(), name: z.string(), note: z.string().nullable() })),
+  places: z.array(placeSchema),
   features: z.array(featureSchema),
   spells: z.array(spellSchema),
   attacks: z.array(attackSchema),
@@ -461,8 +505,10 @@ export const characterSchema = z.object({
     ),
     cloakOn: z.boolean(),
     sneakAttackOn: z.boolean(),
+    sneakAttackForce: z.boolean().optional(),
     critNext: z.boolean(),
     clockworkArmed: z.boolean(),
+    spendInspirationNext: z.boolean().optional(),
     concentrationCheck: z.object({ dc: z.number(), damage: z.number(), dismissed: z.boolean().optional() }).nullable().optional(),
   }),
   movement: z.object({
@@ -502,16 +548,24 @@ export const characterSchema = z.object({
     rulings: z.array(z.string()),
     sessionNotes: z.string(),
     combatNotes: z.string(),
-    journal: z.array(z.object({ id: z.string(), at: z.number(), title: z.string(), text: z.string() })),
+    journal: z.array(journalEntrySchema),
   }),
   progression: z.array(roadmapLevel),
   settings: z.object({
-    theme: z.enum(['dark', 'paper']),
+    theme: z.enum(['dark', 'paper', 'grimoire']),
     houseRules: z.object({ maxHpPerLevel: z.boolean() }),
-    manual: z.object({ acMisc: z.number(), sneakDiceOverride: z.number().nullable() }),
+    manual: z.object({
+      acMisc: z.number(),
+      sneakDiceOverride: z.number().nullable(),
+      walkSpeed: z.number().min(0).nullable().optional(),
+      speedBonus: z.number().optional(),
+    }),
+    upgrades: z.array(z.string()).optional(),
+    rulings: z.record(z.string(), z.boolean()).optional(),
   }),
   log: z.array(logEntry),
   migrationNotes: z.array(z.string()),
+  playbook: z.array(playbookCardSchema).optional(),
 });
 
 // Compile-time check: the schema's output must be assignable to Character and the other way round.

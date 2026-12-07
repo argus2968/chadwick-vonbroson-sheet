@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import clsx from 'clsx';
 import { parseRich } from '../../rules';
 import { lookupTerm } from '../tooltips/source';
-import { signed } from '../session/dice';
+import { signed } from '../view/format';
 
 const OPEN_MS = 140;
 /** Controls that act when pressed open their card only after a deliberate pause. */

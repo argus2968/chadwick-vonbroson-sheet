@@ -12,16 +12,31 @@
  * - `runCall({ name, args })` the same from one JSON object
  * - `listCommands()`         names, one-line summaries and JSON Schemas, for a tool listing
  */
+import { current, isDraft, original } from 'immer';
 import { z } from 'zod';
-import { attackSchema, characterSchema, featureSchema, itemSchema, spellSchema } from '../model/schema';
+import {
+  attackSchema,
+  characterSchema,
+  featureSchema,
+  itemSchema,
+  journalEntrySchema,
+  placeSchema,
+  playbookCardSchema,
+  resourceSchema,
+  spellSchema,
+} from '../model/schema';
+import { CAMPAIGN_FIELDS } from '../model/catalog/campaign';
+import { RULING_IDS } from './rulings';
 import * as generic from '../store/commands';
-import type { Command, CommandContext } from '../store/commands';
+import type { Command, CommandContext, CommandOutcome } from '../store/commands';
 import { sheetStore } from '../store/store';
 import type { DispatchResult } from '../store/store';
-import { COMMANDS, applyCommand } from './commands';
+import { applyCommand, rulesCommand } from './commands';
+import type { SheetCommands } from './commands';
 import type { ApplyResult } from './commands';
 import type { DamageResult, RollResult } from './types';
 import type { Character } from '../model/types';
+import { introducedWarnings } from './warnings';
 
 export interface RegisteredCommand {
   name: string;
@@ -39,7 +54,32 @@ const table: Record<string, RegisteredCommand> = {};
 /** Registers a command. `make` must accept exactly what the schema lets through (checked by the compiler). */
 function register<S extends z.ZodType>(name: string, summary: string, args: S, make: (args: z.output<S>) => Command): void {
   if (table[name]) throw new Error(`command registered twice: ${name}`);
-  table[name] = { name, summary, args, make };
+  table[name] = { name, summary, args, make: (a: z.output<S>) => withRuleWarnings(make(a)) };
+}
+
+/**
+ * Every registered command reports the rule warnings it introduced (src/engine/warnings.ts):
+ * the change is made, and the result says what it bends. A command that returned nothing (no log
+ * line) but bent a rule still reports it.
+ */
+function withRuleWarnings(command: Command): Command {
+  return {
+    name: command.name,
+    kind: command.kind,
+    run(draft, ctx) {
+      const out = command.run(draft, ctx);
+      if (!isDraft(draft)) return out;
+      const outcome: CommandOutcome | null = typeof out === 'string' ? { text: out } : out ? out : null;
+      const warnings = introducedWarnings(original(draft) as Character, current(draft) as Character, outcome?.warnings ?? []);
+      if (!warnings.length) return out;
+      return { ...(outcome ?? { text: null }), warnings };
+    },
+  };
+}
+
+/** The factory of a rules command that follows the rulings of the character it runs on. */
+function rules<K extends keyof SheetCommands>(name: K): (args: Parameters<SheetCommands[K]>[0]) => Command {
+  return (args) => rulesCommand(name, args);
 }
 
 // --- shared pieces of the schemas, taken from the Character schema so they cannot drift ----------
@@ -134,7 +174,19 @@ register('remove:attacks', 'Removes an attack row.', z.object({ id }), generic.r
 
 register('spendResource', 'Spends uses of a limited-use pool (default 1).', z.object({ id, amount: whole.positive().optional() }), generic.spendResource);
 register('restoreResource', 'Restores uses of a pool: `amount`, or all of them.', z.object({ id, amount: whole.positive().optional() }), generic.restoreResource);
-register('setResource', 'Sets a pool to an exact number of uses.', z.object({ id, cur: z.number().min(0) }), generic.setResource);
+register('setResource', 'Sets a pool to an exact number of uses (above its maximum too, with a rule warning).', z.object({ id, cur: z.number().min(0) }), generic.setResource);
+register('add:resources', 'Adds a limited-use pool (maximum, uses left, when it recharges).', z.object({ value: resourceSchema, index: whole.min(0).optional() }), generic.addPool);
+register('update:resources', 'Changes fields of one pool (name, maximum, uses left, recharge, die).', z.object({ id, patch: resourceSchema.omit({ id: true }).partial() }), generic.updatePool);
+register('remove:resources', 'Removes a pool and the links to it.', z.object({ id }), generic.removePool);
+register('add:playbook', 'Adds a card to the play guide.', z.object({ value: playbookCardSchema, index: whole.min(0).optional() }), generic.addPlaybookCard);
+register('update:playbook', 'Changes fields of one play guide card.', z.object({ id, patch: playbookCardSchema.omit({ id: true }).partial() }), generic.updatePlaybookCard);
+register('remove:playbook', 'Removes a play guide card.', z.object({ id }), generic.removePlaybookCard);
+register('add:journal', 'Adds a journal entry to the campaign.', z.object({ value: journalEntrySchema, index: whole.min(0).optional() }), generic.addJournalEntry);
+register('update:journal', 'Changes a journal entry.', z.object({ id, patch: journalEntrySchema.omit({ id: true }).partial() }), generic.updateJournalEntry);
+register('remove:journal', 'Removes a journal entry.', z.object({ id }), generic.removeJournalEntry);
+register('add:places', 'Adds a place off his person where items can be left.', z.object({ value: placeSchema, index: whole.min(0).optional() }), generic.addPlace);
+register('update:places', 'Renames a place or changes its note.', z.object({ id, patch: placeSchema.omit({ id: true }).partial() }), generic.updatePlace);
+register('remove:places', 'Removes a place; what was left there becomes unplaced.', z.object({ id }), generic.removePlace);
 register(
   'setField',
   'Sets one plain field by path (text boxes and numbers that carry no rule).',
@@ -148,21 +200,21 @@ register(
   'applyDamage',
   'Takes damage: full, half or quarter. Temp HP first; Death Ward turns 0 into 1; the Cloak switches off; asks for a concentration save.',
   z.object({ amount: z.number().min(0), mode: z.enum(['full', 'half', 'quarter']).optional() }),
-  COMMANDS.applyDamage,
+  rules('applyDamage'),
 );
-register('heal', 'Heals, up to the effective maximum.', z.object({ amount: z.number().min(0) }), COMMANDS.heal);
-register('setTempHp', 'Sets temporary hit points.', z.object({ amount: z.number().min(0) }), COMMANDS.setTempHp);
-register('setHp', 'Sets current hit points (0 to the effective maximum).', z.object({ hp: z.number() }), COMMANDS.setHp);
-register('setMaxHp', 'Sets maximum hit points.', z.object({ maxHp: z.number().min(1) }), COMMANDS.setMaxHp);
-register('secondWind', 'Second Wind: bonus action, heals 1d10 + Fighter level.', none, () => COMMANDS.secondWind());
+register('heal', 'Heals, up to the effective maximum.', z.object({ amount: z.number().min(0) }), rules('heal'));
+register('setTempHp', 'Sets temporary hit points.', z.object({ amount: z.number().min(0) }), rules('setTempHp'));
+register('setHp', 'Sets current hit points (0 to the effective maximum).', z.object({ hp: z.number() }), rules('setHp'));
+register('setMaxHp', 'Sets maximum hit points.', z.object({ maxHp: z.number().min(1) }), rules('setMaxHp'));
+register('secondWind', 'Second Wind: bonus action, heals 1d10 + Fighter level.', none, () => rulesCommand('secondWind', undefined));
 register(
   'spendHitDie',
   'Spends one hit die of a size and heals the roll + CON modifier.',
   z.object({ die: hitDie, fallback: z.boolean().optional(), rolled: whole.min(1).max(12).optional() }),
-  COMMANDS.spendHitDie,
+  rules('spendHitDie'),
 );
-register('recordDeathSave', 'Marks a death save from the die that counts and the total.', z.object({ d20: whole.min(1).max(20), total: whole }), COMMANDS.recordDeathSave);
-register('setDeathSaves', 'Sets the death save pips by hand.', z.object({ successes: whole.min(0).max(3), failures: whole.min(0).max(3) }), COMMANDS.setDeathSaves);
+register('recordDeathSave', 'Marks a death save from the die that counts and the total.', z.object({ d20: whole.min(1).max(20), total: whole }), rules('recordDeathSave'));
+register('setDeathSaves', 'Sets the death save pips by hand.', z.object({ successes: whole.min(0).max(3), failures: whole.min(0).max(3) }), rules('setDeathSaves'));
 
 // --- casting, the Ring, scrolls -----------------------------------------------------------------
 
@@ -170,82 +222,171 @@ register(
   'castSpell',
   'Casts a spell from a chosen source (slot, the Ring, a scroll, another item, or auto: Ring first, then a slot) and applies what the spell leaves running.',
   z.object({ spell: id, source: spellSource }),
-  COMMANDS.castSpell,
+  rules('castSpell'),
 );
 register(
   'storeSpellInRing',
   'Puts a spell into the Ring of Spell Storing; `fromSlot` spends one of his slots for it.',
   z.object({ itemId: id, spell: id, level: whole.min(1).max(9), fromSlot: z.boolean() }),
-  COMMANDS.storeSpellInRing,
+  rules('storeSpellInRing'),
 );
-register('reloadRing', 'Fills the Ring: with `spells`, or with the default fill.', z.object({ itemId: id.optional(), spells: z.array(ringEntry).optional() }), COMMANDS.reloadRing);
-register('scribeScroll', 'Scribes a 1st-level spell scroll for 25 gp.', z.object({ spell: z.string().min(1) }), COMMANDS.scribeScroll);
+register('reloadRing', 'Fills the Ring: with `spells`, or with the default fill.', z.object({ itemId: id.optional(), spells: z.array(ringEntry).optional() }), rules('reloadRing'));
+register('scribeScroll', 'Scribes a 1st-level spell scroll for 25 gp.', z.object({ spell: z.string().min(1) }), rules('scribeScroll'));
 
 // --- items --------------------------------------------------------------------------------------
 
-register('useItem', 'Uses one of an item: a potion, antitoxin, holy water, a tattoo, a scroll, an arrow.', z.object({ itemId: id }), COMMANDS.useItem);
-register('unuseItem', 'Puts one back (a mis-click, or an arrow recovered).', z.object({ itemId: id }), COMMANDS.unuseItem);
-register('setShieldHeld', 'Shield in the off hand or doffed (carried). Without `held` it toggles.', z.object({ held: z.boolean().optional(), itemId: id.optional() }), COMMANDS.setShieldHeld);
-register('setCoins', 'Sets the total of one coin denomination.', z.object({ denomination, qty: z.number().min(0) }), COMMANDS.setCoins);
-register('addCoins', 'Gains (or with a negative number spends) coins of one denomination.', z.object({ denomination, qty: whole }), COMMANDS.addCoins);
+register('useItem', 'Uses one of an item: a potion, antitoxin, holy water, a tattoo, a scroll, an arrow.', z.object({ itemId: id }), rules('useItem'));
+register('unuseItem', 'Puts one back (a mis-click, or an arrow recovered).', z.object({ itemId: id }), rules('unuseItem'));
+register('setShieldHeld', 'Shield in the off hand or doffed (carried). Without `held` it toggles.', z.object({ held: z.boolean().optional(), itemId: id.optional() }), rules('setShieldHeld'));
+register('setCoins', 'Sets the total of one coin denomination.', z.object({ denomination, qty: z.number().min(0) }), rules('setCoins'));
+register('addCoins', 'Gains (or with a negative number spends) coins of one denomination.', z.object({ denomination, qty: whole }), rules('addCoins'));
 
 // --- conditions, states, switches ---------------------------------------------------------------
 
-register('toggleCondition', 'Takes a condition on or off, with its side effects and refusals.', z.object({ id: conditionId }), COMMANDS.toggleCondition);
-register('toggleSelfState', 'Takes one of his own states on or off (Hidden, Steady Aim, Dodging, Mounted ...).', z.object({ id: selfStateId }), COMMANDS.toggleSelfState);
-register('toggleTargetState', 'Takes a target state on or off (ally within 5 ft, long range ...).', z.object({ id: targetStateId }), COMMANDS.toggleTargetState);
-register('setCover', 'Sets cover: 0, +2 or +5.', z.object({ cover }), COMMANDS.setCover);
-register('setExhaustion', 'Sets the exhaustion level, 0 to 6.', z.object({ level: whole.min(0).max(6) }), COMMANDS.setExhaustion);
-register('setConcentration', 'Sets what he concentrates on, or null for nothing.', z.object({ on: z.string().min(1).nullable() }), COMMANDS.setConcentration);
-register('toggleGuidance', 'Guidance on or off.', none, () => COMMANDS.toggleGuidance());
-register('keepConcentration', 'The concentration save was made: clears the pending save.', none, () => COMMANDS.keepConcentration());
-register('dropConcentration', 'Concentration ends.', none, () => COMMANDS.dropConcentration());
-register('setRollMode', 'Sets the manual roll mode: normal, adv2 (2d20), adv (3d20 where it applies), disadv.', z.object({ mode: rollMode }), COMMANDS.setRollMode);
-register('setMovementMode', 'On foot, on the boots, or on the mount.', z.object({ mode: movementMode }), COMMANDS.setMovementMode);
-register('setBootsMode', "Sets the ruling for the boots' flight; without `mode` it cycles.", z.object({ mode: bootsMode.optional() }), COMMANDS.setBootsMode);
-register('toggleEconomy', 'Marks or clears a turn token: action, bonus, reaction, sneakAttack.', z.object({ slot: z.enum(['action', 'bonus', 'reaction', 'sneakAttack']) }), COMMANDS.toggleEconomy);
-register('toggleEffect', 'Switches a timed effect on or off by hand (Shield, Resist ALL, Absorb, Death Ward, antitoxin).', z.object({ key: timedEffectKey }), COMMANDS.toggleEffect);
-register('setInspiration', 'Inspiration on or off; without `on` it toggles.', onOff, COMMANDS.setInspiration);
-register('setCloakOn', 'The Cloak of Displacement switch; without `on` it toggles.', onOff, COMMANDS.setCloakOn);
-register('setSneakAttackOn', 'Sneak Attack dice on damage rolls; without `on` it toggles.', onOff, COMMANDS.setSneakAttackOn);
-register('setCritNext', 'Treat the next damage roll as a critical hit; without `on` it toggles.', onOff, COMMANDS.setCritNext);
-register('setClockworkArmed', 'Arms the Clockwork Amulet for the next attack roll; without `on` it toggles.', onOff, COMMANDS.setClockworkArmed);
+register('toggleCondition', 'Takes a condition on or off, with its side effects and refusals.', z.object({ id: conditionId }), rules('toggleCondition'));
+register('toggleSelfState', 'Takes one of his own states on or off (Hidden, Steady Aim, Dodging, Mounted ...).', z.object({ id: selfStateId }), rules('toggleSelfState'));
+register('toggleTargetState', 'Takes a target state on or off (ally within 5 ft, long range ...).', z.object({ id: targetStateId }), rules('toggleTargetState'));
+register('setCover', 'Sets cover: 0, +2 or +5.', z.object({ cover }), rules('setCover'));
+register('setExhaustion', 'Sets the exhaustion level, 0 to 6.', z.object({ level: whole.min(0).max(6) }), rules('setExhaustion'));
+register('setConcentration', 'Sets what he concentrates on, or null for nothing.', z.object({ on: z.string().min(1).nullable() }), rules('setConcentration'));
+register('toggleGuidance', 'Guidance on or off.', none, () => rulesCommand('toggleGuidance', undefined));
+register('keepConcentration', 'The concentration save was made: clears the pending save.', none, () => rulesCommand('keepConcentration', undefined));
+register('dropConcentration', 'Concentration ends.', none, () => rulesCommand('dropConcentration', undefined));
+register('setRollMode', 'Sets the manual roll mode: normal, adv2 (2d20), adv (3d20 where it applies), disadv.', z.object({ mode: rollMode }), rules('setRollMode'));
+register('setMovementMode', 'On foot, on the boots, or on the mount.', z.object({ mode: movementMode }), rules('setMovementMode'));
+register('setBootsMode', "Sets the ruling for the boots' flight; without `mode` it cycles.", z.object({ mode: bootsMode.optional() }), rules('setBootsMode'));
+register('toggleEconomy', 'Marks or clears a turn token: action, bonus, reaction, sneakAttack.', z.object({ slot: z.enum(['action', 'bonus', 'reaction', 'sneakAttack']) }), rules('toggleEconomy'));
+register('toggleEffect', 'Switches a timed effect on or off by hand (Shield, Resist ALL, Absorb, Death Ward, antitoxin).', z.object({ key: timedEffectKey }), rules('toggleEffect'));
+register('setInspiration', 'Inspiration on or off; without `on` it toggles.', onOff, rules('setInspiration'));
+register('setCloakOn', 'The Cloak of Displacement switch; without `on` it toggles.', onOff, rules('setCloakOn'));
+register('setSneakAttackOn', 'Sneak Attack dice on damage rolls; without `on` it toggles.', onOff, rules('setSneakAttackOn'));
+register(
+  'setSneakAttackMode',
+  "Sneak Attack control: 'auto' when the rules allow, 'apply' on the next damage roll whatever the rules say (with a rule warning), 'hold' for later.",
+  z.object({ mode: z.enum(['auto', 'apply', 'hold']) }),
+  rules('setSneakAttackMode'),
+);
+register('setCritNext', 'Treat the next damage roll as a critical hit; without `on` it toggles.', onOff, rules('setCritNext'));
+register('setClockworkArmed', 'Arms the Clockwork Amulet for the next attack roll; without `on` it toggles.', onOff, rules('setClockworkArmed'));
 
 // --- turn and rests -----------------------------------------------------------------------------
 
-register('newTurn', 'Start of his turn: tokens reset, one-turn effects end, the Cloak comes back on unless suppressed.', none, () => COMMANDS.newTurn());
-register('shortRest', 'Short Rest.', none, () => COMMANDS.shortRest());
+register('newTurn', 'Start of his turn: tokens reset, one-turn effects end, the Cloak comes back on unless suppressed.', none, () => rulesCommand('newTurn', undefined));
+register('shortRest', 'Short Rest.', none, () => rulesCommand('shortRest', undefined));
+register('rechargeAt', 'Dawn or dusk: refills the pools that recharge then.', z.object({ when: z.enum(['dawn', 'dusk']) }), rules('rechargeAt'));
 register(
   'longRest',
   'Long Rest (4-hour trance). `storeUnusedSlots` names the spells the unused slots go into the Ring as; without it the default top-up happens.',
   z.object({ storeUnusedSlots: z.array(ringEntry).optional() }).nullish(),
-  (args) => COMMANDS.longRest(args ?? {}),
+  (args) => rulesCommand('longRest', args ?? {}),
 );
 
 // --- the character ------------------------------------------------------------------------------
 
-register('applyLevel', 'Applies a level of the plan (up or down).', z.object({ level: whole.min(1).max(20) }), COMMANDS.applyLevel);
-register('setAbilityScore', 'Sets an ability score, 1 to 30. CON moves max HP.', z.object({ ability: abilityKey, score: whole.min(1).max(30) }), COMMANDS.setAbilityScore);
-register('setFightingStyle', 'Chooses the fighting style.', z.object({ style: z.enum(['blind-fighting', 'defense']) }), COMMANDS.setFightingStyle);
-register('setSneakDice', 'Sets the Sneak Attack dice by hand; null goes back to the plan.', z.object({ dice: whole.min(1).nullable() }), COMMANDS.setSneakDice);
-register('setSkillRank', 'Sets a skill to 0 (none), 1 (proficient) or 2 (Expertise); without `rank` it cycles.', z.object({ skill: skillKey, rank: profRank.optional() }), COMMANDS.setSkillRank);
-register('setToolRank', "Sets a tool's proficiency; without `rank` it cycles.", z.object({ toolId: id, rank: profRank.optional() }), COMMANDS.setToolRank);
-register('setSaveProficiency', 'Sets a saving throw proficiency; without `proficient` it toggles.', z.object({ ability: abilityKey, proficient: z.boolean().optional() }), COMMANDS.setSaveProficiency);
-register('setTranceTools', 'Sets the two floating proficiencies of the trance.', z.object({ tools: z.tuple([z.string(), z.string()]) }), COMMANDS.setTranceTools);
-register('setBodyWeight', 'Sets body weight without gear, in lb.', z.object({ lb: z.number().min(20).max(999) }), COMMANDS.setBodyWeight);
-register('setMountHp', "Sets the mount's hit points; without `hp`, back to its maximum.", z.object({ hp: z.number().min(0).optional() }), COMMANDS.setMountHp);
+register('applyLevel', 'Applies a level of the plan (up or down).', z.object({ level: whole.min(1).max(20) }), rules('applyLevel'));
+register('setAbilityScore', 'Sets an ability score, 1 to 30 (above 20 with a rule warning). CON moves max HP.', z.object({ ability: abilityKey, score: whole.min(1).max(30) }), rules('setAbilityScore'));
+register('setFightingStyle', 'Chooses the fighting style.', z.object({ style: z.enum(['blind-fighting', 'defense']) }), rules('setFightingStyle'));
+register('setSneakDice', 'Sets the Sneak Attack dice by hand; null goes back to the plan.', z.object({ dice: whole.min(1).nullable() }), rules('setSneakDice'));
+register('setSkillRank', 'Sets a skill to 0 (none), 1 (proficient) or 2 (Expertise); without `rank` it cycles.', z.object({ skill: skillKey, rank: profRank.optional() }), rules('setSkillRank'));
+register('setToolRank', "Sets a tool's proficiency; without `rank` it cycles.", z.object({ toolId: id, rank: profRank.optional() }), rules('setToolRank'));
+register('setSaveProficiency', 'Sets a saving throw proficiency; without `proficient` it toggles.', z.object({ ability: abilityKey, proficient: z.boolean().optional() }), rules('setSaveProficiency'));
+register('setTranceTools', 'Sets the two floating proficiencies of the trance.', z.object({ tools: z.tuple([z.string(), z.string()]) }), rules('setTranceTools'));
+register('setBodyWeight', 'Sets body weight without gear, in lb.', z.object({ lb: z.number().min(20).max(999) }), rules('setBodyWeight'));
+register('setMountHp', "Sets the mount's hit points; without `hp`, back to its maximum.", z.object({ hp: z.number().min(0).optional() }), rules('setMountHp'));
 
 // --- named actions, reactions, finished rolls ---------------------------------------------------
 
-register('ravenQueenStep', 'Blessing of the Raven Queen: bonus action, 30 ft teleport, resistance to all damage until his next turn.', none, () => COMMANDS.ravenQueenStep());
-register('uncannyDodge', 'Uncanny Dodge: uses the reaction.', none, () => COMMANDS.uncannyDodge());
-register('reactionAttack', 'Uses an attack row as a reaction (War Caster, Riposte / Brace); Riposte spends a superiority die.', z.object({ attackId: id }), COMMANDS.reactionAttack);
+register('ravenQueenStep', 'Blessing of the Raven Queen: bonus action, 30 ft teleport, resistance to all damage until his next turn.', none, () => rulesCommand('ravenQueenStep', undefined));
+register('uncannyDodge', 'Uncanny Dodge: uses the reaction.', none, () => rulesCommand('uncannyDodge', undefined));
+register('reactionAttack', 'Uses an attack row as a reaction (War Caster, Riposte / Brace); Riposte spends a superiority die.', z.object({ attackId: id }), rules('reactionAttack'));
 register(
   'commitRoll',
   'Records a finished roll and applies what it used up (`roll.changes`, `damage.changes`).',
   z.object({ roll: rollResult.optional(), damage: damageResult.optional() }),
-  (args) => COMMANDS.commitRoll(args as { roll?: RollResult; damage?: DamageResult }),
+  (args) => rulesCommand('commitRoll', args as { roll?: RollResult; damage?: DamageResult }),
 );
+
+register(
+  'recordRoll',
+  'Records a roll that changes nothing on the character (loose dice, a follow-up, the mount) in the log.',
+  z.object({ roll: z.object({ title: z.string().min(1), total: z.number(), detail: z.string(), tag: z.string() }) }),
+  rules('recordRoll'),
+);
+
+register(
+  'setRollBar',
+  'The roll mode bar: dis, normal, adv, clockwork (the d20 counts as 10 on the next attack roll) or inspiration (spend it on the next roll).',
+  z.object({ option: z.enum(['dis', 'normal', 'adv', 'clockwork', 'inspiration']) }),
+  rules('setRollBar'),
+);
+register(
+  'useFeature',
+  "Uses a feature that throws no dice, by its behaviour: Steady Aim, Cunning Action (option 'Dash', 'Disengage' or 'Hide'). Marks the bonus action.",
+  z.object({ featureId: id, option: z.string().optional() }),
+  rules('useFeature'),
+);
+
+// --- hand edits, rulings, campaign, the whole sheet ------------------------------------------------
+
+const identityShape = characterSchema.shape.identity;
+const identityPatch = identityShape
+  .omit({ details: true, roleplay: true })
+  .partial()
+  .extend({ details: identityShape.shape.details.partial().optional(), roleplay: identityShape.shape.roleplay.partial().optional() });
+const proficiencyList = z.enum(['languages', 'armor', 'weapons']);
+const recharge = resourceSchema.shape.recharge;
+const campaignField = z.enum(Object.keys(CAMPAIGN_FIELDS) as [keyof typeof CAMPAIGN_FIELDS, ...(keyof typeof CAMPAIGN_FIELDS)[]]);
+const rulingId = z.enum(RULING_IDS as [(typeof RULING_IDS)[number], ...(typeof RULING_IDS)[number][]]);
+
+register(
+  'setHouseRule',
+  'A house rule on or off: maxHpPerLevel (maximum hit die at every level). Max HP follows when it was the old rule\'s figure.',
+  z.object({ id: z.literal('maxHpPerLevel'), on: z.boolean() }),
+  rules('setHouseRule'),
+);
+register('resetMaxHp', 'Max HP back to what the active rule gives (clears a hand-set max HP).', none, () => rulesCommand('resetMaxHp', undefined));
+register(
+  'setRuling',
+  'Sets one table ruling: true = the old sheet\'s behaviour (the default), false = the books. Stored with the character; see listRulings().',
+  z.object({ id: rulingId, value: z.boolean() }),
+  rules('setRuling'),
+);
+register('resetRulings', 'Every table ruling back to the default.', none, () => rulesCommand('resetRulings', undefined));
+register(
+  'setSpeed',
+  "Speed corrections: `walk` replaces the features' base walking speed (null = from the features), `bonus` adds feet, `text` is shown instead of the computed speed ('' = computed).",
+  z.object({ walk: z.number().min(0).nullable().optional(), bonus: whole.optional(), text: z.string().optional() }),
+  rules('setSpeed'),
+);
+register('setAcModifier', 'Sets the manual AC correction (added to AC).', z.object({ value: whole }), rules('setAcModifier'));
+register('addTool', 'Adds a tool proficiency (rank 1 by default; 2 = Expertise).', z.object({ name: z.string().min(1), rank: profRank.optional() }), rules('addTool'));
+register('removeTool', 'Removes a tool from the proficiency list.', z.object({ toolId: id }), rules('removeTool'));
+register('renameTool', 'Renames a tool on the proficiency list.', z.object({ toolId: id, name: z.string().min(1) }), rules('renameTool'));
+register('addProficiency', 'Adds a language, armor or weapon proficiency.', z.object({ list: proficiencyList, value: z.string().min(1) }), rules('addProficiency'));
+register('removeProficiency', 'Removes a language, armor or weapon proficiency.', z.object({ list: proficiencyList, value: z.string().min(1) }), rules('removeProficiency'));
+register('setProficiencyList', 'Replaces the whole list of languages, armor or weapon proficiencies.', z.object({ list: proficiencyList, values: z.array(z.string()) }), rules('setProficiencyList'));
+register(
+  'updateIdentity',
+  'Changes header texts (name, player, alignment, race, background, class label ...), the details box (age, height, eyes, skin, hair, bodyWeightLb) and the roleplay boxes. Only the fields given change.',
+  z.object({ patch: identityPatch }),
+  rules('updateIdentity'),
+);
+register(
+  'setItemCharges',
+  "Gives an item charges (a pool the item owns), changes them, or with max null removes them.",
+  z.object({ itemId: id, max: z.number().min(0).nullable(), cur: z.number().min(0).optional(), recharge: recharge.optional() }),
+  rules('setItemCharges'),
+);
+register('setRodSegment', 'Sets a campaign tracker segment: 0 unfound, 1 located, 2 secured; without `state` it cycles.', z.object({ index: whole.min(0).max(6), state: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional() }), rules('setRodSegment'));
+register('setCampaignText', 'Sets a campaign text: acqRole, acqHq, ledger, sessionNotes or combatNotes.', z.object({ field: campaignField, text: z.string() }), rules('setCampaignText'));
+register('setDmRulings', 'Replaces the list of DM rulings to check, one per entry.', z.object({ rulings: z.array(z.string()) }), rules('setDmRulings'));
+register(
+  'importCharacter',
+  "Replaces the character with an imported one (JSON text or object; this app's export or the old sheet's save). A bad file changes nothing and the refusal says why. Undoable.",
+  z.object({ data: z.unknown() }),
+  rules('importCharacter'),
+);
+register('resetCharacter', 'Resets the character to the defaults. Undoable.', none, () => rulesCommand('resetCharacter', undefined));
 
 // --- public API ---------------------------------------------------------------------------------
 

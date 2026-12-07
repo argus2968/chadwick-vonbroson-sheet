@@ -28,16 +28,23 @@ export interface TipEntry extends TermEntry {
 }
 export type TermSource = (key: string) => TipEntry | undefined;
 
-let base: Record<string, TipEntry> = {};
+/** The rule entries: a record, or a function that returns the current one (live numbers). */
+let base: () => Record<string, TipEntry> = () => ({});
 let listed: readonly string[] | null = null;
 let dynamic: TermSource = () => undefined;
 
-export function configureTerms(next: { base?: Record<string, TipEntry>; listed?: readonly string[]; dynamic?: TermSource }): void {
-  if (next.base) base = next.base;
+export function configureTerms(next: { base?: Record<string, TipEntry> | (() => Record<string, TipEntry>); listed?: readonly string[]; dynamic?: TermSource }): void {
+  if (next.base) {
+    const b = next.base;
+    base = typeof b === 'function' ? b : () => b;
+  }
   if (next.listed) listed = next.listed;
   if (next.dynamic) dynamic = next.dynamic;
 }
-export const lookupTerm: TermSource = (key) => dynamic(key) ?? base[key];
-export const baseTerms = (): Record<string, TipEntry> => base;
+export const lookupTerm: TermSource = (key) => dynamic(key) ?? base()[key];
+export const baseTerms = (): Record<string, TipEntry> => base();
 /** The entries search lists under Rules. */
-export const listedTerms = (): [string, TipEntry][] => (listed ?? Object.keys(base)).flatMap((k) => (base[k] ? [[k, base[k]] as [string, TipEntry]] : []));
+export const listedTerms = (): [string, TipEntry][] => {
+  const b = base();
+  return (listed ?? Object.keys(b)).flatMap((k) => (b[k] ? [[k, b[k]] as [string, TipEntry]] : []));
+};

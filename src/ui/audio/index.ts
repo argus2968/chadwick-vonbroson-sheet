@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { isSoundOn, playCue, setSoundOn, subscribeSound, type Cue } from './synth';
 
-export { CUES, isSoundOn, playCue, setSoundOn, type Cue } from './synth';
+export { CUES, isSoundOn, playCue, setMasterCutoff, setSoundOn, type Cue } from './synth';
+export { connectAudio, cuesFor, cutoffFor } from './bridge';
 
 /**
  * One global sound switch (off by default, remembered in localStorage) and the cue player.

@@ -7,7 +7,7 @@
  * (legacy/index.html 1569-1853 and 2555-2687) as recorded in tests/oracle/fixtures.json.
  * `LegacyDerivedView` below names every old field the port must reproduce.
  */
-import type { Command } from '../store/commands';
+import type { Command, RuleWarning } from '../store/commands';
 import type {
   AbilityKey,
   ActionCost,
@@ -497,6 +497,8 @@ export interface DamagePlan {
   /** How many leading terms come before the flat modifier in the breakdown (the weapon's own dice). */
   flatAfter: number;
   changes: DamageChanges;
+  /** Rules this roll bends (Sneak Attack applied by hand). Absent = none. */
+  warnings?: RuleWarning[];
 }
 
 export type FollowUpKey = 'booming-blade-move' | 'green-flame-splash';
@@ -511,6 +513,8 @@ export interface DamageChanges {
   critNext: boolean;
   /** A save-based cantrip is the action itself. */
   marks: 'action' | null;
+  /** Sneak Attack was set to apply on this roll by hand: the setting is used up. Absent = false. */
+  sneakAttackForce?: boolean;
 }
 
 export interface DamageResult {

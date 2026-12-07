@@ -2,7 +2,7 @@
  * The stage: what he does in a fight, at scale. Attacks are large panels standing on the blade
  * (the vermilion stem under the sun that carries every to-hit number); the fight states are a
  * rail of signal switches; bonus actions are pressable tiles; the pools are punch rows.
- * Every box here has a fixed size: states and previews change ink, never layout.
+ * States and previews change ink, never layout; content (more attacks, pools, tiles) grows the zone.
  */
 import { useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -15,7 +15,9 @@ import { Btn, DamageLine, Key, LetteredPips, Pips, averageOf, poolWords, rangeOf
 import { Term, useTip } from '../primitives/Tooltip';
 import { sfx } from '../seams/sound';
 import { fx } from '../seams/fx';
-import { signed } from '../session/dice';
+import { signed } from '../view/format';
+import { TerritoryMark } from '../theme/TerritoryMark';
+import { attackTags, bonusTags, territoryOf, territoryOfPool, territoryRank } from '../theme/territory';
 
 const TABS: { id: CentreTab; name: string; hotkey: string }[] = [
   { id: 'combat', name: 'Combat', hotkey: '1' },
@@ -40,7 +42,7 @@ function HitPlate({ attack }: { attack: AttackView }) {
   const o = outlook(spec);
   const would = preview.outlook(spec);
   return (
-    <button type="button" className="hit plate" data-mode={o.mode} data-roll={spec.id} aria-label={`Roll to hit with ${attack.name}, ${signed(spec.bonus)}, ${poolWords(o)}`} onClick={(e) => roll(spec, e)} {...tip(`roll:${spec.id}`)}>
+    <button type="button" className="hit plate" data-mode={o.mode} data-roll={spec.id} aria-label={`Roll to hit with ${attackLabel(attack)}, ${signed(spec.bonus)}, ${poolWords(o)}`} onClick={(e) => roll(spec, e)} {...tip(`roll:${spec.id}`)}>
       <span className="hit__n">{signed(spec.bonus)}</span>
       <span className="hit__pool">
         <PoolMark pool={o.pool} mode={o.mode} size={15} />
@@ -56,6 +58,9 @@ function HitPlate({ attack }: { attack: AttackView }) {
   );
 }
 
+/** The attack's name for labels, with its mode ("Silvered Dagger, Thrown") when one weapon has a row per mode. */
+const attackLabel = (a: AttackView): string => (a.modeLabel ? `${a.name}, ${a.modeLabel}` : a.name);
+
 /** One attack: the to-hit plate on the blade, its marks, what it is and why, and the damage button. */
 function AttackPanel({ attack }: { attack: AttackView }) {
   const { act, live, outlook, sneak, preview } = usePlay();
@@ -69,7 +74,7 @@ function AttackPanel({ attack }: { attack: AttackView }) {
   // after this attack's roll to hit, Enter rolls this damage
   const next = live.lastRoll?.kind === 'd20' && live.lastRoll.spec.attack?.id === attack.id;
   return (
-    <li className="atk" data-mode={o?.mode ?? 'none'} data-would={would?.mode} data-next={next}>
+    <li className="atk" data-territory={territoryOf(attackTags(attack), 'offence')} data-mode={o?.mode ?? 'none'} data-would={would?.mode} data-next={next}>
       <HitPlate attack={attack} />
       <div className="atk__tile" aria-hidden="true">
         <Mark group="damage" id={types[0]} size={64} tone="spot" className="atk__m1" />
@@ -113,8 +118,6 @@ function AttackPanel({ attack }: { attack: AttackView }) {
               {sa.reason}
             </span>
           )}
-          {would && <span className="atk__would">If set: {poolWords(would)}</span>}
-          {saWould && <span className="atk__would">If set: {saWould.reason}</span>}
         </p>
         <p className="atk__l3">
           {attack.save && <span>{attack.save.effect}</span>}
@@ -127,9 +130,16 @@ function AttackPanel({ attack }: { attack: AttackView }) {
             <span key={n}>{n}</span>
           ))}
         </p>
+        {/* what pointing at a switch would change: laid over the row's corner, so a preview never moves a box */}
+        {(would || saWould) && (
+          <p className="atk__woulds">
+            {would && <span className="atk__would">If set: {poolWords(would)}</span>}
+            {saWould && <span className="atk__would">If set: {saWould.reason}</span>}
+          </p>
+        )}
       </div>
       <div className="atk__dmg">
-        <button type="button" className="dmgbtn plate" onClick={() => act.rollDamage(attack.id)} aria-label={`Roll damage for ${attack.name}, average ${avg.toFixed(1)}`} {...tip(`card:attack-damage-${attack.id}`)}>
+        <button type="button" className="dmgbtn plate" onClick={() => act.rollDamage(attack.id)} aria-label={`Roll damage for ${attackLabel(attack)}, average ${avg.toFixed(1)}`} {...tip(`card:attack-damage-${attack.id}`)}>
           <DamageLine spec={attack.damage} sneak={attack.sneak && sa ? { dice: attack.sneak.dice, applies: sa.applies } : undefined} />
           <span className="dmgbtn__foot">
             <b>Damage</b>
@@ -236,13 +246,13 @@ function Explore() {
         </section>
         <section>
           <h4 className="lab">Cantrip</h4>
-          <div className="cast" data-on={on}>
+          <div className="cast" data-territory="arcane" data-on={on}>
             <Mark group="school" id="divination" size={22} />
             <p>
               <b>{ex.guidance.name}</b>
               {ex.guidance.effect}
             </p>
-            <Btn tone="cobalt" size="sm" aria-pressed={on} onClick={() => act.setConcentration(on ? null : ex.guidance.id)}>
+            <Btn tone="arcane" size="sm" aria-pressed={on} onClick={() => act.setConcentration(on ? null : ex.guidance.id)}>
               {on ? 'Concentrating' : 'Cast'}
             </Btn>
           </div>
@@ -453,13 +463,15 @@ function BonusTiles() {
         const pool = b.poolId ? view.pools.find((p) => p.id === b.poolId) : undefined;
         const left = pool ? (live.pools[pool.id] ?? 0) : null;
         const heal = b.heal ? rangeOf(b.heal) : null;
+        // what the action does decides its ink; its cost (a bonus action) is the mark on its sigil
+        const territory = territoryOf(bonusTags(b));
         const use = () => {
           sfx('click');
           act.setPreview(null);
           act.useBonusAction(b.id);
         };
         return (
-          <li key={b.id} className="tile" data-spent={left === 0} data-used={live.economy.bonus} data-options={!!b.options}>
+          <li key={b.id} className="tile" data-territory={territory ?? undefined} data-spent={left === 0} data-used={live.economy.bonus} data-options={!!b.options}>
             {!b.options && (
               <button
                 type="button"
@@ -471,6 +483,7 @@ function BonusTiles() {
                 onPointerLeave={() => heal && act.setPreview(null)}
               />
             )}
+            <TerritoryMark territory={territory} size={15} className="tile__tmark" />
             <div className="tile__head">
               <Mark group="action" id="bonus" size={15} />
               <h4>{b.term ? <Term k={b.term} quiet>{b.name}</Term> : b.name}</h4>
@@ -479,14 +492,14 @@ function BonusTiles() {
             <div className="tile__act">
               {b.options ? (
                 b.options.map((o) => (
-                  <Btn key={o} tone="ochre" size="sm" onClick={() => act.useBonusAction(b.id, o)}>
+                  <Btn key={o} tone="tempo" size="sm" onClick={() => act.useBonusAction(b.id, o)}>
                     {o}
                   </Btn>
                 ))
               ) : (
                 <span className="tile__go">{left === 0 ? 'Spent' : b.heal ? 'Press to roll' : 'Press to use'}</span>
               )}
-              {pool && left !== null && <Pips name={pool.name} max={pool.max} value={left} onChange={(v) => act.setPool(pool.id, v)} />}
+              {pool && left !== null && <Pips name={pool.name} max={pool.max} value={left} territory={territory} onChange={(v) => act.setPool(pool.id, v)} />}
             </div>
           </li>
         );
@@ -500,26 +513,32 @@ const RECHARGE: Record<string, string> = { 'short rest': 'Short rest', 'long res
 /** Every pool of uses as a punch row, and hit dice as tear-off stubs. */
 function Pools() {
   const { view, live, act, preview } = usePlay();
-  const spellPools = new Set(view.reactions.flatMap((r) => r.sources ?? []).map((s) => s.poolId));
+  // a stable sort: pools keep the character's order inside each territory
+  const pools = view.pools.map((p) => ({ p, territory: territoryOfPool(p, view) })).sort((a, b) => territoryRank(a.territory) - territoryRank(b.territory));
   return (
     <section className="pools" aria-label="Resources">
-      {view.pools.map((p) => {
-        const tone = spellPools.has(p.id) ? 'cobalt' : 'ink';
+      {pools.map(({ p, territory }, i) => {
         const pv = preview.spend?.poolId === p.id ? preview.spend.index : null;
         return (
-          <div key={p.id} className="pool" data-tone={tone}>
-            <div className="pool__name">{p.term ? <Term k={p.term} quiet>{p.name}</Term> : p.name}</div>
+          <div key={p.id} className="pool" data-territory={territory ?? undefined} data-first={territory !== pools[i - 1]?.territory || undefined}>
+            <div className="pool__name">
+              <TerritoryMark territory={territory} size={10} />
+              {p.term ? <Term k={p.term} quiet>{p.name}</Term> : p.name}
+            </div>
             {p.pips ? (
-              <LetteredPips name={p.name} pips={p.pips} stored={live.ringStored} tone={tone} preview={pv} onToggle={act.setRingStored} />
+              <LetteredPips name={p.name} pips={p.pips} stored={live.ringStored} territory={territory} preview={pv} onToggle={act.setRingStored} />
             ) : (
-              <Pips name={p.name} max={p.max} value={live.pools[p.id] ?? 0} tone={tone} preview={pv} onChange={(v) => act.setPool(p.id, v)} />
+              <Pips name={p.name} max={p.max} value={live.pools[p.id] ?? 0} territory={territory} preview={pv} onChange={(v) => act.setPool(p.id, v)} />
             )}
             <div className="pool__re">{RECHARGE[p.recharge]}</div>
           </div>
         );
       })}
-      <div className="pool pool--hd">
-        <div className="pool__name">Hit dice</div>
+      <div className="pool pool--hd" data-territory="heal" data-first="true">
+        <div className="pool__name">
+          <TerritoryMark territory="heal" size={10} />
+          Hit dice
+        </div>
         <div className="stubs">
           {view.hitDice.map((h) => {
             const left = live.hitDice[h.die] ?? 0;
@@ -573,58 +592,72 @@ function Foot() {
   );
 }
 
+/** The scene tabs: they stand at the end of the outcome strip, where the stage begins. */
+export function SceneTabs() {
+  const { live, act } = usePlay();
+  return (
+    <div className="tabs" role="tablist" aria-label="Scene">
+      {TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={live.tab === t.id}
+          className="tab"
+          onClick={() => {
+            sfx('click');
+            act.setTab(t.id);
+          }}
+        >
+          <Key>{t.hotkey}</Key>
+          {t.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The stage zone, top to bottom: the blade with the attacks (or the Explore / Social page), the
+ * rail of fight states, bonus actions, pools, and the line for the DM. Every list grows with its
+ * content. The first child of `.combat` may be a bar of roll controls (`.combat__bar`): the grid
+ * gives it a full-width row between the "To hit" neck and the first attack.
+ */
 export function Stage() {
-  const { view, live, act, outlook } = usePlay();
+  const { view, live, outlook } = usePlay();
   const firstHit = view.attacks.find((a) => a.toHit)?.toHit;
   const o = firstHit ? outlook(firstHit) : null;
   return (
     <main className="stage" aria-label="Stage">
-      <i className="stage__night" aria-hidden="true" />
       <i className="stage__alarm" aria-hidden="true" />
-      <div className="tabs" role="tablist" aria-label="Scene">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={live.tab === t.id}
-            className="tab"
-            onClick={() => {
-              sfx('click');
-              act.setTab(t.id);
-            }}
-          >
-            <Key>{t.hotkey}</Key>
-            {t.name}
-          </button>
-        ))}
-      </div>
-      <div className="neck" data-mode={o?.mode ?? 'normal'}>
-        <span className="cap">To hit</span>
-        {o && (
-          <span className="neck__pool">
-            <PoolMark pool={o.pool} mode={o.mode} size={18} />
-            {o.mode === 'adv' ? 'Advantage' : o.mode === 'dis' ? 'Disadvantage' : 'Straight roll'}
-          </span>
-        )}
-      </div>
-      <i className="blade" aria-hidden="true" />
-      <div className="swap">
-        <AnimatePresence initial={false}>
-          <motion.div key={live.tab} className="swap__page" role="tabpanel" initial={{ clipPath: 'inset(0 100% 0 0)' }} animate={{ clipPath: 'inset(0 0% 0 0)' }} exit={{ clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.09 } }} transition={{ duration: 0.14, ease: [0.2, 0.8, 0.2, 1] }}>
-            {live.tab === 'combat' && (
-              <ul className="atks">
-                {view.attacks
-                  .filter((a) => a.cost === 'action')
-                  .map((a) => (
-                    <AttackPanel key={a.id} attack={a} />
-                  ))}
-              </ul>
-            )}
-            {live.tab === 'explore' && <Explore />}
-            {live.tab === 'social' && <Social />}
-          </motion.div>
-        </AnimatePresence>
+      <div className="combat">
+        <i className="blade" aria-hidden="true" />
+        <div className="neck" data-mode={o?.mode ?? 'normal'}>
+          <span className="cap">To hit</span>
+          {o && (
+            <span className="neck__pool">
+              <PoolMark pool={o.pool} mode={o.mode} size={18} />
+              {o.mode === 'adv' ? 'Advantage' : o.mode === 'dis' ? 'Disadvantage' : 'Straight roll'}
+            </span>
+          )}
+        </div>
+        <div className="swap">
+          <AnimatePresence initial={false}>
+            <motion.div key={live.tab} className="swap__page" role="tabpanel" initial={{ clipPath: 'inset(0 100% 0 0)' }} animate={{ clipPath: 'inset(0 0% 0 0)' }} exit={{ clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.09 } }} transition={{ duration: 0.14, ease: [0.2, 0.8, 0.2, 1] }}>
+              {live.tab === 'combat' && (
+                <ul className="atks">
+                  {view.attacks
+                    .filter((a) => a.cost === 'action')
+                    .map((a) => (
+                      <AttackPanel key={a.id} attack={a} />
+                    ))}
+                </ul>
+              )}
+              {live.tab === 'explore' && <Explore />}
+              {live.tab === 'social' && <Social />}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
       <Rail />
       <BonusTiles />

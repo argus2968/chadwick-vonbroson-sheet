@@ -3,9 +3,10 @@ import { MotionConfig } from 'motion/react';
 import { MarkSheet } from './ui/play/MarkSheet';
 import { PANELS } from './ui/play/panels';
 import { Sheet } from './ui/play/Sheet';
+import { isStress, withStress } from './ui/play/stress';
 import { TipProvider } from './ui/primitives/Tooltip';
 import { Search } from './ui/search/Search';
-import { useSessionController } from './ui/session/session';
+import { usePlayController } from './ui/view/adapter';
 import { makeDynamicTerms } from './ui/tooltips/dynamic';
 import { RULE_KEYS, rulesTerms } from './ui/tooltips/rules';
 import { configureTerms } from './ui/tooltips/source';
@@ -14,6 +15,8 @@ import type { PlayController } from './ui/view/controller';
 import { usePrefs } from './ui/prefs';
 import { FxLayer } from './ui/seams/fx';
 import { setSound } from './ui/seams/sound';
+import { ClassicPrintPortal } from './ui/classic/PrintPortal';
+import { connectAudio } from './ui/audio/bridge';
 
 const focusKey = (key: string): boolean => {
   const el = document.querySelector<HTMLInputElement>(`[data-hotkey="${key}"]`);
@@ -26,7 +29,7 @@ const focusKey = (key: string): boolean => {
 /**
  * Keys. Every one is printed beside its control.
  *   /  or Ctrl+K  search        1 2 3  Combat, Explore, Social     I S F J L C  panels
- *   N  new turn   Z  undo       M  copy for the DM                 K  conditions
+ *   N  new turn   Z  undo (Shift+Z redo)   M  copy for the DM                 K  conditions
  *   H  hit point amount         D  incoming attack roll            V  the outcome's AC / DC field
  *   Enter  roll damage after an attack roll     R  the attack's rider     U G  roll boosts
  *   Esc  put away the top-most thing, one layer per press
@@ -55,9 +58,11 @@ function useHotkeys(c: PlayController) {
         act.setSearchOpen(!live.searchOpen);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && key === 'z' && !typing) {
+      if ((e.ctrlKey || e.metaKey) && !typing && (key === 'z' || key === 'y')) {
         e.preventDefault();
-        act.undo();
+        // Ctrl+Z undo; Ctrl+Shift+Z and Ctrl+Y redo
+        if (key === 'y' || e.shiftKey) act.redo();
+        else act.undo();
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || live.searchOpen) return;
@@ -103,7 +108,7 @@ function useHotkeys(c: PlayController) {
       if (key === ' ') return;
       if (key === '1' || key === '2' || key === '3') return act.setTab(key === '1' ? 'combat' : key === '2' ? 'explore' : 'social');
       if (key === 'n') return act.newTurn();
-      if (key === 'z') return act.undo();
+      if (key === 'z') return e.shiftKey ? act.redo() : act.undo();
       if (key === 'm') return void act.copyLastRoll();
       if (key === 'k') {
         document.querySelector<HTMLElement>('[data-first-condition]')?.focus();
@@ -136,10 +141,13 @@ function useHotkeys(c: PlayController) {
   }, []);
 }
 
-configureTerms({ base: rulesTerms(), listed: RULE_KEYS });
+// a function, so rule cards read the store's current character each time they open
+configureTerms({ base: rulesTerms, listed: RULE_KEYS });
 
 export function App() {
-  const controller = useSessionController();
+  const session = usePlayController();
+  // TEST ONLY: `?stress` on the dev server adds copies of attacks, pools and features (see stress.ts)
+  const controller = import.meta.env.DEV && isStress() ? withStress(session) : session;
   const ref = useRef(controller);
   ref.current = controller;
   const [marks, setMarks] = useState(() => window.location.hash === '#marks');
@@ -148,9 +156,13 @@ export function App() {
   useEffect(() => {
     configureTerms({ dynamic: makeDynamicTerms(() => ref.current) });
     setSound(usePrefs.getState().sound);
+    const stopAudio = connectAudio();
     const onHash = () => setMarks(window.location.hash === '#marks');
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      stopAudio();
+    };
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = controller.live.theme;
@@ -166,6 +178,8 @@ export function App() {
           <Search />
           {/* over the mast and the sun, under the verdict stamp and the rule cards */}
           <FxLayer zIndex={28} />
+          {/* the four classic pages that print (Ctrl+P anywhere), offscreen on screen */}
+          <ClassicPrintPortal />
         </TipProvider>
       </PlayProvider>
     </MotionConfig>

@@ -45,7 +45,7 @@ import {
 } from './derive/registry';
 import { signed } from './dice';
 import { evaluateRollWith, saveAutoFailWith } from './rollmods';
-import { RULINGS } from './rulings';
+import { rulingsOf } from './rulings';
 import type { Rulings } from './rulings';
 import type { Derive, Derived, DerivedResource, DerivedSave, DerivedSkill, DerivedTool, Part, RollVerdict, Total } from './types';
 
@@ -250,7 +250,9 @@ function deriveMovement(f: Facts, load: Derived['load']): Derived['movement'] {
   const speeds = effectsOf(f, 'speed');
 
   const walks = speeds.filter((e) => e.effect.mode === 'walk' && speedWhenHolds(f, e)).map((e) => e.effect.value);
-  const walkBase = walks.length ? Math.max(...walks) : DEFAULT_WALK_SPEED;
+  // A base walk typed in by hand replaces the features' figure; a bonus adds to it (settings.manual).
+  const typedWalk = c.settings.manual.walkSpeed;
+  const walkBase = Math.max(0, (typedWalk ?? (walks.length ? Math.max(...walks) : DEFAULT_WALK_SPEED)) + (c.settings.manual.speedBonus ?? 0));
 
   let flyBase = 0;
   let hover = false;
@@ -599,7 +601,7 @@ function deriveActive(f: Facts): Derived['active'] {
 
 // --- derive -------------------------------------------------------------------------------------
 
-export function derive(character: Character, rulings: Rulings = RULINGS): Derived {
+export function derive(character: Character, rulings: Rulings = rulingsOf(character)): Derived {
   const f = buildFacts(character, rulings);
   const c = f.character;
 

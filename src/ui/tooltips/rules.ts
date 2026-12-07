@@ -1,7 +1,7 @@
 /**
- * The rules text and the modifier breakdowns, read from src/rules for the default character. Built
- * once and used read-only: until the screens run on the real store, numbers inside card text follow
- * the default character, not the live stand-in state.
+ * The rules text and the modifier breakdowns, read from src/rules for the character in the app's
+ * store. Rebuilt when that Character object changes (cached per object), so numbers inside card text
+ * follow live play.
  *
  * The text is the old sheet's own, word for word, with two adaptations for things that would be
  * false on this sheet: a source line that only says how to press the old sheet's controls ("Click
@@ -10,13 +10,11 @@
  * this one.
  */
 import { derive } from '../../engine';
-import { makeDefaultCharacter } from '../../model';
+import type { Character } from '../../model/types';
+import { sheetStore } from '../../store/store';
 import { GLOSSARY_KEYS, breakdownCard, buildAllTerms, cardTotalText } from '../../rules';
 import type { BonusPart } from '../view/types';
 import type { TipEntry } from './source';
-
-const character = makeDefaultCharacter();
-const derived = derive(character);
 
 const ROW_TAG: [string, string][] = [
   ['ab-', 'Ability'],
@@ -72,17 +70,33 @@ const OWN: Record<string, TipEntry> = {
   },
 };
 
-const built = buildAllTerms(character, derived);
-const TERMS: Record<string, TipEntry> = {};
-for (const [key, e] of Object.entries(built)) {
-  const row = ROW_TAG.find(([pre]) => key.startsWith(pre));
-  const tag = /^click\b/i.test(e.tag) ? (row?.[1] ?? '') : e.tag;
-  const note = tidy(e.raw);
-  TERMS[key] = OWN[key] ?? { title: e.title, tag, body: tidy(e.plain), ...(note ? { note } : {}) };
+interface Built {
+  character: Character;
+  derived: ReturnType<typeof derive>;
+  built: ReturnType<typeof buildAllTerms>;
+  terms: Record<string, TipEntry>;
+}
+let cache: Built | null = null;
+
+/** The terms for the store's current Character, rebuilt only when that object changes. */
+function current(): Built {
+  const character = sheetStore().getState().character;
+  if (cache?.character === character) return cache;
+  const derived = derive(character);
+  const built = buildAllTerms(character, derived);
+  const terms: Record<string, TipEntry> = {};
+  for (const [key, e] of Object.entries(built)) {
+    const row = ROW_TAG.find(([pre]) => key.startsWith(pre));
+    const tag = /^click\b/i.test(e.tag) ? (row?.[1] ?? '') : e.tag;
+    const note = tidy(e.raw);
+    terms[key] = OWN[key] ?? { title: e.title, tag, body: tidy(e.plain), ...(note ? { note } : {}) };
+  }
+  cache = { character, derived, built, terms };
+  return cache;
 }
 
 /** Every rule entry: the 80 glossary entries and the rows of the sheet (abilities, saves, skills, attacks, conditions, states). */
-export const rulesTerms = (): Record<string, TipEntry> => TERMS;
+export const rulesTerms = (): Record<string, TipEntry> => current().terms;
 /** The entries worth listing in search: the glossary, without the rows the sheet already lists as rolls and states. */
 export const RULE_KEYS: readonly string[] = GLOSSARY_KEYS;
 
@@ -106,6 +120,7 @@ export interface RulesCard {
 
 /** One number as a sum of what feeds it, with the rules text of the number itself. Ids: see `breakdownIds` in src/rules. */
 export function rulesCard(id: string): RulesCard | undefined {
+  const { character, derived, built, terms: TERMS } = current();
   const card = breakdownCard(id, character, derived);
   if (!card) return undefined;
   const row = card.termKey ? built[card.termKey] : undefined;

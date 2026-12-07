@@ -298,6 +298,13 @@ export type Rarity = 'mundane' | 'common' | 'uncommon' | 'rare' | 'very-rare' | 
  */
 export type WeightSource = 'sheet' | 'phb' | 'split' | 'user' | 'none';
 
+/**
+ * Where a record's content comes from. Absent = as it was built (the books, or the old sheet).
+ * 'homebrew' = written or changed at the table; it is the same record type and the rules treat it
+ * the same way (ARCHITECTURE "Content is data").
+ */
+export type RecordOrigin = 'official' | 'homebrew';
+
 export interface StoredSpell {
   /** Spell id when the spell has a record in `Character.spells`, else a slug of the name. */
   spell: string;
@@ -340,6 +347,9 @@ export interface Item {
   };
   /** Only on coins. */
   coin?: { denomination: 'cp' | 'sp' | 'ep' | 'gp' | 'pp'; gpValue: number };
+  /** A picture of the item the player added (a data: URL). Absent or null = none. */
+  image?: string | null;
+  origin?: RecordOrigin;
   /** Traceability to the old sheet. Never used by rules. */
   legacy?: {
     /** Row id, counter or text field this record came from. */
@@ -380,13 +390,18 @@ export interface Feature {
   /** For features that are a pick among options (Fighting Style). */
   choice?: string;
   effects: Effect[];
+  origin?: RecordOrigin;
   legacy?: { from: string; rowName?: string };
 }
+
+export type SpellSchool = 'abjuration' | 'conjuration' | 'divination' | 'enchantment' | 'evocation' | 'illusion' | 'necromancy' | 'transmutation';
 
 export interface Spell {
   id: string;
   name: string;
   level: number;
+  /** School of magic (a universal 5e tag: marks and effects key on it). Absent = not recorded. */
+  school?: SpellSchool;
   /** true = one of his Sorcerer spells (castable with a slot; cantrips at will). */
   known: boolean;
   /** How he has it: "Sorcerer 1", "Divine Magic (Law)", or null for spells only reachable through an item. */
@@ -401,6 +416,7 @@ export interface Spell {
   ck: string | null;
   brief: string | null;
   detail: string | null;
+  origin?: RecordOrigin;
   legacy?: { from: string; name?: string };
 }
 
@@ -433,9 +449,46 @@ export interface AttackEntry {
   elven: boolean;
   ck: string | null;
   note: string;
-  /** Only for custom rows. `stat` 'SAVE' means a save-based attack using the spell DC. */
-  custom: { stat: AbilityKey | 'SAVE'; bonus: number; damage: string } | null;
+  /** Only for custom rows (see CustomAttack). */
+  custom: CustomAttack | null;
+  origin?: RecordOrigin;
   legacy?: { from: string };
+}
+
+/**
+ * The formula of a row the player wrote. `stat`: the ability whose modifier is added to hit and
+ * damage; 'SAVE' = a save-based attack against the spell save DC; 'none' = no ability, only
+ * `bonus`. `bonus` is added to hit and damage (a magic weapon's +1, or the whole flat bonus).
+ * The optional fields describe the attack for the screen, the receipts and the effects; absent
+ * means not stated.
+ */
+export interface CustomAttack {
+  stat: AbilityKey | 'SAVE' | 'none';
+  bonus: number;
+  /** Damage formula as typed: "1d8+3", "2d6 + 1d4". The ability modifier is added by the engine. */
+  damage: string;
+  /** false = the proficiency bonus is not added to hit. Absent = added (the old sheet's rows). */
+  proficient?: boolean;
+  /** Damage types, in the order of the dice in `damage`; one type covers every die. */
+  damageTypes?: DamageType[];
+  /** Range as text: "5 ft", "80/320 ft". */
+  range?: string;
+  /** Weapon properties in lower case: finesse, light, thrown, two-handed, heavy, ammunition, reach, loading, versatile. */
+  properties?: string[];
+  /** Extra rolls that follow a hit (Booming Blade's move damage, a poison's extra dice). */
+  riders?: AttackRider[];
+  /** For 'SAVE' rows: which saving throw the target makes. */
+  saveAbility?: AbilityKey;
+}
+
+export interface AttackRider {
+  id: string;
+  name: string;
+  /** Dice formula: "2d8", "1d6+2". */
+  dice: string;
+  damageType?: DamageType | null;
+  /** When it applies, in plain words: "if the target moves 5 ft or more". */
+  note?: string;
 }
 
 export type Recharge = 'short' | 'long' | 'dawn' | 'dusk' | 'manual';
@@ -456,6 +509,7 @@ export interface ResourcePool {
   ck: string | null;
   /** Size of the die when the pool is dice (Superiority Dice). */
   die?: number;
+  origin?: RecordOrigin;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -520,12 +574,24 @@ export interface CombatState {
   effects: TimedEffect[];
   /** false after taking damage, until the start of his next turn. */
   cloakOn: boolean;
-  /** Master switch for adding Sneak Attack dice to damage rolls. */
+  /** Master switch for adding Sneak Attack dice to damage rolls. false = hold it for later. */
   sneakAttackOn: boolean;
+  /**
+   * Add Sneak Attack dice to the next damage roll even when the rules would not (the "Apply"
+   * setting of the Sneak Attack control). Used up by that roll; the roll reports a rule warning.
+   * Absent = false.
+   */
+  sneakAttackForce?: boolean;
   /** Treat the next damage roll as a critical hit. */
   critNext: boolean;
   /** Clockwork Amulet armed for the next attack roll. */
   clockworkArmed: boolean;
+  /**
+   * Spend Inspiration on the next attack, check or save. Only read while
+   * Rulings.inspirationAppliesAutomatically is off (with it on, having Inspiration is enough).
+   * Absent = false.
+   */
+  spendInspirationNext?: boolean;
   /**
    * A concentration save that damage has called for and that is not settled yet (the old sheet's
    * alert under the HP box). Absent or null = none pending. Set by the damage command, cleared when
@@ -655,8 +721,29 @@ export interface JournalEntry {
   text: string;
 }
 
+/**
+ * One card of the play guide (the old sheet's "Solo Combat & Intrigue Playbook"). Text may hold
+ * the old sheet's {{key|label}} rules links and HTML emphasis, and live numbers written as
+ * {=expression} or {=expression|format} (src/engine/playbook.ts lists the names).
+ */
+export interface PlaybookCard {
+  id: string;
+  name: string;
+  /** Category id, e.g. 'offense'; labels are in src/model/catalog/playbook.ts. */
+  category: string;
+  badge: string;
+  when: string;
+  steps: string[];
+  payoff: string;
+  /** The rules reference line shown under the card. */
+  raw: string;
+  origin?: RecordOrigin;
+}
+
+export type Theme = 'dark' | 'paper' | 'grimoire';
+
 export interface Settings {
-  theme: 'dark' | 'paper';
+  theme: Theme;
   houseRules: {
     /** Max hit die at every level instead of the PHB fixed average. Charlie's rule; stays on. */
     maxHpPerLevel: boolean;
@@ -666,7 +753,21 @@ export interface Settings {
     acMisc: number;
     /** null = follow the roadmap / Rogue level. */
     sneakDiceOverride: number | null;
+    /** Base walking speed typed in by the player; replaces the speed his features give. Absent or null = from the features. */
+    walkSpeed?: number | null;
+    /** Feet added to the walking speed (a bonus or a penalty). Absent = 0. */
+    speedBonus?: number;
   };
+  /**
+   * The table's rulings: switches of src/engine/rulings.ts this character plays with, by id.
+   * A switch that is absent keeps the app's default (the old sheet's behaviour).
+   */
+  rulings?: Record<string, boolean>;
+  /**
+   * One-time data upgrades already applied to this save (src/model/upgrade.ts), so each runs once:
+   * a record the player deleted afterwards does not come back. Absent = none.
+   */
+  upgrades?: string[];
 }
 
 export type LogKind =
@@ -718,4 +819,6 @@ export interface Character {
   log: LogEntry[];
   /** Text from an old save that could not be turned into records. Never dropped silently. */
   migrationNotes: string[];
+  /** The play guide's cards. Absent = none (older saves gain the defaults once, src/model/upgrade.ts). */
+  playbook?: PlaybookCard[];
 }

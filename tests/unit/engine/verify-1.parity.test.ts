@@ -179,11 +179,149 @@ afterAll(() => {
  */
 const ALLOWED: { why: string; test: (item: string, ctx: { section: string; name: string }) => boolean }[] = [];
 
+/**
+ * Explained differences, one entry per case and section (tests/oracle/README.md, "verify-1:
+ * explained differences", has the same list with the reasons in full). An entry lets through only
+ * the mismatch lines its patterns match, in that section of that case; every entry and every
+ * pattern must be met at least once (the last test of this file), so a fixed difference cannot
+ * leave a stale allowance behind.
+ */
+const WHY = {
+  levelNumber:
+    "Level rules keyed on the level number. The old sheet's settings level field, and its feat and feature rows, did not agree: the level number alone switched Alert, Tough, Evasion, Reliable Talent, Student of War, Elegant Maneuver, the Gift's +1 and Blind Fighting on, whatever rows were deleted, and the field added the level's trackers but not its features. The new model keys rules off the feature records (docs/ARCHITECTURE.md, 'Content is data'); applyLevel adds a level's records.",
+  itemRecords:
+    "Item rules keyed on fixed numbers. With the gear row deleted, the old sheet still added the Rapier's +1, still listed the Ring tracker, the Cloak line and the doffed-shield line. The new model reads them from the item records (docs/ARCHITECTURE.md, 'Content is data').",
+  staleInput:
+    'The old page did not redraw the input after its handler changed the state: it showed the typed value (999, -3) or the value from before (102 after max HP 33 clamped current HP; the skill rows after the attack roll spent Inspiration). The saved state, which the engine is compared with, holds the clamped value.',
+  bodyWeight120:
+    "The old sheet's load-time repair turns a body weight of exactly 120 into 190 (legacy 1451; ported in src/legacy/defaults.ts), so its saved state and its screen disagree until a reload.",
+  guidanceFlag:
+    "An incapacitating condition dropped concentration but left the old sheet's separate Guidance flag on, so its +1d4 kept applying. The model has one concentration field; the migration reads the leftover flag as concentration on Guidance.",
+  ringCounter:
+    "The old Ring was a counter: any spell took 1 level from it. The model stores which spells are in the Ring (docs/ARCHITECTURE.md, 'Single sources of truth'), so a Ring holding no Absorb Elements cannot cast it and the slot is used.",
+  refusedChangesNothing:
+    'The old sheet marked the reaction before refusing a Riposte with no superiority dice left. A refused command changes nothing (docs/ARCHITECTURE.md, Store).',
+  noChangeNoLog: 'Healing 0 changes nothing, and a command that changes nothing logs nothing (docs/ARCHITECTURE.md, Store). The old sheet toasted "Healed +0 HP".',
+  refusalWording:
+    'Refusal wording: the engine words it for any item ("No <item> left!", "No <spell> scrolls left — scribe more (25 gp)!"); the old toasts named a container per item ("flasks") and a button ("-25 gp Scroll") the new screen does not have.',
+} as const;
+
+/** A pattern for mismatch lines about these fields, also when prefixed with "before: " or "after: ". */
+const fields = (...names: string[]): RegExp => new RegExp(`^(?:before: |after: )?(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&')).join('|')}):`);
+const LEVEL_FLAGS = ['maxHpRuleHp', 'phbAvgHp', 'hasAlert', 'hasTough', 'hasEvasion', 'hasReliableTalent', 'hasStudentOfWar', 'hasElegantManeuver', 'initBonus'];
+const BROOM = ['bodyWt', 'effectiveBodyWt', 'rawCarryWt', 'bootsFly', 'fly', 'speedStr', 'broomFly'];
+const BROOM_DOM = ['#inpSpeed', '#broomStatusBadge', '#detWeight', '#inpBodyWt'];
+const RESOURCES = /state\.resources \(ids, in order\)/;
+const STATE_LINE = /^\[STATE\]/;
+const STATE_LINE_TRANSITION = /^\[STATE\] line:/;
+
+interface ExpectedDifference {
+  section: string;
+  name: string;
+  why: keyof typeof WHY;
+  items: RegExp[];
+}
+
+const EXPECTED_DIFFERENCES: ExpectedDifference[] = [
+  // derive
+  { section: 'derive', name: 'x-settings-level-18', why: 'levelNumber', items: [fields(...LEVEL_FLAGS)] },
+  { section: 'derive', name: 'x-settings-level-20', why: 'levelNumber', items: [fields(...LEVEL_FLAGS)] },
+  { section: 'derive', name: 'x-level-17-then-settings-level-6', why: 'levelNumber', items: [fields('hasEvasion', 'hasReliableTalent', 'hasStudentOfWar', 'hasElegantManeuver')] },
+  { section: 'derive', name: 'x-feat-removed-alert-level-14', why: 'levelNumber', items: [fields('hasAlert', 'initBonus')] },
+  { section: 'derive', name: 'x-feat-removed-tough-level-16', why: 'levelNumber', items: [fields('maxHpRuleHp', 'phbAvgHp', 'hasTough')] },
+  { section: 'derive', name: 'x-feat-removed-gift', why: 'levelNumber', items: [fields('gift', 'baseAc', 'totalAc', 'acFormula')] },
+  { section: 'derive', name: 'x-feature-removed-evasion-level-9', why: 'levelNumber', items: [fields('hasEvasion')] },
+  { section: 'derive', name: 'x-raw-broom-body-120', why: 'bodyWeight120', items: [fields(...BROOM)] },
+  // what the old sheet rendered
+  { section: 'dom', name: 'mix-L10-081', why: 'staleInput', items: [fields('#inpCurHp')] },
+  { section: 'dom', name: 'mix-L10-136', why: 'staleInput', items: [fields('#inpCurHp')] },
+  { section: 'dom', name: 'mix-L12-138', why: 'staleInput', items: [fields('#inpCurHp')] },
+  { section: 'dom', name: 'x-settings-level-18', why: 'levelNumber', items: [fields('#btnRollInit', 'tracker keys')] },
+  { section: 'dom', name: 'x-settings-level-20', why: 'levelNumber', items: [fields('#btnRollInit', 'tracker keys')] },
+  { section: 'dom', name: 'x-gear-removed-ring', why: 'itemRecords', items: [fields('#hudSlots', 'tracker keys', 'tracker ring pips', 'tracker ring cur', 'tracker ring max')] },
+  { section: 'dom', name: 'x-gear-removed-rapier', why: 'itemRecords', items: [/^attack atk-(bb|gfb|oa) (hit|damage|row \(note and average\)):/] },
+  { section: 'dom', name: 'x-feat-removed-alert-level-14', why: 'levelNumber', items: [fields('#btnRollInit')] },
+  { section: 'dom', name: 'x-feat-removed-gift', why: 'levelNumber', items: [fields('#svgAcNum', '#armorAcFormula', '#hudAc'), /^save row (STR|DEX|CON|INT|WIS|CHA):/, /^reactions: AC with Shield:/] },
+  { section: 'dom', name: 'x-feature-removed-fighter', why: 'levelNumber', items: [fields('#lblPassSenses')] },
+  { section: 'dom', name: 'x-raw-broom-body-120', why: 'bodyWeight120', items: [fields(...BROOM_DOM)] },
+  // the [STATE] line
+  { section: 'receipts', name: 'x-settings-level-18', why: 'levelNumber', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-settings-level-20', why: 'levelNumber', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-gear-removed-cloak', why: 'itemRecords', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-gear-removed-ring', why: 'itemRecords', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-gear-removed-shield', why: 'itemRecords', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-feat-removed-alert-level-14', why: 'levelNumber', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-feat-removed-gift', why: 'levelNumber', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-feature-removed-fighter', why: 'levelNumber', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-raw-broom-body-120', why: 'bodyWeight120', items: [STATE_LINE] },
+  { section: 'receipts', name: 'x-guidance-chip-then-stunned', why: 'guidanceFlag', items: [STATE_LINE] },
+  { section: 'receipts', name: 'settings-level-18', why: 'levelNumber', items: [STATE_LINE] },
+  { section: 'receipts', name: 'condition-stunned-drops-guidance-concentration', why: 'guidanceFlag', items: [STATE_LINE] },
+  { section: 'receipts', name: 'body-weight-120-strict-broom', why: 'bodyWeight120', items: [STATE_LINE] },
+  { section: 'receipts', name: 'roll-bb-attack-level-18-from-settings', why: 'levelNumber', items: [STATE_LINE] },
+  // migration
+  { section: 'migration', name: 'x-raw-broom-body-120', why: 'bodyWeight120', items: [/^weight text:/] },
+  { section: 'migration', name: 'body-weight-120-strict-broom', why: 'bodyWeight120', items: [/^after: weight text:/] },
+  // derive on the states before and after every transition
+  { section: 'derive on transitions', name: 'current-hp-typed-above-max', why: 'staleInput', items: [fields('#inpCurHp')] },
+  { section: 'derive on transitions', name: 'temp-hp-typed-negative', why: 'staleInput', items: [fields('#inpTempHp')] },
+  { section: 'derive on transitions', name: 'settings-level-18', why: 'levelNumber', items: [fields(...LEVEL_FLAGS, '#btnRollInit')] },
+  { section: 'derive on transitions', name: 'body-weight-120-strict-broom', why: 'bodyWeight120', items: [fields(...BROOM, ...BROOM_DOM)] },
+  { section: 'derive on transitions', name: 'roll-oa-crit-damage-bless-inspiration', why: 'staleInput', items: [/^after: skill row \d+:/] },
+  { section: 'derive on transitions', name: 'roll-bb-attack-level-18-from-settings', why: 'levelNumber', items: [fields(...LEVEL_FLAGS, '#btnRollInit')] },
+  // the clicks behind every recorded state, replayed as commands
+  { section: 'commands (cases)', name: 'x-settings-level-18', why: 'levelNumber', items: [RESOURCES] },
+  { section: 'commands (cases)', name: 'x-settings-level-20', why: 'levelNumber', items: [RESOURCES] },
+  { section: 'commands (cases)', name: 'x-raw-broom-body-120', why: 'bodyWeight120', items: [/^state\.identity\.details\.bodyWeightLb:/] },
+  { section: 'commands (cases)', name: 'x-guidance-chip-then-stunned', why: 'guidanceFlag', items: [/^state\.combat\.concentration:/] },
+  // transitions
+  { section: 'transitions', name: 'heal-0-after-10', why: 'noChangeNoLog', items: [/^toast:/] },
+  { section: 'transitions', name: 'settings-level-18', why: 'levelNumber', items: [RESOURCES] },
+  { section: 'transitions', name: 'scroll-bless-none-left', why: 'refusalWording', items: [/^toast:/] },
+  { section: 'transitions', name: 'scroll-shield-seventh-none-left', why: 'refusalWording', items: [/^toast:/] },
+  { section: 'transitions', name: 'holy-water-seventh-refused', why: 'refusalWording', items: [/^toast:/] },
+  {
+    section: 'transitions',
+    name: 'ring-reload-level-11-empty',
+    why: 'ringCounter',
+    items: [/^setup step [456] .*: state\.items\[ring-of-spell-storing\]\.storage\.stored\.levels:/, /^setup step [456] .*: state\.resources\[sorcerer-slots-1\]\.cur:/],
+  },
+  { section: 'transitions', name: 'reaction-riposte-no-dice-left', why: 'refusedChangesNothing', items: [/^state\.combat\.economy\.reaction:/] },
+  { section: 'transitions', name: 'condition-stunned-drops-guidance-concentration', why: 'guidanceFlag', items: [/^state\.combat\.concentration:/] },
+  { section: 'transitions', name: 'body-weight-120-strict-broom', why: 'bodyWeight120', items: [/^state\.identity\.details\.bodyWeightLb:/] },
+  { section: 'transitions', name: 'roll-skill-guidance-flag-survives-stun', why: 'guidanceFlag', items: [/^setup step 2 .*: state\.combat\.concentration:/] },
+  { section: 'transitions', name: 'roll-bb-attack-level-18-from-settings', why: 'levelNumber', items: [RESOURCES, STATE_LINE_TRANSITION] },
+];
+
+/** How often each entry (and each of its patterns) let a line through. */
+const EXPECTED_SEEN = EXPECTED_DIFFERENCES.map((e) => e.items.map(() => 0));
+
+/**
+ * Transitions whose clicks repeat a transition of the first recording. Allowed because their dice
+ * differ (chosen to reach a natural 20, a natural 1, a discarded 20), which the first recording's
+ * transition with the same clicks did not roll.
+ */
+const REPEATED_CLICKS_NEW_DICE: Record<string, string> = {
+  'roll-death-save-exhaustion-3-discards-a-20': 'roll-death-save-exhaustion-3',
+  'roll-attack-nat-1': 'roll-bb-attack-normal',
+  'roll-attack-disadvantage-both-20': 'roll-bb-attack-disadv',
+};
+
 function sift(section: string, name: string, items: string[]): string[] {
   return items.filter((item) => {
     const hit = ALLOWED.find((a) => a.test(item, { section, name }));
-    if (hit) ALLOWED_SEEN.push({ section, name, why: hit.why, item });
-    return !hit;
+    if (hit) {
+      ALLOWED_SEEN.push({ section, name, why: hit.why, item });
+      return false;
+    }
+    const at = EXPECTED_DIFFERENCES.findIndex((e) => e.section === section && e.name === name && e.items.some((re) => re.test(item)));
+    if (at < 0) return true;
+    const entry = EXPECTED_DIFFERENCES[at]!;
+    entry.items.forEach((re, k) => {
+      if (re.test(item)) EXPECTED_SEEN[at]![k]!++;
+    });
+    ALLOWED_SEEN.push({ section, name, why: WHY[entry.why], item });
+    return false;
   });
 }
 
@@ -845,7 +983,15 @@ describe('verify-1: the recording', () => {
     const first = loadFixtures();
     const seen = new Set([...first.cases.map((c) => show(c.steps)), ...first.transitions.map((t) => show([t.setup, t.action]))]);
     expect(fixtures.cases.filter((c) => c.name !== 'default' && seen.has(show(c.steps))).map((c) => c.name)).toEqual([]);
-    expect(fixtures.transitions.filter((t) => seen.has(show([t.setup, t.action]))).map((t) => t.name)).toEqual([]);
+    // A transition may repeat clicks of the first recording only with other dice (REPEATED_CLICKS_NEW_DICE).
+    const repeats = fixtures.transitions.filter((t) => seen.has(show([t.setup, t.action])));
+    expect(repeats.map((t) => t.name).sort()).toEqual(Object.keys(REPEATED_CLICKS_NEW_DICE).sort());
+    for (const t of repeats) {
+      const twin = first.transitions.find((x) => x.name === REPEATED_CLICKS_NEW_DICE[t.name]);
+      expect(twin, t.name).toBeDefined();
+      expect(show([twin!.setup, twin!.action]), t.name).toBe(show([t.setup, t.action]));
+      expect(show(twin!.randoms), t.name).not.toBe(show(t.randoms));
+    }
   });
 
   it('starts from the same default state as the first recording', () => {
@@ -1167,5 +1313,18 @@ describe('verify-1 rolls: the hit die buttons through rollHitDie', () => {
     items.push(...stateDiff('strict', migrateLegacyState(t.after.state), character, ''));
     check('[STATE] line', t.after.dmState, stateSnapshot(character));
     settle('rolls (hit die)', name, { setup: t.setup, action: t.action }, sift('rolls (hit die)', name, items));
+  });
+});
+
+// --- 4. the explained differences are all still real -------------------------------------------------
+
+describe('verify-1: every explained difference was met', () => {
+  it('has one entry per case and section', () => {
+    const keys = EXPECTED_DIFFERENCES.map((e) => `${e.section} | ${e.name}`);
+    expect(keys.length).toBe(new Set(keys).size);
+  });
+  it('each entry and each of its patterns let at least one line through (none is stale)', () => {
+    const stale = EXPECTED_DIFFERENCES.flatMap((e, i) => e.items.filter((_, k) => EXPECTED_SEEN[i]![k] === 0).map((re) => `${e.section} | ${e.name} | ${re.source}`));
+    expect(stale).toEqual([]);
   });
 });

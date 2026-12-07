@@ -1,7 +1,11 @@
 /**
  * View model: what the screens show. Plain serialisable data, nothing about how it is computed.
- * `defaultView.ts` fills it from the legacy sheet's default state; an adapter from the real
- * store and engine replaces that file later. Components take only this plus callbacks.
+ * The adapter (src/ui/view/adapter) builds it from the Character in the store and derive().
+ * Components take only this plus callbacks. See docs/ADAPTER.md.
+ *
+ * `term` on an entity is its stable tooltip key: a glossary key when the record has rules text,
+ * else a computed key ("roll:<roll id>", "card:<breakdown id>", "state:<id>", "item:<id>",
+ * "feature:<id>", "pool:<id>", "spell:<id>").
  */
 
 export type AbilityKey = 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA';
@@ -39,6 +43,8 @@ export interface RollSpec {
   attack?: { range: 'melee' | 'ranged'; id: string };
   /** What the bonus is made of, when the parts are known. They add up to `bonus`. */
   parts?: BonusPart[];
+  /** Tooltip key of the number. */
+  term?: string;
 }
 
 export interface DiceTerm {
@@ -118,6 +124,8 @@ export interface StateDef {
   short?: string;
   /** Used in most fights: set larger on the rail. */
   lead?: boolean;
+  /** Tooltip key ("state:<id>"). */
+  term?: string;
   /** Whether the state helps or hurts the character. Left out when it does neither. */
   valence?: 'favour' | 'harm';
   effect: string;
@@ -138,12 +146,17 @@ export interface Pool {
   /** Per-pip labels, e.g. the spells stored in the Ring of Spell Storing. */
   pips?: { label: string; title: string }[];
   note?: string;
+  /** 'slots' for spell slots, 'storage' for a spell-storing item's levels, else a plain pool. */
+  kind?: 'pool' | 'slots' | 'storage';
+  /** Set when the pool comes from a die size (Superiority Dice: 8). */
+  die?: number;
 }
 
 export interface HitDie {
   die: 'd6' | 'd8' | 'd10';
   max: number;
   source: string;
+  term?: string;
 }
 
 export interface AbilityView {
@@ -152,6 +165,7 @@ export interface AbilityView {
   score: number;
   mod: number;
   roll: RollSpec;
+  term?: string;
 }
 
 export interface SaveView {
@@ -159,6 +173,7 @@ export interface SaveView {
   name: string;
   proficient: boolean;
   roll: RollSpec;
+  term?: string;
 }
 
 export interface SkillView {
@@ -168,12 +183,17 @@ export interface SkillView {
   rank: 0 | 1 | 2;
   use: string;
   roll: RollSpec;
+  term?: string;
 }
 
 export interface ToolView {
   name: string;
   note: string;
   roll: RollSpec;
+  /** Tool id in the character's proficiencies. */
+  id?: string;
+  rank?: 0 | 1 | 2;
+  term?: string;
 }
 
 export interface AttackView {
@@ -194,6 +214,18 @@ export interface AttackView {
   term?: string;
   /** Where the weapon is, when it is not in hand. */
   where?: string;
+  /** "Melee" or "Thrown" when one weapon has a row for each way of attacking with it. */
+  modeLabel?: string;
+  /** The weapon is in hand and can attack now. */
+  ready?: boolean;
+  /** What getting the weapon ready costs, when it is not ready. */
+  readiness?: string;
+  /** The engine's to-hit label with the dice it rolls now: "+8", "+8 3d20↑", "DC 14". */
+  hitLabel?: string;
+  /** Average damage including Sneak Attack when it applies, as the rules card shows it. */
+  average?: number;
+  /** The attack row's own id in the character (same as `id`). */
+  recordId?: string;
 }
 
 export interface BonusActionView {
@@ -204,6 +236,8 @@ export interface BonusActionView {
   poolId?: string;
   options?: string[];
   heal?: DamageSpec;
+  /** The feature record this action comes from. */
+  featureId?: string;
 }
 
 export interface SpellSource {
@@ -214,6 +248,10 @@ export interface SpellSource {
   /** Set when the source cannot be used right now as written, e.g. scrolls in the Bag of Holding. */
   caveat?: string;
   poolId?: string;
+  /** The item the cast comes from (the spell-storing item, a scroll, a tattoo). */
+  itemId?: string;
+  /** Set when casting from this source would be refused right now (a verbal spell inside Silence). */
+  blockedBy?: string;
 }
 
 export interface ReactionView {
@@ -228,6 +266,8 @@ export interface ReactionView {
 
 /** A feature in the index on the play screen: a name and a few words; the rule card holds the rest. */
 export interface FeatureLine {
+  /** The feature record's id. */
+  id?: string;
   name: string;
   brief: string;
   source: string;
@@ -337,6 +377,74 @@ export interface ExploreView {
   guidance: { id: string; name: string; effect: string; term?: string };
 }
 
+/** A spell he can cast or that an item can cast, with every source it can come from right now. */
+export interface SpellView {
+  id: string;
+  name: string;
+  level: number;
+  /** One of his own spells (cast with a slot; cantrips at will). */
+  known: boolean;
+  castingTime: Cost | 'long' | 'none';
+  concentration: boolean;
+  /** "V, S, M (Rapier)", or "None (item)" for spells only cast through an item. */
+  components: string;
+  school?: School;
+  brief: string;
+  term: string;
+  /** Where it can be cast from now: slot, the spell-storing item, a scroll, a tattoo or other item. */
+  sources: (Omit<SpellSource, 'kind'> & { kind: SpellSource['kind'] | 'item' | 'at-will' })[];
+}
+
+/** A spell-storing item (Ring of Spell Storing). */
+export interface RingView {
+  itemId: string;
+  name: string;
+  capacity: number;
+  term: string;
+  /** Spells that can be put in it: his own spells of 1st level and up. */
+  storable: { spell: string; name: string; level: number }[];
+}
+
+/** A mount or companion with its own stat block (the Pegasus of Find Greater Steed). */
+export interface MountView {
+  id: string;
+  name: string;
+  hpMax: number;
+  ac: number;
+  /** AC with the Shield spell shared, when he shares it. */
+  acWithShield: number | null;
+  speed: string;
+  size: string;
+  creatureType: string;
+  source: string;
+  attack: { name: string; toHit: RollSpec; damage: DamageSpec };
+  saves: RollSpec[];
+  /** Spells he casts on himself that also affect the mount while he rides it. */
+  sharedSpells: string[];
+  /** The item that summons it. */
+  sourceItemId: string | null;
+  term: string;
+}
+
+/** Tooltip keys of the derived numbers the screens print. */
+export interface DerivedTerms {
+  ac: string;
+  acBase: string;
+  initiative: string;
+  passivePerception: string;
+  passiveInsight: string;
+  passiveInvestigation: string;
+  spellSaveDc: string;
+  spellAttack: string;
+  load: string;
+  speed: string;
+  fly: string;
+  maxHp: string;
+  proficiencyBonus: string;
+  deathSave: string;
+  concentrationSave: string;
+}
+
 export interface PlayView {
   identity: Identity;
   vitals: Vitals;
@@ -357,4 +465,16 @@ export interface PlayView {
   social: SocialView;
   quickItemIds: string[];
   inventory: InventoryView;
+  /** Every spell with its sources (adapter). */
+  spells?: SpellView[];
+  /** The spell-storing item, when he has one (adapter). */
+  ring?: RingView | null;
+  /** The mount's stat block, when he has one (adapter). */
+  mount?: MountView | null;
+  /** The death save, with the bonuses that apply to it (adapter). */
+  deathSave?: RollSpec;
+  /** Tooltip keys of the derived numbers (adapter). */
+  terms?: DerivedTerms;
+  /** Die sizes of the quick dice pad (adapter). */
+  dicePad?: number[];
 }

@@ -15,7 +15,10 @@ import type {
   Feature,
   Item,
   ItemLoc,
+  JournalEntry,
   LogKind,
+  Place,
+  PlaybookCard,
   ResourcePool,
   SlotId,
   Spell,
@@ -43,11 +46,34 @@ export interface CommandRoll {
   rolls: { label: string; sides: number; rolls: number[]; total: number }[];
 }
 
-export interface CommandOutcome {
+/**
+ * Something a command did that bends the active rules (docs/ARCHITECTURE.md, "Guardrails warn,
+ * they never block"). The change is made; the warning says what it bends, for the UI to show
+ * without interrupting and for a remote caller to read in the command result.
+ */
+export interface RuleWarning {
+  /** Stable key of the rule that is bent, e.g. 'sneak-attack-not-eligible'. */
+  code: string;
+  /** One plain sentence: what was done and what the rules say. */
   text: string;
+  /** Book reference, when there is one, e.g. 'PHB p. 96'. */
+  source?: string;
+  /** The record the warning is about, when there is one. */
+  recordId?: string;
+  /** Stable key of this bend on this record (src/engine/warnings.ts). Absent on warnings a command writes itself. */
+  id?: string;
+  /** 'warning' (bends a rule) or 'info' (a hand-set number that differs from the rules). Absent = 'warning'. */
+  severity?: 'warning' | 'info';
+}
+
+export interface CommandOutcome {
+  /** Log line. null = the change is not worth a log line (it still happens and can be undone). */
+  text: string | null;
   kind?: LogKind;
   /** Set by commands that roll dice; `dispatch` hands it back to the caller. */
   roll?: CommandRoll;
+  /** Rules the command bent; `dispatch` hands them back to the caller. */
+  warnings?: RuleWarning[];
 }
 
 export interface Command {
@@ -237,8 +263,18 @@ export const setAttuned = defineCommand<{ id: string; attuned: boolean }>('setAt
 
 // --- features, spells, attacks ----------------------------------------------------------------
 
-function listCommands<T extends { id: string; name: string }>(key: 'features' | 'spells' | 'attacks', label: string) {
-  const list = (c: Draft<Character>) => c[key] as unknown as T[];
+/**
+ * Add, update and remove for one list of records. `list(c)` returns the array to edit (creating it
+ * when the character has none yet); `nameOf` gives the record's name for the log line.
+ * Command names are `add:<key>`, `update:<key>`, `remove:<key>`.
+ */
+function recordListCommands<T extends { id: string }>(
+  key: string,
+  label: string,
+  list: (c: Draft<Character>) => T[],
+  nameOf: (row: T) => string = (row) => String((row as { name?: unknown }).name ?? (row as { title?: unknown }).title ?? row.id),
+  onRemove?: (c: Draft<Character>, row: T) => string,
+) {
   const find = (c: Draft<Character>, id: string): T => {
     const row = list(c).find((r) => r.id === id);
     if (!row) throw new CommandError(`No ${label} with id "${id}".`);
@@ -253,19 +289,26 @@ function listCommands<T extends { id: string; name: string }>(key: 'features' | 
       copy.id = id;
       if (index == null) list(c).push(copy);
       else list(c).splice(index, 0, copy);
-      return `Added ${label}: ${copy.name}.`;
+      return `Added ${label}: ${nameOf(copy)}.`;
     }),
     update: defineCommand<{ id: string; patch: Partial<Omit<T, 'id'>> }>(`update:${key}`, 'edit', (c, { id, patch }) => {
       const row = find(c, id);
+      const before = JSON.stringify(row);
       Object.assign(row, JSON.parse(JSON.stringify(patch)));
-      return `Edited ${label}: ${row.name}.`;
+      if (JSON.stringify(row) === before) return;
+      return `Edited ${label}: ${nameOf(row)}.`;
     }),
     remove: defineCommand<{ id: string }>(`remove:${key}`, 'edit', (c, { id }) => {
       const row = find(c, id);
       list(c).splice(list(c).indexOf(row), 1);
-      return `Removed ${label}: ${row.name}.`;
+      const extra = onRemove ? onRemove(c, row) : '';
+      return `Removed ${label}: ${nameOf(row)}.${extra}`;
     }),
   };
+}
+
+function listCommands<T extends { id: string; name: string }>(key: 'features' | 'spells' | 'attacks', label: string) {
+  return recordListCommands<T>(key, label, (c) => c[key] as unknown as T[]);
 }
 
 const featureCommands = listCommands<Feature>('features', 'feature');
@@ -282,6 +325,42 @@ const attackCommands = listCommands<AttackEntry>('attacks', 'attack');
 export const addAttack = attackCommands.add;
 export const updateAttack = attackCommands.update;
 export const removeAttack = attackCommands.remove;
+
+/** Resource pools. Removing a pool also removes the `resource` effects that point at it. */
+const poolCommands = recordListCommands<ResourcePool>('resources', 'pool', (c) => c.resources as ResourcePool[], undefined, (c, pool) => {
+  for (const owner of [...c.features, ...c.items]) owner.effects = owner.effects.filter((e) => !(e.type === 'resource' && e.pool === pool.id));
+  return '';
+});
+export const addPool = poolCommands.add;
+export const updatePool = poolCommands.update;
+export const removePool = poolCommands.remove;
+
+/** The play guide's cards (Character.playbook). */
+const playbookCommands = recordListCommands<PlaybookCard>('playbook', 'card', (c) => (c.playbook ??= []) as PlaybookCard[]);
+export const addPlaybookCard = playbookCommands.add;
+export const updatePlaybookCard = playbookCommands.update;
+export const removePlaybookCard = playbookCommands.remove;
+
+/** Journal entries of the campaign. */
+const journalCommands = recordListCommands<JournalEntry>('journal', 'journal entry', (c) => c.campaign.journal as JournalEntry[], (e) => e.title || 'untitled');
+export const addJournalEntry = journalCommands.add;
+export const updateJournalEntry = journalCommands.update;
+export const removeJournalEntry = journalCommands.remove;
+
+/** Places off his person where items can be left. Removing one leaves what was there unplaced. */
+const placeCommands = recordListCommands<Place>('places', 'place', (c) => c.places as Place[], undefined, (c, place) => {
+  let n = 0;
+  for (const item of c.items) {
+    if ('stash' in item.loc && item.loc.stash === place.id) {
+      item.loc = { unplaced: true };
+      n++;
+    }
+  }
+  return n ? ` ${n} thing(s) that were there are now not placed.` : '';
+});
+export const addPlace = placeCommands.add;
+export const updatePlace = placeCommands.update;
+export const removePlace = placeCommands.remove;
 
 // --- resources --------------------------------------------------------------------------------
 
@@ -302,11 +381,14 @@ export const restoreResource = defineCommand<{ id: string; amount?: number }>('r
   return `${pool.name}: ${pool.cur}/${max}.`;
 });
 
-/** Sets a pool to an exact value (clicking a pip). */
+/**
+ * Sets a pool to an exact value (clicking a pip, or typing a number). A value above the maximum is
+ * kept: it bends the rules, so the registry reports a rule warning instead of refusing it.
+ */
 export const setResource = defineCommand<{ id: string; cur: number }>('setResource', 'spend', (c, { id, cur }) => {
   const pool = needPool(c, id);
   const max = poolMax(c, pool);
-  const next = Math.max(0, Math.min(max, Math.floor(cur)));
+  const next = Math.max(0, Math.floor(cur));
   if (next === pool.cur) return;
   const kind: LogKind = next < pool.cur ? 'spend' : 'restore';
   pool.cur = next;
@@ -323,7 +405,7 @@ export interface SetFieldArgs {
   text?: string;
 }
 
-const PROTECTED_ROOTS = new Set(['schemaVersion', 'log', 'items', 'features', 'spells', 'attacks', 'resources']);
+const PROTECTED_ROOTS = new Set(['schemaVersion', 'log', 'items', 'features', 'spells', 'attacks', 'resources', 'places', 'playbook']);
 
 /**
  * Sets one plain field by path. For text boxes, toggles and numbers that carry no rules.

@@ -5,13 +5,19 @@ import { usePlay } from '../view/PlayContext';
 import type { RollOutlook } from '../view/controller';
 import type { DamageSpec, RollSpec } from '../view/types';
 import { Mark } from '../seams/marks';
+import type { Territory } from '../theme/territory';
 import { sfx } from '../seams/sound';
-import { signed } from '../session/dice';
+import { signed } from '../view/format';
 
 /** The key that works a control, printed on it. */
 export const Key = ({ children }: { children: ReactNode }) => <kbd className="key">{children}</kbd>;
 
-export type Tone = 'paper' | 'ink' | 'verm' | 'cobalt' | 'ochre';
+/**
+ * What a control is printed in. 'paper' and 'ink' are the plain plates; the rest are the five
+ * colour territories (src/ui/theme/territory.ts). 'verm', 'cobalt' and 'ochre' are the older names
+ * of offence, defence and tempo.
+ */
+export type Tone = 'paper' | 'ink' | Territory | 'verm' | 'cobalt' | 'ochre';
 
 interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: Tone;
@@ -44,7 +50,10 @@ interface PipsProps {
   name: string;
   max: number;
   value: number;
+  /** 'cobalt' is the older name of the arcane territory on a pool. */
   tone?: 'ink' | 'cobalt';
+  /** The pool's colour territory. It also shapes the pip (arcane pips are lozenges). */
+  territory?: Territory | null;
   /** Index of the pip a previewed action would punch. */
   preview?: number | null;
   onChange(value: number): void;
@@ -54,9 +63,9 @@ interface PipsProps {
  * A pool of uses, printed as discs. Spending one punches it out. A press on any disc spends
  * exactly one; a press on any hole restores exactly one.
  */
-export function Pips({ name, max, value, tone = 'ink', preview, onChange }: PipsProps) {
+export function Pips({ name, max, value, tone = 'ink', territory, preview, onChange }: PipsProps) {
   return (
-    <span className="pips" data-tone={tone} role="group" aria-label={`${name}: ${value} of ${max} left`}>
+    <span className="pips" data-tone={tone} data-territory={territory ?? undefined} role="group" aria-label={`${name}: ${value} of ${max} left`}>
       {Array.from({ length: max }, (_, i) => {
         const spent = i >= value;
         return (
@@ -83,14 +92,15 @@ interface LetteredProps {
   pips: { label: string; title: string }[];
   stored: boolean[];
   tone?: 'ink' | 'cobalt';
+  territory?: Territory | null;
   preview?: number | null;
   onToggle(index: number, stored: boolean): void;
 }
 
 /** Pips that each stand for one named thing, e.g. the spells held in a Ring of Spell Storing. */
-export function LetteredPips({ name, pips, stored, tone = 'ink', preview, onToggle }: LetteredProps) {
+export function LetteredPips({ name, pips, stored, tone = 'ink', territory, preview, onToggle }: LetteredProps) {
   return (
-    <span className="pips" data-tone={tone} role="group" aria-label={name}>
+    <span className="pips" data-tone={tone} data-territory={territory ?? undefined} role="group" aria-label={name}>
       {pips.map((p, i) => {
         const has = stored[i] ?? false;
         return (
@@ -162,7 +172,7 @@ export function Scale({ max, value, ghost = null, ghostTone = 'harm', major, cla
 }
 
 interface StampProps {
-  tone?: 'verm' | 'cobalt' | 'ochre' | 'ink';
+  tone?: 'ink' | Territory | 'verm' | 'cobalt' | 'ochre';
   size?: 'sm' | 'md' | 'lg';
   label?: string;
   onClick?(): void;

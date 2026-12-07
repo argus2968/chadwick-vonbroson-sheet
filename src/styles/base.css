@@ -62,8 +62,8 @@ ol {
   z-index: 3;
 }
 ::selection {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 * {
   scrollbar-width: thin;
@@ -86,19 +86,14 @@ ol {
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
   background: var(--paper);
 }
-.sheet {
-  position: relative;
-  width: 1280px;
-  height: 1300px;
-  margin: 0 auto;
-}
+/* .desk and .sheet are laid out in layout.css */
 
 /* ---- labels */
 .cap {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   font-stretch: 100%;
   letter-spacing: 0.11em;
@@ -110,8 +105,8 @@ ol {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 15px;
-  font-size: 9.5px;
+  min-height: 17px;
+  font-size: 11px;
   font-weight: 800;
   font-stretch: 100%;
   letter-spacing: 0.1em;
@@ -129,7 +124,7 @@ ol {
   clip-path: polygon(0 0, 100% 0, 55% 100%, 0 100%);
 }
 .lab small {
-  font: 600 9px var(--font-m);
+  font: 600 11px var(--font-m);
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink-3);
@@ -149,29 +144,41 @@ ol {
   color: var(--ink);
 }
 .lab__go:hover {
-  color: var(--verm-ink);
+  color: var(--offence-ink);
 }
 .lab--verm {
-  border-color: var(--verm);
-  color: var(--verm-ink);
+  border-color: var(--offence);
+  color: var(--offence-ink);
 }
 .lab--verm::before {
-  background: var(--verm);
+  background: var(--offence);
+}
+/* the label of a region that belongs to a territory: a solid plate of its ink, cut on the slant */
+.lab--plate {
+  gap: 5px;
+  padding: 0 14px 0 7px;
+  background: var(--t, var(--plate));
+  color: var(--on-t, var(--on-plate));
+  border-bottom: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+.lab--plate::before {
+  display: none;
 }
 
 /* ---- keycap: the key that works a control, printed on it */
 .key {
   display: inline-grid;
   place-items: center;
-  min-width: 15px;
-  height: 15px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 3px;
-  font: 600 9.5px/1 var(--font-m);
+  font: 600 11px/1 var(--font-m);
   letter-spacing: 0;
   text-transform: none;
   color: var(--slab);
   background: var(--cream);
-  box-shadow: inset 0 -2px 0 rgba(25, 23, 21, 0.32), 0 0 0 1px var(--slab);
+  box-shadow: inset 0 -2px 0 var(--lip), 0 0 0 1px var(--slab);
   flex: none;
 }
 
@@ -202,27 +209,50 @@ ol {
 .btn[data-size='sm'] {
   height: 22px;
   padding: 0 8px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .btn[data-tone='ink'] {
   --b: var(--ink);
   --c: var(--paper);
   --e: var(--ink-3);
 }
+/* the five territories as tones; verm, cobalt and ochre are the older names of three of them.
+   --tone is the ink itself, kept when the button is disabled so it still says what it is for */
+.btn[data-tone='offence'],
 .btn[data-tone='verm'] {
-  --b: var(--verm);
-  --c: var(--cream);
-  --e: var(--ink);
+  --tone: var(--offence);
+  --tone-ink: var(--offence-ink);
+  --b: var(--offence);
+  --c: var(--on-offence);
 }
+.btn[data-tone='defence'],
 .btn[data-tone='cobalt'] {
-  --b: var(--cobalt);
-  --c: var(--cream);
-  --e: var(--ink);
+  --tone: var(--defence);
+  --tone-ink: var(--defence-ink);
+  --b: var(--defence);
+  --c: var(--on-defence);
 }
+.btn[data-tone='tempo'],
 .btn[data-tone='ochre'] {
-  --b: var(--ochre);
-  --c: var(--on-ochre);
-  --e: var(--ink);
+  --tone: var(--signal);
+  --tone-ink: var(--signal-ink);
+  --b: var(--signal);
+  --c: var(--on-signal);
+}
+.btn[data-tone='heal'] {
+  --tone: var(--heal);
+  --tone-ink: var(--heal-ink);
+  --b: var(--heal);
+  --c: var(--on-heal);
+}
+.btn[data-tone='arcane'] {
+  --tone: var(--arcane);
+  --tone-ink: var(--arcane-ink);
+  --b: var(--arcane);
+  --c: var(--on-arcane);
+}
+.btn .tmark {
+  margin-right: -1px;
 }
 .btn:hover:not(:disabled) {
   transform: translateY(-3px);
@@ -237,25 +267,26 @@ ol {
 .btn:focus-visible {
   box-shadow: 0 3px 0 var(--e), inset 0 0 0 1.5px var(--e), var(--focus);
 }
+/* disabled: no plate, a line screen in the button's own ink, pressed flat */
 .btn:disabled {
   --b: transparent;
   --c: var(--ink-3);
-  background-image: repeating-linear-gradient(-45deg, var(--paper-3) 0 1.5px, transparent 1.5px 5px);
-  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--tone, var(--ink-3)) 40%, var(--paper-2)) 0 1.5px, transparent 1.5px 6px);
+  box-shadow: inset 0 0 0 1.5px var(--tone, var(--ink-3));
   transform: translateY(2px);
 }
 .btn small {
-  font: 600 10px var(--font-m);
+  font: 600 11px var(--font-m);
 }
 .btn[data-done='true'] {
-  --b: var(--ink);
-  --c: var(--paper);
+  --b: var(--success);
+  --c: var(--on-heal);
 }
 
 /* a bigger plate: pressed down onto its own lower lip. Works with cut (clip-path) shapes. */
 .plate {
   position: relative;
-  box-shadow: inset 0 -5px 0 rgba(12, 10, 9, 0.3);
+  box-shadow: inset 0 -5px 0 var(--lip);
   transition: transform 80ms var(--ease);
 }
 .plate:hover {
@@ -263,7 +294,7 @@ ol {
 }
 .plate:active {
   transform: translateY(3px);
-  box-shadow: inset 0 -1px 0 rgba(12, 10, 9, 0.3);
+  box-shadow: inset 0 -1px 0 var(--lip);
   transition-duration: 30ms;
 }
 
@@ -275,33 +306,37 @@ ol {
   background: var(--paper);
   color: var(--ink);
   border: 0;
-  box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 3px 0 rgba(25, 23, 21, 0.14);
+  box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 3px 0 var(--well);
   font: 600 13px var(--font-m);
 }
 .field::placeholder {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .field:focus {
-  box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--ochre);
+  box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--signal);
 }
 
 /* ---- pips: solid disc = there to spend, hole = spent, dot screen = would be spent */
 .pips {
+  flex-wrap: wrap;
   display: inline-flex;
   gap: 3px;
   --pip: var(--ink);
 }
 .pips[data-tone='cobalt'] {
-  --pip: var(--cobalt);
+  --pip: var(--arcane);
+}
+.pips[data-territory] {
+  --pip: var(--t);
 }
 .pip {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   background: var(--pip);
   color: var(--cream);
-  font: 600 9.5px/15px var(--font-m);
+  font: 600 11px/17px var(--font-m);
   text-align: center;
   display: block;
   transition: transform 70ms var(--ease);
@@ -320,7 +355,27 @@ button.pip:active {
 .pip[data-preview='true'] {
   background: radial-gradient(circle, var(--pip) 0 1.1px, transparent 1.2px) 0 0 / 3.5px 3.5px, var(--paper);
   color: transparent;
-  box-shadow: 0 0 0 2px var(--ochre);
+  box-shadow: 0 0 0 2px var(--signal);
+}
+/* arcane uses are cut like a gem: the shape says spell fuel where the ink cannot */
+.pips[data-territory='arcane'] .pip {
+  position: relative;
+  isolation: isolate;
+  width: 19px;
+  border-radius: 0;
+  clip-path: polygon(27% 0, 73% 0, 100% 50%, 73% 100%, 27% 100%, 0 50%);
+}
+.pips[data-territory='arcane'] .pip[data-spent='true'] {
+  background: var(--pip);
+  box-shadow: none;
+}
+.pips[data-territory='arcane'] .pip[data-spent='true']::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px 2px;
+  z-index: -1;
+  background: var(--paper-3);
+  clip-path: inherit;
 }
 
 /* ---- ranks: proficiency as a printed mark */
@@ -379,7 +434,7 @@ button.pip:active {
 .scale__track {
   position: relative;
   height: 12px;
-  background: radial-gradient(circle, var(--verm) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--sc-bg, var(--paper-3));
+  background: radial-gradient(circle, var(--sc-lost, var(--ink-3)) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--sc-bg, var(--paper-3));
 }
 .scale__track::after {
   content: '';
@@ -399,19 +454,24 @@ button.pip:active {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: radial-gradient(circle, var(--sc, var(--ink)) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--ochre);
+  background: radial-gradient(circle, var(--sc, var(--ink)) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--signal);
 }
 .scale__ghost[data-tone='harm'] {
-  background: radial-gradient(circle, var(--cream) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--verm);
+  background: radial-gradient(circle, var(--cream) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--danger);
 }
+/* bands laid on the ruler: healing that is sure, healing that may come (dots), and temporary hit
+   points (a line screen: they are not his own) */
 .scale__band {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--cobalt);
+  background: var(--sc-heal, var(--heal));
+}
+.scale__band--temp {
+  background: repeating-linear-gradient(-45deg, var(--sc-heal, var(--heal)) 0 2.5px, transparent 2.5px 4.5px), var(--sc-bg, var(--paper-3));
 }
 .scale__band--maybe {
-  background: radial-gradient(circle, var(--cobalt) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--sc-bg, var(--paper-3));
+  background: radial-gradient(circle, var(--sc-heal, var(--heal)) 0 1.3px, transparent 1.4px) 0 0 / 4px 4px, var(--sc-bg, var(--paper-3));
 }
 .scale__ptr {
   position: absolute;
@@ -420,14 +480,14 @@ button.pip:active {
   height: 0;
   margin-left: -6px;
   border: 6px solid transparent;
-  border-top: 8px solid var(--ochre);
+  border-top: 8px solid var(--signal);
   transition: left 140ms var(--ease);
 }
 .scale__nums span {
   position: absolute;
   bottom: 0;
   transform: translateX(-50%);
-  font: 500 8.5px/1 var(--font-m);
+  font: 500 11px/1 var(--font-m);
   color: var(--sc-num, var(--ink-3));
 }
 .scale__nums span:first-child {
@@ -458,18 +518,27 @@ button.pip:active {
 }
 .stamp[data-size='sm'] {
   height: 18px;
-  font-size: 10.5px;
+  font-size: 11px;
   padding: 0 6px;
 }
+.stamp[data-tone='offence'],
 .stamp[data-tone='verm'] {
-  --s: var(--verm-hot);
+  --s: var(--offence-hot);
 }
+.stamp[data-tone='defence'],
 .stamp[data-tone='cobalt'] {
-  --s: var(--cobalt-hot);
+  --s: var(--defence-hot);
 }
+.stamp[data-tone='heal'] {
+  --s: var(--heal-hot);
+}
+.stamp[data-tone='arcane'] {
+  --s: var(--arcane-hot);
+}
+.stamp[data-tone='tempo'],
 .stamp[data-tone='ochre'] {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
   box-shadow: none;
 }
 button.stamp:hover {
@@ -511,7 +580,7 @@ button.stamp:hover {
   font-weight: 600;
 }
 .dmg__term small {
-  font: 700 8.5px var(--font-d);
+  font: 700 11px var(--font-d);
   font-stretch: 100%;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -537,7 +606,7 @@ button.stamp:hover {
 }
 .term--quiet:hover,
 .term[data-note] {
-  text-decoration: underline solid 2px var(--ochre);
+  text-decoration: underline solid 2px var(--signal);
   text-underline-offset: 2.5px;
 }
 .term[data-note]::after {
@@ -547,9 +616,9 @@ button.stamp:hover {
   top: -7px;
   margin-left: 1px;
   padding: 1px 3px;
-  font: 600 8.5px/1 var(--font-m);
-  background: var(--ochre);
-  color: var(--on-ochre);
+  font: 600 11px/1 var(--font-m);
+  background: var(--signal);
+  color: var(--on-signal);
   white-space: nowrap;
   z-index: 4;
   pointer-events: none;

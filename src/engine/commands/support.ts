@@ -21,7 +21,7 @@ import type {
   TimedEffectKey,
 } from '../../model/types';
 import { CommandError, poolMax } from '../../store/commands';
-import type { Command, CommandContext, CommandRoll } from '../../store/commands';
+import type { Command, CommandContext, CommandRoll, RuleWarning } from '../../store/commands';
 import { derive, slotLevelOfPool } from '../derive';
 import { TIMED_EFFECT_RULES } from '../derive/registry';
 import type { Rulings } from '../rulings';
@@ -224,7 +224,7 @@ export function retrievalNote(c: Sheet | Character, item: Pick<Item, 'loc'>): st
 // --- running a command without the store ----------------------------------------------------------
 
 export type ApplyResult =
-  | { ok: true; character: Character; text: string | null; kind: LogKind; roll: CommandRoll | null }
+  | { ok: true; character: Character; text: string | null; kind: LogKind; roll: CommandRoll | null; warnings?: RuleWarning[] }
   | { ok: false; error: string };
 
 /**
@@ -232,7 +232,7 @@ export type ApplyResult =
  * no saving: for tests, replays and a server-side caller. The input is not changed.
  */
 export function applyCommand(character: Character, command: Command, ctx: CommandContext): ApplyResult {
-  const out: { text: string | null; kind: LogKind; roll: CommandRoll | null } = { text: null, kind: command.kind, roll: null };
+  const out: { text: string | null; kind: LogKind; roll: CommandRoll | null; warnings?: RuleWarning[] } = { text: null, kind: command.kind, roll: null };
   try {
     const next = produce(character, (draft) => {
       const res = command.run(draft, ctx);
@@ -241,6 +241,7 @@ export function applyCommand(character: Character, command: Command, ctx: Comman
         out.text = res.text;
         if (res.kind) out.kind = res.kind;
         if (res.roll) out.roll = res.roll;
+        if (res.warnings?.length) out.warnings = res.warnings;
       }
     });
     return { ok: true, character: next, ...out };

@@ -107,5 +107,23 @@ export function restCommands(rulings: Rulings, casting: ReturnType<typeof castin
     return `${trance ? '4-hr Trance' : 'Long Rest'} Complete: Full HP, slots/HD restored, -1 Exhaustion${ring ? ' & Ring topped up' : ''}!`;
   });
 
-  return { newTurn, shortRest, longRest };
+  /**
+   * Dawn or dusk: the pools that recharge then refill (Clockwork Amulet at dawn, Masque Charm at
+   * dusk). Independent of the rests: with Rulings.dawnDuskItemsRefillOnLongRest the Long Rest
+   * refills them too, as the old sheet did.
+   */
+  const rechargeAt = defineCommand<{ when: 'dawn' | 'dusk' }>('rechargeAt', 'restore', (c, { when }): string | undefined => {
+    const refilled: string[] = [];
+    for (const pool of c.resources) {
+      if (pool.recharge !== when) continue;
+      const max = maxOf(c, pool);
+      if (pool.cur === max) continue;
+      pool.cur = max;
+      refilled.push(pool.name);
+    }
+    if (!refilled.length) return undefined;
+    return `${when === 'dawn' ? 'Dawn' : 'Sunset'}: ${refilled.join(', ')} restored.`;
+  });
+
+  return { newTurn, shortRest, longRest, rechargeAt };
 }

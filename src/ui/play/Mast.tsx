@@ -7,43 +7,55 @@ import { Term, useTip } from '../primitives/Tooltip';
 import { usePrefs } from '../prefs';
 import { sfx } from '../seams/sound';
 import { PlateSplit, SplitFlap, fx, punch } from '../seams/fx';
-import { signed } from '../session/dice';
+import { signed } from '../view/format';
+import { THEMES } from '../prefs';
+import { TerritoryMark } from '../theme/TerritoryMark';
 
-/** The tools that act on the whole sheet. */
+/** The tools that act on the whole sheet, in two rows: what you do, then how the sheet is set. */
 function Tools() {
   const { live, act } = usePlay();
   const sound = usePrefs((s) => s.sound);
   const toggleSound = usePrefs((s) => s.toggleSound);
   return (
     <div className="tools">
-      <button type="button" className="tool" onClick={() => act.setSearchOpen(true)}>
-        <Icon name="search" size={11} />
-        Search <Key>/</Key>
-      </button>
-      <button type="button" className="tool" disabled={live.undoDepth === 0} onClick={act.undo}>
-        Undo <Key>Z</Key>
-      </button>
-      <button type="button" className="tool" onClick={() => {
-        fx.play('rest');
-        act.rest('short');
-      }}>
-        Short rest
-      </button>
-      <button type="button" className="tool" onClick={() => {
-        fx.play('rest');
-        act.rest('long');
-      }}>
-        Long rest
-      </button>
-      <button type="button" className="tool" aria-pressed={live.autoCopy} onClick={act.toggleAutoCopy} aria-label={`Copy each roll for the DM as it is made: ${live.autoCopy ? 'on' : 'off'}`}>
-        Auto-copy
-      </button>
-      <button type="button" className="tool" aria-pressed={sound} onClick={toggleSound} aria-label={`Sound: ${sound ? 'on' : 'off'}`}>
-        Sound
-      </button>
-      <button type="button" className="tool" onClick={() => act.setTheme(live.theme === 'dark' ? 'paper' : 'dark')} aria-label={live.theme === 'dark' ? 'Switch to the Paper theme' : 'Switch to the Dark theme'}>
-        {live.theme === 'dark' ? 'Paper' : 'Dark'}
-      </button>
+      <div className="tools__row">
+        <button type="button" className="tool" onClick={() => act.setSearchOpen(true)}>
+          <Icon name="search" size={11} />
+          Search <Key>/</Key>
+        </button>
+        <button type="button" className="tool" disabled={live.undoDepth === 0} onClick={act.undo} aria-label={live.undoDepth > 0 ? `Undo: ${live.undoDepth} step${live.undoDepth === 1 ? '' : 's'} to take back` : 'Undo: nothing to take back'}>
+          Undo {live.undoDepth > 0 && <b className="tool__n">{live.undoDepth}</b>} <Key>Z</Key>
+        </button>
+        <button type="button" className="tool" onClick={() => {
+          fx.play('rest');
+          act.rest('short');
+        }}>
+          Short rest
+        </button>
+        <button type="button" className="tool" onClick={() => {
+          fx.play('rest');
+          act.rest('long');
+        }}>
+          Long rest
+        </button>
+      </div>
+      <div className="tools__row">
+        <button type="button" className="tool" aria-pressed={live.autoCopy} onClick={act.toggleAutoCopy} aria-label={`Copy each roll for the DM as it is made: ${live.autoCopy ? 'on' : 'off'}`}>
+          Auto-copy
+        </button>
+        <button type="button" className="tool" aria-pressed={sound} onClick={toggleSound} aria-label={`Sound: ${sound ? 'on' : 'off'}`}>
+          Sound
+        </button>
+        {/* the three themes, each with a chip printed in its own stock and inks */}
+        <div className="themes" role="group" aria-label="Theme">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" className="tool themes__t" aria-pressed={live.theme === t.id} aria-label={`${t.name} theme`} onClick={() => act.setTheme(t.id)}>
+              <i className="themes__chip" data-theme={t.id} aria-hidden="true" />
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -129,9 +141,11 @@ function Concentration() {
     setOpen(false);
   };
   return (
-    <div className="conc" data-on={!!now} ref={ref}>
+    <div className="conc" data-on={!!now} data-territory="arcane" ref={ref}>
       <button type="button" className="conc__btn" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
-        <Mark group="situation" id="concentration" size={14} />
+        <span className="conc__sigil">
+          <Mark group="situation" id="concentration" size={14} />
+        </span>
         <span>{now ? `Concentrating: ${now.name}` : 'Not concentrating'}</span>
         <Icon name="chevron-down" size={10} />
       </button>
@@ -254,8 +268,10 @@ function HitPoints() {
       <div className="hp__head">
         <span className="cap">Hit points</span>
         {live.ward && <span className="hp__ward">{view.vitals.ward.name}</span>}
-        <label className="hp__temp">
-          <span className="cap">Temp</span>
+        <label className="hp__temp" data-territory="heal" data-on={live.tempHp > 0}>
+          <span className="cap">
+            <TerritoryMark territory="heal" size={10} /> Temp
+          </span>
           <input className="field" inputMode="numeric" aria-label="Temporary hit points" value={live.tempHp || ''} placeholder="0" onChange={(e) => act.setTempHp(Number(e.target.value.replace(/\D/g, '')))} />
         </label>
       </div>
@@ -342,10 +358,11 @@ function HitPoints() {
           />
           <Key>H</Key>
         </span>
-        <Btn tone="verm" size="sm" type="submit" disabled={!n}>
+        <Btn tone="offence" size="sm" type="submit" disabled={!n}>
           Damage
         </Btn>
-        <Btn tone="cobalt" size="sm" disabled={!n} onClick={() => submit('heal')()}>
+        <Btn tone="heal" size="sm" disabled={!n} onClick={() => submit('heal')()}>
+          <TerritoryMark territory="heal" size={10} />
           Heal
         </Btn>
       </form>
@@ -356,7 +373,7 @@ function HitPoints() {
             <span>
               {view.vitals.concentrationOptions.find((x) => x.id === live.concentration)?.name ?? 'Concentration'}: save <b>DC {live.concentrationDc}</b>
             </span>
-            <Btn tone="cobalt" size="sm" onClick={() => act.roll({ ...conSave, label: `${conSave.label} (DC ${live.concentrationDc})` })}>
+            <Btn tone="defence" size="sm" onClick={() => act.roll({ ...conSave, label: `${conSave.label} (DC ${live.concentrationDc})` })}>
               Roll
             </Btn>
             <Btn size="sm" onClick={() => act.answerConcentration(true)}>
@@ -385,7 +402,7 @@ function ArmorClass() {
   const shieldPreview = preview.ac !== null && !live.shieldUp;
   const bonus = view.vitals.shieldSpellBonus;
   return (
-    <div className="ac" data-cloak={cloakOn ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
+    <div className="ac" data-territory="defence" data-cloak={cloakOn ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
       <button
         type="button"
         className="ac__emblem"
@@ -399,7 +416,7 @@ function ArmorClass() {
       >
         {/* the Cloak of Displacement: while it is active the emblem prints as three plates out of
             register, drifting; when damage suppresses it they snap into one */}
-        <PlateSplit active={cloakOn} drift={1.6} offset={5} inks={{ stock: 'var(--slab)' }} ghost={<svg viewBox="-12 -6 124 126" aria-hidden="true"><path className="ac__p1" d={SHIELD} /></svg>}>
+        <PlateSplit active={cloakOn} drift={1.6} offset={5} inks={{ stock: 'var(--slab)', spot2: 'var(--cream)', spot: 'var(--plate-1)' }} ghost={<svg viewBox="-12 -6 124 126" aria-hidden="true"><path className="ac__p1" d={SHIELD} /></svg>}>
           <svg viewBox="-12 -6 124 126" aria-hidden="true">
             <defs>
               <clipPath id="ac-clip">
@@ -491,14 +508,14 @@ function Turn() {
         <span>Sneak Attack</span>
         <i>{live.economy.sneak ? 'used' : 'ready'}</i>
       </button>
-      <Btn tone="ochre" size="sm" k="N" className="turn__new" onClick={act.newTurn}>
+      <Btn tone="tempo" size="sm" k="N" className="turn__new" onClick={act.newTurn}>
         New turn
       </Btn>
     </div>
   );
 }
 
-/** What is true now, as stamps on a fixed bed: conditions, the Shield spell, wards. The bed never grows. */
+/** What is true now, as stamps: conditions, the Shield spell, wards. The bed wraps onto more lines as it fills. */
 function Bed() {
   const { view, live, act } = usePlay();
   const conds = view.states.conditions.filter((d) => live.conditions.includes(d.id));
@@ -507,57 +524,80 @@ function Bed() {
     all.push({
       key: d.id,
       node: (
-        <Stamp tone={d.valence === 'favour' ? 'ochre' : 'verm'} size="sm" label={`${d.name}: remove`} onClick={() => act.toggleState('conditions', d.id)}>
+        <Stamp tone={d.valence === 'favour' ? 'tempo' : 'offence'} size="sm" label={`${d.name}: remove`} onClick={() => act.toggleState('conditions', d.id)}>
           <Mark group="condition" id={d.tag} size={14} />
           {d.name}
         </Stamp>
       ),
     });
-  if (live.exhaustion > 0) all.push({ key: 'exh', node: <Stamp tone="verm" size="sm"><Mark group="condition" id="exhaustion" size={11} />Exhaustion {live.exhaustion}</Stamp> });
-  if (live.shieldUp) all.push({ key: 'shield', node: <Stamp tone="cobalt" size="sm" label="Shield spell: end" onClick={act.toggleShieldSpell}>Shield +{view.vitals.shieldSpellBonus}</Stamp> });
-  if (live.resistAll) all.push({ key: 'resist', node: <Stamp tone="cobalt" size="sm">Resistance</Stamp> });
-  if (live.ward) all.push({ key: 'ward', node: <Stamp tone="cobalt" size="sm">{view.vitals.ward.name}</Stamp> });
-  if (live.inspiration) all.push({ key: 'insp', node: <Stamp tone="ochre" size="sm" label="Inspiration: remove" onClick={act.toggleInspiration}>Inspiration</Stamp> });
-  const shown = all.slice(0, 4);
+  if (live.exhaustion > 0) all.push({ key: 'exh', node: <Stamp tone="offence" size="sm"><Mark group="condition" id="exhaustion" size={11} />Exhaustion {live.exhaustion}</Stamp> });
+  if (live.shieldUp) all.push({ key: 'shield', node: <Stamp tone="defence" size="sm" label="Shield spell: end" onClick={act.toggleShieldSpell}>Shield +{view.vitals.shieldSpellBonus}</Stamp> });
+  if (live.resistAll) all.push({ key: 'resist', node: <Stamp tone="defence" size="sm">Resistance</Stamp> });
+  if (live.ward) all.push({ key: 'ward', node: <Stamp tone="defence" size="sm">{view.vitals.ward.name}</Stamp> });
+  if (live.inspiration) all.push({ key: 'insp', node: <Stamp tone="tempo" size="sm" label="Inspiration: remove" onClick={act.toggleInspiration}>Inspiration</Stamp> });
   return (
     <div className="bed" aria-label="In effect">
       <span className="cap">In effect</span>
-      {shown.length === 0 && <span className="bed__none">Nothing</span>}
-      {shown.map((s) => (
+      {all.length === 0 && <span className="bed__none">Nothing</span>}
+      {all.map((s) => (
         <span key={s.key} className="bed__s">
           {s.node}
         </span>
       ))}
-      {all.length > shown.length && <span className="bed__more">+{all.length - shown.length}</span>}
     </div>
   );
 }
 
-export function Mast() {
-  const { view, live } = usePlay();
-  const id = view.identity;
+/** The three plates of the slab. Each half of the mast prints its own; their shapes are in layout.css. */
+function Plates({ ghost }: { ghost?: string }) {
   return (
-    <header className="mast">
+    <>
       <i className="mast__p3" aria-hidden="true" />
       <i className="mast__p2" aria-hidden="true" />
-      <i className="mast__slab" data-ghost={id.nameLines[id.nameLines.length - 1]} aria-hidden="true" />
+      <i className="mast__slab" data-ghost={ghost} aria-hidden="true" />
+    </>
+  );
+}
+
+/** The mast over the stage: who he is, how he moves, his hit points. The cut on the bolt is its lower edge. */
+export function Mast() {
+  const { view } = usePlay();
+  const id = view.identity;
+  return (
+    <header className="mast mast--main">
+      <Plates ghost={id.nameLines[id.nameLines.length - 1]} />
       <i className="mast__hazard" aria-hidden="true" />
       <h1 className="name" data-text={id.name}>
         {id.name}
       </h1>
       <p className="ident">
-        <span>{id.classes.map((c) => `${c.name} ${c.level}`).join(' · ')}</span>
+        <span className="ident__classes">
+          {id.classes.map((c, i) => (
+            <span key={`${c.name}${i}`}>
+              {c.name} {c.level}
+            </span>
+          ))}
+        </span>
         <span>
           Level {id.level} {id.race} · {id.alignment}
         </span>
       </p>
       <MoveTicket />
       <HitPoints />
+    </header>
+  );
+}
+
+/** The mast over the reference: the sheet's tools, armor class, this turn and what is in effect. */
+export function MastSide() {
+  return (
+    <div className="mast mast--side">
+      <Plates />
       <Tools />
       <ArmorClass />
       <Turn />
       <Bed />
-      <span className="mast__saved">{live.undoDepth > 0 ? `Saved in this browser · ${live.undoDepth} step${live.undoDepth === 1 ? '' : 's'} to undo` : 'Saved in this browser'}</span>
-    </header>
+      <span className="mast__saved">Saved in this browser</span>
+    </div>
   );
 }

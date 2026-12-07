@@ -8,7 +8,10 @@
  *
  * Pure: `buildSearchIndex` reads (character, derived); `search` reads the index.
  */
-import { RULINGS } from '../engine';
+import { rulingsOf } from '../engine';
+import { listHouseRules, listRulings } from '../engine/rulingsCatalog';
+import { playbookView } from '../engine/playbook';
+import { poolMax } from '../store/commands';
 import type { Derived, Rulings } from '../engine';
 import { locationLabel } from '../model/inventory';
 import { CONDITIONS, SELF_STATES, TARGET_STATES } from '../model/catalog/rules';
@@ -16,12 +19,24 @@ import type { Character } from '../model/types';
 import { DEFAULT_TAG, buildGlossary, isGlossaryKey, termKey } from './glossary';
 import { decodeEntities, plainText } from './richtext';
 
-export type SearchKind = 'glossary' | 'self-state' | 'target-state' | 'condition' | 'item' | 'feature' | 'spell';
+export type SearchKind =
+  | 'glossary'
+  | 'self-state'
+  | 'target-state'
+  | 'condition'
+  | 'item'
+  | 'feature'
+  | 'spell'
+  | 'attack'
+  | 'pool'
+  | 'playbook'
+  | 'ruling'
+  | 'house-rule';
 
 /** One searchable thing. */
 export interface SearchDoc {
   kind: SearchKind;
-  /** Glossary key, state id, or the id of the item, feature or spell record. */
+  /** Glossary key, state id, the id of the record (item, feature, spell, attack, pool, card), or the ruling's id. */
   id: string;
   /** Plain text, no markup. */
   title: string;
@@ -83,8 +98,8 @@ export function foldForSearch(text: string): string {
 const text = (markup: string | null | undefined): string => plainText(markup ?? '').replace(/\s+/g, ' ').trim();
 const join = (...parts: (string | null | undefined)[]): string => parts.filter((p): p is string => !!p).join(' ');
 
-/** Every searchable thing for this state, in the old sheet's list order, then items, features and spells. */
-export function buildSearchDocs(character: Character, derived: Derived, rulings: Rulings = RULINGS): SearchDoc[] {
+/** Every searchable thing for this state, in the old sheet's list order, then items, features, spells, attacks, pools, play guide cards, rulings and house rules. */
+export function buildSearchDocs(character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): SearchDoc[] {
   const c = character;
   const docs: SearchDoc[] = [];
   const link = (ck: string | null): string | null => (ck && isGlossaryKey(ck) ? ck : null);
@@ -143,6 +158,40 @@ export function buildSearchDocs(character: Character, derived: Derived, rulings:
     if (!s.known) tags.push('Item only');
     docs.push({ kind: 'spell', id: s.id, title: s.name, tags, text: join(s.meta, s.brief, text(s.detail)), termKey: link(s.ck) });
   }
+  for (const a of c.attacks) {
+    const tags = [a.kind === 'save' ? 'Save attack' : a.kind === 'melee' ? 'Melee attack' : 'Ranged attack'];
+    if (a.cost === 'reaction') tags.push('Reaction');
+    if (a.custom) tags.push(a.origin === 'homebrew' ? 'Homebrew' : 'Custom');
+    const custom = a.custom ? join(a.custom.damage, a.custom.damageTypes?.join(' '), a.custom.range, a.custom.properties?.join(' '), a.custom.riders?.map((r) => `${r.name} ${r.dice}`).join(' ')) : null;
+    docs.push({ kind: 'attack', id: a.id, title: a.name, tags, text: join(text(a.note), custom), termKey: link(a.ck) });
+  }
+  for (const p of c.resources) {
+    const recharge = { short: 'Short or long rest', long: 'Long rest', dawn: 'Dawn', dusk: 'Dusk', manual: 'By hand' }[p.recharge];
+    docs.push({ kind: 'pool', id: p.id, title: p.name, tags: ['Limited use', recharge], text: `${p.cur}/${poolMax(c, p)}${p.die ? ` d${p.die}` : ''}`, termKey: link(p.ck) });
+  }
+  for (const card of playbookView(c, derived).cards) {
+    docs.push({
+      kind: 'playbook',
+      id: card.id,
+      title: card.name,
+      tags: [card.categoryLabel, text(card.badge)],
+      text: join(text(card.when), ...card.steps.map(text), text(card.payoff), text(card.raw)),
+      termKey: null,
+    });
+  }
+  for (const r of listRulings(c)) {
+    docs.push({
+      kind: 'ruling',
+      id: r.id,
+      title: r.title,
+      tags: ['Ruling', r.value ? 'Old sheet behaviour' : 'The books', r.source],
+      text: join(r.oldSheet, r.books),
+      termKey: null,
+    });
+  }
+  for (const h of listHouseRules(c)) {
+    docs.push({ kind: 'house-rule', id: h.id, title: h.title, tags: ['House rule', h.source], text: join(h.text, h.books), termKey: null });
+  }
   return docs;
 }
 
@@ -150,7 +199,7 @@ export function indexDocs(docs: SearchDoc[]): SearchIndex {
   return { docs, folded: docs.map((d) => ({ title: foldForSearch(d.title), tags: foldForSearch(d.tags.join(' · ')), text: foldForSearch(d.text) })) };
 }
 
-export function buildSearchIndex(character: Character, derived: Derived, rulings: Rulings = RULINGS): SearchIndex {
+export function buildSearchIndex(character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): SearchIndex {
   return indexDocs(buildSearchDocs(character, derived, rulings));
 }
 

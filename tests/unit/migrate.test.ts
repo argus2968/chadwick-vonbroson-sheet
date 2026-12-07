@@ -11,6 +11,7 @@ import {
   makeDefaultCharacter,
   parseCharacter,
   storedSpellLevels,
+  upgradeCharacter,
   weightWithGearText,
 } from '../../src/model';
 import type { Character } from '../../src/model';
@@ -34,11 +35,12 @@ describe('migrateLegacyState', () => {
   it('turns the old default state into exactly the seed', () => {
     const migrated = migrateLegacyState(legacyDefault());
     expect(migrated.migrationNotes).toEqual([]);
-    expect(strip(migrated)).toEqual(strip(makeDefaultCharacter()));
+    // The seed also has the rows the one-time upgrades add at load (src/model/upgrade.ts).
+    expect(strip(upgradeCharacter(migrated).character)).toEqual(strip(makeDefaultCharacter()));
   });
 
   it('accepts an empty or partial save the way the old sheet did (defaults fill the gaps)', () => {
-    expect(strip(migrateLegacyState({}))).toEqual(strip(makeDefaultCharacter()));
+    expect(strip(upgradeCharacter(migrateLegacyState({})).character)).toEqual(strip(makeDefaultCharacter()));
     const partial = migrateLegacyState({ hp: 31, charName: 'Chadwick VonBroson' });
     expect(partial.vitals.hp).toBe(31);
     expect(partial.items).toHaveLength(43);
@@ -156,9 +158,12 @@ describe('migrateLegacyState', () => {
     s.scrolls.bless = 0;
     const c = migrateLegacyState(s);
     expect(c.items.find((i) => i.id === 'potion-of-healing')!.qty).toBe(9);
-    expect(c.items.some((i) => i.id === 'holy-water')).toBe(false);
+    // A used-up supply or scroll keeps its record at qty 0 (docs/ARCHITECTURE.md, decision 5), as the
+    // old sheet kept the row: its buttons then said "none left" (verify-1: holy-water-seventh-refused,
+    // scroll-bless-none-left).
+    expect(c.items.find((i) => i.id === 'holy-water')!.qty).toBe(0);
     expect(c.items.find((i) => i.id === 'spell-scroll-shield')!.qty).toBe(3);
-    expect(c.items.some((i) => i.id === 'spell-scroll-bless')).toBe(false);
+    expect(c.items.find((i) => i.id === 'spell-scroll-bless')!.qty).toBe(0);
   });
 
   it('keeps hand-written bag lines as items and loses nothing', () => {

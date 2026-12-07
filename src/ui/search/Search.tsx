@@ -6,8 +6,7 @@ import type { RollSpec } from '../view/types';
 import { Icon, Shape, itemIcon } from '../icons';
 import { PANELS } from '../play/panels';
 import { baseTerms, listedTerms } from '../tooltips/source';
-import { describeWhere } from '../session/session';
-import { signed } from '../session/dice';
+import { describeWhere, signed } from '../view/format';
 
 interface Entry {
   id: string;

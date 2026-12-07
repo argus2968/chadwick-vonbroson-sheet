@@ -13,11 +13,13 @@
  * The modules are in src/engine/commands/: hp, casting, items, states, rests, level, actions;
  * `rules.ts` holds the tables they read, `support.ts` the helpers.
  */
-import { RULINGS } from './rulings';
+import type { Command } from '../store/commands';
+import { RULINGS, rulingsOf } from './rulings';
 import type { Rulings } from './rulings';
 import type { RulesCommands } from './types';
 import { actionCommands } from './commands/actions';
 import { castingCommands } from './commands/casting';
+import { editingCommands } from './commands/editing';
 import { hpCommands } from './commands/hp';
 import { itemCommands } from './commands/items';
 import { levelCommands } from './commands/level';
@@ -40,6 +42,7 @@ export function makeCommands(rulings: Rulings = RULINGS, plan: LevelPlan = DEFAU
     ...restCommands(rulings, casting),
     ...levelCommands(rulings, plan),
     ...actionCommands(rulings),
+    ...editingCommands(rulings),
   };
 }
 
@@ -47,6 +50,33 @@ export type SheetCommands = ReturnType<typeof makeCommands>;
 
 /** Every rules command, under the rulings the app runs with. */
 export const COMMANDS: SheetCommands = makeCommands();
+
+const commandSets = new WeakMap<Readonly<Rulings>, SheetCommands>([[RULINGS, COMMANDS]]);
+
+/** The rules commands under one set of rulings (built once per rulings object). */
+export function commandsFor(rulings: Readonly<Rulings>): SheetCommands {
+  let set = commandSets.get(rulings);
+  if (!set) {
+    set = makeCommands(rulings);
+    commandSets.set(rulings, set);
+  }
+  return set;
+}
+
+/**
+ * A rules command that runs under the rulings of the character it runs on
+ * (`settings.rulings`, see rulingsOf). This is what the registry hands out, so a switch the
+ * table flips takes effect on the next command, from the UI or from a remote caller alike.
+ */
+export function rulesCommand<K extends keyof SheetCommands>(name: K, args: Parameters<SheetCommands[K]>[0]): Command {
+  type Factory = (a: unknown) => Command;
+  const probe = (COMMANDS[name] as unknown as Factory)(args);
+  return {
+    name: probe.name,
+    kind: probe.kind,
+    run: (draft, ctx) => (commandsFor(rulingsOf(draft))[name] as unknown as Factory)(args).run(draft, ctx),
+  };
+}
 
 /** The contract of src/engine/types.ts. */
 export const RULES_COMMANDS: RulesCommands = COMMANDS;
@@ -91,12 +121,14 @@ export const {
   setInspiration,
   setCloakOn,
   setSneakAttackOn,
+  setSneakAttackMode,
   setCritNext,
   setClockworkArmed,
   // turn and rests
   newTurn,
   shortRest,
   longRest,
+  rechargeAt,
   // the character
   applyLevel,
   setAbilityScore,
@@ -113,9 +145,35 @@ export const {
   uncannyDodge,
   reactionAttack,
   commitRoll,
+  recordRoll,
+  setRollBar,
+  useFeature,
+  // hand edits, rulings, campaign, the whole sheet
+  setHouseRule,
+  resetMaxHp,
+  setRuling,
+  resetRulings,
+  setSpeed,
+  setAcModifier,
+  addTool,
+  removeTool,
+  renameTool,
+  addProficiency,
+  removeProficiency,
+  setProficiencyList,
+  updateIdentity,
+  setItemCharges,
+  setRodSegment,
+  setCampaignText,
+  setDmRulings,
+  importCharacter,
+  resetCharacter,
 } = COMMANDS;
+export { chargesPoolOf } from './commands/editing';
+export type { IdentityPatch, ItemChargesArgs, ProficiencyList } from './commands/editing';
 
-export { applyDamageChanges, applyRollChanges } from './commands/actions';
+export { ROLL_BAR_OPTIONS, applyDamageChanges, applyRollChanges, rollBarValue } from './commands/actions';
+export type { RollBarOption } from './commands/actions';
 export { pickSpellSource, planRingReload, planRingTopUp } from './commands/casting';
 export type { ChosenSpellSource, RingEntry } from './commands/casting';
 export type { Denomination } from './commands/coins';

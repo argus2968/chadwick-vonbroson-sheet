@@ -19,7 +19,7 @@
  */
 import type { Character, SelfStateId } from '../../model/types';
 import { CommandError } from '../../store/commands';
-import { RULINGS } from '../rulings';
+import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import type { DamageResult, RollResult } from '../types';
 import { CONCENTRATION_ROLL_RULES, DEATH_SAVE, TIMED_DAMAGE_RIDERS } from './registry';
@@ -76,13 +76,14 @@ export function applyDamageRoll(draft: Character, damage: DamageResult): void {
     draft.combat.effects = draft.combat.effects.filter((e) => !TIMED_DAMAGE_RIDERS[e.key]);
   }
   if (ch.critNext) draft.combat.critNext = false;
+  if (ch.sneakAttackForce) delete draft.combat.sneakAttackForce;
 }
 
 /**
  * Spends the hit die that was rolled and adds its hit points, capped at the effective maximum.
  * Death save pips stay as they are while Rulings.healingKeepsDeathSavePips is on (legacy 4310).
  */
-export function applyHitDie(draft: Character, roll: HitDieRoll, rulings: Rulings = RULINGS): void {
+export function applyHitDie(draft: Character, roll: HitDieRoll, rulings: Rulings = rulingsOf(draft)): void {
   const pool = draft.vitals.hitDice[roll.die];
   if (!pool || pool.cur <= 0) throw new CommandError(`No ${roll.die} Hit Dice left!`);
   pool.cur -= 1;
@@ -91,7 +92,7 @@ export function applyHitDie(draft: Character, roll: HitDieRoll, rulings: Rulings
 }
 
 /** Applies whatever kind of roll this is. Follow-up rolls change nothing. */
-export function applyOutcome(draft: Character, outcome: RollOutcome, rulings: Rulings = RULINGS): void {
+export function applyOutcome(draft: Character, outcome: RollOutcome, rulings: Rulings = rulingsOf(draft)): void {
   if (isD20Result(outcome)) applyRoll(draft, outcome);
   else if (isDamageResult(outcome)) applyDamageRoll(draft, outcome);
   else if (outcome.kind === 'hit-die') applyHitDie(draft, outcome as HitDieRoll, rulings);

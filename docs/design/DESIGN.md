@@ -1,13 +1,19 @@
 # Design: the play screen (Milestone 2)
 
 Built in `src/ui/**` and `src/styles/**`, driven by the view model and the controller, so it serves
-any 5e character. Paper is the default theme; Dark is the same sheet on dark stock. Frames:
-`node scripts/shots.mjs` writes `docs/design/shots/m2/*.png` (headless, no window).
+any 5e character. Paper is the default theme; Dark is a nocturne print tuned ink by ink; Grimoire
+has first-pass values (section 2, `docs/design/COLOR.md`). Frames:
+`node scripts/shots.mjs` writes the Milestone 3 layout frames to `docs/design/shots/m3/layout/`;
+`node scripts/shots-colour.mjs` writes the colour frames (every theme, every state) to
+`docs/design/shots/m3/colour/`;
+`node scripts/shots.mjs --m2` writes the Milestone 2 frames to `docs/design/shots/m2/` (headless, no
+window).
 
 ## 1. Composition
 
-One fixed sheet, 1280 x 1300, every zone placed by coordinate (`.sheet`). It is scaled as one piece
-with CSS zoom (0.6 to 1.6), so nothing reflows and no box moves when state changes.
+Milestone 2 drew this composition at 1280 x 1300 and scaled it with CSS zoom. Since Milestone 3 it is
+laid out for the width it gets: see section 10. The zones below are the standard band (1280 is its
+centre).
 
 | Zone | Where | What it holds |
 | --- | --- | --- |
@@ -38,12 +44,33 @@ that is never over a control, with the dice and the follow-up keys in a strip be
 
 ## 2. Inks
 
-Listed with their roles at the top of `src/styles/tokens.css`, for both themes. Paper stock,
-charcoal (`--ink`, `--slab`), vermilion (offence, the stage, harm), cobalt (magic, defence, the
-Cloak's second plate), ochre (armed, advantage, your move). Spot inks `--cyan`, `--violet`,
-`--magenta`, `--green` print only inside marks. Better and worse never rest on ink alone: a form
-changes too (solid / hollow, chevron up / down, dice count, line screen). Small type on the slab and
-on the stock is 4.5:1 or better.
+Since Milestone 3 the sheet prints in five inks, each with a territory it owns as area (plates,
+cards, bands, meters, buttons), in three themes. The full account, with values and measured
+results, is `docs/design/COLOR.md`; the short form:
+
+| Territory | Ink | Owns |
+| --- | --- | --- |
+| offence | vermilion | the sun at rest, the blade and its to-hit plates, riders, the damage control, harm, low hit points |
+| defence | cobalt | the armor class emblem, the defend block and its reactions, wards, a saving throw on the sun |
+| tempo | ochre | the ticket (initiative, speed), the turn tokens, advantage, what is armed, selected or next |
+| heal | emerald | the hit point meter, temporary hit points, the heal control, potions, a healing action's card, hit dice, a pass |
+| arcane | amethyst | a spell attack's plate, concentration, spell sources (slot, ring, scroll), spell pools, planar actions, attunement |
+
+- A thing's territory comes from what it does in 5e (`src/ui/theme/territory.ts`, `territoryOf`),
+  never from a character's ids. The component sets `data-territory`; `src/styles/territory.css`
+  spends the ink.
+- Raw colour values exist only in the theme blocks of `src/styles/tokens.css` (Paper, Dark,
+  Grimoire). Component stylesheets use semantic tokens (`--heal`, `--arcane`, `--defence`,
+  `--offence` / `--danger`, `--signal`, `--success`, `--plate`) and the territory variables
+  (`--t`, `--on-t`, `--t-ink`, `--t-hot`, `--t-lit`).
+- Spot inks `--cyan`, `--violet`, `--magenta`, `--green`, `--yellow` print only inside marks and
+  impact motifs.
+- Colour is never the only signal: each territory has its own mark (cross, spark, shield, blade,
+  chevron), arcane uses are cut as gems, better and worse change form (solid / hollow and struck
+  through, chevron up / down, dice count, line screen).
+- Small type is 4.5:1 or better on every ground it prints on, in every theme
+  (`node scripts/design/territory-check.mjs`; `node scripts/shots-colour.mjs` checks every state
+  frame).
 
 ## 3. Devices
 
@@ -81,9 +108,10 @@ cards animate out as well as in.
 
 ## 5. Layout law
 
-`scripts/shots.mjs` records about 50 boxes (attack rows, abilities, pools, defend, reference) in the
-rest, armed, hurt and defend frames and fails if any differ. `--audit` lists type that is cut off
-and regions whose content leaves its box; `--verify` runs the behaviour checks below.
+States and previews change ink, never layout: a switch thrown, a preview shown or a result printed
+moves no box (`node scripts/shots.mjs --m2` records about 50 boxes across the rest, armed, hurt and
+defend frames and fails if any differ; `--audit` and `--verify` as before). Content does change
+layout: one more attack, pool, feature or class grows its zone and pushes what is below it down.
 
 ## 6. Behaviour
 
@@ -126,3 +154,55 @@ Footnote cards nest four deep, pin when held or clicked, and show their lineage.
 - The line for the DM covers rolls, not state changes.
 - The crit sequence covers the name and the hit point numeral for most of a second. The strip (dice, follow-up keys), the attack rows and the reactions stay clear throughout.
 - The explore and social scenes use the same kit as combat but have less of their own drama.
+
+## 10. Layout (Milestone 3)
+
+The sheet is laid out, never scaled. Code: `src/styles/layout.css` (the grid and the bands),
+`src/ui/play/Sheet.tsx` (the structure), `src/ui/panels/PanelHost.tsx` (panels).
+
+- **Structure.** `.desk` holds `.sheet` and, from a 1900 px window, up to two panels beside it.
+  `.sheet` is a size container; `.sheet__frame` is the grid: `[main]` the mast over the stage
+  (name, ident, the ticket, hit points), the outcome (the sun and `.deck`: the strip and the scene
+  tabs) and the stage (`.combat`: neck, blade and attacks; the rail; bonus actions; pools; the DM
+  line); `[gut]` the gutter the bolt cuts across; `[side]` the mast over the reference (tools, armor
+  class, this turn, in effect), the defend block and the reference; `[tabs]` the panel tabs.
+- **Bands** (by the sheet's width, the window less any panels beside it):
+
+  | Band | Width | What changes |
+  | --- | --- | --- |
+  | one column | up to 820 | play order: name, hit points, armor class and turn, outcome, attacks, reactions, states, bonus actions, pools, DM line, reference; panel tabs become a bar fixed to the bottom; every control 44 px or more |
+  | compact | 821 to 1179 | side column 290 to 370 px, its mast stacked (armor class over this turn); attack columns narrower; the rail's two groups stacked; reference in one column |
+  | standard | 1180 to 1699 | the Milestone 2 composition |
+  | wide | 1700 and up | the side column holds the reference in two columns; damage plates wider |
+
+- **Graphic anchors** are sized from the layout. `--k` is the sun's scale (430 px across at 1; 0.56
+  to 1.1 by band) and `--u` one sun pixel. The sun, its dot shadow, the verdict stamp and the quiet
+  impact are positioned in `--u` from the outcome strip, so the disc always crosses the mast's lower
+  edge whatever the mast's height. The slabs are boxes cut with `clip-path` in percentages and px
+  from their own edges: the main slab's bolt sits in the gutter, the side slab slopes up toward the
+  page edge. Effects take their scale from the sun's drawn size (`src/ui/seams/fx.ts`).
+- **Elastic zones.** Nothing has a fixed height. Attack rows, reactions, switches, tiles, pools,
+  facts, skills (CSS columns), features (a long description wraps under its leader) and the bed of
+  stamps all grow with their content; the class line wraps between classes; a long name wraps.
+- **Type.** No text on the sheet or in a panel is set under 11 px at any width.
+- **Panels.** Below 1900 px an insert comes over the sheet, fixed to the window's right edge, from
+  under the outcome strip (or the window's top when the strip has scrolled away) to the bottom, and
+  scrolls inside. From 1900 px the open panel is set beside the sheet; "Pin" keeps one there while
+  others are opened (two side by side from 2400 px). The insert body is a size container, so a
+  panel can fold its own columns (the inventory goes from three to two to one).
+- **Room for what comes next.** A roll-mode bar goes in `.combat` as `.combat__bar` (a full-width
+  row between the neck and the first attack, on the blade). The DM caption, copy button and dice pad
+  go inside `.strip` (it grows and pushes the stage down), replacing `.strip__rest`.
+- **Colour tokens.** See section 2 and `docs/design/COLOR.md`. A new surface (the roll-mode bar,
+  the DM caption, the dice pad) takes its ink by setting `data-territory` on its element and
+  reading `var(--t, <plain ink>)`; it needs no new colour.
+- **Previews do not move boxes.** The "if set" notes a switch shows on the attack rows while it is
+  pointed at are printed over the row's third line (`.atk__woulds`), so the rows keep their height
+  and the switch stays under the pointer.
+- **Panel tabs.** The tab strip has its own grid column (`--tabs-w`) with 8 px of clear space
+  between it and the reference, at every band; the room comes out of the side column.
+- **Check.** `node scripts/shots.mjs` frames 960 x 1040, 1280 x 1300, 1920 x 1080, 2560 x 1440,
+  820 x 1180 and 390 x 844, a stress view (`?stress` on the dev server: three extra attacks, two
+  extra pools, a longer feature list, one more class), dark, a roll, and panels; it fails on sideways
+  page scroll, text wider than its box, text under 11 px, small text under 4.5:1 against the fill
+  under it, and controls under 44 px at 820 and narrower.

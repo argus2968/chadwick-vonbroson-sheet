@@ -4,6 +4,8 @@ export * from './catalog/rules';
 export * from './catalog/weights';
 export * from './catalog/roadmap';
 export { makeDefaultCharacter, DEFAULT_RULINGS, clone } from './seed';
+export { UPGRADES, UPGRADE_IDS, upgradeCharacter } from './upgrade';
+export type { Upgrade } from './upgrade';
 export { parseCharacter, characterSchema, itemSchema, featureSchema, spellSchema, attackSchema, resourceSchema, effectSchema } from './schema';
 export {
   BAG_ID,

@@ -9,7 +9,7 @@
  * built here from the same data.
  */
 import type { Derived, DerivedAttack, Part, Total } from '../engine';
-import { RULINGS } from '../engine';
+import { rulingsOf } from '../engine';
 import type { Rulings } from '../engine';
 import { itemIsActive } from '../engine/derive/facts';
 import { DEFAULT_WALK_SPEED } from '../engine/derive/registry';
@@ -323,12 +323,12 @@ const context = (character: Character, derived: Derived, rulings: Rulings): Ctx 
  * `passive-perception|insight|investigation`, `spell-dc`, `spell-attack`, `attack-hit-<attackId>`,
  * `attack-damage-<attackId>`, `max-hp-rule`, `max-hp-phb`, `speed`, `fly`, `load`.
  */
-export function breakdownCard(id: string, character: Character, derived: Derived, rulings: Rulings = RULINGS): BreakdownCard | null {
+export function breakdownCard(id: string, character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): BreakdownCard | null {
   return cardFor(context(character, derived, rulings), id);
 }
 
 /** Every card for this state, keyed by id, in sheet order. */
-export function breakdownCards(character: Character, derived: Derived, rulings: Rulings = RULINGS): Record<string, BreakdownCard> {
+export function breakdownCards(character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): Record<string, BreakdownCard> {
   const ctx = context(character, derived, rulings);
   const out: Record<string, BreakdownCard> = {};
   for (const id of breakdownIds(derived)) {

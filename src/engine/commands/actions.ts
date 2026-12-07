@@ -7,8 +7,9 @@
  * commands only mark what the reaction costs, and `commitRoll` applies what a finished roll says
  * it used up (`RollResult.changes`, `DamageResult.changes`).
  */
+import type { Character } from '../../model/types';
 import { defineCommand } from '../../store/commands';
-import type { CommandOutcome } from '../../store/commands';
+import type { CommandOutcome, RuleWarning } from '../../store/commands';
 import type { Rulings } from '../rulings';
 import type { DamageChanges, DamageResult, RollChanges, RollResult } from '../types';
 import { REACTION_ATTACK_RULES, TIMED_EFFECT_LIFE } from './rules';
@@ -17,7 +18,10 @@ import type { Sheet } from './support';
 
 /** Applies what one d20 roll used up or marked. */
 export function applyRollChanges(c: Sheet, changes: RollChanges): void {
-  if (changes.inspiration) c.vitals.inspiration = false;
+  if (changes.inspiration) {
+    c.vitals.inspiration = false;
+    delete c.combat.spendInspirationNext;
+  }
   if (changes.hidden) c.combat.selfStates = c.combat.selfStates.filter((s) => s !== 'hidden');
   if (changes.steadyAim) c.combat.selfStates = c.combat.selfStates.filter((s) => s !== 'steady-aim');
   if (changes.guidance && c.combat.concentration === 'guidance') endConcentration(c);
@@ -48,10 +52,74 @@ export function applyDamageChanges(c: Sheet, changes: DamageChanges): void {
   if (changes.sneakAttack) c.combat.economy.sneakAttack = true;
   if (changes.absorb) endEffects(c, (e) => e.key === 'absorb-elements');
   if (changes.critNext) c.combat.critNext = false;
+  if (changes.sneakAttackForce) delete c.combat.sneakAttackForce;
   if (changes.marks) markEconomy(c, changes.marks);
 }
 
-export function actionCommands(_rulings: Rulings) {
+/** The options of the roll mode bar, in the order the bar shows them. */
+export const ROLL_BAR_OPTIONS = ['dis', 'normal', 'adv', 'clockwork', 'inspiration'] as const;
+export type RollBarOption = (typeof ROLL_BAR_OPTIONS)[number];
+
+/** The roll bar's value: what the next roll is set to, read from the Character. */
+export function rollBarValue(c: Character, rulings: Rulings): RollBarOption {
+  if (c.combat.clockworkArmed) return 'clockwork';
+  if (c.vitals.inspiration && (rulings.inspirationAppliesAutomatically || c.combat.spendInspirationNext)) return 'inspiration';
+  const m = c.combat.rollMode;
+  return m === 'disadv' ? 'dis' : m === 'adv' || m === 'adv2' ? 'adv' : 'normal';
+}
+
+export function actionCommands(rulings: Rulings) {
+  /**
+   * The roll mode bar, one value: disadvantage, normal, advantage, Clockwork Amulet (the d20 counts
+   * as 10 on the next attack roll), or spend Inspiration. Choosing an option the character cannot
+   * use right now (no charge, no Inspiration) still sets it and reports a rule warning.
+   */
+  const setRollBar = defineCommand<{ option: RollBarOption }>('setRollBar', 'condition', (c, { option }): CommandOutcome | undefined => {
+    if (rollBarValue(c as Character, rulings) === option) return undefined;
+    const warnings: RuleWarning[] = [];
+    c.combat.rollMode = option === 'dis' ? 'disadv' : option === 'adv' ? 'adv' : 'normal';
+    c.combat.clockworkArmed = option === 'clockwork';
+    if (option === 'inspiration') {
+      if (!c.vitals.inspiration) {
+        c.vitals.inspiration = true;
+        warnings.push({ code: 'inspiration-granted-by-hand', text: 'Inspiration was set by hand; the DM grants it.', source: 'PHB p. 125' });
+      }
+      if (!rulings.inspirationAppliesAutomatically) c.combat.spendInspirationNext = true;
+    } else delete c.combat.spendInspirationNext;
+    if (option === 'clockwork') {
+      const pool = poolOfSpecial(c, 'clockwork-amulet');
+      if (!ownersWithSpecial(c, 'clockwork-amulet').length) warnings.push({ code: 'clockwork-not-owned', text: 'No Clockwork Amulet among his things: the roll is made normally.' });
+      else if (pool && pool.cur <= 0) warnings.push({ code: 'clockwork-no-charge', text: 'The Clockwork Amulet has no charge left (it recharges at dawn): the roll is made normally.', recordId: pool.id });
+    }
+    const label = { dis: 'disadvantage', normal: 'normal', adv: 'advantage', clockwork: 'Clockwork Amulet (the d20 counts as 10)', inspiration: 'spend Inspiration' }[option];
+    return { text: `Next roll: ${label}`, ...(warnings.length ? { warnings } : {}) };
+  });
+
+  /**
+   * Uses a feature that is not a spell and throws no dice, by its behaviour key: Steady Aim (the
+   * state starts), Cunning Action (`option` 'Dash', 'Disengage' or 'Hide'; Hide starts Hidden).
+   * Each marks the bonus action. Features with dice or a pool have their own commands
+   * (secondWind, ravenQueenStep).
+   */
+  const useFeature = defineCommand<{ featureId: string; option?: string }>('useFeature', 'turn', (c, { featureId, option }): string => {
+    const feature = c.features.find((f) => f.id === featureId);
+    if (!feature) refuse(`No feature with id "${featureId}".`);
+    const keys = feature.effects.flatMap((e) => (e.type === 'special' ? [e.key] : []));
+    if (keys.includes('steady-aim')) {
+      if (!c.combat.selfStates.includes('steady-aim')) c.combat.selfStates.push('steady-aim');
+      markEconomy(c, 'bonus');
+      return `${feature.name}: advantage on the next attack, speed 0 this turn.`;
+    }
+    if (keys.includes('cunning-action')) {
+      const pick = option ?? 'Dash';
+      if (/hide/i.test(pick) && !c.combat.selfStates.includes('hidden')) c.combat.selfStates.push('hidden');
+      markEconomy(c, 'bonus');
+      return `${feature.name}: ${pick}.`;
+    }
+    markEconomy(c, 'bonus');
+    return `${feature.name} used.`;
+  });
+
   /**
    * Blessing of the Raven Queen (MPMM p. 31; legacy 4348-4353): a bonus action, a 30 ft teleport
    * and resistance to all damage until the start of his next turn.
@@ -113,8 +181,19 @@ export function actionCommands(_rulings: Rulings) {
       const text = `${damage.total} dmg (${damage.detail})`;
       parts.push(roll ? `-> ${text}` : `${damage.title}: ${text}`);
     }
-    return { text: parts.join(' ') };
+    const warnings = damage?.plan?.warnings ?? [];
+    return { text: parts.join(' '), ...(warnings.length ? { warnings } : {}) };
   });
 
-  return { ravenQueenStep, uncannyDodge, reactionAttack, commitRoll };
+  /**
+   * Records a roll that changes nothing on the character in the log: loose dice from the dice pad,
+   * a follow-up (Booming Blade movement, Green-Flame splash), the mount's damage. The same four
+   * texts every roll has.
+   */
+  const recordRoll = defineCommand<{ roll: { title: string; total: number; detail: string; tag: string } }>('recordRoll', 'roll', (_c, { roll }): CommandOutcome => {
+    const extra = [roll.detail, roll.tag].filter(Boolean).join(' · ');
+    return { text: `${roll.title}: ${roll.total}${extra ? ` (${extra})` : ''}` };
+  });
+
+  return { ravenQueenStep, uncannyDodge, reactionAttack, commitRoll, recordRoll, setRollBar, useFeature };
 }

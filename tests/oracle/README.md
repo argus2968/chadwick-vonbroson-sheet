@@ -79,3 +79,33 @@ and the Pegasus' isolated rolls).
 - Settings level field outside 7 to 17, and trackers changed by hand beyond the pips used here.
 - Free-text edits of the bag, scroll and ring boxes (the old sheet re-parses them with regexes);
   the migration tests cover the conversion of edited text.
+
+## verify-1: explained differences (2026-12-06)
+
+`fixtures-verify-1.json` is a second recording the engine was not written against
+(`tests/unit/engine/verify-1.parity.test.ts`). It found 57 failing comparisons. One was a real port
+bug and is fixed; the rest are intended differences, each listed in the test's
+`EXPECTED_DIFFERENCES` (one entry per case and section, with patterns for the exact mismatch lines
+it lets through). The test fails if an entry is never met, so a difference that goes away cannot
+leave a stale allowance behind.
+
+**Fixed (port bug).** The migration dropped a counted supply or scroll whose counter was 0, so the
+next use answered "No item with id ..." instead of "none left" (`scroll-bless-none-left`,
+`scroll-shield-seventh-none-left`, `holy-water-seventh-refused`). docs/ARCHITECTURE.md decision 5
+says a used consumable keeps its record at qty 0; `src/legacy/migrate.ts` now does that, and
+`tests/unit/migrate.test.ts` checks it.
+
+**Intended**, by reason:
+
+| Reason | Cases |
+|---|---|
+| Level rules keyed on the level number. The old settings level field, and its feat and feature rows, disagree: the level number alone switched Alert, Tough, Evasion, Reliable Talent, Student of War, Elegant Maneuver, the Gift's +1 and Blind Fighting on, whatever rows were deleted, and the field added the level's trackers but not its features. The model keys rules off feature records ("Content is data"); `applyLevel` adds a level's records. | `x-settings-level-18`, `x-settings-level-20`, `x-level-17-then-settings-level-6`, `x-feat-removed-alert-level-14`, `x-feat-removed-tough-level-16`, `x-feat-removed-gift`, `x-feature-removed-evasion-level-9`, `x-feature-removed-fighter`, `settings-level-18`, `roll-bb-attack-level-18-from-settings` |
+| Item rules keyed on fixed numbers: with the gear row deleted the old sheet still added the Rapier's +1 and still listed the Ring tracker, the Cloak line and the doffed-shield line. The model reads item records. | `x-gear-removed-rapier`, `x-gear-removed-ring`, `x-gear-removed-cloak`, `x-gear-removed-shield` |
+| The old page did not redraw an input after its handler changed the state: it showed the typed value (999, -3) or the value from before (current HP 102 after max HP 33 clamped it; skill rows after the attack roll spent Inspiration). The saved state holds the clamped value. | `mix-L10-081`, `mix-L10-136`, `mix-L12-138`, `current-hp-typed-above-max`, `temp-hp-typed-negative`, `roll-oa-crit-damage-bless-inspiration` |
+| The old load-time repair turns a body weight of exactly 120 into 190 (legacy 1451, ported in `src/legacy/defaults.ts`), so its saved state and screen disagree until a reload. | `x-raw-broom-body-120`, `body-weight-120-strict-broom` |
+| An incapacitating condition dropped concentration but left the old separate Guidance flag on (its +1d4 kept applying). The model has one concentration field; the migration reads the leftover flag as concentration on Guidance. | `x-guidance-chip-then-stunned`, `condition-stunned-drops-guidance-concentration`, `roll-skill-guidance-flag-survives-stun` |
+| The old Ring was a counter: any spell took a level from it. The model stores which spells are in it ("Single sources of truth"), so a Ring with no Absorb Elements cannot cast it and the slot is used. | `ring-reload-level-11-empty` |
+| The old sheet marked the reaction before refusing a Riposte with no superiority dice. A refused command changes nothing (Store). | `reaction-riposte-no-dice-left` |
+| Healing 0 changes nothing, and a command that changes nothing logs nothing (Store). The old sheet toasted "Healed +0 HP". | `heal-0-after-10` |
+| Refusal wording: the engine words it for any item ("No <item> left!", "No <spell> scrolls left — scribe more (25 gp)!"); the old toasts named a container per item ("flasks") and a button the new screen does not have. | `scroll-bless-none-left`, `scroll-shield-seventh-none-left`, `holy-water-seventh-refused` (after the fix above, only the toast text differs) |
+| Three transitions repeat the clicks of a first-recording transition with other dice (a discarded 20, a natural 1, a disadvantage roll of two 20s); the test checks that the dice differ. | `roll-death-save-exhaustion-3-discards-a-20`, `roll-attack-nat-1`, `roll-attack-disadvantage-both-20` |

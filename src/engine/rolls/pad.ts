@@ -1,7 +1,8 @@
 /**
  * The dice pad: loose dice with no effect on the Character (legacy/index.html 4514-4516).
  */
-import { rollDie } from '../dice';
+import type { Character } from '../../model/types';
+import { parseDamageFormula, rollDie } from '../dice';
 import type { Rng } from '../types';
 import type { SimpleRoll } from './types';
 
@@ -57,5 +58,33 @@ export function rollPadHealing(healing: PadHealing | string, rng: Rng): SimpleRo
     tag: h.tag,
     tone: 'crit',
     rolls: [{ label: `d${h.sides}`, sides: h.sides, rolls: rs, total: sum }],
+  };
+}
+
+/**
+ * A rider the player wrote on a custom attack row (`AttackEntry.custom.riders`): its dice formula,
+ * rolled once, never doubled. Returns null when the row or the rider does not exist.
+ */
+export function rollAttackRider(character: Character, attackId: string, riderId: string, rng: Rng): SimpleRoll | null {
+  const attack = character.attacks.find((a) => a.id === attackId);
+  const rider = attack?.custom?.riders?.find((r) => r.id === riderId);
+  if (!attack || !rider) return null;
+  const parsed = parseDamageFormula(rider.dice, 0);
+  const groups = parsed.dice.map((d) => {
+    const rolls = Array.from({ length: Math.abs(d.count) }, () => rollDie(rng, d.sides));
+    const sum = rolls.reduce((a, b) => a + b, 0);
+    return { label: `${Math.abs(d.count)}d${d.sides}`, sides: d.sides, rolls, total: d.count < 0 ? -sum : sum };
+  });
+  const total = Math.max(0, groups.reduce((n, g) => n + g.total, 0) + parsed.flat);
+  const flat = parsed.flat ? ` ${parsed.flat > 0 ? '+' : '-'} ${Math.abs(parsed.flat)}` : '';
+  const type = rider.damageType ? ` ${rider.damageType}` : '';
+  return {
+    kind: 'follow-up',
+    title: `${attack.name}: ${rider.name}`,
+    total,
+    detail: `${groups.map((g) => `${g.label}[${g.rolls.join('+')}]`).join(' + ')}${flat}${type}`,
+    tag: rider.damageType ? rider.damageType.toUpperCase() : 'RIDER',
+    tone: 'info',
+    rolls: groups,
   };
 }

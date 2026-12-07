@@ -121,3 +121,41 @@ export const RULINGS: Readonly<Rulings> = LEGACY_RULINGS;
 export function withRulings(changes: Partial<Rulings>): Rulings {
   return { ...LEGACY_RULINGS, ...changes };
 }
+
+export type RulingId = keyof Rulings;
+
+/** Every switch, in declaration order. */
+export const RULING_IDS: RulingId[] = Object.keys(LEGACY_RULINGS) as RulingId[];
+
+export function isRulingId(id: unknown): id is RulingId {
+  return typeof id === 'string' && Object.hasOwn(LEGACY_RULINGS, id);
+}
+
+const rulingsCache = new Map<string, Readonly<Rulings>>();
+
+/**
+ * The rulings a character plays under: the app's defaults (`RULINGS`) with the switches the
+ * character's table has set (`settings.rulings`, ARCHITECTURE "Rulesets are configuration").
+ * Returns the same object for the same settings, so callers can cache by identity.
+ */
+export function rulingsOf(character: { settings: { rulings?: Partial<Record<string, boolean>> } } | null | undefined): Readonly<Rulings> {
+  const own = character?.settings?.rulings;
+  if (!own) return RULINGS;
+  const changes: Partial<Rulings> = {};
+  for (const id of RULING_IDS) {
+    const v = own[id];
+    if (typeof v === 'boolean' && v !== RULINGS[id]) changes[id] = v;
+  }
+  const keys = Object.keys(changes) as RulingId[];
+  if (!keys.length) return RULINGS;
+  const key = keys
+    .sort()
+    .map((k) => `${k}=${changes[k] ? 1 : 0}`)
+    .join(',');
+  let hit = rulingsCache.get(key);
+  if (!hit) {
+    hit = Object.freeze({ ...RULINGS, ...changes });
+    rulingsCache.set(key, hit);
+  }
+  return hit;
+}

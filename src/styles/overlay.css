@@ -1,26 +1,42 @@
 /* Sheets that come over the page: the dossier insert (inventory), rule cards, search, and the
    mark sheet. A sheet is opaque from its first frame; it arrives by travel or by a cut. */
 
-/* ---- the insert */
+/* ---- the insert. Over the sheet it is fixed to the window's right edge, from under the outcome
+   strip (--insert-top, set by PanelHost) to the bottom, and scrolls inside. Beside the sheet
+   (data-beside) it is a column of the desk, as tall as the window, sticky while the sheet scrolls. */
 .insert {
-  position: absolute;
-  left: 322px;
-  top: 440px;
+  position: fixed;
+  top: var(--insert-top, 0px);
   right: 0;
   bottom: 0;
-  z-index: 10;
+  width: min(100vw, max(560px, 75vw), 980px);
+  z-index: 26;
   display: grid;
-  grid-template-rows: 34px 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--paper);
-  box-shadow: -8px 0 0 var(--ink), -16px 8px 0 var(--verm);
+  box-shadow: -8px 0 0 var(--ink), -16px 8px 0 var(--plate-1);
+}
+.insert[data-beside='true'] {
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  right: auto;
+  width: auto;
+  height: 100vh;
+  height: 100dvh;
+  align-self: start;
+  z-index: 5;
+  box-shadow: -6px 0 0 var(--ink);
 }
 .insert__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 0 28px 0 14px;
-  background: var(--ink);
-  color: var(--paper);
+  gap: 4px 8px;
+  min-height: 34px;
+  padding: 4px 28px 4px 14px;
+  background: var(--plate);
+  color: var(--on-plate);
 }
 .insert__title {
   font-size: 24px;
@@ -34,16 +50,17 @@
   flex: 1;
 }
 .insert__head .tool--paper {
-  color: var(--paper);
-  box-shadow: inset 0 -2px 0 var(--paper);
+  color: var(--on-plate);
+  box-shadow: inset 0 -2px 0 var(--on-plate);
 }
 .insert__head .tool--paper:hover {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--on-plate);
+  color: var(--plate);
 }
 .insert__body {
   min-height: 0;
-  padding: 10px 28px 0 14px;
+  overflow: auto;
+  padding: 10px 28px 12px 14px;
 }
 .insert__pending {
   padding: 30px 10px;
@@ -56,11 +73,7 @@
   line-height: 1.1;
   text-transform: uppercase;
 }
-.insert__pending-when {
-  margin-top: 10px;
-  font: 600 11px var(--font-m);
-  color: var(--verm-ink);
-}
+
 
 /* ---- inventory */
 .inv {
@@ -100,7 +113,7 @@
   background-clip: text;
 }
 .inv__load[data-preview='true'][data-over='true'] .inv__num {
-  background-image: radial-gradient(circle, var(--verm) 0 1.4px, transparent 1.5px);
+  background-image: radial-gradient(circle, var(--offence) 0 1.4px, transparent 1.5px);
 }
 .inv__load-of {
   font: 600 13px var(--font-m);
@@ -111,14 +124,14 @@
 }
 .inv__rule {
   margin-top: 3px;
-  font: 500 9.5px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
-  height: 13px;
+  min-height: 13px;
 }
 .inv__delta {
   font-weight: 600;
   color: var(--ink);
-  background: var(--ochre);
+  background: var(--signal);
   padding: 0 4px;
 }
 .inv__flight {
@@ -127,19 +140,19 @@
   justify-items: start;
 }
 .inv__flight .stamp {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
   box-shadow: none;
 }
 .inv__flight .stamp[data-tone='verm'] {
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
 }
 .inv__flight-item {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
 }
 .inv__attune {
@@ -180,8 +193,8 @@
   content: '';
   position: absolute;
   inset: -4px -8px;
-  background: radial-gradient(circle, var(--ochre) 0 1.4px, transparent 1.5px) 0 0 / 5px 5px;
-  box-shadow: 0 0 0 3px var(--ochre);
+  background: radial-gradient(circle, var(--signal) 0 1.4px, transparent 1.5px) 0 0 / 5px 5px;
+  box-shadow: 0 0 0 3px var(--signal);
   z-index: -1;
 }
 .zone__head {
@@ -203,7 +216,7 @@
 }
 .zone__head .mono,
 .zone__place {
-  font: 600 10px var(--font-m);
+  font: 600 11px var(--font-m);
   color: var(--ink-2);
   display: inline-flex;
   align-items: center;
@@ -211,14 +224,14 @@
 }
 .inv__sub {
   margin: 8px 0 2px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .inv__hint {
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.25;
   color: var(--ink-3);
 }
@@ -249,11 +262,11 @@
   fill: var(--ink);
 }
 .figure__lead[data-on='true'] path {
-  stroke: var(--verm);
+  stroke: var(--offence);
   stroke-width: 2;
 }
 .figure__lead[data-on='true'] circle {
-  fill: var(--verm);
+  fill: var(--offence);
 }
 .figure__rows li {
   height: 42px;
@@ -337,14 +350,14 @@
   margin-right: 5px;
 }
 .item__wt {
-  font: 500 10px var(--font-m);
+  font: 500 11px var(--font-m);
   white-space: nowrap;
 }
 .item__sub {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -354,10 +367,10 @@
   color: var(--paper-3);
 }
 .rarity[data-rarity='rare'] {
-  color: var(--cobalt-ink);
+  color: var(--defence-ink);
 }
 .rarity[data-rarity='uncommon'] {
-  color: var(--ochre-ink);
+  color: var(--signal-ink);
 }
 .item__attune,
 .detail__attuned {
@@ -376,7 +389,7 @@
   padding: 12px 28px 16px 14px;
   background: var(--paper-2);
   border-top: 5px solid var(--ink);
-  box-shadow: 0 -6px 0 var(--ochre);
+  box-shadow: 0 -6px 0 var(--signal);
 }
 .detail__head {
   display: grid;
@@ -389,8 +402,8 @@
   height: 52px;
   display: grid;
   place-items: center;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--plate);
+  color: var(--on-plate);
 }
 .detail__name {
   font-size: 28px;
@@ -408,7 +421,7 @@
   display: flex;
   gap: 10px;
   margin-top: 4px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -424,7 +437,7 @@
   display: grid;
 }
 .detail__facts small {
-  font: 500 9px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
 .detail__none {
@@ -443,7 +456,7 @@
   box-shadow: inset 3px 0 0 var(--ink);
 }
 .detail__source {
-  font: 500 9.5px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
 .detail__actions {
@@ -475,14 +488,14 @@
   width: 326px;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 5px 5px 0 var(--ochre), 0 0 0 2px var(--ink);
+  box-shadow: 5px 5px 0 var(--signal), 0 0 0 2px var(--ink);
   font-size: 12px;
   line-height: 1.38;
   transition: box-shadow 90ms steps(2, end);
 }
 .tip[data-depth='1'],
 .tip[data-depth='3'] {
-  box-shadow: 5px 5px 0 var(--cobalt), 0 0 0 2px var(--ink);
+  box-shadow: 5px 5px 0 var(--defence), 0 0 0 2px var(--ink);
 }
 /* pinned: the card sits heavier */
 .tip[data-locked='true'] {
@@ -501,7 +514,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--ochre);
+  background: var(--signal);
   transform-origin: left;
   animation: lock 480ms linear both;
 }
@@ -523,8 +536,8 @@
 }
 .tip__no {
   padding: 3px 6px 2px 8px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--plate);
+  color: var(--on-plate);
   font: 600 11px/1.2 var(--font-m);
   clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }
@@ -538,11 +551,11 @@
 }
 .tip__tag {
   margin-top: 3px;
-  font: 500 9px/1.25 var(--font-m);
+  font: 500 11px/1.25 var(--font-m);
   color: var(--ink-3);
 }
 .tip__state {
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -552,7 +565,7 @@
 }
 .tip[data-locked='true'] .tip__state {
   color: var(--paper);
-  background: var(--verm);
+  background: var(--offence);
   transform: rotate(3deg);
 }
 .tip__body,
@@ -589,12 +602,12 @@
 }
 .tip__sum .tip__total dt {
   font-weight: 900;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .tip__lines {
-  font: 500 9.5px/1.4 var(--font-m);
+  font: 500 11px/1.4 var(--font-m);
   color: var(--ink-2);
 }
 .tip__note {
@@ -608,9 +621,9 @@
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  background: var(--ink);
-  color: var(--paper);
-  font: 500 8.5px/1.2 var(--font-m);
+  background: var(--plate);
+  color: var(--on-plate);
+  font: 500 11px/1.2 var(--font-m);
 }
 .tip__trail {
   flex: 1;
@@ -631,7 +644,7 @@
 }
 .tip__trail b {
   font-weight: 600;
-  color: var(--ochre);
+  color: var(--signal-hot);
 }
 .tip__depth {
   white-space: nowrap;
@@ -641,13 +654,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--paper);
+  color: var(--on-plate);
   font: inherit;
   text-transform: uppercase;
   white-space: nowrap;
 }
 .tip__close:hover {
-  color: var(--ochre);
+  color: var(--signal-hot);
 }
 @media (prefers-reduced-motion: reduce) {
   .tip[data-locked='false'] .tip__lock::after {
@@ -660,7 +673,7 @@
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: repeating-linear-gradient(-45deg, rgba(12, 10, 9, 0.5) 0 2px, rgba(12, 10, 9, 0.34) 2px 5px);
+  background: repeating-linear-gradient(-45deg, var(--veil-1) 0 2px, var(--veil-2) 2px 5px);
 }
 .search {
   position: fixed;
@@ -673,7 +686,7 @@
   display: grid;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 12px 12px 0 var(--verm), 0 0 0 3px var(--ink);
+  box-shadow: 12px 12px 0 var(--plate-1), 0 0 0 3px var(--ink);
   animation: searchin 120ms steps(3, end);
 }
 @keyframes searchin {
@@ -689,21 +702,21 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px 8px;
-  background: var(--ink);
+  background: var(--plate);
 }
 .search__query input {
   flex: 1;
   min-width: 0;
   background: none;
   border: 0;
-  color: var(--paper);
+  color: var(--on-plate);
   font: 900 38px/1 var(--font-d);
   font-stretch: 66%;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 .search__query input::placeholder {
-  color: var(--ink-3);
+  color: var(--on-plate-2);
 }
 .search__list {
   max-height: 560px;
@@ -718,7 +731,7 @@
 }
 .search__group [cmdk-group-heading] {
   margin-top: 8px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -759,7 +772,7 @@
 .search__does {
   min-width: 54px;
   text-align: right;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -774,14 +787,14 @@
 }
 /* the selected row: an ochre plate that bleeds past the type */
 .search__row[data-selected='true'] {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 .search__row[data-selected='true'] .search__does {
-  color: var(--on-ochre);
+  color: var(--on-signal);
 }
 .search__row[data-selected='true'] .lead {
-  background: repeating-linear-gradient(90deg, var(--on-ochre) 0 1px, transparent 1px 4px);
+  background: repeating-linear-gradient(90deg, var(--on-signal) 0 1px, transparent 1px 4px);
 }
 .search__row[data-selected='true'] .search__body {
   display: block;
@@ -800,7 +813,7 @@
   align-items: center;
   padding: 6px 14px;
   background: var(--paper-2);
-  font: 500 9.5px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-2);
 }
 .search__foot span {
@@ -853,8 +866,8 @@
   align-items: baseline;
   gap: 8px;
   padding: 4px 9px 3px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--plate);
+  color: var(--on-plate);
   font-size: 13px;
   font-weight: 900;
   font-stretch: 70%;
@@ -863,7 +876,7 @@
   text-transform: uppercase;
 }
 .marksheet h2 small {
-  font: 600 10px var(--font-m);
+  font: 600 11px var(--font-m);
   opacity: 0.72;
 }
 .marksheet ul {
@@ -887,7 +900,7 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   font-stretch: 80%;
   letter-spacing: 0.04em;
@@ -896,7 +909,7 @@
   white-space: nowrap;
 }
 .marksheet li small {
-  font: 500 8.5px var(--font-m);
+  font: 500 11px var(--font-m);
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -920,7 +933,7 @@
   text-transform: uppercase;
 }
 .marksheet__legend dd {
-  font: 500 10.5px/1.35 var(--font-m);
+  font: 500 11px/1.35 var(--font-m);
   color: var(--ink-2);
 }
 
@@ -943,4 +956,37 @@
   gap: 5px;
   letter-spacing: 0.06em;
   white-space: nowrap;
+}
+
+/* ---- the insert at the width it gets: the body is a size container, and the inventory's three
+   columns fold to two, then one, with the body scrolling as a whole */
+.insert__body {
+  container: insert / inline-size;
+}
+@container insert (max-width: 860px) {
+  .inv {
+    height: auto;
+    grid-template-rows: auto auto;
+  }
+  .inv__load {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .inv__cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .inv__cols > :last-child {
+    grid-column: 1 / -1;
+  }
+  .inv__scroll {
+    overflow: visible;
+  }
+}
+@container insert (max-width: 520px) {
+  .inv__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inv__load {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

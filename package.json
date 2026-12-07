@@ -6,7 +6,7 @@
   "description": "Chadwick VonBroson: solo 2014 D&D 5e character sheet (interactive, strict 2014 RAW)",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build --mode single && node scripts/copy-portable.mjs",
     "build:single": "vite build --mode single",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

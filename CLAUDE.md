@@ -5,9 +5,40 @@ Interactive character sheet, printable PDF and AI DM Markdown export for **Chadw
 The old single-file sheet is `legacy/index.html` (unchanged; still what `main` serves on GitHub Pages
 until Charlie switches).
 
+**Milestone 3 is being built (started 2026-12-06, evening): read `docs/HANDOFF.md` first.** It has
+the goal in Charlie's words, what is running, and what is left. The acceptance list is
+`docs/design/BRIEF-M3.md`.
+
 Read first: `docs/ARCHITECTURE.md` (model, store, engine contract, parity testing),
 `docs/design/DESIGN.md` (visual language), `tests/oracle/README.md` (what the old sheet's recorded
 outputs cover).
+
+## Chadwick is the vertical slice, not the product (Charlie, 2026-12-06)
+
+"Chadwick is ONLY the vertical-slice prototype. What we are actually building next is a complete,
+AAA GoTY-quality, AI-native D&D 5e Character System — a full D&D Beyond killer with zero paywalls,
+zero locked content, 100% free access to all books/content, and first-class homebrew." His full
+message is the addendum in `docs/design/BRIEF-M3.md`; the design consequences are the first section
+of `docs/ARCHITECTURE.md`. What the slice has to grow into "without a rewrite":
+
+1. A universal level 1 to 20 builder and upkeep: any class, subclass, race, background, spell
+   list, inventory, multiclass and homebrew.
+2. A direct two-way AI DM link "via a live command/state bridge (MCP / REST / WebSocket)". A player
+   uses the visual builder, describes the character to the AI, or uploads a sheet and the AI builds
+   it; "both the AI DM and the player can adjust anything live during play."
+3. Configurable rulesets with non-blocking guardrails: "when a player or AI manually overrides a
+   stat, proficiency, attunement cap, slot, or rule, it never blocks them — it allows the override
+   and surfaces a clean, non-blocking rule warning explaining what bends RAW."
+4. A reactive audio engine: "a real event- and state-reactive audio system (ready for `Master` /
+   `SFX & Foley` / `Adaptive Music Stems` buses, ElevenLabs foley packs, pitch-climbing combo
+   chains, state-driven filters like `Hidden` / `Low HP`, and 5e damage-tag impact layers — not
+   hardcoded UI component beeps)".
+
+How he said to apply it now: "Stay focused on finishing 100% of the Chadwick vertical slice ...
+(don't derail into building the full Lv 1–20 multi-class wizard UI yet), but make sure every store
+command, schema, CRUD editor, rule-warning hook, elastic layout zone, theme token, and audio/FX
+seam is built cleanly for that exact platform — zero Chadwick-only hacks that we'd have to rip out
+in Phase 2."
 
 ## Hard rules (never violate)
 
@@ -86,8 +117,17 @@ outputs cover).
 - **Real data only.** What Charlie sees opens on his real character. Sample data is for tests.
 - **Offline.** Fonts and libraries are bundled; no runtime requests to third-party hosts. (The old
   "single file, zero external URLs" rule was retired by Charlie on 2026-12-06.)
-- **No generated art.** Portrait is a monogram frame with upload; items use drawn category icons
-  with optional per-item image upload.
+- **Portraits are not generated.** Portrait is a monogram frame with upload ("I'm very particular
+  about portraits"); items use drawn category icons with optional per-item image upload. Other
+  assets may be made when the work needs them. Charlie, 2026-12-06: "if you need to make more
+  assets, do so. if you need to change stuff do so." (drawn SVG, ornaments, textures, fonts; all
+  bundled offline).
+- **Order of work he set (2026-12-06, evening):** "skip audio for now. start with the colors...
+  then do the rest." Audio is on hold: leave the existing sound toggle and cues alone, build
+  nothing new for sound until he asks. And: "no gamblers fallacy" (the lead's reading: do not
+  repeat an approach that just failed and expect it to come out better; change the approach).
+- **What "done" means to him:** "understand my intent, be smart, have taste, impress me. i should
+  sit down and this be a joy to use, playing with, edit, etc..."
 - Never open a browser window or app on his screen (he games on this PC): headless only.
 - Commits are credited to his GitHub (argus2968); no AI attribution lines.
 - The project lives outside OneDrive on purpose (OneDrive corrupts `node_modules`).

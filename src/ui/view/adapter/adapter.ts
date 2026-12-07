@@ -1,0 +1,955 @@
+/**
+ * The adapter: a PlayController built from the Character in the sheet store and derive(), with
+ * every action a dispatch of a registered command (src/engine/registry.ts) or an engine roll that
+ * is then committed by a command. There is no second copy of character data: the view is rebuilt
+ * from the store; screen-only state (tab, panel, the roll on the outcome strip) is in the UI store.
+ *
+ * `createPlayAdapter()` works without React or a browser (the unit tests drive it this way);
+ * `usePlayController()` (index.ts) is the React hook the app uses. See docs/ADAPTER.md.
+ */
+import type { StoreApi } from 'zustand/vanilla';
+import { derive } from '../../../engine/derive';
+import { buildFacts } from '../../../engine/derive/facts';
+import { run as runCommand, runOn } from '../../../engine/registry';
+import { actionReceipt, applyFavored, applyLucky, planDamage, planRoll, rollAttackRider, rollD20, rollDamage, rollFollowUp, rollQuickDie } from '../../../engine/rolls';
+import type { SimpleRoll } from '../../../engine/rolls';
+import { evaluateRoll, sneakAttackVerdict } from '../../../engine/rollmods';
+import { rulingsOf } from '../../../engine/rulings';
+import type { Rulings } from '../../../engine/rulings';
+import { rollBarValue } from '../../../engine/commands';
+import { CONDITION_RULES, TIMED_EFFECT_RULES } from '../../../engine/derive/registry';
+import { FOLLOW_UPS } from '../../../engine/rolls';
+import type { FollowUpKey, RollResult as EngineRoll } from '../../../engine/types';
+import { CommandError } from '../../../store/commands';
+import { sheetStore } from '../../../store/store';
+import type { DispatchResult, SheetState, UndoStep } from '../../../store/store';
+import type { Character } from '../../../model/types';
+import { emitPlayEvent, publishPlayState } from '../feedback';
+import type { PlayEvent } from '../feedback';
+import type {
+  AmountResult,
+  D20Result,
+  Defense,
+  DefenseOption,
+  LiveState,
+  LoadSummary,
+  LogLine,
+  PlayActions,
+  PlayController,
+  PreviewEffects,
+  RollBarOption,
+  RollBarOptionView,
+  RollOutlook,
+  SneakMode,
+  SneakOutlook,
+  SpeedNow,
+  StateGroup,
+} from '../controller';
+import type { AttackView, PlayView, RollSpec } from '../types';
+import { fairRandom } from '../format';
+import { buildView, locOf } from './buildView';
+import { contextOf } from './context';
+import { eventsBetween, playStateOf } from './events';
+import { d20View, damageView, receiptOf, simpleView } from './results';
+import { createUiStore, outcomeOf } from './ui';
+import type { OutcomeSnapshot, UiState, UiStorage } from './ui';
+
+export interface PlayAdapterOptions {
+  /** The sheet store. Default: the app's store (sheetStore()). */
+  store?: StoreApi<SheetState>;
+  /** Storage for the screen state. Default: localStorage when there is one; null = keep it in memory. */
+  uiStorage?: UiStorage | null;
+  /** Dice for the adapter's own rolls, a float in [0, 1). Default: the crypto source. */
+  rng?: () => number;
+  rulings?: Rulings;
+  /** Default: navigator.clipboard when there is one. */
+  clipboard?: { writeText(text: string): Promise<void> } | null;
+  now?: () => number;
+}
+
+export interface PlayAdapter {
+  getController(): PlayController;
+  subscribe(listener: () => void): () => void;
+  actions: PlayActions;
+  /** The UI store, for tests and tools. */
+  ui: StoreApi<UiState>;
+  store: StoreApi<SheetState>;
+  destroy(): void;
+}
+
+/** Commands whose change is worth a line for the DM ("[ACTION] ..."). Toggles of the screen's own switches are not. */
+const DM_COMMANDS = new Set([
+  'applyDamage',
+  'heal',
+  'setTempHp',
+  'castSpell',
+  'useItem',
+  'secondWind',
+  'ravenQueenStep',
+  'uncannyDodge',
+  'useFeature',
+  'shortRest',
+  'longRest',
+  'rechargeAt',
+  'newTurn',
+  'spendHitDie',
+  'storeSpellInRing',
+  'reloadRing',
+  'scribeScroll',
+  'toggleCondition',
+  'setConcentration',
+  'dropConcentration',
+  'setDeathSaves',
+  'setMountHp',
+]);
+
+const LOG_TONE: Record<string, LogLine['tone']> = { roll: 'roll', spend: 'spend', restore: 'spend', condition: 'state', effect: 'state', rest: 'state', turn: 'state', item: 'state', edit: 'state', level: 'state', system: 'state' };
+
+function defaultStorage(): UiStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function defaultClipboard(): PlayAdapterOptions['clipboard'] {
+  return typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard : null;
+}
+
+const lower = (s: string): string => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
+
+export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter {
+  const store = options.store ?? sheetStore();
+  const ui = createUiStore(options.uiStorage === undefined ? defaultStorage() : options.uiStorage);
+  const rng = options.rng ?? fairRandom;
+  /** The rulings of the character in the store now (its own table switches), unless the options fix them. */
+  const R = (): Rulings => options.rulings ?? rulingsOf(character());
+  const clipboard = options.clipboard === undefined ? defaultClipboard() : options.clipboard;
+  const now = options.now ?? (() => Date.now());
+
+  const character = (): Character => store.getState().character;
+  /** Outcome strip before and after each undo step, so undo and redo put the strip back with the change. */
+  const outcomes = new WeakMap<UndoStep, { before: OutcomeSnapshot; after?: OutcomeSnapshot }>();
+
+  // ---- derived data, cached by Character ---------------------------------------------------------
+  let cachedFor: Character | null = null;
+  let cachedDerived = derive(character(), R());
+  let cachedView: PlayView = buildView(character(), cachedDerived, R());
+  const derivedOf = (c: Character) => {
+    if (c !== cachedFor) {
+      cachedFor = c;
+      const r = options.rulings ?? rulingsOf(c);
+      cachedDerived = derive(c, r);
+      cachedView = buildView(c, cachedDerived, r);
+    }
+    return { d: cachedDerived, view: cachedView };
+  };
+  derivedOf(character());
+
+  // ---- feedback: events for every change of the Character, and the play state -------------------
+  const emitAll = (events: PlayEvent[]) => events.forEach(emitPlayEvent);
+  publishPlayState(playStateOf(character(), cachedDerived));
+  const unsubStore = store.subscribe((s, prev) => {
+    if (s.character === prev.character) return;
+    emitAll(eventsBetween(prev.character, s.character, now()));
+    publishPlayState(playStateOf(s.character, derivedOf(s.character).d));
+  });
+
+  // ---- auto copy: a new roll goes to the clipboard as it is made ---------------------------------
+  const unsubCopy = ui.subscribe((s, prev) => {
+    if (!s.lastRoll || s.lastRoll === prev.lastRoll || !s.autoCopy || !clipboard || !s.dmLines.length) return;
+    const seq = s.lastRoll.seq;
+    clipboard.writeText(s.dmLines.join('\n')).then(
+      () => ui.getState().lastRoll?.seq === seq && ui.setState({ copiedSeq: seq }),
+      () => {},
+    );
+  });
+
+  const nextSeq = (): number => {
+    const seq = ui.getState().seq + 1;
+    ui.setState({ seq });
+    return seq;
+  };
+
+  /**
+   * Dispatches one registered command by name. Records the outcome strip for undo, reports
+   * warnings and refusals, and for game events writes the DM line from the engine's receipts.
+   */
+  function dispatch(name: string, args?: unknown, opts: { dm?: boolean } = {}): DispatchResult {
+    const top = store.getState().past.at(-1);
+    const before = outcomeOf(ui.getState());
+    const res = runCommand(name, args, store.getState());
+    if (!res.ok) {
+      ui.setState({ refusal: res.error, warnings: [] });
+      return res;
+    }
+    ui.setState({ refusal: null, warnings: res.warnings ? res.warnings.map((w) => ({ ...w })) : [] });
+    const step = store.getState().past.at(-1);
+    if (step && step !== top) outcomes.set(step, { before });
+    if (res.text && (opts.dm ?? DM_COMMANDS.has(name))) {
+      const after = character();
+      if (res.roll) {
+        const view = simpleView(res.roll, nextSeq());
+        ui.setState({ lastRoll: view, engineRoll: null, engineDamage: null, dmLines: [receiptOf(after, res.roll, R())] });
+      } else {
+        ui.setState({ dmLines: [actionReceipt(after, res.text, R())] });
+      }
+    }
+    return res;
+  }
+
+  function refuse(message: string): void {
+    ui.setState({ refusal: message, warnings: [] });
+  }
+
+  function boostNames(): Record<string, string> {
+    const { view } = derivedOf(character());
+    const out: Record<string, string> = {};
+    for (const b of view.rollBoosts) out[b.kind === 'extra-d20' ? 'lucky' : 'favored'] = b.name;
+    return out;
+  }
+
+  /** Commits an engine d20 result and shows it on the outcome strip. */
+  function commitD20(result: EngineRoll, spec: RollSpec): void {
+    const res = dispatch('commitRoll', { roll: result }, { dm: false });
+    if (!res.ok) return;
+    const after = character();
+    const view = d20View(result, spec, nextSeq(), boostNames());
+    const isAttack = spec.kind === 'attack';
+    ui.setState((s) => ({
+      lastRoll: view,
+      engineRoll: result,
+      engineSpec: spec,
+      engineDamage: null,
+      lastAttack: isAttack ? view : s.lastAttack,
+      dmLines: [receiptOf(after, result, R())],
+    }));
+    const at = now();
+    const k = result.plan.context.kind;
+    const rollKind = k === 'mount-attack' || k === 'mount-save' ? 'mount' : k === 'ability' ? 'check' : k;
+    emitPlayEvent({
+      kind: 'roll',
+      at,
+      tags: {
+        roll: rollKind,
+        mode: result.plan.flat10 ? 'flat10' : result.plan.mode,
+        ...(view.nat20 ? { natural: 20 as const } : view.nat1 ? { natural: 1 as const } : {}),
+        ...(result.critical ? { crit: true } : {}),
+      },
+      amount: result.total,
+      text: result.title,
+    });
+    if (isAttack && result.critical) emitPlayEvent({ kind: 'critical-hit', at, tags: { crit: true }, sourceId: spec.attack?.id, amount: result.total });
+    else if (isAttack && view.nat1) emitPlayEvent({ kind: 'attack-miss', at, tags: {}, sourceId: spec.attack?.id, amount: result.total });
+  }
+
+  function attackViewOf(attackId: string): AttackView | undefined {
+    return derivedOf(character()).view.attacks.find((a) => a.id === attackId);
+  }
+
+  // ---- actions ------------------------------------------------------------------------------------
+  const act: PlayActions = {
+    setTheme: (theme) => ui.setState({ theme }),
+    setTab: (tab) => ui.setState({ tab }),
+    togglePanel: (panel) => ui.setState((s) => ({ panel: s.panel === panel ? null : panel })),
+    openPanel: (panel) => ui.setState({ panel }),
+    closePanel: () => ui.setState({ panel: null }),
+    setPinned: (pinned) => ui.setState({ pinned }),
+    setPickerOpen: (pickerOpen) => ui.setState((s) => ({ pickerOpen, preview: pickerOpen ? s.preview : null })),
+    setSearchOpen: (searchOpen) => ui.setState({ searchOpen }),
+    setRollMode: (mode) => act.setRollBar(mode === 'adv' ? 'adv' : mode === 'dis' ? 'dis' : 'normal'),
+    setPreview: (preview) => {
+      if (JSON.stringify(ui.getState().preview) !== JSON.stringify(preview)) ui.setState({ preview });
+    },
+
+    roll: (spec) => {
+      const ctx = contextOf(spec.id);
+      if (!ctx) return refuse(`No roll "${spec.id}".`);
+      try {
+        const plan = planRoll(character(), ctx, {}, R());
+        commitD20(rollD20(plan, rng), spec);
+      } catch (e) {
+        if (e instanceof CommandError) refuse(e.message);
+        else throw e;
+      }
+    },
+
+    rollDamage: (attackId) => {
+      const s = ui.getState();
+      try {
+        const plan = planDamage(character(), attackId, s.engineRoll ? { afterRoll: s.engineRoll } : {}, R());
+        if (plan.blockedBy) return refuse(plan.blockedBy);
+        const result = rollDamage(plan, rng);
+        const res = dispatch('commitRoll', { damage: result }, { dm: false });
+        if (!res.ok) return;
+        const after = character();
+        const view = damageView(result, nextSeq());
+        ui.setState({ lastRoll: view, engineDamage: result, dmLines: [receiptOf(after, result, R())] });
+        const at = now();
+        const types = [...new Set(result.plan.terms.map((t) => t.damageType).filter((t): t is NonNullable<typeof t> => !!t))];
+        const attack = attackViewOf(attackId);
+        if (plan.paired) emitPlayEvent({ kind: 'attack-hit', at, tags: { damageTypes: types, ...(attack?.school ? { school: attack.school } : {}), ...(attack ? { delivery: attack.delivery } : {}), crit: plan.crit }, sourceId: attackId });
+        emitPlayEvent({ kind: 'damage-dealt', at, tags: { damageTypes: types, crit: plan.crit, ...(attack ? { delivery: attack.delivery } : {}) }, amount: result.total, sourceId: attackId });
+      } catch (e) {
+        if (e instanceof CommandError) refuse(e.message);
+        else throw e;
+      }
+    },
+
+    rollRider: (attackId, riderId) => {
+      if (!riderId.startsWith('custom:')) return act.rollFollowUp(attackId, riderId);
+      // A rider written on a custom attack row (AttackEntry.custom.riders).
+      const roll = rollAttackRider(character(), attackId, riderId.slice('custom:'.length), rng);
+      if (!roll) return refuse(`No rider "${riderId}" on that attack.`);
+      const res = dispatch('recordRoll', { roll: { title: roll.title, total: roll.total, detail: roll.detail, tag: roll.tag } }, { dm: false });
+      if (!res.ok) return;
+      const rider = character().attacks.find((a) => a.id === attackId)?.custom?.riders?.find((r) => `custom:${r.id}` === riderId);
+      const type = rider?.damageType ?? undefined;
+      const view = simpleView(roll, nextSeq(), { attackId, ...(type ? { type } : {}) });
+      ui.setState((s) => ({ lastRoll: view, dmLines: [...s.dmLines.slice(0, 4), receiptOf(character(), roll, R())] }));
+      emitPlayEvent({ kind: 'damage-dealt', at: now(), tags: { damageTypes: type ? [type] : [] }, amount: roll.total, sourceId: attackId });
+    },
+
+    rollFollowUp: (attackId, key) => {
+      if (!(key in FOLLOW_UPS)) return refuse(`No follow-up "${key}".`);
+      const roll = rollFollowUp(character(), key as FollowUpKey, rng, R());
+      const res = dispatch('recordRoll', { roll: { title: roll.title, total: roll.total, detail: roll.detail, tag: roll.tag } }, { dm: false });
+      if (!res.ok) return;
+      const view = simpleView(roll, nextSeq(), { attackId, type: FOLLOW_UPS[key as FollowUpKey].damageType });
+      ui.setState((s) => ({ lastRoll: view, dmLines: [...s.dmLines.slice(0, 4), receiptOf(character(), roll, R())] }));
+      emitPlayEvent({ kind: 'damage-dealt', at: now(), tags: { damageTypes: [FOLLOW_UPS[key as FollowUpKey].damageType] }, amount: roll.total, sourceId: attackId });
+    },
+
+    copyLastRoll: async () => {
+      const text = ui.getState().dmLines.join('\n');
+      if (!text || !clipboard) return false;
+      try {
+        await clipboard.writeText(text);
+        ui.setState({ copiedSeq: ui.getState().lastRoll?.seq ?? null });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    dismissRoll: () => ui.setState({ lastRoll: null }),
+
+    boostRoll: (boostId) => {
+      const s = ui.getState();
+      const r = s.engineRoll;
+      const spec = s.engineSpec ?? (s.lastRoll?.kind === 'd20' ? s.lastRoll.spec : s.lastAttack?.spec);
+      if (!r || !spec) return refuse('No roll to use it on.');
+      try {
+        const next = boostId === 'favored' ? applyFavored(r, rng, R()) : applyLucky(r, character(), rng, R());
+        commitD20(next, spec);
+      } catch (e) {
+        if (e instanceof CommandError) refuse(e.message);
+        else throw e;
+      }
+    },
+
+    rest: (kind) => void dispatch(kind === 'long' ? 'longRest' : 'shortRest', undefined),
+    toggleAutoCopy: () => ui.setState((s) => ({ autoCopy: !s.autoCopy })),
+
+    undo: () => {
+      const st = store.getState();
+      const step = st.past.at(-1);
+      if (!step) return;
+      const snap = outcomes.get(step);
+      if (snap) snap.after = outcomeOf(ui.getState());
+      const text = st.undo();
+      if (snap) ui.setState({ ...snap.before, copiedSeq: null, preview: null });
+      emitPlayEvent({ kind: 'undo', at: now(), tags: {}, ...(text ? { text } : {}) });
+    },
+    redo: () => {
+      const st = store.getState();
+      const step = st.future.at(-1);
+      if (!step) return;
+      const text = st.redo();
+      const snap = outcomes.get(step);
+      if (snap?.after) ui.setState({ ...snap.after, copiedSeq: null, preview: null });
+      emitPlayEvent({ kind: 'redo', at: now(), tags: {}, ...(text ? { text } : {}) });
+    },
+
+    toggleState: (group: StateGroup, id: string) => {
+      const name = group === 'conditions' ? 'toggleCondition' : group === 'states' ? 'toggleSelfState' : 'toggleTargetState';
+      dispatch(name, { id });
+    },
+    setPool: (id, value) => {
+      const ring = derivedOf(character()).d.ring;
+      if (ring && ring.itemId === id) {
+        const levels = ring.levelsStored;
+        if (value < levels) act.setRingStored(Math.max(0, value), false);
+        else if (value > levels) act.setRingStored(value - 1, true);
+        return;
+      }
+      dispatch('setResource', { id, cur: value });
+    },
+    setRingStored: (index, stored) => {
+      const c = character();
+      const ring = c.items.find((i) => i.storage);
+      if (!ring?.storage) return refuse('No spell-storing item.');
+      if (!stored) {
+        // The spell whose pips include this one is cast from the item.
+        let at = 0;
+        const entry = ring.storage.stored.find((s) => {
+          const hit = index >= at && index < at + s.level;
+          at += s.level;
+          return hit;
+        });
+        if (!entry) return;
+        act.castSpell(entry.spell, `ring:${ring.id}`);
+      } else dispatch('reloadRing', { itemId: ring.id });
+    },
+    setHitDie: (die, value) => {
+      const pool = character().vitals.hitDice[die as 'd6' | 'd8' | 'd10'];
+      if (!pool) return;
+      const next = Math.max(0, Math.min(pool.max, Math.floor(value)));
+      if (next === pool.cur) return;
+      dispatch('setField', { path: ['vitals', 'hitDice', die, 'cur'], value: next, text: `Hit dice ${die}: ${next}/${pool.max}.` });
+    },
+    rollHitDie: (die) => void dispatch('spendHitDie', { die }),
+    toggleEconomy: (key) => void dispatch('toggleEconomy', { slot: key === 'sneak' ? 'sneakAttack' : key }),
+    newTurn: () => void dispatch('newTurn', undefined),
+
+    damage: (amount) => void dispatch('applyDamage', { amount: Math.max(0, Math.floor(amount)) }),
+    heal: (amount) => void dispatch('heal', { amount: Math.max(0, Math.floor(amount)) }),
+    setTempHp: (amount) => void dispatch('setTempHp', { amount: Math.max(0, Math.floor(amount) || 0) }),
+    toggleShieldSpell: () => void dispatch('toggleEffect', { key: 'shield-spell' }),
+
+    useBonusAction: (id, option) => {
+      const b = derivedOf(character()).view.bonusActions.find((x) => x.id === id);
+      if (!b) return refuse(`No bonus action "${id}".`);
+      if (id === 'second-wind') dispatch('secondWind', undefined);
+      else if (id === 'blessing-of-the-raven-queen' || id === 'raven-queen') dispatch('ravenQueenStep', undefined);
+      else dispatch('useFeature', { featureId: b.featureId ?? id, ...(option ? { option } : {}) });
+    },
+
+    castReaction: (reactionId, sourceId) => {
+      const { view } = derivedOf(character());
+      const r = view.reactions.find((x) => x.id === reactionId);
+      if (!r) return refuse(`No reaction "${reactionId}".`);
+      if (r.attackId) {
+        const a = view.attacks.find((x) => x.id === r.attackId);
+        if (a?.toHit) act.roll(a.toHit);
+        return;
+      }
+      if (r.sources) {
+        if (sourceId) act.castSpell(reactionId, sourceId);
+        else dispatch('castSpell', { spell: reactionId, source: { kind: 'auto' } });
+        return;
+      }
+      if (reactionId === 'uncanny-dodge') dispatch('uncannyDodge', undefined);
+    },
+
+    resolveDefense: (optionId, sourceId, damage) => {
+      const resisted = derivedOf(character()).d.resistances.some((x) => x.damage === 'all');
+      if (effectsOfSpell(optionId)) return act.castReaction(optionId, sourceId);
+      if (damage === null) return;
+      if (optionId === 'uncanny-dodge') {
+        dispatch('uncannyDodge', undefined);
+        dispatch('applyDamage', { amount: damage, mode: resisted ? 'quarter' : 'half' });
+        return;
+      }
+      dispatch('applyDamage', { amount: damage, mode: resisted ? 'half' : 'full' });
+    },
+    answerConcentration: (kept) => void dispatch(kept ? 'keepConcentration' : 'dropConcentration', undefined),
+
+    setMoveMode: (mode) => void dispatch('setMovementMode', { mode }),
+    setConcentration: (id) => void dispatch('setConcentration', { on: id }),
+    toggleInspiration: () => void dispatch('setInspiration', {}),
+    setCover: (cover) => void dispatch('setCover', { cover }),
+    setExhaustion: (level) => void dispatch('setExhaustion', { level: Math.max(0, Math.min(6, Math.floor(level))) }),
+
+    selectItem: (selectedItemId) => ui.setState({ selectedItemId }),
+    moveItem: (id, where) => {
+      const c = character();
+      const item = c.items.find((i) => i.id === id);
+      if (!item) return;
+      dispatch('moveItem', { id, to: locOf(c, where, item) });
+    },
+    useItem: (id) => void dispatch('useItem', { itemId: id }),
+
+    setRollBar: (option: RollBarOption) => void dispatch('setRollBar', { option }),
+    setSneakMode: (mode: SneakMode) => void dispatch('setSneakAttackMode', { mode }),
+
+    rollDice: (sides, count = 1) => {
+      const n = Math.max(1, Math.min(20, Math.floor(count)));
+      const dice = Array.from({ length: n }, () => rollQuickDie(sides, rng));
+      const rolls = dice.map((d) => d.total);
+      const total = rolls.reduce((a, b) => a + b, 0);
+      const roll: SimpleRoll = {
+        kind: 'dice',
+        title: n === 1 ? `Quick d${sides}` : `Quick ${n}d${sides}`,
+        total,
+        detail: `${n}d${sides}[${rolls.join('+')}]`,
+        tag: `d${sides}`,
+        tone: 'info',
+        rolls: [{ label: `d${sides}`, sides, rolls, total }],
+      };
+      const res = dispatch('recordRoll', { roll: { title: roll.title, total, detail: roll.detail, tag: roll.tag } }, { dm: false });
+      if (!res.ok) return;
+      const view = simpleView(roll, nextSeq());
+      ui.setState({ lastRoll: view, engineRoll: null, engineDamage: null, dmLines: [receiptOf(character(), roll, R())] });
+      emitPlayEvent({ kind: 'roll', at: now(), tags: { roll: 'dice' }, amount: total, text: roll.title });
+    },
+
+    rollDeathSave: () => {
+      const spec = derivedOf(character()).view.deathSave;
+      if (spec) act.roll(spec);
+    },
+    setDeathSaves: (successes, failures) => void dispatch('setDeathSaves', { successes: Math.max(0, Math.min(3, successes)), failures: Math.max(0, Math.min(3, failures)) }),
+
+    rollMount: (which, ability) => {
+      const mount = derivedOf(character()).view.mount;
+      if (!mount) return refuse('No mount.');
+      if (which === 'attack') return act.roll(mount.attack.toHit);
+      const spec = mount.saves.find((s) => s.ability === ability) ?? mount.saves[0];
+      if (spec) act.roll(spec);
+    },
+    setMountHp: (hp) => void dispatch('setMountHp', { hp: Math.max(0, Math.floor(hp)) }),
+    rechargeAt: (when) => void dispatch('rechargeAt', { when }),
+
+    castSpell: (spellId, sourceId) => {
+      const [kind, id] = [sourceId.slice(0, sourceId.indexOf(':')), sourceId.slice(sourceId.indexOf(':') + 1)];
+      const spell = character().spells.find((s) => s.id === spellId);
+      if (kind === 'at-will') {
+        if (spell?.concentration) dispatch('setConcentration', { on: spellId });
+        else refuse(`${spell?.name ?? spellId} is cast through its attack row.`);
+        return;
+      }
+      const source =
+        kind === 'slot' ? { kind: 'slot' } : kind === 'ring' || kind === 'scroll' || kind === 'item' ? { kind, itemId: id } : { kind: 'auto' };
+      dispatch('castSpell', { spell: spellId, source });
+    },
+    storeSpellInRing: (spellId, level, fromSlot) => {
+      const ring = derivedOf(character()).d.ring;
+      if (!ring) return refuse('No spell-storing item.');
+      dispatch('storeSpellInRing', { itemId: ring.itemId, spell: spellId, level, fromSlot });
+    },
+    scribeScroll: (spell) => void dispatch('scribeScroll', { spell }),
+
+    command: (name, args) => {
+      const res = dispatch(name, args);
+      return res.ok ? { ok: true, text: res.text } : res;
+    },
+    dismissWarnings: () => ui.setState({ warnings: [], refusal: null }),
+  };
+
+  // ---- the controller ----------------------------------------------------------------------------
+  let lastController: PlayController | null = null;
+  let lastKey: [Character, UiState, number, number] | null = null;
+
+  function getController(): PlayController {
+    const st = store.getState();
+    const c = st.character;
+    const u = ui.getState();
+    if (lastController && lastKey && lastKey[0] === c && lastKey[1] === u && lastKey[2] === st.past.length && lastKey[3] === st.future.length) return lastController;
+    lastController = buildController(c, u, st, act, R(), derivedOf(c));
+    lastKey = [c, u, st.past.length, st.future.length];
+    return lastController;
+  }
+
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((l) => l());
+  const unsubA = store.subscribe(notify);
+  const unsubB = ui.subscribe(notify);
+
+  return {
+    getController,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    actions: act,
+    ui,
+    store,
+    destroy() {
+      unsubStore();
+      unsubCopy();
+      unsubA();
+      unsubB();
+      listeners.clear();
+    },
+  };
+}
+
+// ---- building the controller ---------------------------------------------------------------------
+
+function cloakSuppressedBy(c: Character, view: PlayView, rulings: Rulings): string | null {
+  const f = buildFacts(c, rulings);
+  const id = f.cloakSuppressors[0];
+  if (id) return view.states.conditions.find((x) => x.id === id)?.name ?? id;
+  return null;
+}
+
+function speedOf(c: Character, d: ReturnType<typeof derive>, view: PlayView): SpeedNow {
+  const m = d.movement;
+  if (m.immobilized) {
+    const cond = c.combat.conditions.find((id) => CONDITION_RULES[id]?.stopsMovement);
+    const reason = cond
+      ? (view.states.conditions.find((x) => x.id === cond)?.name ?? cond)
+      : c.combat.selfStates.includes('steady-aim')
+        ? (view.states.self.find((x) => x.id === 'steady-aim')?.name ?? 'Steady Aim')
+        : c.vitals.exhaustion >= 5
+          ? `Exhaustion ${c.vitals.exhaustion}`
+          : 'Immobilized';
+    return { value: 0, unit: 'ft', zero: true, reason };
+  }
+  const halvedReason = m.halved ? `Exhaustion ${c.vitals.exhaustion}: halved` : undefined;
+  if (m.mode === 'pegasus') return { value: m.mountFly, unit: 'ft fly, mounted', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
+  if (m.mode === 'boots') {
+    if (m.fly > 0) return { value: m.fly, unit: m.hover ? 'ft fly, hover' : 'ft fly', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
+    return { value: m.walk, unit: 'ft on foot', zero: false, reason: d.load.withinCapacity ? 'No flight now' : 'Load over carrying capacity: no flight.' };
+  }
+  return { value: m.walk, unit: 'ft on foot', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
+}
+
+function loadOf(c: Character, d: ReturnType<typeof derive>): LoadSummary {
+  const carried = Math.round(d.load.carried * 100) / 100;
+  if (c.combat.conditions.includes('petrified')) return { carried, capacity: d.load.capacity, canFly: false, reason: 'Petrified: no flight.' };
+  const canFly = d.load.withinCapacity;
+  return { carried, capacity: d.load.capacity, canFly, reason: canFly ? 'Load within carrying capacity: flight available.' : 'Load over carrying capacity: no flight.' };
+}
+
+function outlookFor(c: Character, spec: RollSpec, rulings: Rulings): RollOutlook {
+  const ctx = contextOf(spec.id);
+  if (!ctx) return { pool: 1, mode: 'normal', adv: [], dis: [], canceled: false };
+  try {
+    const v = evaluateRoll(c, ctx, rulings);
+    const flat10 =
+      ctx.kind === 'attack' && c.combat.clockworkArmed && c.resources.some((r) => r.cur > 0 && c.items.some((i) => i.effects.some((e) => e.type === 'resource' && e.pool === r.id) && i.effects.some((e) => e.type === 'special' && e.key === 'clockwork-amulet')));
+    return {
+      pool: flat10 ? 1 : v.dice,
+      mode: v.mode === 'advantage' ? 'adv' : v.mode === 'disadvantage' ? 'dis' : 'normal',
+      adv: [...v.advantageReasons],
+      dis: [...v.disadvantageReasons],
+      canceled: v.canceled,
+      ...(flat10 ? { flat10: true } : {}),
+    };
+  } catch {
+    return { pool: 1, mode: 'normal', adv: [], dis: [], canceled: false };
+  }
+}
+
+function sneakFor(c: Character, attack: AttackView, rulings: Rulings): SneakOutlook | null {
+  if (!attack.sneak) return null;
+  const row = c.attacks.find((a) => a.id === attack.id);
+  if (!row) return null;
+  if (!c.combat.sneakAttackOn) return { applies: false, reason: 'Sneak Attack held for later' };
+  const v = sneakAttackVerdict(c, attack.id, undefined, rulings);
+  if (!v.eligible && c.combat.sneakAttackForce) return { applies: true, reason: `Sneak Attack applied by hand (rules: ${lower(v.reason)})` };
+  return v.eligible ? { applies: true, reason: `Sneak Attack applies: ${lower(v.reason)}` } : { applies: false, reason: `No Sneak Attack: ${lower(v.reason)}` };
+}
+
+function rollBarOf(c: Character, d: ReturnType<typeof derive>, rulings: Rulings): LiveState['rollBar'] {
+  const amulet = c.items.find((i) => i.effects.some((e) => e.type === 'special' && e.key === 'clockwork-amulet'));
+  const amuletPool = amulet ? d.resources.find((r) => amulet.effects.some((e) => e.type === 'resource' && e.pool === r.id)) : undefined;
+  const options: RollBarOptionView[] = [
+    { id: 'dis', label: 'Disadvantage', available: true },
+    { id: 'normal', label: 'Normal', available: true },
+    { id: 'adv', label: 'Advantage', available: true },
+    {
+      id: 'clockwork',
+      label: amulet ? `${amulet.name} (d20 = 10)` : 'Clockwork d20 = 10',
+      available: !!amulet && (amuletPool?.cur ?? 0) > 0,
+      ...(!amulet ? { reason: 'No Clockwork Amulet' } : (amuletPool?.cur ?? 0) <= 0 ? { reason: 'No charge left: it recharges at dawn' } : {}),
+      note: 'Next attack roll only',
+    },
+    {
+      id: 'inspiration',
+      label: 'Spend Inspiration',
+      available: c.vitals.inspiration,
+      ...(c.vitals.inspiration ? {} : { reason: 'No Inspiration' }),
+      note: rulings.inspirationAppliesAutomatically ? 'Applied to the next attack, check or save automatically' : 'Advantage on the next attack, check or save',
+    },
+  ];
+  return { value: rollBarValue(c, rulings), options };
+}
+
+function buildController(
+  c: Character,
+  u: UiState,
+  st: SheetState,
+  act: PlayActions,
+  rulings: Rulings,
+  { d, view }: { d: ReturnType<typeof derive>; view: PlayView },
+): PlayController {
+  const ring = c.items.find((i) => i.storage);
+  const ringSpells = (ring?.storage?.stored ?? []).map((s) => ({ spell: s.spell, name: s.name, level: s.level }));
+  const ringPool = view.pools.find((p) => p.kind === 'storage');
+  const pools: Record<string, number> = Object.fromEntries(d.resources.map((r) => [r.id, r.cur]));
+  if (ringPool && d.ring) pools[ringPool.id] = d.ring.levelsStored;
+  const effects = c.combat.effects.map((e) => e.key);
+  const check = c.combat.concentrationCheck;
+
+  const active: LiveState['active'] = [
+    ...c.combat.conditions.map((id) => {
+      const def = view.states.conditions.find((x) => x.id === id);
+      return { id, group: 'conditions' as const, name: def?.name ?? id, tag: def?.tag ?? id, term: `state:${id}` };
+    }),
+    ...c.combat.selfStates.map((id) => {
+      const def = view.states.self.find((x) => x.id === id);
+      return { id, group: 'states' as const, name: def?.name ?? id, tag: def?.tag ?? id, term: `state:${id}` };
+    }),
+    ...c.combat.targetStates.map((id) => {
+      const def = view.states.target.find((x) => x.id === id);
+      return { id, group: 'targetStates' as const, name: def?.name ?? id, tag: def?.tag ?? id, term: `state:${id}` };
+    }),
+    ...d.active.filter((a) => a.kind === 'effect' || a.kind === 'concentration').map((a) => ({ id: a.id, group: a.kind as 'effect' | 'concentration', name: a.label, tag: a.kind })),
+  ];
+
+  const log: LogLine[] = c.log
+    .slice(-40)
+    .reverse()
+    .map((l, i, arr) => ({ seq: arr.length - i, text: l.text, ...(LOG_TONE[l.kind] ? { tone: LOG_TONE[l.kind] } : l.kind === 'hp' ? { tone: /heal|regain|\+\d+ HP/i.test(l.text) ? 'heal' : 'damage' } : {}) }));
+
+  const live: LiveState = {
+    theme: u.theme,
+    tab: u.tab,
+    panel: u.panel,
+    pinned: u.pinned,
+    pickerOpen: u.pickerOpen,
+    searchOpen: u.searchOpen,
+    rollMode: c.combat.rollMode === 'disadv' ? 'dis' : c.combat.rollMode === 'normal' ? 'normal' : 'adv',
+    preview: u.preview,
+    hp: c.vitals.hp,
+    tempHp: c.vitals.temp,
+    ward: effects.includes('death-ward'),
+    pools,
+    ringStored: (ringPool?.pips ?? []).map((_, i) => i < (d.ring?.levelsStored ?? 0)),
+    hitDice: Object.fromEntries(d.hitDice.pools.map((p) => [p.die, p.cur])),
+    economy: { action: c.combat.economy.action, bonus: c.combat.economy.bonus, reaction: c.combat.economy.reaction, sneak: c.combat.economy.sneakAttack },
+    conditions: [...c.combat.conditions],
+    states: [...c.combat.selfStates],
+    targetStates: [...c.combat.targetStates],
+    shieldUp: effects.includes('shield-spell'),
+    cloakOn: d.cloak.on,
+    cloakOffBy: d.cloak.on ? null : d.cloak.suppressed ? 'condition' : d.cloak.present ? 'damage' : null,
+    resistAll: d.resistances.some((r) => r.damage === 'all'),
+    moveMode: c.movement.mode,
+    concentration: c.combat.concentration,
+    concentrationDc: check && !check.dismissed && c.combat.concentration ? check.dc : null,
+    inspiration: c.vitals.inspiration,
+    cover: c.combat.cover,
+    exhaustion: c.vitals.exhaustion,
+    items: view.inventory.items,
+    selectedItemId: u.selectedItemId,
+    lastRoll: u.lastRoll,
+    lastAttack: u.lastAttack,
+    log,
+    dmLines: u.dmLines,
+    autoCopy: u.autoCopy,
+    copiedSeq: u.copiedSeq,
+    undoDepth: st.past.length,
+    redoDepth: st.future.length,
+    rollBar: rollBarOf(c, d, rulings),
+    sneakMode: !c.combat.sneakAttackOn ? 'hold' : c.combat.sneakAttackForce ? 'apply' : 'auto',
+    deathSaves: { ...c.vitals.deathSaves },
+    atZero: c.vitals.hp === 0,
+    mountHp: c.mount.hp,
+    mountSummoned: c.mount.summoned,
+    ringSpells,
+    active,
+    warnings: u.warnings,
+    refusal: u.refusal,
+    playState: playStateOf(c, d),
+    clockworkArmed: c.combat.clockworkArmed,
+  };
+
+  const ac = d.ac.total.total;
+  const speed = speedOf(c, d, view);
+  const load = loadOf(c, d);
+  const resistAll = live.resistAll;
+
+  const sourceCount = (reactionId: string, sourceId: string): number => {
+    const r = view.reactions.find((x) => x.id === reactionId);
+    return r?.sources?.find((x) => x.id === sourceId)?.count ?? 0;
+  };
+
+  const defense = (attackRoll: number | null, damage: number | null): Defense => {
+    const verdict = attackRoll === null ? null : attackRoll >= ac ? 'hit' : 'miss';
+    const options: DefenseOption[] = [];
+    const spent = c.combat.economy.reaction ? 'Reaction already used this round' : undefined;
+    const shield = view.reactions.find((r) => r.sources && effectsOfSpell(r.id));
+    if (verdict === 'hit' && shield && !live.shieldUp && attackRoll !== null) {
+      const shieldAc = ac + (d.ac.withShieldSpell - d.ac.base.total);
+      const saves = attackRoll < shieldAc;
+      options.push({
+        id: shield.id,
+        name: shield.name,
+        note: `AC ${shieldAc}`,
+        outcome: saves ? { kind: 'miss' } : { kind: 'hit' },
+        best: saves,
+        usesReaction: true,
+        sources: (shield.sources ?? []).filter((x) => !x.caveat && !x.blockedBy).map((x) => ({ id: x.id, label: x.label, count: x.count })),
+        ...(spent ? { unavailable: spent } : {}),
+      });
+    }
+    if (damage !== null && verdict !== 'miss') {
+      const half = (n: number) => Math.floor(n / 2);
+      const taken = resistAll ? half(damage) : damage;
+      if (view.reactions.some((r) => r.id === 'uncanny-dodge')) {
+        options.push({ id: 'uncanny-dodge', name: view.reactions.find((r) => r.id === 'uncanny-dodge')!.name, note: 'Halve it', outcome: { kind: 'take', amount: half(taken) }, usesReaction: true, ...(spent ? { unavailable: spent } : {}) });
+      }
+      options.push({ id: 'none', name: 'No reaction', note: resistAll ? 'Halved by resistance' : 'Full damage', outcome: { kind: 'take', amount: taken }, usesReaction: false });
+    }
+    return { verdict, ac, options };
+  };
+
+  return {
+    view,
+    live,
+    act,
+    ac,
+    speed,
+    cloakSuppressedBy: cloakSuppressedBy(c, view, rulings),
+    outlook: (spec) => outlookFor(c, spec, rulings),
+    sneak: (attack) => sneakFor(c, attack, rulings),
+    load,
+    containerLoad: (id) => d.load.containers.find((x) => x.id === id)?.contents ?? 0,
+    attunedCount: d.attunement.count,
+    sourceCount,
+    defense,
+    dmText: u.dmLines.join('\n'),
+    preview: previewOf(c, u, rulings, { d, view, speed, load, ac }),
+  };
+}
+
+/** A spell whose timed effect raises AC (the Shield spell), by the derive registry. */
+function effectsOfSpell(spellId: string): boolean {
+  return Object.values(TIMED_EFFECT_RULES).some((r) => r.spell === spellId && !!r.acBonus);
+}
+/** The timed effect keys that raise AC and are this spell. */
+function acEffectKeys(spellId: string): string[] {
+  return (Object.keys(TIMED_EFFECT_RULES) as (keyof typeof TIMED_EFFECT_RULES)[]).filter((k) => TIMED_EFFECT_RULES[k].spell === spellId && !!TIMED_EFFECT_RULES[k].acBonus);
+}
+
+// ---- previews: run the command on a scratch copy and compare ---------------------------------------
+
+const SCRATCH = { now: 0, rng: () => 0.5 };
+
+function previewOf(
+  c: Character,
+  u: UiState,
+  rulings: Rulings,
+  cur: { d: ReturnType<typeof derive>; view: PlayView; speed: SpeedNow; load: LoadSummary; ac: number },
+): PreviewEffects {
+  const nothing: PreviewEffects = {
+    active: false,
+    outlook: () => null,
+    sneak: () => null,
+    ac: null,
+    cloakOn: null,
+    cloakSuppressedBy: null,
+    speed: null,
+    load: null,
+    containerLoad: () => null,
+    hp: null,
+    heal: null,
+    spend: null,
+  };
+  const p = u.preview;
+  if (!p) return nothing;
+  const scratch = (name: string, args: unknown): Character | null => {
+    const res = runOn(c, name, args, SCRATCH);
+    return res.ok ? res.character : null;
+  };
+  const same = (a: RollOutlook, b: RollOutlook) => a.pool === b.pool && a.mode === b.mode && !!a.flat10 === !!b.flat10;
+
+  if (p.kind === 'state') {
+    const name = p.group === 'conditions' ? 'toggleCondition' : p.group === 'states' ? 'toggleSelfState' : 'toggleTargetState';
+    const after = scratch(name, { id: p.id });
+    if (!after) return { ...nothing, active: true };
+    const d2 = derive(after, rulings);
+    const speedAfter = speedOf(after, d2, cur.view);
+    return {
+      ...nothing,
+      active: true,
+      outlook: (spec) => {
+        const now = outlookFor(c, spec, rulings);
+        const then = outlookFor(after, spec, rulings);
+        return same(now, then) ? null : then;
+      },
+      sneak: (attack) => {
+        const now = sneakFor(c, attack, rulings);
+        const then = sneakFor(after, attack, rulings);
+        return now?.applies === then?.applies ? null : then;
+      },
+      ac: d2.ac.total.total === cur.ac ? null : d2.ac.total.total,
+      cloakOn: d2.cloak.on === cur.d.cloak.on ? null : d2.cloak.on,
+      cloakSuppressedBy: cloakSuppressedBy(after, cur.view, rulings),
+      speed: speedAfter.value === cur.speed.value ? null : speedAfter,
+    };
+  }
+  if (p.kind === 'reaction') {
+    const r = cur.view.reactions.find((x) => x.id === p.reactionId);
+    const src = r?.sources?.find((x) => x.id === p.sourceId);
+    let spend: PreviewEffects['spend'] = null;
+    if (src?.kind === 'slot' && src.poolId) spend = { poolId: src.poolId, index: Math.max(0, (cur.d.resources.find((x) => x.id === src.poolId)?.cur ?? 1) - 1) };
+    if (src?.kind === 'ring' && src.poolId) {
+      let at = 0;
+      const stored = c.items.find((i) => i.id === src.poolId)?.storage?.stored ?? [];
+      for (const s of stored) {
+        if (s.spell === p.reactionId) {
+          spend = { poolId: src.poolId, index: at + s.level - 1 };
+          break;
+        }
+        at += s.level;
+      }
+    }
+    const keys = acEffectKeys(p.reactionId);
+    const shieldAc = keys.length && !c.combat.effects.some((e) => keys.includes(e.key)) ? cur.d.ac.total.total + (cur.d.ac.withShieldSpell - cur.d.ac.base.total) : null;
+    return { ...nothing, active: true, ac: shieldAc, spend };
+  }
+  if (p.kind === 'heal') return { ...nothing, active: true, heal: { min: p.min, max: p.max } };
+  if (p.kind === 'hp') {
+    const total = c.vitals.hp + c.vitals.temp;
+    if (p.value < total) {
+      const amount = total - p.value;
+      const after = scratch('applyDamage', { amount });
+      if (!after) return nothing;
+      const check = after.combat.concentrationCheck;
+      return {
+        ...nothing,
+        active: true,
+        hp: {
+          hp: after.vitals.hp,
+          tempHp: after.vitals.temp,
+          delta: -amount,
+          concentrationDc: check && !check.dismissed && after.combat.concentration ? check.dc : null,
+          cloakOff: c.combat.cloakOn && !after.combat.cloakOn,
+          wardSpent: c.combat.effects.some((e) => e.key === 'death-ward') && !after.combat.effects.some((e) => e.key === 'death-ward'),
+        },
+        cloakOn: c.combat.cloakOn && !after.combat.cloakOn ? false : null,
+      };
+    }
+    if (p.value > total) {
+      const amount = Math.min(p.value - total, cur.d.hp.effectiveMax - c.vitals.hp);
+      return amount > 0 ? { ...nothing, active: true, hp: { hp: c.vitals.hp + amount, tempHp: c.vitals.temp, delta: amount, concentrationDc: null, cloakOff: false, wardSpent: false } } : nothing;
+    }
+    return nothing;
+  }
+  if (p.kind === 'move') {
+    const item = c.items.find((i) => i.id === p.itemId);
+    if (!item) return nothing;
+    const after = scratch('moveItem', { id: p.itemId, to: locOf(c, p.where, item) });
+    if (!after) return { ...nothing, active: true };
+    const d2 = derive(after, rulings);
+    const loadAfter = loadOf(after, d2);
+    return {
+      ...nothing,
+      active: true,
+      load: loadAfter.carried === cur.load.carried ? null : loadAfter,
+      containerLoad: (id) => {
+        const then = d2.load.containers.find((x) => x.id === id)?.contents ?? 0;
+        const now = cur.d.load.containers.find((x) => x.id === id)?.contents ?? 0;
+        return then === now ? null : then;
+      },
+      speed: loadAfter.canFly === cur.load.canFly ? null : speedOf(after, d2, cur.view),
+    };
+  }
+  return nothing;
+}
+
+export type { AmountResult, D20Result };

@@ -1,0 +1,976 @@
+/* The editing kit: chunky printed controls on the sheet's tokens (tokens.css). Plates stand on a
+   hard ink edge and are pressed down onto it; fields are inked wells; a rule warning is a signal
+   stamp beside the field, never a dialog. Semantic tokens first, with the plain inks as fallback,
+   so every theme (Paper, Dark, Grimoire) styles the kit by its own token set. */
+
+.ek-shell,
+.ek-form,
+.ek-elist,
+.ek-list,
+.ek-undo,
+.ek-add,
+.ek-icon,
+.ek-btn,
+.ek-rankmark,
+.ek-toggle {
+  --ek-ink: var(--ink, #191715);
+  --ek-ink-2: var(--ink-2, #463f36);
+  --ek-ink-3: var(--ink-3, #5c5346);
+  --ek-paper: var(--paper, #efe5cf);
+  --ek-paper-2: var(--paper-2, #e2d4b5);
+  --ek-paper-3: var(--paper-3, #cfbf9c);
+  --ek-slab: var(--slab, #191715);
+  --ek-slab-2: var(--slab-2, #25211d);
+  --ek-cream: var(--cream, #f7efdc);
+  --ek-cream-2: var(--cream-2, #cfc4ac);
+  --ek-signal: var(--signal, var(--ochre, #e6a516));
+  --ek-on-signal: var(--on-signal, var(--on-ochre, #191715));
+  --ek-signal-ink: var(--signal-ink, var(--ochre-ink, #8a5c00));
+  --ek-danger: var(--danger, var(--vermilion, #c43614));
+  --ek-danger-ink: var(--danger-ink, var(--verm-ink, #a52b0d));
+  --ek-danger-hot: var(--danger-hot, var(--verm-hot, #e8502a));
+  --ek-mono: var(--font-m, 'IBM Plex Mono', ui-monospace, monospace);
+  --ek-disp: var(--font-d, 'Archivo', 'Arial Narrow', sans-serif);
+  --ek-ease: var(--ease, cubic-bezier(0.2, 0.9, 0.25, 1.15));
+  font-family: var(--ek-disp);
+}
+
+/* ---- shell: label tab, control, notes */
+.ek-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ek-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-stretch: 100%;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  color: var(--ek-ink);
+}
+.ek-label::before {
+  content: '';
+  width: 7px;
+  height: 9px;
+  background: var(--ek-ink);
+  clip-path: polygon(0 0, 100% 0, 45% 100%, 0 100%);
+}
+.ek-shell[data-warned='true'] > .ek-label::before {
+  background: var(--ek-signal);
+  box-shadow: inset 0 0 0 1px var(--ek-ink);
+}
+.ek-hint {
+  font: 500 10px/1.3 var(--ek-mono);
+  color: var(--ek-ink-3);
+}
+
+/* a rule warning: a signal stamp with a notch, then the plain sentence and its source */
+.ek-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--ek-ink);
+}
+.ek-warn__tag {
+  flex: none;
+  padding: 2px 8px 2px 6px;
+  background: var(--ek-signal);
+  color: var(--ek-on-signal);
+  font-size: 9px;
+  font-weight: 900;
+  font-stretch: 100%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%);
+  transform: rotate(-2deg) translateY(1px);
+  animation: ek-stamp 260ms steps(3, end) both;
+}
+.ek-warn__src {
+  display: inline-block;
+  margin-left: 6px;
+  font: italic 500 10px var(--ek-mono);
+  font-style: normal;
+  color: var(--ek-ink-3);
+}
+.ek-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ek-danger-ink);
+}
+.ek-error::before {
+  content: '';
+  width: 4px;
+  align-self: stretch;
+  background: var(--ek-danger);
+}
+@keyframes ek-stamp {
+  0% {
+    transform: rotate(-9deg) scale(1.5);
+    opacity: 0;
+  }
+  60% {
+    transform: rotate(1deg) scale(0.94);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-2deg) translateY(1px);
+  }
+}
+
+/* ---- number: two plates and an inked well */
+.ek-num {
+  --h: 38px;
+  --fs: 19px;
+  display: grid;
+  grid-template-columns: var(--h) minmax(0, 1fr) var(--h);
+  align-items: stretch;
+  height: var(--h);
+  min-width: calc(var(--h) * 3.4);
+}
+.ek-num[data-size='sm'] {
+  --h: 28px;
+  --fs: 14px;
+}
+.ek-num[data-size='lg'] {
+  --h: 54px;
+  --fs: 32px;
+}
+.ek-num__step {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--ek-ink);
+  color: var(--ek-paper);
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.35);
+  transform: translateY(-2px);
+  transition: transform 70ms var(--ek-ease);
+  z-index: 1;
+}
+.ek-num__step:first-child {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 0);
+}
+.ek-num__step svg {
+  width: 42%;
+  height: 42%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: square;
+}
+.ek-num__step::after {
+  /* the hard edge the plate stands on */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 3px;
+  background: var(--ek-ink-3);
+  z-index: -1;
+}
+.ek-num__step:hover:not(:disabled) {
+  transform: translateY(-4px);
+}
+.ek-num__step:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  transition-duration: 25ms;
+}
+.ek-num__step:disabled {
+  background: var(--ek-paper-3);
+  color: var(--ek-ink-3);
+  box-shadow: inset 0 0 0 1.5px var(--ek-ink-3);
+  transform: none;
+}
+.ek-num__well {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--ek-paper-2);
+  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 4px 0 rgba(25, 23, 21, 0.16);
+  overflow: hidden;
+}
+.ek-num[data-warned='true'] .ek-num__well {
+  background:
+    repeating-linear-gradient(-45deg, var(--ek-signal) 0 3px, transparent 3px 7px) left / 7px 100% no-repeat,
+    var(--ek-paper-2);
+}
+.ek-num__input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ek-ink);
+  text-align: center;
+  font: 600 var(--fs) / 1 var(--ek-mono);
+  letter-spacing: -0.02em;
+  outline: none;
+}
+.ek-num__input::placeholder {
+  color: var(--ek-ink-3);
+}
+.ek-num__unit {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  font: 600 9px var(--ek-mono);
+  color: var(--ek-ink-3);
+  text-transform: uppercase;
+}
+.ek-num:focus-within .ek-num__well {
+  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 0 0 5px var(--ek-signal);
+}
+.ek-num[data-disabled='true'] {
+  opacity: 0.55;
+}
+/* a step kicks a chevron through the well: three stepped frames, then gone */
+.ek-num__kick {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.ek-num__kick[data-on='true'] {
+  animation: ek-kick 180ms steps(3, end) both;
+  background: linear-gradient(var(--ek-signal), var(--ek-signal)) center / 100% 3px no-repeat;
+}
+.ek-num__kick[data-dir='-1'][data-on='true'] {
+  animation-name: ek-kick-down;
+}
+@keyframes ek-kick {
+  0% {
+    opacity: 1;
+    transform: translateY(40%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%);
+  }
+}
+@keyframes ek-kick-down {
+  0% {
+    opacity: 1;
+    transform: translateY(-40%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(50%);
+  }
+}
+
+/* ---- text: an inked well with a heavier lower lip */
+.ek-text {
+  position: relative;
+}
+.ek-text__input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--ek-paper);
+  color: var(--ek-ink);
+  font: 600 13px/1.3 var(--ek-disp);
+  font-stretch: 92%;
+  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 -4px 0 var(--ek-ink);
+  outline: none;
+  resize: none;
+}
+.ek-text[data-size='sm'] .ek-text__input {
+  height: 26px;
+  font-size: 12px;
+  padding: 0 7px;
+}
+.ek-text[data-size='lg'] .ek-text__input {
+  height: 46px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.ek-text[data-multiline='true'] .ek-text__input {
+  height: auto;
+  min-height: 64px;
+  padding: 8px 10px 10px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.ek-text__input--mono {
+  font-family: var(--ek-mono);
+  font-weight: 600;
+}
+.ek-text__input::placeholder {
+  color: var(--ek-ink-3);
+  font-weight: 500;
+}
+.ek-text__input:focus {
+  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 -4px 0 var(--ek-ink), 0 0 0 3px var(--ek-signal);
+}
+.ek-text[data-dirty='true']::before {
+  /* typed and not saved yet */
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 4px;
+  bottom: 6px;
+  width: 4px;
+  background: var(--ek-signal);
+}
+.ek-text[data-warned='true'] .ek-text__input {
+  box-shadow: inset 0 0 0 2px var(--ek-ink), inset 0 -4px 0 var(--ek-signal);
+}
+.ek-shell[data-error='true'] .ek-text__input,
+.ek-form__field[data-error='true'] .ek-text__input {
+  box-shadow: inset 0 0 0 2px var(--ek-danger), inset 0 -4px 0 var(--ek-danger);
+}
+.ek-text__input:disabled {
+  opacity: 0.55;
+}
+
+/* ---- select: a plate with an ink block holding the chevron */
+.ek-select {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 120px;
+  height: 34px;
+  padding: 0;
+  background: var(--ek-paper-2);
+  color: var(--ek-ink);
+  text-align: left;
+  font: 800 12px/1 var(--ek-disp);
+  font-stretch: 88%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  transform: translateY(-1px);
+  transition: transform 70ms var(--ek-ease);
+}
+.ek-select[data-size='sm'] {
+  height: 26px;
+  font-size: 10.5px;
+}
+.ek-select__v {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ek-select__v[data-empty='true'] {
+  color: var(--ek-ink-3);
+}
+.ek-select__chev {
+  flex: none;
+  width: 30px;
+  padding: 0 9px;
+  background: var(--ek-ink);
+  fill: none;
+  stroke: var(--ek-paper);
+  stroke-width: 2.2;
+  transition: transform 120ms steps(2, end);
+}
+.ek-select:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 5px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+}
+.ek-select[data-open='true'],
+.ek-select:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+}
+.ek-select[data-open='true'] .ek-select__chev {
+  transform: scaleY(-1);
+}
+.ek-select:focus-visible {
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), 0 0 0 3px var(--ek-paper), 0 0 0 6px var(--ek-signal);
+}
+
+/* the list: a slab card with a hard offset shadow, cream type, the signal plate under the hand */
+.ek-list {
+  z-index: 1000;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--ek-slab);
+  color: var(--ek-cream);
+  box-shadow: 6px 6px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  animation: ek-drop 130ms steps(3, end) both;
+  transform-origin: top left;
+}
+@keyframes ek-drop {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.ek-list__opt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px 7px 22px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-stretch: 90%;
+}
+.ek-list__opt small {
+  font: 500 10px var(--ek-mono);
+  color: var(--ek-cream-2);
+}
+.ek-list__opt[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  background: var(--ek-danger-hot);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.ek-list__opt[data-hi='true'] {
+  background: var(--ek-signal);
+  color: var(--ek-on-signal);
+}
+.ek-list__opt[data-hi='true'] small {
+  color: var(--ek-on-signal);
+}
+.ek-list__opt[data-hi='true']::before {
+  background: var(--ek-on-signal);
+}
+
+/* ---- segmented choices and ranks: cells joined in one inked frame */
+.ek-seg,
+.ek-rank {
+  display: inline-flex;
+  align-self: flex-start;
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  background: var(--ek-paper-2);
+  max-width: 100%;
+}
+.ek-seg__opt,
+.ek-rank__opt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-stretch: 86%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ek-ink);
+  white-space: nowrap;
+}
+.ek-seg[data-size='sm'] .ek-seg__opt {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 10.5px;
+}
+.ek-seg__opt + .ek-seg__opt,
+.ek-rank__opt + .ek-rank__opt {
+  box-shadow: inset 2px 0 0 var(--ek-ink);
+}
+.ek-seg__opt:hover:not([aria-checked='true']),
+.ek-rank__opt:hover:not([aria-checked='true']) {
+  background: var(--ek-paper);
+}
+.ek-seg__opt[aria-checked='true'],
+.ek-rank__opt[aria-checked='true'] {
+  background: var(--ek-ink);
+  color: var(--ek-paper);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.ek-seg__opt:focus-visible,
+.ek-rank__opt:focus-visible {
+  outline: 3px solid var(--ek-signal);
+  outline-offset: -5px;
+  box-shadow: none;
+}
+.ek-rank__mark,
+.ek-rankmark i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.ek-rank__mark[data-rank='1'],
+.ek-rankmark[data-rank='1'] i {
+  background: currentColor;
+}
+.ek-rank__mark[data-rank='2'],
+.ek-rankmark[data-rank='2'] i {
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--ek-paper-2), 0 0 0 4px currentColor;
+}
+.ek-rank__opt[aria-checked='true'] .ek-rank__mark[data-rank='2'] {
+  box-shadow: 0 0 0 2px var(--ek-ink), 0 0 0 4px currentColor;
+}
+/* the cycling mark used inside rows */
+.ek-rankmark {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ek-ink);
+  border-radius: 50%;
+  transition: transform 70ms var(--ek-ease);
+}
+.ek-rankmark:hover:not(:disabled) {
+  transform: scale(1.15);
+  background: var(--ek-paper-2);
+}
+.ek-rankmark:active:not(:disabled) {
+  transform: scale(0.85);
+}
+.ek-rankmark[data-rank='2'] i {
+  box-shadow: 0 0 0 2px var(--ek-paper), 0 0 0 4px currentColor;
+}
+.ek-rankmark {
+  position: relative;
+}
+.ek-rankmark[data-warned='true'] {
+  background: var(--ek-signal);
+}
+.ek-rankmark[data-warned='true']::after {
+  /* a signal corner: this rank bends the rules (the reason is in the title and the editor) */
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  background: var(--ek-signal);
+  box-shadow: 0 0 0 1.5px var(--ek-ink);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+/* ---- toggle: a slab with two halves; the true half is the inked one */
+.ek-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  height: 34px;
+  padding: 0;
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  background: var(--ek-paper-2);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ek-toggle span {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  padding: 0 9px;
+  color: var(--ek-ink-3);
+  transition: background 0s;
+}
+.ek-toggle[data-on='false'] span[data-side='off'],
+.ek-toggle[data-on='true'] span[data-side='on'] {
+  background: var(--ek-ink);
+  color: var(--ek-paper);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.ek-toggle[data-on='true'] span[data-side='on'] {
+  background: var(--ek-ink);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 -4px 0 var(--ek-signal);
+}
+.ek-toggle:focus-visible {
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), 0 0 0 3px var(--ek-paper), 0 0 0 6px var(--ek-signal);
+}
+
+/* ---- buttons: add plate, edit and delete squares */
+.ek-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.ek-add {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  align-self: flex-start;
+  height: 34px;
+  padding: 0;
+  background: var(--ek-signal);
+  color: var(--ek-on-signal);
+  font-size: 12px;
+  font-weight: 900;
+  font-stretch: 86%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  transform: translateY(-2px);
+  transition: transform 70ms var(--ek-ease);
+}
+.ek-add[data-size='sm'] {
+  height: 26px;
+  font-size: 10.5px;
+}
+.ek-add__plus {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 9px;
+  background: var(--ek-ink);
+  color: var(--ek-signal);
+}
+.ek-add[data-size='sm'] .ek-add__plus {
+  width: 26px;
+  padding: 7px;
+}
+.ek-add__text {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 10px;
+}
+.ek-add:hover:not(:disabled) {
+  transform: translateY(-4px);
+  box-shadow: 0 6px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+}
+.ek-add:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  transition-duration: 25ms;
+}
+.ek-add:hover .ek-add__plus .ek-glyph {
+  transform: rotate(90deg);
+  transition: transform 120ms steps(2, end);
+}
+.ek-add:focus-visible,
+.ek-icon:focus-visible {
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink), 0 0 0 3px var(--ek-paper), 0 0 0 6px var(--ek-signal);
+}
+.ek-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 7px;
+  background: var(--ek-paper-2);
+  color: var(--ek-ink);
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  transform: translateY(-1px);
+  transition: transform 70ms var(--ek-ease);
+}
+.ek-icon[data-size='sm'] {
+  width: 22px;
+  height: 22px;
+  padding: 5px;
+  box-shadow: 0 2px 0 var(--ek-ink), inset 0 0 0 1.5px var(--ek-ink);
+}
+.ek-icon:hover:not(:disabled) {
+  transform: translateY(-3px);
+  background: var(--ek-ink);
+  color: var(--ek-paper);
+}
+.ek-icon[data-kind='delete']:hover:not(:disabled) {
+  background: var(--ek-danger);
+  color: var(--cream, #f7efdc);
+}
+.ek-icon:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  transition-duration: 25ms;
+}
+
+/* ---- plain plates for form actions */
+.ek-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 16px;
+  background: var(--ek-paper-2);
+  color: var(--ek-ink);
+  font-size: 12px;
+  font-weight: 900;
+  font-stretch: 86%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 3px 0 var(--ek-ink), inset 0 0 0 2px var(--ek-ink);
+  transform: translateY(-1px);
+  transition: transform 70ms var(--ek-ease);
+}
+.ek-btn[data-tone='ink'] {
+  background: var(--ek-ink);
+  color: var(--ek-paper);
+  box-shadow: 0 3px 0 var(--ek-ink-3), inset 0 0 0 2px var(--ek-ink), inset 0 -4px 0 var(--ek-signal);
+}
+.ek-btn[data-tone='danger'] {
+  background: var(--ek-danger);
+  color: var(--cream, #f7efdc);
+}
+.ek-btn:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.ek-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 0 0 2px var(--ek-ink);
+  transition-duration: 25ms;
+}
+.ek-btn:focus-visible {
+  outline: 3px solid var(--ek-signal);
+  outline-offset: 3px;
+}
+
+/* ---- undo strip: printed where the deleted row was, a bar runs down */
+.ek-undo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 6px 0 0;
+  background: var(--ek-slab);
+  color: var(--ek-cream);
+  overflow: hidden;
+  animation: ek-strike 200ms steps(3, end) both;
+}
+@keyframes ek-strike {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.ek-undo__x {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 10px;
+  background: var(--ek-danger);
+  color: var(--cream, #f7efdc);
+}
+.ek-undo__what {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ek-undo__what b {
+  font-weight: 900;
+  text-decoration: line-through;
+  text-decoration-color: var(--ek-danger-hot);
+  text-decoration-thickness: 2px;
+}
+.ek-undo__btn {
+  height: 24px;
+  padding: 0 12px;
+  background: var(--ek-signal);
+  color: var(--ek-on-signal);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  box-shadow: 0 3px 0 #000;
+  transform: translateY(-1px);
+}
+.ek-undo__btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.ek-undo__btn:focus-visible {
+  outline: 2px solid var(--ek-cream);
+  outline-offset: 2px;
+}
+.ek-undo__time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--ek-signal);
+  transform-origin: left;
+  animation: ek-time var(--ek-undo-ms, 8000ms) linear both;
+}
+@keyframes ek-time {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---- record form: a printed card with a slab header and a hard offset shadow */
+.ek-form {
+  display: flex;
+  flex-direction: column;
+  background: var(--ek-paper);
+  color: var(--ek-ink);
+  box-shadow: inset 0 0 0 2px var(--ek-ink), 6px 6px 0 var(--ek-ink);
+  margin: 4px 6px 10px 0;
+  animation: ek-unfold 180ms steps(4, end) both;
+}
+@keyframes ek-unfold {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.ek-form__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 14px;
+  background: var(--ek-slab);
+  color: var(--ek-cream);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 6px));
+}
+.ek-form__title {
+  margin: 0;
+  flex: 1;
+  font-size: 15px;
+  font-weight: 900;
+  font-stretch: 80%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.ek-form__keys {
+  font: 500 10px var(--ek-mono);
+  color: var(--ek-cream-2);
+  white-space: nowrap;
+}
+.ek-form__keys kbd {
+  display: inline-block;
+  padding: 1px 4px;
+  margin: 0 3px 0 6px;
+  background: var(--ek-cream);
+  color: var(--ek-slab);
+  font: 600 9.5px var(--ek-mono);
+}
+.ek-form__grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 12px;
+  padding: 14px 14px 6px;
+}
+.ek-form__cell {
+  min-width: 0;
+}
+.ek-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ek-form__errors {
+  margin: 4px 14px 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ek-danger-ink);
+}
+.ek-form__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 14px;
+}
+.ek-form__grow {
+  flex: 1;
+}
+
+/* ---- edit list */
+.ek-elist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ek-elist__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ek-elist__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 0;
+  border-bottom: 1.5px dotted var(--ek-ink-3);
+}
+.ek-elist__row[data-editing],
+.ek-elist__row[data-tomb] {
+  display: block;
+  border-bottom: 0;
+  padding: 4px 0;
+}
+.ek-elist__row[data-warned='true'] {
+  box-shadow: inset 4px 0 0 var(--ek-signal);
+  padding-left: 9px;
+}
+.ek-elist__body {
+  flex: 1;
+  min-width: 0;
+}
+.ek-elist__tools {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+  opacity: 0.55;
+  transition: opacity 0s;
+}
+.ek-elist__row:hover .ek-elist__tools,
+.ek-elist__row:focus-within .ek-elist__tools {
+  opacity: 1;
+}
+.ek-elist__empty {
+  padding: 10px 0;
+  font: 500 11px var(--ek-mono);
+  color: var(--ek-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ek-warn__tag,
+  .ek-list,
+  .ek-undo,
+  .ek-form,
+  .ek-num__kick[data-on='true'] {
+    animation: none;
+  }
+  .ek-undo__time {
+    animation-duration: var(--ek-undo-ms, 8000ms);
+  }
+}

@@ -16,6 +16,9 @@ try {
 let gestured = false;
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** Low-pass on the master bus: open in normal play, closed down by play state (Hidden, at 0 HP). */
+let tone_: BiquadFilterNode | null = null;
+let toneHz = 20000;
 let noiseBuf: AudioBuffer | null = null;
 const subs = new Set<() => void>();
 
@@ -34,7 +37,11 @@ function ensure(): AudioContext | null {
       ctx = new AudioContext();
       master = ctx.createGain();
       master.gain.value = 0.55;
-      master.connect(ctx.destination);
+      tone_ = ctx.createBiquadFilter();
+      tone_.type = 'lowpass';
+      tone_.Q.value = 0.7;
+      tone_.frequency.value = toneHz;
+      master.connect(tone_).connect(ctx.destination);
       // two seconds of white noise, shared by every cue
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
@@ -57,6 +64,18 @@ export function setSoundOn(on: boolean): void {
   }
   if (on) ensure();
   subs.forEach((f) => f());
+}
+/**
+ * State input: the master bus's low-pass cutoff in Hz (20000 = open). Glides over `glideMs` so a
+ * change of play state never clicks. Kept when the AudioContext does not exist yet.
+ */
+export function setMasterCutoff(hz: number, glideMs = 240): void {
+  toneHz = Math.max(200, Math.min(20000, hz));
+  if (!ctx || !tone_) return;
+  const t = ctx.currentTime;
+  tone_.frequency.cancelScheduledValues(t);
+  tone_.frequency.setValueAtTime(tone_.frequency.value, t);
+  tone_.frequency.exponentialRampToValueAtTime(toneHz, t + glideMs / 1000);
 }
 export function subscribeSound(f: () => void): () => void {
   subs.add(f);

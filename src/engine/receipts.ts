@@ -12,7 +12,7 @@ import { SPECIAL_RULES, TIMED_EFFECT_RULES } from './derive/registry';
 import { signed } from './dice';
 import { isD20Result, isDamageResult } from './rolls/types';
 import type { RollOutcome } from './rolls/types';
-import { RULINGS } from './rulings';
+import { rulingsOf } from './rulings';
 import type { Rulings } from './rulings';
 import type { DamageResult, Derived, RollEngine, RollResult } from './types';
 
@@ -55,7 +55,7 @@ function cloakWorking(c: Character, d: Derived): boolean {
  * The status in square brackets at the end of a receipt:
  * "[HP 70/70 · AC 21 Cloak ON · Ring 5/5 · Sorc 2/2]" (legacy 2504).
  */
-export function rollStatus(character: Character, rulings: Rulings = RULINGS): string {
+export function rollStatus(character: Character, rulings: Rulings = rulingsOf(character)): string {
   const c = character;
   const d = derive(c, rulings);
   const cloak = ownsCloak(c) ? (cloakWorking(c, d) ? ' Cloak ON' : ' Cloak OFF') : '';
@@ -72,6 +72,15 @@ export function rollStatus(character: Character, rulings: Rulings = RULINGS): st
 const tagged = (o: { detail: string; tag: string }): string => `${o.detail}${o.tag ? ` · ${o.tag}` : ''}`;
 
 /**
+ * One line for the AI DM about an action that is not a roll (damage taken, healing, a spell cast,
+ * an item used, a rest, a condition): `[ACTION] <what happened> [status]`. `text` is the command's
+ * log line; pass the Character after the action.
+ */
+export function actionReceipt(character: Character, text: string, rulings: Rulings = rulingsOf(character)): string {
+  return `[ACTION] ${text} ${rollStatus(character, rulings)}`;
+}
+
+/**
  * One line for the AI DM (legacy 2505-2507):
  * - a roll: `[ROLL] <title>: <total> (<breakdown> · <tag>) [status]`;
  * - damage after the attack roll of the same row:
@@ -82,7 +91,7 @@ const tagged = (o: { detail: string; tag: string }): string => `${o.detail}${o.t
  * The status is the Character's as it is given here, so pass the Character after the roll's
  * changes were applied.
  */
-export function rollReceipt(character: Character, roll: RollOutcome, damage?: DamageResult, rulings: Rulings = RULINGS): string {
+export function rollReceipt(character: Character, roll: RollOutcome, damage?: DamageResult, rulings: Rulings = rulingsOf(character)): string {
   const status = rollStatus(character, rulings);
   const dmg = damage ?? (isDamageResult(roll) ? roll : undefined);
   const attack: RollResult | null = damage ? (isD20Result(roll) ? roll : null) : (dmg?.plan.paired ?? null);
@@ -113,7 +122,7 @@ function shieldDoffedText(c: Character, d: Derived): string | null {
 }
 
 /** One-line "[STATE] ..." snapshot for the AI DM (legacy 4359-4378). */
-export function stateSnapshot(character: Character, rulings: Rulings = RULINGS): string {
+export function stateSnapshot(character: Character, rulings: Rulings = rulingsOf(character)): string {
   const c = character;
   const d = derive(c, rulings);
 

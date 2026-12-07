@@ -12,7 +12,7 @@
  * One thing is kept as the old sheet printed it, behind Rulings.rulesTextAssumesSkillRanks: the
  * skill ranks its texts wrote in (see `assumedRanks` below).
  */
-import { RULINGS, SPECIAL_RULES, averageOfTerms, buildFacts, diceText, effectsOf, signed, toLegacyDerivedView } from '../../engine';
+import { SPECIAL_RULES, rulingsOf, averageOfTerms, buildFacts, diceText, effectsOf, signed, toLegacyDerivedView } from '../../engine';
 import type { Derived, LegacyDerivedView, RollVerdict, Rulings } from '../../engine';
 import { ABILITY_KEYS } from '../../model/catalog/rules';
 import { ITEM_TEMPLATE_BY_ID } from '../../model/templates';
@@ -151,7 +151,7 @@ function weaponNumbers(c: Character, d: Derived, ck: string): WeaponNumbers {
   };
 }
 
-export function liveNumbers(character: Character, derived: Derived, rulings: Rulings = RULINGS): Live {
+export function liveNumbers(character: Character, derived: Derived, rulings: Rulings = rulingsOf(character)): Live {
   const c = character;
   const d = derived;
   const v = toLegacyDerivedView(d, c);

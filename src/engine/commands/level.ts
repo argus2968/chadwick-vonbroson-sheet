@@ -117,7 +117,7 @@ export function levelCommands(rulings: Rulings, plan: LevelPlan = DEFAULT_LEVEL_
     for (const { minLevel, attack, index } of plan.attacks) {
       const has = c.attacks.some((a) => a.id === attack.id);
       if (row.level >= minLevel) {
-        if (!has) c.attacks.splice(Math.min(index, c.attacks.length), 0, copy(attack) as Draft<AttackEntry>);
+        if (!has) c.attacks.splice(oldListPosition(c.attacks as AttackEntry[], index), 0, copy(attack) as Draft<AttackEntry>);
       } else if (has) c.attacks = c.attacks.filter((a) => a.id !== attack.id);
     }
 
@@ -229,4 +229,18 @@ export function levelCommands(rulings: Rulings, plan: LevelPlan = DEFAULT_LEVEL_
   });
 
   return { applyLevel, setAbilityScore, setFightingStyle, setSneakDice, setSkillRank, setToolRank, setSaveProficiency, setTranceTools, setBodyWeight, setMountHp };
+}
+
+/**
+ * Where `index` of the old sheet's attack list falls in this list: the old sheet counted only its
+ * own rows (legacy 3708), so rows added in this app (no `legacy` mark, e.g. the plain Rapier row)
+ * are not counted. Without such rows this is `index` itself.
+ */
+function oldListPosition(attacks: AttackEntry[], index: number): number {
+  let seen = 0;
+  for (let i = 0; i < attacks.length; i++) {
+    if (seen === index) return i;
+    if (attacks[i]!.legacy) seen++;
+  }
+  return attacks.length;
 }

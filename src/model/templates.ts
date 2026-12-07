@@ -1054,6 +1054,24 @@ function itemOnlySpell(
   };
 }
 
+/** Schools of the spells below (PHB 2014, XGtE, TCoE). */
+export const SPELL_SCHOOL: Record<string, NonNullable<Spell['school']>> = {
+  'booming-blade': 'evocation',
+  'green-flame-blade': 'evocation',
+  guidance: 'divination',
+  'mind-sliver': 'enchantment',
+  shield: 'abjuration',
+  'absorb-elements': 'abjuration',
+  bless: 'enchantment',
+  'find-greater-steed': 'conjuration',
+  'wall-of-force': 'evocation',
+  'death-ward': 'abjuration',
+  'greater-restoration': 'abjuration',
+  'disguise-self': 'illusion',
+};
+
+const withSchool = (s: Spell): Spell => (SPELL_SCHOOL[s.id] ? { ...s, school: SPELL_SCHOOL[s.id] } : s);
+
 export const SPELL_TEMPLATES: Spell[] = [
   knownCantrip('c-bb', 'booming-blade', { v: false, s: true, m: true, material: 'Rapier' }, false),
   knownCantrip('c-gfb', 'green-flame-blade', { v: false, s: true, m: true, material: 'Rapier' }, false),
@@ -1076,7 +1094,7 @@ export const SPELL_TEMPLATES: Spell[] = [
   itemOnlySpell('death-ward', 'Death Ward', 4, 'death-ward', 'action', false),
   itemOnlySpell('greater-restoration', 'Greater Restoration', 5, 'greater-restoration-tat', 'action', false),
   itemOnlySpell('disguise-self', 'Disguise Self', 1, 'masque-charm', 'action', false),
-];
+].map(withSchool);
 
 export const SPELL_TEMPLATE_BY_ID: Record<string, Spell> = Object.fromEntries(SPELL_TEMPLATES.map((s) => [s.id, s]));
 
@@ -1131,6 +1149,61 @@ export const ATTACK_TEMPLATES: AttackEntry[] = [
 export const ATTACK_TEMPLATE_BY_ID: Record<string, AttackEntry> = Object.fromEntries(
   ATTACK_TEMPLATES.map((a) => [a.id, a]),
 );
+
+/**
+ * Attack rows the old sheet did not have, added in Milestone 3 (Charlie, 2026-12-06: "there is NO
+ * plain +1 Rapier attack ... and no melee Silvered Dagger option alongside Thrown"). Plain weapon
+ * attacks: the engine computes them from the weapon item. The melee dagger row keeps the dagger's
+ * behaviour key, which makes it exempt from the underwater penalty (PHB p. 198), and states its own
+ * note because the shared dagger note describes the thrown use.
+ */
+export const EXTRA_ATTACK_TEMPLATES: { after: string | null; attack: AttackEntry }[] = [
+  {
+    after: null,
+    attack: {
+      id: 'atk-rapier',
+      name: '+1 Rapier',
+      kind: 'melee',
+      weapon: 'rapier-plus-1',
+      spell: null,
+      cost: 'action',
+      builtin: null,
+      sneak: true,
+      elven: true,
+      ck: 'rapier-plus-1',
+      note: '',
+      custom: null,
+    },
+  },
+  {
+    after: 'atk-bow',
+    attack: {
+      id: 'atk-dag-melee',
+      name: 'Silvered Dagger (melee)',
+      kind: 'melee',
+      weapon: 'silvered-dagger',
+      spell: null,
+      cost: 'action',
+      builtin: 'dagger',
+      sneak: true,
+      elven: true,
+      ck: null,
+      note: "Melee 5' · Keep Shield ON · Underwater-safe · Silvered",
+      custom: null,
+    },
+  },
+];
+
+/** Inserts the extra rows into a list of attack rows, each after the row it follows (or first). Rows already there are left alone. */
+export function withExtraAttacks(attacks: AttackEntry[]): AttackEntry[] {
+  const out = [...attacks];
+  for (const { after, attack } of EXTRA_ATTACK_TEMPLATES) {
+    if (out.some((a) => a.id === attack.id)) continue;
+    const at = after == null ? 0 : out.findIndex((a) => a.id === after) + 1;
+    out.splice(at <= 0 && after != null ? out.length : at, 0, JSON.parse(JSON.stringify(attack)) as AttackEntry);
+  }
+  return out;
+}
 
 // --- resources --------------------------------------------------------------------------------
 

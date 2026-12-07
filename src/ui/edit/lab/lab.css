@@ -1,0 +1,194 @@
+/* Lab page only: the stock, a grid of specimen cards. The kit's own styles are in src/styles/edit.css. */
+html,
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-d);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-stretch: 88%;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+:focus {
+  outline: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.lab {
+  padding: 22px 26px 40px;
+  max-width: 1240px;
+}
+.lab__head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 18px;
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+  border-bottom: 4px solid var(--ink);
+}
+.lab__head h1 {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 900;
+  font-stretch: 70%;
+  line-height: 0.9;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+.lab__head p {
+  margin: 0;
+  max-width: 520px;
+  font: 500 11px/1.4 var(--font-m);
+  color: var(--ink-2);
+}
+.lab__log {
+  margin: 0;
+  padding: 6px 10px;
+  min-width: 220px;
+  min-height: 70px;
+  list-style: none;
+  background: var(--slab);
+  color: var(--cream);
+  font: 500 10px/1.45 var(--font-m);
+}
+.lab__log li:first-child {
+  color: var(--ochre);
+}
+.lab__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 22px 24px;
+  align-items: start;
+}
+.lab-spec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-spec[data-wide='true'] {
+  grid-column: 1 / -1;
+}
+.lab-spec__title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 16px;
+  font-size: 10px;
+  font-weight: 800;
+  font-stretch: 100%;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  border-bottom: 2px solid var(--ink);
+}
+.lab-spec__title::before {
+  content: '';
+  align-self: stretch;
+  width: 10px;
+  background: var(--vermilion);
+  clip-path: polygon(0 0, 100% 0, 55% 100%, 0 100%);
+}
+.lab-spec__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lab-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.lab-row--tight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lab-skillrows {
+  display: flex;
+  flex-direction: column;
+}
+.lab-skillrow {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border-bottom: 1.5px dotted var(--ink-3);
+  font-weight: 700;
+}
+.lab-skillrow b {
+  font: 600 13px var(--font-m);
+}
+.lab-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.lab-item b {
+  font-weight: 800;
+}
+.lab-item small {
+  font: 500 10.5px var(--font-m);
+  color: var(--ink-3);
+}
+.lab-att {
+  color: var(--amethyst-ink, var(--violet)) !important;
+  font-weight: 600 !important;
+}
+
+/* ?view=classic: panel C at the insert's width, with the insert's slab head */
+.lab--insert {
+  max-width: 980px;
+  padding: 0;
+}
+.lab-insert__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--slab);
+  color: var(--cream);
+}
+.lab-insert__head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  font-stretch: 72%;
+  text-transform: uppercase;
+}
+.lab-insert__head kbd {
+  padding: 1px 5px;
+  background: var(--cream);
+  color: var(--slab);
+  font: 600 10px var(--font-m);
+}
+.lab-insert__who {
+  margin-left: auto;
+  font: 500 10px var(--font-m);
+  color: var(--cream-2);
+}
+.lab-insert__body {
+  padding: 16px 18px 30px;
+}

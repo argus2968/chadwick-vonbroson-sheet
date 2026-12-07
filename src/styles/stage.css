@@ -1,20 +1,17 @@
 /* THE STAGE. Under the sun runs the blade: one vermilion stem bled off the left edge that carries
    every to-hit number. Attack panels stand on it; below, the fight states are a charcoal rail of
-   signal switches. Every box is fixed: states change ink, never layout. */
+   signal switches. States change ink, never layout; content grows its zone (see layout.css). */
 .stage {
-  position: absolute;
-  left: 0;
-  top: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
 }
 
 /* ---- posture plates */
 /* unseen: the whole stage goes to night, positive to negative */
 .stage__night {
   position: absolute;
-  left: -2000px;
-  top: 236px;
-  width: 2816px;
-  height: 1064px;
   background: var(--slab);
   clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
   z-index: 0;
@@ -36,29 +33,15 @@
     transform: translate(-6px, 3px);
   }
 }
-.sheet[data-unseen='true'] .stage {
-  --paper: #191715;
-  --paper-2: #2a2622;
-  --paper-3: #403a32;
-  --ink: #f7efdc;
-  --ink-2: #cfc4ac;
-  --ink-3: #a2977f;
-  --verm-ink: #f0683f;
-  --cobalt-ink: #86a3f6;
-  --ochre-ink: #e6a516;
-  --rail: #2a2622;
-}
+/* (the night stock and its inks are set in tokens.css: `.sheet[data-unseen='true'] .stage`) */
 /* a quarter hit points or less: a vermilion dot screen closes in on the stage */
 .stage__alarm {
   position: absolute;
-  left: 0;
-  top: 436px;
-  width: 808px;
-  height: 864px;
+  inset: 0 -8px -8px 0;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(circle, var(--verm) 0 2px, transparent 2.2px) 0 0 / 7px 7px;
-  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  background: radial-gradient(circle, var(--offence) 0 2px, transparent 2.2px) 0 0 / 7px 7px;
+  mask-image: linear-gradient(var(--opaque) 0 0), linear-gradient(var(--opaque) 0 0), linear-gradient(var(--opaque) 0 0);
   mask-size: 100% 0, 0 100%, 100% 0;
   mask-position: 0 0, 100% 0, 0 100%;
   mask-repeat: no-repeat;
@@ -72,16 +55,15 @@
 
 /* ---- scene tabs */
 .tabs {
-  position: absolute;
-  left: 718px;
-  top: 348px;
-  width: 82px;
-  height: 86px;
+  position: relative;
   z-index: 3;
   display: grid;
+  grid-auto-rows: minmax(26px, auto);
+  align-content: start;
   gap: 3px;
 }
 .tab {
+  min-height: 26px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -104,20 +86,21 @@
   transform: translateX(2px);
 }
 .tab[aria-selected='true'] {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
   transform: translateX(-7px);
-  box-shadow: inset 0 -3px 0 rgba(12, 10, 9, 0.35);
+  box-shadow: inset 0 -3px 0 var(--lip);
 }
 
 /* ---- the blade */
+/* the blade runs from just above the neck to the end of the last attack, bled off the left edge */
 .blade {
   position: absolute;
-  left: -2000px;
-  top: 384px;
-  width: 2112px;
-  height: 494px;
-  background: var(--verm);
+  left: -100vw;
+  top: -8px;
+  bottom: -4px;
+  width: calc(100vw + var(--hit-w, 124px) - 12px);
+  background: var(--offence);
   z-index: 1;
   pointer-events: none;
   transition: background-color 0ms;
@@ -131,11 +114,9 @@
   opacity: 0.2;
 }
 .neck {
-  position: absolute;
-  left: 0;
-  top: 392px;
-  width: 124px;
-  height: 46px;
+  position: relative;
+  width: calc(var(--hit-w, 124px) - 12px);
+  min-height: 46px;
   z-index: 2;
   padding: 6px 0 0 12px;
   color: var(--cream);
@@ -152,14 +133,14 @@
   font-stretch: 66%;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  white-space: nowrap;
+  line-height: 1;
 }
 /* advantage armed: the anchor itself changes ink */
 .sheet[data-adv='true'] .blade {
-  background: var(--ochre);
+  background: var(--signal);
 }
 .sheet[data-adv='true'] .neck {
-  color: var(--on-ochre);
+  color: var(--on-signal);
 }
 .sheet[data-adv='true'] .neck::after {
   content: '';
@@ -171,23 +152,23 @@
   background: repeating-linear-gradient(-45deg, var(--slab) 0 5px, transparent 5px 10px);
 }
 
+/* the scene pages share one cell, so the outgoing page and the incoming one overlap while they cut */
 .swap {
-  position: absolute;
-  left: 0;
-  top: 440px;
-  width: 800px;
-  height: 434px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 2px;
   z-index: 2;
 }
 .swap__page {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
+  min-width: 0;
 }
 
 /* ---- to-hit plate */
 .hit {
   position: relative;
-  width: 124px;
+  width: var(--hit-w, 124px);
   height: 100%;
   display: grid;
   grid-template-rows: 1fr auto;
@@ -195,12 +176,12 @@
   align-items: end;
   padding: 0 22px 10px 12px;
   text-align: left;
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
   clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
 }
 .hit__n {
-  font: 900 54px/0.86 var(--font-d);
+  font: 900 var(--hit-size, 54px) / 0.86 var(--font-d);
   font-stretch: 80%;
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
@@ -209,7 +190,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font: 600 10px/1 var(--font-m);
+  font: 600 11px/1 var(--font-m);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -218,11 +199,11 @@
 }
 /* better and worse carry a form as well as an ink: the dice count and the chevron, and a line screen for worse */
 .hit[data-mode='adv'] {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 .hit[data-mode='dis'] {
-  background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(247, 239, 220, 0.16) 4px 6px), var(--slab);
+  background: repeating-linear-gradient(-45deg, transparent 0 4px, var(--hatch-on-slab) 4px 6px), var(--slab);
   color: var(--cream);
 }
 .hit--save {
@@ -242,12 +223,12 @@
   align-items: center;
   gap: 2px;
   padding: 2px 3px;
-  font: 600 8.5px/1 var(--font-m);
+  font: 600 11px/1 var(--font-m);
   color: var(--slab);
   background: radial-gradient(circle, var(--slab) 0 0.7px, transparent 0.8px) 0 0 / 3px 3px, var(--cream);
 }
 .hit__would[data-mode='adv'] {
-  background-color: var(--ochre);
+  background-color: var(--signal);
 }
 
 /* ---- attack panels */
@@ -259,25 +240,25 @@
   position: relative;
   z-index: 0;
   display: grid;
-  grid-template-columns: 124px 56px 1fr 234px;
+  grid-template-columns: var(--hit-w, 124px) var(--tile-w, 80px) minmax(0, 1fr) var(--dmg-w, 234px);
   column-gap: 8px;
-  height: 82px;
+  min-height: 82px;
 }
 .atk::after {
   content: '';
   position: absolute;
-  left: 196px;
+  left: calc(var(--hit-w, 124px) + var(--tile-w, 80px) + 16px);
   right: 0;
   top: 0;
   height: 3px;
   background: var(--ink);
 }
 .atk[data-mode='adv']::after {
-  background: repeating-linear-gradient(-45deg, var(--ochre) 0 7px, var(--ink) 7px 14px);
+  background: repeating-linear-gradient(-45deg, var(--signal) 0 7px, var(--ink) 7px 14px);
   height: 5px;
 }
 .atk[data-mode='dis']::after {
-  background: repeating-linear-gradient(90deg, var(--verm) 0 8px, transparent 8px 12px);
+  background: repeating-linear-gradient(90deg, var(--offence) 0 8px, transparent 8px 12px);
 }
 /* the displacement plate under each mark tile */
 .atk::before {
@@ -285,11 +266,11 @@
   --my: 4px;
   content: '';
   position: absolute;
-  left: 132px;
+  left: calc(var(--hit-w, 124px) + 8px);
   top: 0;
-  width: 56px;
-  height: 82px;
-  background: var(--cobalt);
+  bottom: 0;
+  width: var(--tile-w, 80px);
+  background: var(--plate-2);
   clip-path: polygon(11px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   z-index: -1;
 }
@@ -307,12 +288,12 @@
   justify-items: center;
   align-content: center;
   gap: 3px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--plate);
+  color: var(--on-plate);
   clip-path: polygon(11px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
 }
 .atk__m2 {
-  color: var(--ochre);
+  color: var(--signal);
 }
 .atk__tags {
   display: flex;
@@ -321,26 +302,30 @@
 }
 .atk__body {
   min-width: 0;
-  padding-top: 5px;
+  padding: 5px 0 6px;
   display: grid;
-  grid-template-rows: 29px 25px 22px;
+  grid-template-rows: auto auto auto;
+  align-content: start;
+  row-gap: 3px;
 }
 .atk__l1 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   min-width: 0;
 }
 .atk__name {
-  font: 900 29px/1 var(--font-d);
+  font: 900 var(--atk-size, 29px) / 1 var(--font-d);
   font-stretch: 64%;
   letter-spacing: 0.005em;
   text-transform: uppercase;
-  white-space: nowrap;
   color: var(--ink);
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 .atk__name small {
-  font: 600 10px var(--font-m);
+  font: 600 11px var(--font-m);
   margin-left: 6px;
   color: var(--ink-3);
 }
@@ -349,7 +334,7 @@
   vertical-align: 5px;
 }
 .atk__weapon {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -358,9 +343,8 @@
 }
 .atk__l2,
 .atk__l3 {
-  font-size: 10.5px;
-  line-height: 12px;
-  overflow: hidden;
+  font-size: 11px;
+  line-height: 13px;
   color: var(--ink-2);
 }
 .atk__l2 > span {
@@ -371,19 +355,19 @@
   color: var(--ink);
 }
 .atk__pool {
-  font: 600 9.5px var(--font-m);
+  font: 600 11px var(--font-m);
   padding: 0 3px;
   background: var(--paper-2);
   color: var(--ink);
 }
 .atk__pool[data-mode='adv'] {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 .atk__pool[data-mode='dis'] {
   background: var(--ink);
   color: var(--paper);
-  text-decoration: underline wavy 1px var(--verm-hot);
+  text-decoration: underline wavy 1px var(--offence-hot);
 }
 .atk__sneak {
   font-weight: 700;
@@ -399,21 +383,38 @@
   transform: rotate(45deg);
 }
 .atk__sneak[data-on='false'] {
-  color: var(--verm-ink);
+  color: var(--offence-ink);
 }
 .atk__sneak[data-on='false']::before {
   background: none;
-  box-shadow: inset 0 0 0 1.5px var(--verm-ink);
+  box-shadow: inset 0 0 0 1.5px var(--offence-ink);
+}
+/* a preview changes ink, never layout: what a pointed-at switch would do is laid over the lower
+   right corner of the row, on a slip of stock of its own */
+.atk__body {
+  position: relative;
+}
+.atk__woulds {
+  position: absolute;
+  right: 0;
+  bottom: 3px;
+  z-index: 2;
+  max-width: 100%;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  pointer-events: none;
 }
 .atk__would {
-  font: 600 9.5px var(--font-m);
-  padding: 0 3px;
+  font: 600 11px/13px var(--font-m);
+  padding: 0 4px;
   color: var(--ink);
-  background: radial-gradient(circle, var(--ochre) 0 1px, transparent 1.1px) 0 0 / 3px 3px;
+  background: radial-gradient(circle, var(--signal) 0 1px, transparent 1.1px) 0 0 / 3px 3px, var(--paper);
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink);
 }
 .atk__l3 {
-  font-size: 10px;
-  line-height: 11px;
+  font-size: 11px;
+  line-height: 13px;
   font-stretch: 84%;
   color: var(--ink-3);
 }
@@ -430,12 +431,13 @@
 }
 .atk__dmg {
   display: grid;
-  grid-template-rows: 1fr 19px;
+  grid-template-rows: 1fr;
+  grid-auto-rows: minmax(21px, auto);
   gap: 3px;
-  padding-top: 7px;
+  padding: 7px 0 4px;
+  min-width: 0;
 }
 .atk__dmg:has(.dmgbtn:only-child) {
-  grid-template-rows: 1fr;
   padding-bottom: 6px;
 }
 .dmgbtn {
@@ -444,8 +446,8 @@
   gap: 4px;
   padding: 2px 10px 7px;
   text-align: left;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--plate);
+  color: var(--on-plate);
   clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
 }
 .dmgbtn .dmg {
@@ -453,36 +455,38 @@
   padding-left: 4px;
 }
 .dmgbtn .mark {
-  color: var(--ochre);
+  color: var(--signal);
 }
+/* soft type on the ink plate: --on-ink-2 keeps the average at 4.5:1 or better in every theme */
 .dmgbtn__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  font: 500 8.5px/1 var(--font-m);
-  color: var(--ink-3);
+  gap: 2px 7px;
+  font: 500 11px/1.1 var(--font-m);
+  color: var(--on-plate-2);
   white-space: nowrap;
 }
 .dmgbtn__foot b {
-  font: 900 9.5px/1 var(--font-d);
+  font: 900 11px/1 var(--font-d);
   font-stretch: 100%;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--paper);
+  color: var(--on-plate);
 }
 .dmgbtn__foot .key {
   margin-left: auto;
 }
 /* after this attack's roll to hit, its damage is the next move: ochre */
 .atk[data-next='true'] .dmgbtn {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
   animation: nudge 600ms steps(2, end) 2;
 }
 .atk[data-next='true'] .dmgbtn .mark,
 .atk[data-next='true'] .dmgbtn__foot b,
 .atk[data-next='true'] .dmgbtn__foot {
-  color: var(--on-ochre);
+  color: var(--on-signal);
 }
 @keyframes nudge {
   50% {
@@ -491,23 +495,24 @@
 }
 .rider {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 0 6px 0 9px;
-  font-size: 9.5px;
+  gap: 0 6px;
+  padding: 2px 6px 2px 9px;
+  font-size: 11px;
   font-weight: 700;
   font-stretch: 80%;
-  color: var(--verm-ink);
-  box-shadow: inset 0 0 0 1.5px var(--verm);
-  white-space: nowrap;
+  text-align: left;
+  color: var(--offence-ink);
+  box-shadow: inset 0 0 0 1.5px var(--offence);
   transition: transform 70ms var(--ease);
 }
 .rider .dmg {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .rider:hover {
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
   transform: translateY(-1px);
 }
@@ -518,20 +523,20 @@
 /* ---- explore and social */
 .chks {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(var(--chk-cols, 2), minmax(0, 1fr));
   gap: 6px 10px;
 }
 .chk {
   position: relative;
   display: grid;
-  grid-template-columns: 124px 1fr;
+  grid-template-columns: var(--hit-w, 124px) minmax(0, 1fr);
   column-gap: 8px;
-  height: 66px;
+  min-height: 66px;
 }
 .chk::after {
   content: '';
   position: absolute;
-  left: 126px;
+  left: calc(var(--hit-w, 124px) + 2px);
   right: 0;
   top: 0;
   height: 3px;
@@ -542,15 +547,13 @@
 }
 .chk__body {
   min-width: 0;
-  padding-top: 6px;
+  padding: 6px 0 4px;
 }
 .chk .atk__name {
   font-size: 24px;
 }
 .chk .atk__l3 {
   margin-top: 2px;
-  line-height: 11px;
-  max-height: 22px;
 }
 .chk--role {
   grid-template-columns: 1fr;
@@ -561,7 +564,7 @@
 }
 .scene__cols {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(var(--chk-cols, 2), minmax(0, 1fr));
   gap: 12px;
   margin: 10px 0 0 16px;
 }
@@ -572,13 +575,13 @@
 }
 .kit__row {
   display: grid;
-  grid-template-columns: 124px 1fr;
+  grid-template-columns: minmax(0, 124px) minmax(0, 1fr);
   column-gap: 8px;
   width: 100%;
   min-height: 22px;
   padding: 3px 4px;
   text-align: left;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 12px;
   color: var(--ink-2);
   box-shadow: inset 0 -1px 0 var(--paper-3);
@@ -607,14 +610,14 @@
 }
 .cast {
   display: grid;
-  grid-template-columns: 22px 1fr auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   padding: 6px 8px;
   background: var(--paper-2);
-  box-shadow: inset 4px 0 0 var(--cobalt);
-  color: var(--cobalt-ink);
-  font-size: 10.5px;
+  box-shadow: inset 4px 0 0 var(--arcane);
+  color: var(--arcane-ink);
+  font-size: 11px;
   line-height: 12px;
 }
 .cast p {
@@ -635,54 +638,57 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  height: 16px;
+  min-height: 17px;
   align-items: center;
-  font-size: 10.5px;
+  font-size: 11px;
+  line-height: 1.15;
   box-shadow: inset 0 -1px 0 var(--paper-3);
-  white-space: nowrap;
 }
 .facts dt {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 0 4px;
+  min-width: 0;
+}
+.facts dd {
+  white-space: nowrap;
 }
 .facts small {
-  font: 500 8.5px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
 .facts dd {
-  font: 600 10.5px var(--font-m);
+  font: 600 11px var(--font-m);
 }
 .facts > div[data-on='true'] {
   font-weight: 900;
-  box-shadow: inset 0 -2px 0 var(--ochre);
+  box-shadow: inset 0 -2px 0 var(--signal);
 }
 .traits {
   display: grid;
   gap: 4px;
 }
 .traits dt {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .traits dd {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 12px;
 }
 
 /* ---- the rail of signal switches: yours (ochre key), the target's (vermilion key), conditions below */
 .rail {
-  position: absolute;
-  left: 16px;
-  top: 882px;
-  width: 784px;
-  height: 190px;
+  position: relative;
   z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--rail-cols, 2), minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 8px 8px;
 }
 .rail__slab {
   position: absolute;
@@ -699,26 +705,21 @@
   opacity: 0.08;
 }
 .rail__grp {
-  position: absolute;
-  top: 6px;
-  height: 126px;
+  position: relative;
+  min-width: 0;
   display: grid;
   grid-template-columns: 17px minmax(0, 1fr);
-  grid-template-rows: 44px 1fr;
+  grid-template-rows: auto;
+  grid-auto-rows: auto;
+  align-content: start;
   gap: 4px 5px;
 }
 .rail__grp--you {
-  left: 8px;
-  width: 388px;
-  --g: var(--ochre);
+  --g: var(--signal);
 }
 .rail__grp--target {
-  left: 404px;
-  width: 372px;
-  grid-template-rows: 44px 24px 1fr;
-  gap: 4px 5px;
   row-gap: 3.5px;
-  --g: var(--verm-hot);
+  --g: var(--offence-hot);
 }
 .rail__tab {
   grid-row: 1 / -1;
@@ -729,7 +730,7 @@
   justify-content: center;
   background: var(--g);
   color: var(--slab);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -743,16 +744,14 @@
   align-content: start;
 }
 .rail__minor {
-  grid-auto-rows: 24px;
+  grid-auto-rows: minmax(24px, auto);
 }
 .rail__cond {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 138px;
+  position: relative;
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  grid-auto-rows: 21.5px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--cond-w, 116px), 1fr));
+  grid-auto-rows: minmax(22px, auto);
   gap: 3px;
 }
 .rail__ctab {
@@ -762,7 +761,7 @@
   gap: 5px;
   background: var(--cream);
   color: var(--slab);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -774,12 +773,12 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 24px;
+  min-height: 24px;
   padding: 0 4px 3px 3px;
   text-align: left;
   background: var(--slab-2);
   color: var(--cream-2);
-  box-shadow: inset 0 -3px 0 #000, inset 0 0 0 1px var(--slab-3);
+  box-shadow: inset 0 -3px 0 var(--edge), inset 0 0 0 1px var(--slab-3);
   transition: transform 70ms var(--ease);
   --k: 18px;
 }
@@ -796,12 +795,12 @@
 .sw__label {
   flex: 1;
   min-width: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   font-stretch: 68%;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.04em;
+  line-height: 1;
   text-transform: uppercase;
-  white-space: nowrap;
   transition: transform 110ms var(--ease);
 }
 .sw:hover {
@@ -817,12 +816,12 @@ button.sw:active {
 }
 /* the leads: the states of most fights, at twice the size, keyed in their group's ink */
 .sw--lead {
-  height: 44px;
+  min-height: 44px;
   --k: 34px;
   padding: 0 5px 4px 4px;
   gap: 7px;
   color: var(--cream);
-  box-shadow: inset 0 -4px 0 #000, inset 0 0 0 1.5px var(--g, var(--slab-3));
+  box-shadow: inset 0 -4px 0 var(--edge), inset 0 0 0 1.5px var(--g, var(--slab-3));
 }
 .sw--lead .sw__knob {
   background: var(--g, var(--slab-3));
@@ -841,22 +840,22 @@ button.sw:active {
   align-content: stretch;
 }
 .rail__lead--arms .sw {
-  height: auto;
+  min-height: 44px;
 }
 .sw--arm {
-  --g: var(--ochre);
+  --g: var(--signal);
 }
 .sw--arm[data-valence='harm'] {
-  --g: var(--verm-hot);
+  --g: var(--offence-hot);
 }
 .sw--cond {
-  height: 21.5px;
+  min-height: 22px;
   --k: 16px;
   padding-bottom: 2px;
-  box-shadow: inset 0 -2px 0 #000, inset 0 0 0 1px var(--slab-3);
+  box-shadow: inset 0 -2px 0 var(--edge), inset 0 0 0 1px var(--slab-3);
 }
 .sw--cond .sw__label {
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.04em;
 }
 /* armed: the plate drops, inverts its ink, and the knob is thrown to the far end */
@@ -864,13 +863,13 @@ button.sw:active {
   background: var(--cream);
   color: var(--slab);
   transform: translateY(2px);
-  box-shadow: inset 0 3px 0 rgba(12, 10, 9, 0.3);
+  box-shadow: inset 0 3px 0 var(--lip);
 }
 .sw[aria-pressed='true'][data-valence='favour'] {
-  background: var(--ochre);
+  background: var(--signal);
 }
 .sw[aria-pressed='true'][data-valence='harm'] {
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
 }
 .sw[aria-pressed='true'] .sw__knob {
@@ -909,7 +908,7 @@ button.sw:active {
   background: none;
 }
 .sw--exh[data-on='true'] {
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
 }
 .sw--exh:hover {
@@ -918,11 +917,7 @@ button.sw:active {
 
 /* ---- bonus action tiles */
 .bonus {
-  position: absolute;
-  left: 16px;
-  top: 1080px;
-  width: 784px;
-  height: 86px;
+  position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -930,6 +925,7 @@ button.sw:active {
 }
 .tile {
   position: relative;
+  min-height: 86px;
   display: grid;
   grid-template-rows: 20px 1fr 22px;
   gap: 2px;
@@ -948,8 +944,8 @@ button.sw:active {
 .tile:has(.tile__press:hover) {
   transform: translateY(-5px);
   box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px var(--ink);
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 .tile:has(.tile__press:active) {
   transform: translateY(2px);
@@ -965,20 +961,20 @@ button.sw:active {
   z-index: 1;
 }
 .tile__head .mark {
-  color: var(--ochre-ink);
+  color: var(--signal-ink);
 }
 .tile:has(.tile__press:hover) .tile__head .mark {
   color: var(--slab);
 }
 .tile__head h4 {
   flex: 1;
+  min-width: 0;
   font-size: 17px;
   font-weight: 900;
   font-stretch: 66%;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1;
-  white-space: nowrap;
 }
 .tile__head .term,
 .tile__head .pips,
@@ -986,18 +982,18 @@ button.sw:active {
   pointer-events: auto;
 }
 .tile__fx {
-  font-size: 10px;
-  line-height: 11.5px;
+  font-size: 11px;
+  line-height: 13px;
   font-stretch: 84%;
   color: var(--ink-2);
   pointer-events: none;
-  overflow: hidden;
 }
 .tile:has(.tile__press:hover) .tile__fx {
   color: var(--slab);
 }
 .tile__act {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 5px;
   pointer-events: none;
@@ -1005,11 +1001,11 @@ button.sw:active {
   z-index: 1;
 }
 .tile__go {
-  font: 600 9px var(--font-m);
+  font: 600 11px var(--font-m);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--ochre);
+  box-shadow: inset 0 -2px 0 var(--signal);
 }
 .tile[data-spent='true'] {
   background: repeating-linear-gradient(-45deg, var(--paper-3) 0 1.5px, transparent 1.5px 6px);
@@ -1019,27 +1015,25 @@ button.sw:active {
 }
 .tile[data-spent='true'] .tile__go {
   box-shadow: none;
-  color: var(--verm-ink);
+  color: var(--offence-ink);
 }
 
 /* ---- pools */
 .pools {
-  position: absolute;
-  left: 16px;
-  top: 1176px;
-  width: 784px;
-  height: 62px;
+  position: relative;
   z-index: 2;
   display: flex;
-  gap: 0;
+  flex-wrap: wrap;
+  row-gap: 8px;
   border-top: 3px solid var(--ink);
 }
 .pool {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: var(--pool-min, 96px);
   display: grid;
-  grid-template-rows: 22px 18px 12px;
+  grid-template-rows: minmax(22px, auto) minmax(18px, auto) auto;
   align-items: end;
+  row-gap: 2px;
   padding: 3px 6px 0;
   box-shadow: inset -1px 0 0 var(--paper-3);
 }
@@ -1047,7 +1041,7 @@ button.sw:active {
   padding-left: 0;
 }
 .pool__name {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   font-stretch: 84%;
   letter-spacing: 0.06em;
@@ -1056,31 +1050,32 @@ button.sw:active {
   color: var(--ink);
 }
 .pool[data-tone='cobalt'] .pool__name {
-  color: var(--cobalt-ink);
+  color: var(--arcane-ink);
 }
 .pool__re {
-  font: 500 8px/1 var(--font-m);
+  font: 500 11px/1.1 var(--font-m);
   color: var(--ink-3);
-  white-space: nowrap;
 }
 .pool:nth-child(2) {
   flex: 1.25 1 0;
 }
 .pool--hd {
   flex: 2.5 1 0;
+  min-width: var(--pool-hd-min, 200px);
   box-shadow: none;
   padding-right: 0;
 }
 .stubs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
 }
 .stub {
-  width: 20px;
-  height: 16px;
-  background: var(--ink);
-  color: var(--paper);
-  font: 600 8.5px/16px var(--font-m);
+  width: 26px;
+  height: 18px;
+  background: var(--plate);
+  color: var(--on-plate);
+  font: 600 11px/18px var(--font-m);
   text-align: center;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 4px 100%, 0 calc(100% - 4px));
   transition: transform 70ms var(--ease);
@@ -1099,34 +1094,29 @@ button.sw:active {
 
 /* ---- foot: the line for the DM, and the log */
 .foot {
-  position: absolute;
-  left: 16px;
-  top: 1246px;
-  width: 784px;
-  height: 50px;
+  position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 1fr 250px;
+  grid-template-columns: minmax(0, 1fr) var(--log-w, 250px);
   gap: 12px;
 }
 .foot .lab {
-  height: 13px;
+  min-height: 15px;
 }
 .foot .lab b {
   margin-left: auto;
   padding: 0 4px;
   background: var(--ink);
   color: var(--paper);
-  font-size: 8.5px;
+  font-size: 11px;
 }
 .foot__dm {
   min-width: 0;
 }
 .foot__dm pre {
   margin: 2px 0 0;
-  height: 34px;
-  overflow: hidden;
-  font: 500 8.5px/11px var(--font-m);
+  min-height: 40px;
+  font: 500 11px/1.2 var(--font-m);
   color: var(--ink-2);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1138,11 +1128,8 @@ button.sw:active {
   padding-top: 2px;
 }
 .foot__log li {
-  font: 500 8.5px/11px var(--font-m);
+  font: 500 11px/1.2 var(--font-m);
   color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .foot__log li:first-child {
   color: var(--ink);
@@ -1150,19 +1137,17 @@ button.sw:active {
 }
 .foot__log li[data-tone='damage']::before {
   content: '▼ ';
-  color: var(--verm-ink);
+  color: var(--offence-ink);
 }
 .foot__log li[data-tone='heal']::before {
   content: '▲ ';
-  color: var(--cobalt-ink);
+  color: var(--heal-ink);
 }
 
 .pool--hd {
   flex: 2.6 1 0;
 }
-.stub {
-  width: 19px;
-}
+
 /* bonus actions as boon cards: a sigil block, the name, the effect, the press */
 .tile {
   padding-left: 46px;
@@ -1174,7 +1159,7 @@ button.sw:active {
   top: 0;
   bottom: 0;
   width: 38px;
-  background: var(--ink);
+  background: var(--plate);
   clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 }
 .tile__head .mark {
@@ -1183,15 +1168,13 @@ button.sw:active {
   top: 3px;
   width: 24px;
   height: 24px;
-  color: var(--ochre);
+  color: var(--signal);
 }
 .tile:has(.tile__press:hover) .tile__head .mark {
-  color: var(--ochre);
+  color: var(--signal);
   transform: rotate(-8deg) scale(1.15);
 }
-.tile__head h4 {
-  font-size: 19px;
-}
+
 /* the line for the DM as a comic caption box */
 .foot__dm {
   position: relative;
@@ -1202,23 +1185,23 @@ button.sw:active {
 }
 .foot__dm .lab {
   border: 0;
-  height: 12px;
+  min-height: 15px;
 }
 .foot__dm .lab::before {
   display: none;
 }
 .foot__dm[data-copied='true'] {
-  box-shadow: 4px 4px 0 var(--ochre), inset 0 0 0 2px var(--ink);
+  box-shadow: 4px 4px 0 var(--signal), inset 0 0 0 2px var(--ink);
 }
 .foot__dm pre {
-  height: 33px;
   margin-top: 1px;
+  padding-bottom: 4px;
 }
 .bonus {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .tile {
-  grid-template-rows: 20px minmax(0, 1fr) auto;
+  grid-template-rows: minmax(20px, auto) auto auto;
   padding: 6px 8px 7px 40px;
   min-width: 0;
 }
@@ -1234,18 +1217,21 @@ button.sw:active {
   font-size: 18px;
 }
 .tile__go {
-  font-size: 8.5px;
-  line-height: 13px;
+  font-size: 11px;
+  line-height: 14px;
 }
 /* a card with choices is wider; pools sit on the press line, never under the name */
 .bonus {
   display: flex;
+  flex-wrap: wrap;
 }
 .tile {
   flex: 1 1 0;
+  min-width: var(--tile-min, 168px);
 }
 .tile[data-options='true'] {
   flex: 1.5 1 0;
+  min-width: calc(var(--tile-min, 168px) * 1.3);
 }
 .tile__act {
   justify-content: space-between;
@@ -1254,9 +1240,7 @@ button.sw:active {
 .tile[data-options='true'] .tile__act {
   justify-content: flex-start;
 }
-.grp small {
-  font-size: 7.5px;
-}
+
 .sw--lead {
   --k: 30px;
   gap: 6px;
@@ -1272,15 +1256,6 @@ button.sw:active {
 
 /* ---- the marks at scale (marks library): the attack tile is the damage type as a poster in two
    plates; the switch knob is the mark itself, with no backing square */
-.atk {
-  grid-template-columns: 124px 80px 1fr 234px;
-}
-.atk::after {
-  left: 220px;
-}
-.atk::before {
-  width: 80px;
-}
 .atk__tile {
   display: grid;
   place-items: center;
@@ -1300,9 +1275,9 @@ button.sw:active {
   height: 30px;
   display: grid;
   place-items: center;
-  background: var(--ochre);
-  color: var(--on-ochre);
-  box-shadow: -3px -3px 0 var(--ink);
+  background: var(--signal);
+  color: var(--on-signal);
+  box-shadow: -3px -3px 0 var(--plate);
 }
 .atk__range .mark {
   vertical-align: -3px;
@@ -1348,12 +1323,7 @@ button.sw:active {
 .stubs {
   gap: 1.5px;
 }
-/* the DM box shows the end of the text: when it runs long, the oldest line leaves at the top */
-.foot__dm pre {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
+
 
 .pool {
   padding-left: 5px;

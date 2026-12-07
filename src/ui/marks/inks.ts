@@ -1,14 +1,19 @@
 /**
- * The one place a colour value is written. Every mark and effect takes its inks from CSS custom
- * properties, so the app's palette (and any ink added to it later) drives them:
+ * Every mark and effect takes its inks from CSS custom properties, so the app's theme (the blocks
+ * of src/styles/tokens.css, and any theme added there later) drives them:
  *
- *   --paper --ink --vermilion --cobalt --ochre      the app's tokens (fallbacks below are only for a
- *                                                   page that defines none, e.g. a bare test page)
+ *   --paper --ink --vermilion --cobalt --ochre      the app's tokens. The hex values below are
+ *   --emerald --amethyst                            fallbacks for a page that defines none (a bare
+ *                                                   test page); the app never prints them.
  *   --cyan --magenta --violet --green --yellow      optional extra spot inks for tag families
  *   --fx-key --fx-spot --fx-spot-2 --fx-stock       plates of an effect; set on any ancestor, or pass
  *                                                   the `inks` prop
  *   --mark-key --mark-spot --mark-stock             plates of a <Mark>
  *   --mark-<kind>-<tag>-key / -spot                 one tag's signature inks (e.g. --mark-damage-fire-key)
+ *   --fx-<sequence>-key / -spot / -spot-2           one effect sequence's plates (e.g. --fx-heal-key)
+ *
+ * tokens.css sets the per-tag and per-sequence inks that belong to a colour territory (psychic and
+ * force in amethyst, the healing sequence in emerald), so marks and effects follow the theme.
  *
  * An ink is named ('vermilion') or is any CSS colour ('var(--magenta)', 'currentColor').
  */
@@ -18,6 +23,9 @@ export const INK = {
   vermilion: 'var(--vermilion, var(--verm, #cf3a12))',
   cobalt: 'var(--cobalt, #1f47b8)',
   ochre: 'var(--ochre, #e9a91c)',
+  /* the two inks with a territory of their own: healing, and arcane magic */
+  emerald: 'var(--emerald, #137a58)',
+  amethyst: 'var(--amethyst, #8f43ba)',
   /* spot inks a tag family may bring; the app can define any of them as a token */
   cyan: 'var(--cyan, #12a4d2)',
   magenta: 'var(--magenta, #d81f7b)',

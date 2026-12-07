@@ -6,3 +6,5 @@
 @import "./stage.css" layer(components);
 @import "./side.css" layer(components);
 @import "./overlay.css" layer(components);
+@import "./territory.css" layer(components);
+@import "./layout.css" layer(components);

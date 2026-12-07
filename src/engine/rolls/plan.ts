@@ -16,7 +16,7 @@ import { buildFacts, has } from '../derive/facts';
 import type { Facts } from '../derive/facts';
 import { signed } from '../dice';
 import { attackOf, evaluateRollWith, saveAutoFailWith, sneakAttackWith } from '../rollmods';
-import { RULINGS } from '../rulings';
+import { rulingsOf } from '../rulings';
 import type { Rulings } from '../rulings';
 import type { Derived, Part, RollContext, RollEngine, RollPlan, RollVerdict, Total } from '../types';
 import { CONCENTRATION_ROLL_RULES, DEATH_SAVE } from './registry';
@@ -184,7 +184,7 @@ const EXTRA_DIE_ON: Record<Exclude<RollKind, 'mount'>, ExtraDieOn> = {
   'death-save': 'death-save',
 };
 
-export function planRoll(character: Character, context: RollContext, options: PlanRollOptions = {}, rulings: Rulings = RULINGS): RollPlan {
+export function planRoll(character: Character, context: RollContext, options: PlanRollOptions = {}, rulings: Rulings = rulingsOf(character)): RollPlan {
   const c = character;
   const f = buildFacts(c, rulings);
   const d = derive(c, rulings);
@@ -200,7 +200,7 @@ export function planRoll(character: Character, context: RollContext, options: Pl
   let spendsInspiration = false;
   if (inspirationFits) {
     if (rulings.inspirationAppliesAutomatically) spendsInspiration = true;
-    else if (options.useInspiration) {
+    else if (options.useInspiration ?? c.combat.spendInspirationNext) {
       spendsInspiration = true;
       verdict = withAdvantage(f, context, attack, verdict, 'Inspiration');
     }

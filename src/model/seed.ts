@@ -2,6 +2,7 @@
  * Chadwick's real default state, transcribed from the old sheet's makeDefaultState()
  * (legacy/index.html 1329-1404). Personal details are Charlie's and must never change here.
  */
+import { DEFAULT_PLAYBOOK } from './catalog/playbook';
 import { ROADMAP } from './catalog/roadmap';
 import { SKILLS } from './catalog/rules';
 import {
@@ -12,7 +13,9 @@ import {
   PLACES,
   RESOURCE_TEMPLATES,
   SPELL_TEMPLATES,
+  withExtraAttacks,
 } from './templates';
+import { UPGRADE_IDS } from './upgrade';
 import { SCHEMA_VERSION } from './types';
 import type { Character, ProfRank, SkillKey } from './types';
 
@@ -79,7 +82,7 @@ export function makeDefaultCharacter(): Character {
     places: clone(PLACES),
     features: clone(FEATURE_TEMPLATES),
     spells: clone(SPELL_TEMPLATES),
-    attacks: clone(ATTACK_TEMPLATES),
+    attacks: withExtraAttacks(clone(ATTACK_TEMPLATES)),
     resources: clone(RESOURCE_TEMPLATES),
     vitals: {
       hp: 70,
@@ -122,8 +125,10 @@ export function makeDefaultCharacter(): Character {
       theme: 'dark',
       houseRules: { maxHpPerLevel: true },
       manual: { acMisc: 0, sneakDiceOverride: null },
+      upgrades: [...UPGRADE_IDS],
     },
     log: [],
     migrationNotes: [],
+    playbook: clone(DEFAULT_PLAYBOOK),
   };
 }

@@ -14,6 +14,7 @@ import { LEVEL_11_ATTACK, LEVEL_FEATURES, LEVEL_RESOURCES } from '../../../src/m
 import { CONDITION_IDS } from '../../../src/model/catalog/rules';
 import { parseCharacter } from '../../../src/model/schema';
 import { clone, makeDefaultCharacter } from '../../../src/model/seed';
+import { upgradeCharacter } from '../../../src/model/upgrade';
 import type { AttackEntry, Character, Item } from '../../../src/model/types';
 import { loadFixtures } from '../../oracle/load';
 
@@ -76,7 +77,8 @@ describe('derive: shape', () => {
 
   it('the seed, the migrated default save and a character that went through the schema all derive the same', () => {
     const seed = derive(makeDefaultCharacter());
-    expect(derive(migrateLegacyState(fixtures.cases[0]!.state))).toStrictEqual(seed);
+    // The migrated save gets the one-time upgrades at load (src/model/upgrade.ts), as the store does.
+    expect(derive(upgradeCharacter(migrateLegacyState(fixtures.cases[0]!.state)).character)).toStrictEqual(seed);
     // The schema lists hit dice as d6, d8, d10; the texts must not depend on key order.
     const parsed = parseCharacter(JSON.parse(JSON.stringify(makeDefaultCharacter())));
     if (!parsed.ok) throw new Error(parsed.errors.join('; '));
@@ -87,7 +89,8 @@ describe('derive: shape', () => {
 
   it('has a registered rule for every key the tables are indexed by', () => {
     for (const id of CONDITION_IDS) expect(CONDITION_RULES[id], id).toBeDefined();
-    for (const a of [...makeDefaultCharacter().attacks, LEVEL_11_ATTACK]) expect(ATTACK_BEHAVIOURS[a.builtin!], a.id).toBeDefined();
+    // Rows without a builtin key are plain weapon attacks (attackBehaviour); every key that is used is registered.
+    for (const a of [...makeDefaultCharacter().attacks, LEVEL_11_ATTACK]) if (a.builtin != null) expect(ATTACK_BEHAVIOURS[a.builtin], a.id).toBeDefined();
     expect(Object.keys(TIMED_EFFECT_RULES)).toHaveLength(7);
   });
 });

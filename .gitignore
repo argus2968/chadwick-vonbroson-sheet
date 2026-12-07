@@ -11,3 +11,6 @@ docs/design/review/
 .vitest/
 # interim review copies of the Milestone 2 frames (superseded by docs/design/shots/m2/*.png)
 docs/design/shots/m2/review/
+# Milestone 3 working frames stay on disk; only the final set is committed
+docs/design/shots/m3/*
+!docs/design/shots/m3/final/

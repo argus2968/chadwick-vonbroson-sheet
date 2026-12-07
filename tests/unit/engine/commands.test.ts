@@ -376,14 +376,13 @@ describe('the Ring of Spell Storing', () => {
     return c;
   };
 
-  it('stores a spell from one of his slots, and refuses what does not fit', () => {
+  it('stores a spell from one of his slots; what does not fit is stored anyway (the registry warns)', () => {
     const res = run(emptied(2), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'bless', level: 1, fromSlot: true }));
     expect(res.text).toBe('Stored Bless (level 1) in Ring of Spell Storing: 4/5 levels · Sorcerer Slots (1st): 1/2 left.');
-    expect(refusal(seed(), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'shield', level: 1, fromSlot: false }))).toBe(
-      'Ring of Spell Storing: 5/5 levels stored, no room for a level 1 spell.',
-    );
-    expect(refusal(emptied(1), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'wall-of-force', level: 1, fromSlot: false }))).toMatch(/level 5 spell; it cannot be stored at level 1/);
-    expect(refusal(emptied(1), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'guidance', level: 1, fromSlot: false }))).toMatch(/is a cantrip/);
+    // Guardrails warn, they never block: a sixth level, a spell below its level and a cantrip go in.
+    expect(storedSpellLevels(ring(run(seed(), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'shield', level: 1, fromSlot: false })).character))).toBe(6);
+    expect(ring(run(emptied(1), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'wall-of-force', level: 1, fromSlot: false })).character).storage!.stored.at(-1)).toMatchObject({ spell: 'wall-of-force', level: 1 });
+    expect(ring(run(emptied(1), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'guidance', level: 1, fromSlot: false })).character).storage!.stored.at(-1)).toMatchObject({ spell: 'guidance' });
     expect(refusal(emptied(3), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'shield', level: 2, fromSlot: true }))).toBe('No spell slot of level 2 or higher left.');
     // Someone else can cast a higher spell into it: no slot of his is spent.
     const gift = run(emptied(5), C.storeSpellInRing({ itemId: 'ring-of-spell-storing', spell: 'greater-invisibility', level: 4, fromSlot: false })).character;
@@ -403,7 +402,7 @@ describe('the Ring of Spell Storing', () => {
     const named = run(emptied(3), C.reloadRing({ spells: [{ spell: 'bless', level: 1 }, { spell: 'absorb-elements', level: 1 }] })).character;
     expect(ring(named).storage!.stored.map((s) => s.spell)).toEqual(['shield', 'shield', 'bless', 'absorb-elements']);
     expect(run(seed(), C.reloadRing({})).text).toBeNull();
-    expect(refusal(emptied(1), C.reloadRing({ spells: [{ spell: 'shield', level: 1 }, { spell: 'shield', level: 1 }] }))).toMatch(/no room/);
+    expect(storedSpellLevels(ring(run(emptied(1), C.reloadRing({ spells: [{ spell: 'shield', level: 1 }, { spell: 'shield', level: 1 }] })).character))).toBe(6);
   });
 
   it('Long Rest: unused slots go into the Ring while there is room, then the slots come back', () => {
@@ -703,7 +702,8 @@ describe('levels and the character', () => {
     const up = run(seed(), C.applyLevel({ level: 17 })).character;
     expect(up).toMatchObject({ level: 17, abilities: { DEX: 20 }, vitals: { hp: 208, maxHp: 208 } });
     expect(up.resources.map((r) => r.id).slice(-2)).toEqual(['action-surge', 'superiority-dice']);
-    expect(up.attacks.map((a) => a.id)).toEqual(['atk-bb', 'atk-gfb', 'atk-oa', 'atk-bm', 'atk-ms', 'atk-bow', 'atk-dag']);
+    // The Riposte row goes after the War Caster row, counting only the old sheet's rows (the plain Rapier and melee dagger rows are new).
+    expect(up.attacks.map((a) => a.id)).toEqual(['atk-rapier', 'atk-bb', 'atk-gfb', 'atk-oa', 'atk-bm', 'atk-ms', 'atk-bow', 'atk-dag-melee', 'atk-dag']);
     expect(parseCharacter(up).ok).toBe(true);
     expect(run(up, C.applyLevel({ level: 7 })).character).toEqual(seed());
   });
@@ -878,7 +878,7 @@ describe('through the store', () => {
     const store = fresh();
     const before = store.getState().character;
     const res = store.getState().dispatch(C.castSpell({ spell: 'death-ward', source: { kind: 'slot' } }));
-    expect(res).toEqual({ ok: false, error: 'Death Ward is not a spell he casts with a slot.' });
+    expect(res).toEqual({ ok: false, error: 'No spell slots for Death Ward.' });
     expect(store.getState().character).toBe(before);
     expect(store.getState().past).toHaveLength(0);
   });

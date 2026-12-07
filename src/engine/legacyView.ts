@@ -12,7 +12,7 @@ import type { AbilityKey, Character } from '../model/types';
 import { attackBehaviour } from './derive/registry';
 import { signed } from './dice';
 import { evaluateRoll } from './rollmods';
-import { RULINGS } from './rulings';
+import { rulingsOf } from './rulings';
 import type { Rulings } from './rulings';
 import type { Derived, LegacyDerivedView, Part, RollVerdict, ToLegacyDerivedView, Total } from './types';
 
@@ -139,7 +139,7 @@ export function toLegacyRollMod(v: RollVerdict): LegacyRollMod {
 }
 
 /** Every verdict the fixtures record for a state (scripts/oracle/generate.mjs 88-97). */
-export function toLegacyRollMods(character: Character, rulings: Rulings = RULINGS): LegacyRollMods {
+export function toLegacyRollMods(character: Character, rulings: Rulings = rulingsOf(character)): LegacyRollMods {
   const c = character;
   const rm = (ctx: Parameters<typeof evaluateRoll>[1]) => toLegacyRollMod(evaluateRoll(c, ctx, rulings));
   return {

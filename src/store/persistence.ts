@@ -11,6 +11,15 @@ import { LEGACY_STORAGE_KEY } from '../legacy/types';
 import { parseCharacter } from '../model/schema';
 import { makeDefaultCharacter } from '../model/seed';
 import type { Character } from '../model/types';
+import { upgradeCharacter } from '../model/upgrade';
+
+/** A loaded or imported Character with the one-time upgrades it has not had (src/model/upgrade.ts), each named in its log. */
+function upgraded(character: Character): Character {
+  const { character: c, applied } = upgradeCharacter(character);
+  if (!applied.length) return character;
+  const at = c.updatedAt || 0;
+  return { ...c, log: [...c.log, ...applied.map((u, i) => ({ id: `upgrade-${u.id}-${i}`, at, kind: 'system' as const, command: 'upgrade', text: u.text }))] };
+}
 
 export const STORAGE_KEY = 'chadwick_vonbroson_v3';
 export const REJECTED_KEY = 'chadwick_vonbroson_v3_rejected';
@@ -75,7 +84,7 @@ export function loadCharacter(storage: StorageLike): LoadResult {
   const saved = readJson(storage, STORAGE_KEY);
   if (saved.found) {
     const parsed = parseCharacter(saved.value);
-    if (parsed.ok) return { character: parsed.character, origin: 'saved', problems };
+    if (parsed.ok) return { character: upgraded(parsed.character), origin: 'saved', problems };
     try {
       if (saved.text) storage.setItem(REJECTED_KEY, saved.text);
     } catch {
@@ -90,7 +99,7 @@ export function loadCharacter(storage: StorageLike): LoadResult {
   if (legacy.found && isLegacyState(legacy.value)) {
     const migrated = migrateLegacyState(legacy.value);
     const check = parseCharacter(migrated);
-    if (check.ok) return { character: check.character, origin: 'legacy', problems };
+    if (check.ok) return { character: upgraded(check.character), origin: 'legacy', problems };
     problems.push(`The old sheet's saved game could not be converted (${check.errors[0]}). It was left untouched.`);
   } else if (legacy.found) {
     problems.push("The old sheet's saved game is not readable JSON. It was left untouched.");
@@ -134,8 +143,8 @@ export function importJson(text: string): ImportResult {
   }
   if (isLegacyState(data)) {
     const check = parseCharacter(migrateLegacyState(data));
-    return check.ok ? { ok: true, character: check.character, from: 'legacy' } : { ok: false, errors: check.errors };
+    return check.ok ? { ok: true, character: upgraded(check.character), from: 'legacy' } : { ok: false, errors: check.errors };
   }
   const parsed = parseCharacter(data);
-  return parsed.ok ? { ok: true, character: parsed.character, from: 'v3' } : { ok: false, errors: parsed.errors };
+  return parsed.ok ? { ok: true, character: upgraded(parsed.character), from: 'v3' } : { ok: false, errors: parsed.errors };
 }

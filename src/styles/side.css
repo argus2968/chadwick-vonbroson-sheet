@@ -3,20 +3,18 @@
 
 /* ---- off your turn */
 .defend {
-  position: absolute;
-  left: 862px;
-  top: 258px;
-  width: 400px;
-  height: 204px;
+  position: relative;
   z-index: 2;
   display: grid;
-  grid-template-rows: 24px 1fr 22px;
+  grid-template-rows: auto auto auto;
+  align-content: start;
   gap: 4px;
 }
 .defend__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   white-space: nowrap;
 }
 .defend__head .lab {
@@ -47,7 +45,7 @@
   color: var(--ink);
 }
 .defend .stamp[data-tone='verm'] {
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
   box-shadow: none;
 }
@@ -57,77 +55,66 @@
 }
 .reacts {
   display: grid;
-  grid-auto-rows: 1fr;
+  grid-auto-rows: auto;
   gap: 3px;
 }
 .react {
-  --t: var(--ink);
   display: grid;
-  grid-template-rows: 19px 12px;
+  grid-template-rows: minmax(21px, auto) auto;
   padding: 2px 4px 2px 10px;
   background: var(--paper-2);
-  box-shadow: inset 5px 0 0 var(--t);
-}
-.react[data-tone='cobalt'] {
-  --t: var(--cobalt);
-}
-.react[data-tone='verm'] {
-  --t: var(--verm);
+  box-shadow: inset 5px 0 0 var(--t, var(--plate));
 }
 .react__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 3px 6px;
 }
 .react__name {
   display: flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
   font-size: 14px;
   font-weight: 900;
   font-stretch: 70%;
   letter-spacing: 0.05em;
+  line-height: 1.05;
   text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--ink);
-}
-.react__name .mark {
-  color: var(--t);
-}
-[data-theme='dark'] .react__name .mark {
   color: var(--ink);
 }
 .react__act {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
+  margin-left: auto;
 }
 .src {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 19px;
+  min-height: 21px;
   padding: 0 6px 3px;
   background: var(--t);
   color: var(--cream);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   white-space: nowrap;
 }
-[data-theme='dark'] .react[data-tone='ink'] .src {
-  color: var(--paper);
-}
 .src b {
-  font: 600 10px var(--font-m);
+  font: 600 11px var(--font-m);
 }
 .src .dmg {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: none;
 }
 .src .dmg .mark {
-  color: var(--ochre);
+  color: var(--signal);
 }
 .src__pips {
   display: inline-flex;
@@ -150,56 +137,50 @@
   transform: translateY(2px);
 }
 .react__fx {
-  font-size: 9.5px;
-  line-height: 12px;
+  font-size: 11px;
+  line-height: 13px;
   font-stretch: 84%;
   color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* the reaction that saves the most: an ochre plate, and its outcome set solid */
 .react[data-best='true'] {
-  background: var(--ochre);
+  background: var(--signal);
   box-shadow: inset 5px 0 0 var(--t), 0 0 0 2px var(--ink);
 }
 .react[data-best='true'] .react__name,
 .react[data-best='true'] .react__fx {
-  color: var(--on-ochre);
+  color: var(--on-signal);
 }
 .react[data-out] .react__fx {
   font-weight: 800;
   color: var(--ink);
 }
 .react[data-best='true'] .react__fx {
-  color: var(--on-ochre);
+  color: var(--on-signal);
 }
 .react[data-spent='true'] .react__name {
   text-decoration: line-through 2px;
 }
 .defend__none {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
+  min-height: 24px;
   padding-left: 10px;
   box-shadow: inset 5px 0 0 var(--paper-3);
 }
 .defend__none[data-on='true'] {
-  box-shadow: inset 5px 0 0 var(--verm);
+  box-shadow: inset 5px 0 0 var(--offence);
 }
 
 /* ---- reference */
 .ref {
-  position: absolute;
-  left: 862px;
-  top: 470px;
-  width: 396px;
-  height: 826px;
+  position: relative;
   z-index: 2;
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 8px;
 }
 .ref__sec {
   display: grid;
@@ -207,7 +188,7 @@
 }
 .abils {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(var(--abil-cols, 2), minmax(0, 1fr));
   column-gap: 14px;
   row-gap: 2px;
   margin-top: 2px;
@@ -217,7 +198,7 @@
   grid-template-columns: 34px 18px 1fr 1fr;
   align-items: center;
   gap: 4px;
-  height: 23px;
+  min-height: 23px;
 }
 .abil__key {
   font-size: 19px;
@@ -227,13 +208,13 @@
   line-height: 1;
 }
 .abil__score {
-  font: 500 10px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
 .ref__notes {
   margin-top: 2px;
-  font-size: 9px;
-  line-height: 10.5px;
+  font-size: 11px;
+  line-height: 13px;
   font-stretch: 84%;
   color: var(--ink-3);
 }
@@ -241,11 +222,12 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 18.5px;
+  min-height: 19px;
   padding: 0 3px;
   text-align: left;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1.1;
   white-space: nowrap;
   color: var(--ink);
   box-shadow: inset 0 -1px 0 var(--paper-3);
@@ -258,11 +240,11 @@
 }
 .rr:active {
   transform: translateX(3px) scale(0.96);
-  background: var(--verm);
+  background: var(--offence);
   color: var(--cream);
 }
 .rr__key {
-  font: 500 8.5px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
 .rr:hover .rr__key {
@@ -279,8 +261,8 @@
 }
 /* the numeral keeps its ink: only the dice mark says advantage or disadvantage */
 .rr__pool[data-mode='adv'] {
-  background: var(--ochre);
-  color: var(--on-ochre);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 .rr__pool[data-mode='dis'] {
   background: var(--ink);
@@ -297,7 +279,7 @@
   font: 600 11.5px var(--font-m);
 }
 .abil .rr {
-  height: 21px;
+  min-height: 21px;
   padding: 0 5px 2px;
   background: var(--paper-2);
   box-shadow: inset 0 -2px 0 var(--ink);
@@ -308,12 +290,12 @@
 }
 .abil .rr:active {
   transform: translateY(2px);
-  background: var(--verm);
+  background: var(--offence);
 }
 .abil .rr__name {
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
@@ -326,23 +308,34 @@
 .abil .rr__pool {
   margin-left: auto;
 }
+/* passives in two columns while there is room: the order runs down the first column, then the second */
 .facts--2 {
-  grid-template-columns: 1fr 1fr;
+  display: block;
+  columns: var(--ref-cols, 2);
   column-gap: 14px;
+}
+.facts--2 > div {
+  break-inside: avoid;
 }
 .ref .facts > div {
-  height: 15.5px;
+  min-height: 17px;
 }
+/* skills and tools: any number, balanced over the columns */
 .skills {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: repeat(11, 18.5px);
-  grid-auto-flow: column;
+  display: block;
+  columns: var(--ref-cols, 2);
   column-gap: 14px;
 }
+.skills > * {
+  break-inside: avoid;
+}
+.skills .rr {
+  width: 100%;
+}
 .skills__sub {
-  align-self: end;
-  font-size: 8.5px;
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -355,7 +348,7 @@
   grid-template-columns: 1fr 66px;
   align-items: center;
   gap: 6px;
-  height: 22.5px;
+  min-height: 23px;
   box-shadow: inset 0 -1px 0 var(--paper-3);
 }
 .qi__main {
@@ -363,23 +356,40 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  min-height: 23px;
   height: 100%;
   text-align: left;
   font-size: 11px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.1;
   color: var(--ink);
+}
+.qi__main {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.qi__name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* where and how many stay together; on a narrow column they drop under the name, to the right */
+.qi__meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
 }
 .qi__main:hover {
   background: var(--ink);
   color: var(--paper);
 }
 .qi__where {
-  font: 500 8.5px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
 }
 .qi__where[data-at='unplaced'] {
-  color: var(--verm-ink);
+  color: var(--offence-ink);
 }
 .qi__main:hover .qi__where {
   color: var(--paper-3);
@@ -391,29 +401,35 @@
 }
 .qi .btn {
   justify-self: stretch;
-  height: 18px;
+  height: 20px;
 }
 .qi[data-empty='true'] .qi__name {
   text-decoration: line-through;
   color: var(--ink-3);
 }
+/* a feature on one line when it fits; a long one wraps its description under the leader */
 .feats > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  height: 14.6px;
-  font-size: 10.5px;
-  line-height: 14.6px;
-  white-space: nowrap;
+  column-gap: 0;
+  min-height: 15px;
+  font-size: 11px;
+  line-height: 15px;
 }
 .feats dt {
   font-weight: 800;
+  max-width: 100%;
 }
 .feats dd {
+  margin-left: auto;
+  max-width: 100%;
+  text-align: right;
   color: var(--ink-2);
   font-stretch: 84%;
 }
 .feats dd small {
-  font: 500 8px var(--font-m);
+  font: 500 11px var(--font-m);
   color: var(--ink-3);
   margin-left: 3px;
 }
@@ -423,12 +439,10 @@
 
 /* ---- the other sheets, as tabs on the page edge */
 .ptabs {
-  position: absolute;
-  left: 1264px;
-  top: 470px;
-  width: 16px;
+  position: relative;
   z-index: 12;
   display: grid;
+  align-content: start;
   gap: 3px;
 }
 .ptabs button {
@@ -436,11 +450,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  width: 16px;
+  width: 100%;
   padding: 6px 0;
   background: var(--paper-2);
   color: var(--ink);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -450,9 +464,9 @@
 }
 .ptabs button .key {
   writing-mode: horizontal-tb;
-  min-width: 13px;
-  height: 13px;
-  font-size: 8.5px;
+  min-width: 15px;
+  height: 15px;
+  font-size: 11px;
   box-shadow: none;
   background: var(--ink);
   color: var(--paper);
@@ -475,27 +489,25 @@
 .feats {
   grid-template-columns: minmax(0, 1fr);
 }
-.abils,
-.skills,
-.facts--2 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+.abils {
+  grid-template-columns: repeat(var(--abil-cols, 2), minmax(0, 1fr));
 }
 .react,
 .qi {
   min-width: 0;
 }
 .qi {
-  grid-template-columns: minmax(0, 1fr) 66px;
+  grid-template-columns: minmax(0, 1fr) minmax(66px, auto);
 }
 .defend__head {
   gap: 6px;
 }
 .defend__head .cap {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.05em;
 }
 .defend__head .field {
-  width: 38px;
+  width: 42px;
 }
 .defend__head label {
   gap: 3px;
@@ -507,15 +519,15 @@
   min-width: 15px;
 }
 .abil {
-  grid-template-columns: 31px 15px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 36px 18px minmax(0, 1fr) minmax(0, 1fr);
 }
 .defend__ac {
   font-size: 16px;
 }
 .defend .stamp {
-  height: 20px;
+  min-height: 20px;
   padding: 0 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-stretch: 64%;
   letter-spacing: 0.04em;
 }
@@ -535,9 +547,6 @@
   background: var(--t);
   color: var(--cream);
 }
-.react[data-tone='ink'] .react__tile {
-  color: var(--paper);
-}
 .react[data-best='true'] {
   box-shadow: 0 0 0 2px var(--ink);
 }
@@ -550,6 +559,4 @@
   grid-template-columns: 32px minmax(0, 1fr);
   column-gap: 6px;
 }
-.ref {
-  width: 398px;
-}
+

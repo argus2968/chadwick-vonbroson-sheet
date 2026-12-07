@@ -10,6 +10,7 @@ import type { Draft } from 'immer';
 import { storedSpellLevels } from '../../model/inventory';
 import type { Character, Item, Spell, StoredSpell, TimedEffectKey } from '../../model/types';
 import { defineCommand } from '../../store/commands';
+import type { CommandOutcome, RuleWarning } from '../../store/commands';
 import { slotLevelOfPool } from '../derive';
 import { TIMED_EFFECT_RULES } from '../derive/registry';
 import type { Rulings } from '../rulings';
@@ -140,8 +141,9 @@ export function castingCommands(rulings: Rulings) {
     return parts.length ? `Out of ${parts.join(' & ')} — check Scribed Scrolls!` : `Nothing to cast ${name} with.`;
   }
 
-  /** Spends the source, then applies the spell. Returns the message. */
-  function cast(c: Sheet, spellId: string, source: SpellSource): string {
+  /** Spends the source, then applies the spell. Returns the message and any rule it bent. */
+  function cast(c: Sheet, spellId: string, source: SpellSource): CommandOutcome {
+    const warnings: RuleWarning[] = [];
     const record = c.spells.find((s) => s.id === spellId) as Spell | undefined;
     const silence = c.combat.selfStates.includes('silence');
     let name = record?.name ?? titleOf(spellId);
@@ -158,7 +160,16 @@ export function castingCommands(rulings: Rulings) {
     let usedUp = false;
 
     if (chosen.kind === 'slot') {
-      if (!record || !record.known || record.level < 1) refuse(`${name} is not a spell he casts with a slot.`);
+      if (!record || record.level < 1) refuse(`${name} is not a spell he casts with a slot.`);
+      // A spell he does not know is cast anyway, with a warning (guardrails warn, they never block).
+      if (!record.known) {
+        warnings.push({
+          code: 'spell-not-known',
+          text: `${name} is not one of his known spells; a spell slot casts only spells he knows or has prepared.`,
+          source: 'PHB p. 201',
+          recordId: record.id,
+        });
+      }
       const fits = slotPools(c).filter((p) => p.level >= record.level);
       const slot = fits.find((p) => p.pool.cur > 0);
       if (!slot) refuse(fits[0] ? `No ${fits[0].pool.name} left.` : `No spell slots for ${name}.`);
@@ -212,7 +223,7 @@ export function castingCommands(rulings: Rulings) {
       dismissConcentrationCheck(c);
     }
     applySpellEffects(c, spellId, usedUp && viaItem ? viaItem.id : spellId, viaItem);
-    return text;
+    return warnings.length ? { text, warnings } : { text };
   }
 
   const castSpell = defineCommand<{ spell: string; source: SpellSource }>('castSpell', 'spend', (c, { spell, source }) => cast(c, spell, source));
@@ -223,10 +234,8 @@ export function castingCommands(rulings: Rulings) {
     const record = c.spells.find((s) => s.id === entry.spell);
     const level = Math.max(1, wholeNumber(entry.level, 1));
     const name = record?.name ?? titleOf(entry.spell);
-    if (record && record.level === 0) refuse(`${name} is a cantrip; ${item.name} stores spells of 1st level and up.`);
-    if (record && record.level > level) refuse(`${name} is a level ${record.level} spell; it cannot be stored at level ${level}.`);
-    const used = storedLevels(item);
-    if (level > storage.capacityLevels - used) refuse(`${item.name}: ${used}/${storage.capacityLevels} levels stored, no room for a level ${level} spell.`);
+    // A cantrip, a spell below its own level or more levels than the item holds are stored
+    // anyway; the registry reports the rule warning (src/engine/warnings.ts, storage-*).
     let slot: string | null = null;
     if (fromSlot) {
       const pool = slotPools(c).find((p) => p.level >= level && p.pool.cur > 0)?.pool;

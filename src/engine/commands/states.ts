@@ -227,6 +227,20 @@ export function stateCommands(rulings: Rulings) {
     return `Sneak Attack dice: ${next ? 'on' : 'off'}`;
   });
 
+  /**
+   * The three-way Sneak Attack control: 'auto' adds the dice when the rules allow, 'apply' adds them
+   * to the next damage roll whatever the rules say (that roll reports a rule warning and uses the
+   * setting up), 'hold' keeps them for later (no dice until the setting changes).
+   */
+  const setSneakAttackMode = defineCommand<{ mode: 'auto' | 'apply' | 'hold' }>('setSneakAttackMode', 'condition', (c, { mode }) => {
+    const before = !c.combat.sneakAttackOn ? 'hold' : c.combat.sneakAttackForce ? 'apply' : 'auto';
+    if (before === mode) return;
+    c.combat.sneakAttackOn = mode !== 'hold';
+    if (mode === 'apply') c.combat.sneakAttackForce = true;
+    else delete c.combat.sneakAttackForce;
+    return `Sneak Attack: ${mode === 'auto' ? 'when the rules allow' : mode === 'apply' ? 'apply on the next damage roll' : 'held for later'}`;
+  });
+
   const setCritNext = defineCommand<{ on?: boolean }>('setCritNext', 'condition', (c, { on }) => {
     const next = on ?? !c.combat.critNext;
     if (next === c.combat.critNext) return;
@@ -259,6 +273,7 @@ export function stateCommands(rulings: Rulings) {
     setInspiration,
     setCloakOn,
     setSneakAttackOn,
+    setSneakAttackMode,
     setCritNext,
     setClockworkArmed,
   };

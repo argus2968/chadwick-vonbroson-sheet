@@ -87,15 +87,29 @@ export function deriveAttack(f: Facts, attack: AttackEntry, inputs: AttackInputs
   const saveBased = custom ? custom.stat === 'SAVE' : !!behaviour.saveBased;
 
   // --- to hit -----------------------------------------------------------------------------------
-  const ability: AbilityKey | null = saveBased ? null : custom && custom.stat !== 'SAVE' ? custom.stat : weaponAbility(f, profile);
+  const ability: AbilityKey | null = saveBased
+    ? null
+    : custom
+      ? custom.stat === 'SAVE' || custom.stat === 'none'
+        ? null
+        : custom.stat
+      : weaponAbility(f, profile);
   const magic = custom ? custom.bonus : (profile?.magicBonus ?? 0);
   const abilityMod = ability ? f.mods[ability] : 0;
   const hitParts: Part[] = [];
   const flatParts: Part[] = [];
-  if (ability) {
+  if (custom && custom.stat === 'none' && !saveBased) {
+    // A row with no ability: only its own bonus, and the proficiency bonus unless it says not.
+    if (custom.proficient !== false) hitParts.push({ label: 'Proficiency bonus', value: f.pb, sourceKind: 'proficiency', key: 'proficiency' });
+    if (magic) {
+      const part: Part = { label: 'Bonus', value: magic, sourceKind: 'manual', key: 'magic' };
+      hitParts.push(part);
+      flatParts.push(part);
+    }
+  } else if (ability) {
     hitParts.push({ label: abilityLabel(ability), value: abilityMod, sourceKind: 'ability', key: 'ability' });
     // The old sheet always adds the proficiency bonus to an attack row (legacy 3104).
-    hitParts.push({ label: 'Proficiency bonus', value: f.pb, sourceKind: 'proficiency', key: 'proficiency' });
+    if (custom?.proficient !== false) hitParts.push({ label: 'Proficiency bonus', value: f.pb, sourceKind: 'proficiency', key: 'proficiency' });
     flatParts.push({ label: abilityLabel(ability), value: abilityMod, sourceKind: 'ability', key: 'ability' });
     if (magic) {
       const magicPart: Part = custom
@@ -116,7 +130,8 @@ export function deriveAttack(f: Facts, attack: AttackEntry, inputs: AttackInputs
   if (custom) {
     // Rows Charlie wrote himself: the formula is parsed, every die doubles on a crit (legacy 2671-2675).
     const parsed = parseDamageFormula(custom.damage, saveBased ? 0 : abilityMod + custom.bonus);
-    terms = parsed.dice.map((dice) => ({ dice, label: '', damageType: null, doublesOnCrit: true }));
+    const types = custom.damageTypes ?? [];
+    terms = parsed.dice.map((dice, i) => ({ dice, label: '', damageType: types[i] ?? types[0] ?? null, doublesOnCrit: true }));
     flat = sum(parsed.flat ? [{ label: 'Formula', value: parsed.flat, sourceKind: 'manual', key: 'manual' }] : []);
     damageLabel = custom.damage || '1d8';
     note = attack.note;
