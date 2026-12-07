@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { usePlay } from '../view/PlayContext';
 import { PanelHost, usePinColumns, useVisiblePanels } from '../panels/PanelHost';
 import { Mast, MastSide } from './Mast';
-import { PanelTabs, Reference, ReferenceFoot } from './Side';
+import { PanelTabs, Reference } from './Side';
 import { Table } from '../table/Table';
 import { fx } from '../seams/fx';
 
@@ -83,11 +83,14 @@ export function Sheet() {
                 strip and the combat zone (Outcome, Stage, BonusTiles, Defend, Pools: still in the
                 tree, unused). The reference sheet stays behind it: the side column and the foot. */}
             <Table />
-            {turnBeside && <ReferenceFoot />}
           </div>
+          {/* The items at hand and the feature index went under the stage while the bonus cards
+              and pools stood in the side column. The table holds those in its hand now, so the
+              side column is the short one (at 1280 x 1300 it ended 550 px above the main column)
+              and the foot goes back to its end: the page is about one screen again. */}
           <div className="sheet__side">
             <MastSide />
-            <Reference foot={!turnBeside} />
+            <Reference foot />
           </div>
           <PanelTabs />
         </div>

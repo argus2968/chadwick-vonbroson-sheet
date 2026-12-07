@@ -18,6 +18,7 @@ const torch: Item = { id: 'torch', name: 'Torch', kind: 'gear', qty: 1, weight: 
 /** One valid call per command. A command without an entry here fails the first test below. */
 const SAMPLE: Record<string, unknown> = {
   moveItem: { id: 'potion-of-healing', to: { slot: 'belt' }, qty: 2 },
+  changeGear: { moves: [{ id: 'sentinel-shield', to: { carried: true } }, { id: 'longbow', to: { slot: 'main-hand' }, qty: 1 }], spend: 'action' },
   setItemQty: { id: 'arrows', qty: 12 },
   addItem: { item: torch },
   updateItem: { id: 'arrows', patch: { note: 'fletched in Waterdeep' } },
@@ -267,6 +268,25 @@ describe('driving the sheet with JSON', () => {
     const logged = sheet.getState().character.log.map((l) => l.command);
     expect(logged).toEqual(['toggleSelfState', 'moveItem', 'add:attacks', 'useItem', 'longRest']);
     for (const name of logged) expect(REGISTRY[name]).toBeDefined();
+  });
+
+  it('changeGear: several moves are one step, and the step can spend the action it costs', () => {
+    const sheet = fresh();
+    const args = SAMPLE.changeGear;
+    expect(run('changeGear', args, sheet.getState()).ok).toBe(true);
+    const c = sheet.getState().character;
+    expect(c.items.find((i) => i.id === 'longbow')?.loc).toEqual({ slot: 'main-hand' });
+    expect(c.items.find((i) => i.id === 'sentinel-shield')?.loc).toEqual({ carried: true });
+    expect(c.combat.economy.action).toBe(true);
+    expect(c.log.map((l) => l.command)).toEqual(['changeGear']);
+    // one undo puts all of it back
+    sheet.getState().undo();
+    const back = sheet.getState().character;
+    expect(back.items.find((i) => i.id === 'sentinel-shield')?.loc).toEqual(seed.items.find((i) => i.id === 'sentinel-shield')?.loc);
+    expect(back.combat.economy.action).toBe(false);
+    // no move, or a move of nothing he owns, is refused whole
+    expect(run('changeGear', { moves: [] }, sheet.getState()).ok).toBe(false);
+    expect(run('changeGear', { moves: [{ id: 'no-such-thing', to: { carried: true } }] }, sheet.getState()).ok).toBe(false);
   });
 
   it('runOn: the same on a plain Character, which it leaves unchanged', () => {

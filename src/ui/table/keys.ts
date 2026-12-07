@@ -27,6 +27,7 @@ import type { PlayController } from '../view/controller';
 import { useRollBarPress, useSneakCycle } from '../play/combat/RollBar';
 import type { TableCard } from './hand';
 import { useCardPlay } from './play';
+import { pressTurn } from './Rail';
 import { useTable } from './store';
 import { useIncoming } from './Event';
 
@@ -177,10 +178,8 @@ export function useTableKeys(cards: TableCard[]): void {
         case 'n':
           if (live.tab !== 'combat') return;
           done();
-          table.clearStage();
-          table.setIncoming({ roll: '', damage: '' });
-          if (live.turn.phase === 'theirs') act.startTurn();
-          else void act.endTurn();
+          if (live.fate?.kind === 'dead') return;
+          pressTurn(live.turn.phase === 'theirs', act);
           return;
         case 'd':
           done();

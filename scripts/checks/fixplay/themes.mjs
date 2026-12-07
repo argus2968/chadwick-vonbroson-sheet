@@ -7,7 +7,11 @@ for (const theme of ['dark', 'grimoire']) {
     await faces(page, [[1, 20]]);
     await page.keyboard.press('q');
     await page.waitForTimeout(1100);
-    const field = page.locator('.defend input').first();
+    // (the table: the incoming attack is typed on the stage after D; it replaced the Defend block)
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('d');
+    await page.waitForTimeout(200);
+    const field = page.locator('[data-hotkey="d"]').first();
     await field.fill('23');
     await page.waitForTimeout(400);
     await page.mouse.move(2, 2);

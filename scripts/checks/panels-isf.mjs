@@ -303,6 +303,8 @@ async function drag(page, id, zone) {
   const feat = (await char(page)).features.find((f) => f.name === 'Mobile');
   ok('add a feat', feat?.source?.kind === 'feat' && (await page.locator(`[data-feature="${feat?.id}"]`).count()) === 1);
   await shot(page, '1280-features-added');
+  // pencil and bin show only while editing (the panel's own Edit switch, or F2 for the whole sheet)
+  if (!(await page.getByRole('button', { name: 'Delete Mobile' }).count())) await page.locator('.ft').first().locator('.ft__edit').first().click();
   await page.getByRole('button', { name: 'Delete Mobile' }).click();
   await page.waitForTimeout(300);
   ok('delete the feat', !(await char(page)).features.some((f) => f.name === 'Mobile'));

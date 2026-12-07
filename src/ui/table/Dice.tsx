@@ -3,7 +3,7 @@
  * no 3D. A die shows two passing faces and lands on what was rolled with a jolt; the die that is
  * kept stands on a second plate out of register, a die that is dropped goes to a dot screen.
  */
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { reducedMotion } from '../fx';
 
 interface DieProps {
@@ -26,8 +26,12 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
   const quiet = still || reducedMotion();
   const [shown, setShown] = useState<number | null>(quiet ? value : null);
   const [set, setSet] = useState(quiet);
+  // a die is thrown once, when it comes onto the stage: a reroll beside it (Lucky) or a new start
+  // time for the event never throws it again. `still` turning true lands it at once (a skip).
+  const landed = useRef(quiet);
   useEffect(() => {
-    if (quiet) {
+    if (quiet || landed.current) {
+      landed.current = true;
       setShown(value);
       setSet(true);
       return;
@@ -44,12 +48,14 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
     timers.push(window.setTimeout(() => setShown(other()), Math.max(0, delay - 65)));
     timers.push(
       window.setTimeout(() => {
+        landed.current = true;
         setShown(value);
         setSet(true);
       }, delay),
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [value, sides, delay, quiet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, quiet]);
   return (
     <span className="sdie" data-sides={sides} data-size={size} data-set={set} data-state={state} data-boost={boost ? 'true' : undefined} data-natural={set ? natural : undefined} data-still={quiet || undefined} style={{ ['--d' as string]: `${delay}ms` } as CSSProperties}>
       <i className="sdie__under" aria-hidden="true" />

@@ -104,14 +104,15 @@ const damageBox = (page) => page.getByRole('textbox', { name: 'Amount of damage 
   ok('page height at 1280 (target: about one screen)', pageH <= 1700, `${pageH} px`);
 
   // roll mode
-  let ms = await timed(page, () => page.keyboard.press('a'), () => document.querySelector('.rollbar__head')?.getAttribute('data-mode') === 'adv');
-  ok('A arms advantage and the bar answers', ms !== null, `${ms} ms`);
+  // (the table: the By hand chip under the disc answers, src/ui/table/Situation.tsx)
+  let ms = await timed(page, () => page.keyboard.press('a'), () => document.querySelector('.sit .fact--hand[aria-keyshortcuts="A"]')?.getAttribute('aria-pressed') === 'true');
+  ok('A arms advantage and the chip answers', ms !== null, `${ms} ms`);
   await page.waitForTimeout(300);
   await shot(page, '1280-armed');
 
   // a critical hit: three d20, a natural 20 kept
   await faces(page, [[20, 20], [4, 20], [9, 20]]);
-  ms = await timed(page, () => page.keyboard.press('q'), () => document.querySelector('.strip') && /20/.test(document.querySelector('.strip')?.textContent ?? ''));
+  ms = await timed(page, () => page.keyboard.press('q'), () => document.querySelector('.ev') && /20/.test(document.querySelector('.ev')?.textContent ?? ''));
   await settle(page, 1400);
   let u = await ui(page);
   ok('Q rolls the first attack; natural 20 is a critical hit', u.lastRoll?.kind === 'd20' && (u.lastRoll?.natural === 20 || (u.lastRoll?.dice ?? []).some((d) => d.value === 20 || d === 20)) , `${ms} ms, ${JSON.stringify(u.lastRoll?.dice)}`);
@@ -134,7 +135,12 @@ const damageBox = (page) => page.getByRole('textbox', { name: 'Amount of damage 
   ok('Enter rolls the damage of the critical hit', u.lastRoll?.kind === 'damage', `${u.lastRoll?.title} = ${u.lastRoll?.total}`);
   await shot(page, '1280-crit-damage');
 
-  // a rider: Booming Blade, Enter, R
+  // a rider: Booming Blade, Enter, R. On the table the rapier spent this turn's action, so the
+  // turn ends and the next starts first (N, N), as at the table.
+  await page.keyboard.press('n');
+  await settle(page, 500);
+  await page.keyboard.press('n');
+  await settle(page, 500);
   await page.keyboard.press('w');
   await settle(page, 700);
   await page.keyboard.press('Enter');
@@ -311,15 +317,19 @@ const damageBox = (page) => page.getByRole('textbox', { name: 'Amount of damage 
   }
   const after = await sheet(page);
   ok('Z undoes ten steps', undone === 10 && JSON.stringify(before) !== JSON.stringify(after), `${undone} undone; DEX ${before.abilities.DEX} -> ${after.abilities.DEX}, ring ${before.items.find((i) => i.id === 'ring-of-spell-storing')?.storage?.stored?.length} -> ${after.items.find((i) => i.id === 'ring-of-spell-storing')?.storage?.stored?.length}`);
-  const strip = await page.locator('.strip').innerText().catch(() => '');
+  // the stage's event (the table's outcome): the title and total it shows
+  const stageNow = () => page.evaluate(() => `${document.querySelector('.ev__title')?.textContent ?? ''}|${document.querySelector('.sun__total')?.textContent ?? ''}`);
+  await page.waitForTimeout(600);
+  const strip = await stageNow();
 
   // reload brings the same state back
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   const reloaded = await sheet(page);
   ok('a reload brings the same character back', JSON.stringify(reloaded.vitals) === JSON.stringify(after.vitals) && reloaded.abilities.DEX === after.abilities.DEX);
-  const strip2 = await page.locator('.strip').innerText().catch(() => '');
-  ok('a reload brings the same outcome strip back', strip === strip2);
+  await page.waitForTimeout(600);
+  const strip2 = await stageNow();
+  ok('a reload brings the same roll back on the stage', strip === strip2 && strip !== '|', `${strip} / ${strip2}`);
   await ctx.close();
 }
 

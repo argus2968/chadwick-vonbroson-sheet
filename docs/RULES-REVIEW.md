@@ -296,6 +296,24 @@ Totals: FIX 32, KEEP 2, HOUSE RULE 2, JUDGMENT 4.
 - **Old sheet:** taking damage to 0 only checks Death Ward (lines 4245 to 4260); concentration keeps running, the concentration save is still asked for, and Bless adds its 1d4 to every death save. Found in the Milestone 3 review (2026-12-06); switch `zeroHpKeepsConcentration` in `src/engine/rulings.ts`, on by default (the old behaviour) until you sign it off.
 - **Rule:** PHB p. 292: at 0 hit points you fall unconscious. PHB p. 203: you lose concentration if you are incapacitated (unconscious includes it, PHB p. 292). The spell ends, so Bless no longer adds to the death saves.
 - **Change in play:** with the switch off, dropping to 0 ends whatever he concentrates on and clears the pending concentration save; the DM line says so.
+- **On the table until you sign it (2026-12-07):** the switch is unchanged. At 0 hit points the table no longer asks for a concentration save (he is unconscious); it shows what he still concentrates on with one press, "End Bless", and a second, "Keep it". The Cloak of Displacement reads "Suppressed: you are down" and the action, bonus action and reaction cannot be spent.
+
+### M3-Z2. Death saves can still be rolled after three failures. FIX, applied on the table
+
+- **Old sheet:** the death save button keeps rolling after the third failure or the third success.
+- **Rule:** PHB p. 197: on the third failure you die; on the third success you are stable. No further death saves.
+- **On the table (2026-12-07, not an engine switch):** the adapter refuses `rollDeathSave` at three failures or three successes, the stage says "Dead" or "Stable", and the hand is face down. "The DM brought me back" (`act.revive`) clears the marks and sets 1 hit point (two commands, so two presses of Undo take it back). The engine commands themselves are unchanged, so the old sheet's recorded outputs still match. Say if you want it in the engine as a named switch instead.
+
+### M3-Z3. Massive damage. FIX, applied on the table
+
+- **Old sheet:** damage that leaves as much or more than his hit point maximum after reaching 0 only puts him at 0.
+- **Rule:** PHB p. 197 (Instant Death): when damage reduces you to 0 hit points and the damage remaining equals or exceeds your hit point maximum, you die.
+- **On the table (2026-12-07, not an engine switch):** when damage typed on the table or the mast takes him to 0 with that much left over, the adapter sets three failed death saves right after the damage (its own Undo step: the first Undo takes the marks back, the second the damage) and the DM line reads "KILLED OUTRIGHT: N dmg left over at 0 HP, HP max M (massive damage, PHB p. 197)". `applyDamage` itself is unchanged. With the Max-HP house rule his maximum is 70, so this needs 70 damage beyond what takes him to 0.
+
+### Not signed, shown honestly on the table (2026-12-07)
+
+- **#8, Sneak Attack more than once a turn:** when Sneak Attack was already dealt this turn, the roll on the stage says so and offers "hold it back" in one press. The default still adds it (old behaviour).
+- **#12, Lucky and Favored by the Gods on death saves:** while the switch is unsigned the table does not offer them on a death save, because the mark of the first roll would stay. If one is spent on a death save anyway, the stage says the total changed and the mark of the first roll stayed.
 
 ## Where I could not find a reliable source
 

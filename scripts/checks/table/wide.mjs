@@ -234,7 +234,7 @@ await part('the other sizes and themes', async () => {
     say(!over && (await page.locator('.hand .tcard').count()) >= 20, `${w} x ${h}: the table holds, no sideways scroll`);
     if (w === 960) {
       await snap(page, '11-960-rest.png');
-      await page.locator('.sit .fact', { hasText: 'Hidden' }).first().click();
+      await page.locator('.you .fact', { hasText: 'Hidden' }).first().click();
       await faces(page, [[17, 20], [4, 20], [9, 20]]);
       await card(page, '+1 Rapier').click();
       await page.waitForTimeout(1300);

@@ -333,8 +333,9 @@ async function auditStep(page, name, roots) {
   ok('Apply sets level 8 and the sheet shows the new max HP', lvNow?.trim() === '8' && hpA !== hpB, `level ${lvNow}, max HP ${hpA} -> ${hpB}`);
   await shot(page, outJL, '1280-levels-applied');
   // by keyboard: pick level 7 with ↑ and press Enter to go back down
-  await page.locator('.lv-rung[data-selected="true"] .lv-rung__btn').focus().catch(() => {});
-  await page.locator('.lv-rung__btn').nth(0).focus();
+  // (the ladder runs 1 to 20, and focusing a rung selects it: focus level 8, then ↑ to 7)
+  await page.locator('.lv-rung[data-current="true"] .lv-rung__btn').focus();
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
   const lvDown = await page.locator('.lv-ladder__now b').textContent();
@@ -370,7 +371,10 @@ async function auditStep(page, name, roots) {
   const names = await panelNames(page);
   const beside = await page.$eval('.desk', (e) => e.getAttribute('data-beside'));
   const sheetW = await page.$eval('.sheet', (e) => Math.round(e.getBoundingClientRect().width));
-  ok('at 1920 one panel pinned and a second beside it', names.length === 2 && names.includes('Campaign') && names.includes('Levels') && beside === '2', `${JSON.stringify(names)} beside=${beside} sheet ${sheetW}px`);
+  // Below TWO_MIN_WIDTH (2300, src/ui/panels/PanelHost.tsx) the pinned panel keeps the column beside
+  // the sheet and a second panel comes over the sheet's side column, so the table keeps its width.
+  const overLv = await page.$eval('.insert[aria-label="Levels"]', (e) => e.getAttribute('data-beside')).catch(() => null);
+  ok('at 1920 one panel pinned beside the sheet and a second over its side column', names.length === 2 && names.includes('Campaign') && names.includes('Levels') && beside === '1' && overLv === 'false', `${JSON.stringify(names)} beside=${beside} levels beside=${overLv} sheet ${sheetW}px`);
   ok('the sheet keeps at least 960 px beside two panels', sheetW >= 960, `${sheetW}px`);
   await shot(page, outJL, '1920-two-pinned');
   await auditStep(page, 'two panels at 1920', ['.insert']);
@@ -452,6 +456,8 @@ async function auditStep(page, name, roots) {
     const inner = page.locator(`.tip[data-depth="${d - 1}"] .term`);
     const m = Math.min(await inner.count(), 8);
     for (let j = 0; j < m; j++) {
+      // the parent card may have closed (a term that is itself a control): try the next start
+      if (!(await inner.nth(j).count())) return false;
       await inner.nth(j).click();
       await page.waitForTimeout(170);
       if ((await page.locator('.tip').count()) === d + 1 && (await deeper(d + 1))) return true;
@@ -469,6 +475,8 @@ async function auditStep(page, name, roots) {
   for (let i = 0; i < n && !start; i++) {
     const t = candidates.nth(i);
     if (!(await t.isVisible())) continue;
+    // a card's [?] on the table shows only while its card is pointed at: start from terms on show
+    if (await t.evaluate((e) => getComputedStyle(e).pointerEvents === 'none' || getComputedStyle(e).opacity === '0')) continue;
     await t.scrollIntoViewIfNeeded();
     await t.hover();
     await page.waitForTimeout(260);

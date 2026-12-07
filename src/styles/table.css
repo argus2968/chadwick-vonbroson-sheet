@@ -23,6 +23,17 @@
   grid-area: auto;
   margin: 18px 14px 0 16px;
 }
+/* edit mode: the hand's records (attacks, pools and hit dice) on a paper slab under the lanes */
+.table > .tedits {
+  grid-area: auto;
+  display: grid;
+  gap: 18px;
+  margin: 18px 14px 0 16px;
+  padding: 14px 16px 16px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink);
+}
 
 /* ============================================================================ the mast's side: gear */
 .mast--side {

@@ -31,7 +31,7 @@ await part('the turn by pointer, 1280 x 1300, Paper', async () => {
   await snap(page, '01-hand-rest.png');
 
   // he is hidden: a fact only the fiction knows, one press under the disc
-  await page.locator('.sit .fact', { hasText: 'Hidden' }).first().click();
+  await page.locator('.you .fact', { hasText: 'Hidden' }).first().click();
   await card(page, '+1 Rapier').hover();
   await page.waitForTimeout(350);
   const note = (await page.locator('.slot:hover .tcard__note').innerText().catch(() => '')).replace(/\s+/g, ' ');
@@ -110,7 +110,7 @@ await part('the turn by pointer, 1280 x 1300, Paper', async () => {
 
 await part('the same turn by keyboard', async () => {
   const { page } = await open(browser, { w: 1280, h: 1300 });
-  await page.locator('.sit .fact', { hasText: 'Hidden' }).first().click();
+  await page.locator('.you .fact', { hasText: 'Hidden' }).first().click();
   await faces(page, [[7, 20], [4, 20], [9, 20]]);
   await page.keyboard.press('q');
   await page.waitForTimeout(1100);

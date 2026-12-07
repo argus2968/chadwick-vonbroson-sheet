@@ -98,6 +98,8 @@ export function DeathSaves() {
   // offered on the roll that killed him too: Lucky can still change that roll
   const boosts = last && state !== 'stable' ? view.rollBoosts.filter((b) => b.appliesTo.includes(last.spec.kind) && (live.pools[b.poolId] ?? 0) > 0 && !last.boosts?.some((x) => x.name === b.name) && (!b.onFailOnly || failed)) : [];
 
+  // the marks as they stood when he dropped (this widget is on the sheet only while he is at 0)
+  const atFall = useRef({ successes, failures });
   // a pip that fills is punched in; the plate itself slams in once, when he drops
   const was = useRef({ successes, failures });
   useEffect(() => {
@@ -132,7 +134,8 @@ export function DeathSaves() {
   // by the ruling in use, Lucky and Favored change the total and leave the marks of the first roll
   const marksKept = !!last?.boosts?.length && rulingsOf(character).luckyFavoredLeaveDeathSavePips;
   // marks left from an earlier fall: the ruling in use keeps them through healing (the books clear them)
-  const leftOver = !last && (successes > 0 || failures > 0) && rulingsOf(character).healingKeepsDeathSavePips;
+  // (the marks that were already there when he fell this time; a mark made since is this fall's own)
+  const leftOver = atFall.current.successes + atFall.current.failures > 0 && successes >= atFall.current.successes && failures >= atFall.current.failures && successes + failures === atFall.current.successes + atFall.current.failures && rulingsOf(character).healingKeepsDeathSavePips;
   const verdict = !last ? null : last.nat20 ? 'Natural 20' : last.nat1 ? 'Natural 1: two failures' : last.total >= DC ? 'Pass' : 'Failure';
   // the boosted roll passes while the marks still say it failed: one press moves the mark (the ruling itself is left alone)
   const rolledOne = !!last && last.dice.length > 0 && last.dice[0] === 1;

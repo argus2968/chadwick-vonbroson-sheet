@@ -415,7 +415,23 @@ function HitPoints() {
           </div>
         )}
         <div className="hp__rest" aria-hidden={down || undefined}>
-          <div className="hp__nums" aria-label={`${live.hp} of ${max} hit points${live.tempHp ? `, ${live.tempHp} temporary` : ''}`}>
+          {/* the number is a thing: a press opens its slip (take damage, heal, temporary, with the amount in it) */}
+          <div
+            className="hp__nums"
+            role="button"
+            tabIndex={down ? -1 : 0}
+            data-thing="hp"
+            aria-label={`${live.hp} of ${max} hit points${live.tempHp ? `, ${live.tempHp} temporary` : ''}. Take damage, heal or set temporary hit points`}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('.term')) return;
+              pressThing('hp', 'hp', e.currentTarget);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              pressThing('hp', 'hp', e.currentTarget);
+            }}
+          >
             <span ref={now} className="hp__now" data-ghost={!!pv}>
               <SplitFlap value={hp} onFlip={() => sfx('flap', 0, 0.5)} />
             </span>
@@ -519,24 +535,16 @@ function HitPoints() {
       </form>
 
       <div className="hp__save" data-on={live.concentrationDc !== null} aria-live="polite">
-        {live.concentrationDc !== null ? (
-          // one row in the bar's own place: the roll answers it (a pass keeps, a failure drops); Kept and Lost rule by hand
-          <div className="concsave" data-territory="arcane" role="group" aria-label={`Concentration save, DC ${live.concentrationDc}`}>
+        {live.concentrationDc !== null && !live.atZero ? (
+          // the save is asked in one place, the stage (its prompt, key C); the bar only says that it is due
+          <div className="concsave" data-territory="arcane" role="status" aria-label={`Concentration save due, DC ${live.concentrationDc}: answer it on the stage`}>
             <span className="concsave__what">
               <Term k={view.terms?.concentrationSave ?? 'card:concentration-save'} quiet>
                 {view.vitals.concentrationOptions.find((x) => x.id === live.concentration)?.name ?? 'Concentration'}
               </Term>{' '}
               <b>DC {live.concentrationDc}</b>
             </span>
-            <button type="button" className="concsave__k concsave__k--roll" data-concentration-roll aria-keyshortcuts="C" aria-label={`Roll the concentration save against DC ${live.concentrationDc}`} onClick={() => act.roll({ ...conSave, label: `${conSave.label} (DC ${live.concentrationDc})` })}>
-              Roll <Key>C</Key>
-            </button>
-            <button type="button" className="concsave__k" aria-label="Concentration kept, ruled by hand" onClick={() => act.answerConcentration(true)}>
-              Kept
-            </button>
-            <button type="button" className="concsave__k" aria-label="Concentration lost, ruled by hand" onClick={() => act.answerConcentration(false)}>
-              Lost
-            </button>
+            <span className="concsave__k">save due: on the stage</span>
           </div>
         ) : (
           <Concentration />
@@ -557,24 +565,34 @@ function ArmorClass() {
   const suppressedBy = (preview.cloakOn === false ? preview.cloakSuppressedBy : cloakSuppressedBy) ?? (live.exhaustion >= 5 ? `at exhaustion ${live.exhaustion}` : null);
   const shieldPreview = preview.ac !== null && !live.shieldUp;
   const bonus = view.vitals.shieldSpellBonus;
-  // the worn item whose effect the engine reads as the displacement plate: the readout opens its slip
-  const cloakItem = useSheet((s) => s.character.items.find((i) => 'slot' in i.loc && i.effects.some((x) => x.type === 'special' && x.key === 'cloak-of-displacement'))?.id ?? null);
+  // the item whose effect the engine reads as the displacement plate, wherever it is: the readout opens its slip
+  const cloakRec = useSheet((s) => s.character.items.find((i) => i.effects.some((x) => x.type === 'special' && x.key === 'cloak-of-displacement')) ?? null);
+  const cloakItem = cloakRec?.id ?? null;
+  const cloakWorn = !!cloakRec && 'slot' in cloakRec.loc;
+  const cloakByHand = useTable((s) => s.cloakByHand);
+  const acOpen = useTable((s) => s.slip?.kind === 'ac');
+  const down = live.atZero;
+  const cloakState = !cloakWorn ? 'away' : down ? 'suppressed' : cloakOn ? 'on' : suppressedBy ? 'suppressed' : 'off';
+  void act;
   return (
-    <div className="ac" data-territory="defence" data-editing={editing || undefined} data-cloak={cloakOn ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
+    <div className="ac" data-territory="defence" data-editing={editing || undefined} data-cloak={cloakState === 'on' ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
       <button
         type="button"
         className="ac__emblem"
-        aria-pressed={live.shieldUp}
-        aria-label={`Armor class ${ac}. ${live.shieldUp ? 'The Shield spell is up: press to end it.' : `Press to mark the Shield spell as up (+${bonus}).`}`}
-        onClick={() => {
+        data-thing="ac"
+        aria-expanded={acOpen}
+        aria-label={`Armor class ${ac}${live.shieldUp ? `, the Shield spell is up (+${bonus})` : ''}. Where it comes from and what you can do`}
+        onClick={(e) => {
           sfx('click');
-          act.toggleShieldSpell();
+          // the number is a thing like any other: its slip says where it comes from. The Shield
+          // spell goes up through its card or as the answer to an attack, never by a free switch here.
+          pressThing('ac', 'ac', e.currentTarget);
         }}
         {...tip(view.terms?.ac ?? 'card:ac')}
       >
         {/* the Cloak of Displacement: while it is active the emblem prints as three plates out of
             register, drifting; when damage suppresses it they snap into one */}
-        <PlateSplit active={cloakOn} drift={1.6} offset={5} inks={{ stock: 'var(--slab)', spot2: 'var(--cream)', spot: 'var(--plate-1)' }} ghost={<svg viewBox="-12 -6 124 126" aria-hidden="true"><path className="ac__p1" d={SHIELD} /></svg>}>
+        <PlateSplit active={cloakState === 'on'} drift={1.6} offset={5} inks={{ stock: 'var(--slab)', spot2: 'var(--cream)', spot: 'var(--plate-1)' }} ghost={<svg viewBox="-12 -6 124 126" aria-hidden="true"><path className="ac__p1" d={SHIELD} /></svg>}>
           <svg viewBox="-12 -6 124 126" aria-hidden="true">
             <defs>
               <clipPath id="ac-clip">
@@ -634,13 +652,13 @@ function ArmorClass() {
       {editing && <AcEdit />}
       <div
         className="ac__cloak"
-        data-state={cloakOn ? 'on' : suppressedBy ? 'suppressed' : 'off'}
+        data-state={cloakState === 'away' ? 'off' : cloakState}
         {...(cloakItem
           ? {
               role: 'button',
               tabIndex: 0,
               'data-thing': 'gear',
-              'aria-label': `${view.vitals.cloak.name}: ${cloakOn ? 'active' : 'off'}. What it is doing and what you can do with it`,
+              'aria-label': `${view.vitals.cloak.name}: ${cloakState === 'on' ? 'active' : cloakState === 'away' ? 'not worn' : 'off'}. What it is doing and what you can do with it`,
               onClick: (e: React.MouseEvent<HTMLElement>) => {
                 if ((e.target as HTMLElement).closest('.term')) return;
                 pressThing('gear', cloakItem, e.currentTarget);
@@ -658,9 +676,23 @@ function ArmorClass() {
           <Term k={view.vitals.cloak.term} quiet>
             {view.vitals.cloak.name}
           </Term>
-          <b>{cloakOn ? 'Active' : suppressedBy ? 'Suppressed' : 'Off'}</b>
+          <b>{cloakState === 'on' ? 'Active' : cloakState === 'away' ? 'Not worn' : cloakState === 'suppressed' ? 'Suppressed' : 'Off'}</b>
         </p>
-        <p className="ac__cloak-l2">{cloakOn ? 'Attackers have disadvantage until you take damage.' : suppressedBy ? `Suppressed while ${suppressedBy}.` : live.cloakOffBy === 'condition' ? 'Off: back when what suppresses it ends.' : 'You took damage: back at the start of your next turn.'}</p>
+        <p className="ac__cloak-l2">
+          {cloakState === 'away'
+            ? 'Carried, not worn: it does nothing. Press to put it on.'
+            : down
+              ? 'Suppressed: you are down (unconscious).'
+              : cloakOn
+                ? 'Attackers have disadvantage until you take damage.'
+                : suppressedBy
+                  ? `Suppressed while ${suppressedBy}.`
+                  : live.cloakOffBy === 'condition'
+                    ? 'Off: back when what suppresses it ends.'
+                    : cloakByHand
+                      ? 'Off: switched off by you until your next turn.'
+                      : 'You took damage: back at the start of your next turn.'}
+        </p>
       </div>
     </div>
   );

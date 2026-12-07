@@ -411,3 +411,30 @@ what its lane says.
 
 The table's own screen state (which card is on the stage, the question the stage is asking, the
 open slip, the attack the DM rolled) is `src/ui/table/store.ts`; it holds no character data.
+
+### Added in round 1 of the table's review (2026-12-07)
+
+| Member | What it is |
+| --- | --- |
+| `stagePlan` | For the attack roll on the stage: `{ attackId, crit, terms, flat, sneak, asks }`, worked out by `planDamage(c, attackId, { afterRoll })` for the roll as it was made, so the dice printed on Hit are the dice the damage rolls. `sneak` is `{ applies, reason, dice, usedThisTurn }`. `asks` are the target states whose toggle would make Sneak Attack apply to that very roll (never a state that would have changed its dice). Null when the stage holds no attack roll. |
+| `live.fate` | `{ kind: 'dead', by: 'saves' \| 'massive', left?, max? }`, `{ kind: 'stable' }`, or null. The table locks the hand and the tokens on `dead`. |
+| `live.rules` | `{ luckyLeavesDeathMarks, sneakEveryAttack, zeroHpKeepsConcentration }`: the three unsigned rulings the table has to be honest about (RULES-REVIEW #12, #8, M3-Z1). Read-only. |
+| `act.note(text)` | Adds one entry to the turn's lines without a command (an attack on him typed during their turn: "Attacked: 23 vs AC 21, 18 dmg · Shield (reaction)"). |
+| `act.revive()` | "The DM brought me back": `setDeathSaves { 0, 0 }`, then `setHp 1` (two commands, two undo steps), with a note on the turn's lines. |
+| `act.damage` / `resolveDefense` | Go through `takeDamage`: `applyDamage`, then, on massive damage (PHB p. 197), `setDeathSaves { 0, 3 }` as a second command (RULES-REVIEW M3-Z3). |
+| `act.rollDeathSave` | Refused at three failures or three successes (RULES-REVIEW M3-Z2). |
+| `act.endTurn` / `act.startTurn` | Entries are collected in both phases. `startTurn` writes what happened on their turn as `[THEIR TURN] a \| b [HP ...]` and copies it. Undo right after End turn takes End turn back (the stage, the turn's entries, the DM line). |
+
+Engine: the command `changeGear { moves: [{ id, to, qty? }], spend?: 'action' \| 'bonus' }`
+(`src/engine/commands/items.ts`, registered in `src/engine/registry.ts`) runs each move as `moveItem`
+does and marks the action or bonus action, as one undo step. The table uses it for "Switch to the
+Longbow: +1 Rapier away, Sentinel Shield off" and for donning or doffing a shield (PHB p. 146: one
+action). Test: `tests/unit/engine/commands.registry.test.ts`.
+
+Layout rule the checks hold: the stage (`.ev`) keeps one height through a turn, so the hand under it
+never moves when a roll lands. `node scripts/checks/table/r1-turn.mjs [--w --h --theme --out]` plays
+one full turn by pointer and prints "the hand stayed N px under the stage's top" or where it moved;
+`node scripts/checks/table/r1-cases.mjs` plays the rules cases (longbow from hiding, 0 hit points,
+dead, massive damage, Booming Blade's rider, the Cloak). Both need the dev server on port 5270
+(`TABLE_URL` to change it). Pass absolute paths to `scripts/checks/table/look.mjs`: a relative
+output path is written under `docs/design/shots/m3/table/`.

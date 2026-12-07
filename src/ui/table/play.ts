@@ -26,6 +26,19 @@ export interface PlayOptions {
 }
 
 /** The card leaves the hand: a copy of it flies to the stage's dock in held poses and lands with a jolt. */
+/**
+ * In one column the stage stands above the hand, so a card played from lower down rolled off
+ * screen. When the stage's event is not on screen, it is brought to the top edge first: the roll
+ * lands where he can see it. (On the wider layouts the stage is on the first screen: no scroll.)
+ */
+function bringStageOnScreen(): void {
+  const ev = document.querySelector('.ev');
+  if (!ev) return;
+  const r = ev.getBoundingClientRect();
+  if (r.top >= 0 && r.top <= window.innerHeight - 160) return;
+  ev.scrollIntoView({ block: 'start', inline: 'nearest' });
+}
+
 export function flyToStage(from: Element | null | undefined): void {
   const dock = document.querySelector('[data-stage-dock]');
   if (!from || !dock || reducedMotion()) return;
@@ -71,40 +84,92 @@ function spendToken(lane: Lane): void {
   if (live.tab === 'combat' && !live.economy[token]) act.toggleEconomy(token);
 }
 
+/**
+ * Runs `work` after the frame that is on its way has been painted: the press is answered on screen
+ * (the card dips and leaves) before the engine and the sheet do theirs. Where no frame is coming
+ * (a hidden page) it runs after a short wait instead.
+ */
+function afterPaint(work: () => void): void {
+  let ran = false;
+  const run = () => {
+    if (ran) return;
+    ran = true;
+    work();
+  };
+  const fallback = window.setTimeout(run, 80);
+  requestAnimationFrame(() => {
+    window.clearTimeout(fallback);
+    window.setTimeout(run, 0);
+  });
+}
+
+const cap1 = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
 /** Returns the function that plays a card. */
 export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
-  const { act, view, live } = usePlay();
+  const { live } = usePlay();
   return (card, opts = {}) => {
     const table = useTable.getState();
     const el = opts.el ?? document.querySelector(`[data-card="${CSS.escape(card.id)}"]`);
-    // a card that cannot be played: the table says why once; a second press plays it anyway
-    if (!card.playable && !opts.force && table.refused?.cardId !== card.id) {
-      table.refuse(card.id, card.whyLong ?? card.why ?? 'It cannot be played now.');
+    const seq = live.lastRoll?.seq ?? 0;
+    // a card that cannot be played: one answer, on the stage: why, the press that would make it
+    // playable, and the override. Pressing it again says the same again.
+    if (!card.playable && !opts.force) {
+      table.openSlip(null);
+      table.setAsk({ kind: 'blocked', cardId: card.id });
       punch(el, 'shake');
-      // a weapon that is not in hand: its own slip opens beside the card, with drawing it as one press
-      if (card.attack?.ready === false && card.itemId && el) table.openSlip({ kind: 'gear', id: card.itemId, rect: rectOf(el) });
+      bringStageOnScreen();
       return;
     }
+    bringStageOnScreen();
+    table.openSlip(null);
+    table.openBag(null);
     const open = openSources(card);
     if (card.options.length > 0 && !opts.option) {
-      table.play(card.id);
+      table.play(card.id, seq);
       table.setAsk({ kind: 'option', cardId: card.id });
       flyToStage(el);
       return;
     }
     if (open.length > 1 && !opts.sourceId) {
-      table.play(card.id);
+      table.play(card.id, seq);
       table.setAsk({ kind: 'source', cardId: card.id });
       flyToStage(el);
       return;
     }
     const sourceId = opts.sourceId ?? open[0]?.id ?? card.sources.find((s) => s.left > 0)?.id;
     const asked = table.ask && 'cardId' in table.ask && table.ask.cardId === card.id;
+    // the card leaves the hand in the frame of the press; the roll follows it
     if (!asked) flyToStage(el);
-    table.play(card.id);
+    punch(el, 'press');
+    afterPaint(() => resolve(card, opts, sourceId, seq));
+  };
+
+  function resolve(card: TableCard, opts: PlayOptions, sourceId: string | undefined, seq: number): void {
+    const table = useTable.getState();
+    // the sheet as it is now (a frame after the press), not as it was when the hand was drawn
+    const { act, view, live } = playAdapter().getController();
+    table.play(card.id, seq);
     table.setAsk(null);
     act.setPreview(null);
     const moment = (sub: string) => useMoment.getState().show({ title: card.name, sub, territory: card.territory, rollSeq: playAdapter().getController().live.lastRoll?.seq ?? null });
+    /** A card that rolls nothing lands on the stage with what it did and what it cost. */
+    const land = (stamp: string, extra: { text: string; tone?: 'good' | 'bad' | 'plain' }[] = []) => {
+      const now = playAdapter().getController();
+      if ((now.live.lastRoll?.seq ?? 0) !== seq) return;
+      if (now.live.refusal) return useTable.getState().tell(card.name, now.live.refusal);
+      const src = card.sources.find((s) => s.id === sourceId);
+      // his own slot could not pay (inside Silence) and something else did: that is worth a line
+      const blocked = card.sources.find((s) => s.blocked && s.kind === 'slot' && s.left > 0 && s.id !== sourceId);
+      const lines: { text: string; tone?: 'good' | 'bad' | 'plain' }[] = [];
+      const first = card.lines[0]?.text;
+      if (first) lines.push({ text: first, tone: 'good' });
+      lines.push(...extra);
+      if (src) lines.push({ text: `${cap1(src.label)}: ${Math.max(0, src.left - 1)} left.` });
+      if (src && blocked?.blocked) lines.push({ text: `${cap1(blocked.label)} could not pay (${blocked.blocked.toLowerCase()}): cast from ${src.label.toLowerCase()} instead.`, tone: 'bad' });
+      if (card.uses) lines.push({ text: `${card.uses.name}: ${Math.max(0, card.uses.left - 1)} of ${card.uses.max} left.` });
+      useTable.getState().land({ cardId: card.id, title: opts.option ? `${card.name}: ${opts.option}` : card.name, stamp, lines, rollSeq: now.live.lastRoll?.seq ?? null });
+    };
     const p = card.play;
     switch (p.kind) {
       case 'attack': {
@@ -124,31 +189,46 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
           const stealth = view.skills.find((s) => /^stealth$/i.test(s.name));
           if (stealth) act.roll(stealth.roll);
         }
+        land(
+          'Used',
+          opts.option
+            ? [{ text: /dash/i.test(opts.option) ? 'Your movement is doubled this turn.' : /disengage/i.test(opts.option) ? 'Your movement provokes no opportunity attacks this turn.' : `${opts.option}.` }]
+            : [],
+        );
         break;
       }
       case 'reaction': {
+        const acBefore = playAdapter().getController().ac;
         act.castReaction(p.id, sourceId);
         const r = view.reactions.find((x) => x.id === p.id);
         if (r && !r.sources) moment(plainLine(r.effect));
+        const acAfter = playAdapter().getController().ac;
+        land(r?.sources ? 'Cast' : 'Used', acAfter !== acBefore ? [{ text: `Armor class ${acBefore} → ${acAfter} until your next turn starts.`, tone: 'good' }] : []);
         break;
       }
       case 'reaction-attack':
         act.castReaction(p.id);
         break;
-      case 'spell':
+      case 'spell': {
+        const was = live.concentration;
         act.castSpell(p.spellId, sourceId ?? 'at-will:');
+        const now = playAdapter().getController().live.concentration;
+        land('Cast', now && now !== was ? [{ text: was ? 'You concentrate on it now; what you held before has ended.' : 'You concentrate on it now: damage asks for a Constitution save.' }] : []);
         break;
+      }
       case 'item':
         act.useItem(p.itemId);
+        land('Used', card.qty !== null ? [{ text: `${Math.max(0, card.qty - 1)} left.` }] : []);
         break;
       case 'state':
         if (!live[p.group].includes(p.id)) act.toggleState(p.group, p.id);
         moment(card.lines[0]?.text ?? '');
+        land('In effect', [{ text: 'Until your next turn starts.' }]);
         break;
       case 'check':
         act.roll(p.spec);
         break;
     }
     spendToken(card.lane);
-  };
+  }
 }

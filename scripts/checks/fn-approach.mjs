@@ -11,9 +11,10 @@
 // passed. This check walks the pointer onto each mark in 24 steps from the left, from above, from
 // the right and from below, waits, and asks whether the card is open; then it walks on again and
 // presses, and asks that the card is open and that nothing was rolled or spent.
-// Covered: the rows of Combat, Explore and Social and the bonus action cards at 1280 x 1300, and
-// the rows of Combat at 960 x 1040. Also: a press on a row's name and on its note still rolls it
-// (the header lets presses through), and the mode switch of a weapon still switches.
+// Covered (rewritten for the table, src/ui/table): the cards of the hand in Combat, Explore and
+// Social at 1280 x 1300, and the Combat hand at 960 x 1040. A card's [?] shows only while its card
+// is pointed at, so walking onto it across the card is exactly the hand's path. Also: a press on a
+// card's name still plays the card, and the mode switch of a weapon still switches when present.
 // Exit code 1 when any mark fails or the page logs an error.
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -52,7 +53,7 @@ async function open(w, h) {
 const cards = (page) => page.evaluate(() => document.querySelectorAll('.tip').length);
 /** Changes when anything is rolled, spent or written for the DM. */
 const stamp = (page) =>
-  page.evaluate(() => `${document.querySelector('.strip')?.textContent ?? ''}|${(localStorage.getItem('chadwick_vonbroson_v3') ?? '').length}|${localStorage.getItem('sheet.ui.v3') ?? ''}`);
+  page.evaluate(() => `${document.querySelector('.ev')?.getAttribute('data-beat') ?? ''}|${document.querySelector('.ev')?.textContent ?? ''}|${(localStorage.getItem('chadwick_vonbroson_v3') ?? '').length}|${localStorage.getItem('sheet.ui.v3') ?? ''}`);
 async function rest(page) {
   for (let i = 0; i < 3; i++) {
     await page.keyboard.press('Escape');
@@ -70,7 +71,7 @@ async function marks(page, scene, sel) {
   for (let i = 0; i < n; i++) {
     const mark = page.locator(sel).nth(i);
     await mark.scrollIntoViewIfNeeded();
-    const name = await mark.evaluate((e) => e.closest('[data-row]')?.getAttribute('data-row') ?? e.closest('.tile')?.querySelector('h4')?.textContent ?? '?');
+    const name = await mark.evaluate((e) => e.parentElement?.querySelector('.tcard')?.getAttribute('data-card') ?? '?');
     const missed = [];
     for (const from of ['left', 'above', 'right', 'below']) {
       await rest(page);
@@ -117,9 +118,10 @@ async function pressThrough(page, what, sel) {
 
 {
   const { ctx, page } = await open(1280, 1300);
-  await marks(page, 'combat 1280', '.atk__fn, .tile__fn');
-  await pressThrough(page, 'an attack name', '[data-row] .atk__name');
-  await pressThrough(page, 'an attack note', '.atk .atk__l3');
+  await marks(page, 'combat 1280', '.hand .tcard__fn');
+  await pressThrough(page, 'an attack card name', '.hand .tcard[data-group="attack"][data-playable="true"] .tcard__name');
+  // (the attack spent the action: the next playable card is a bonus action or reaction)
+  await pressThrough(page, 'a playable card art', '.hand .tcard[data-playable="true"] .tcard__art');
   const thrown = page.locator('.modes__m', { hasText: /thrown/i }).first();
   if (await thrown.count()) {
     await thrown.click();
@@ -129,16 +131,16 @@ async function pressThrough(page, what, sel) {
   }
   await page.keyboard.press('2');
   await page.waitForTimeout(500);
-  await marks(page, 'explore 1280', '.chk .atk__fn');
-  await pressThrough(page, 'a check name', '.chk .atk__name');
+  await marks(page, 'explore 1280', '.hand[data-scene="explore"] .tcard__fn');
+  await pressThrough(page, 'a check card name', '.hand[data-scene="explore"] .tcard[data-playable="true"] .tcard__name');
   await page.keyboard.press('3');
   await page.waitForTimeout(500);
-  await marks(page, 'social 1280', '.chk .atk__fn');
+  await marks(page, 'social 1280', '.hand[data-scene="social"] .tcard__fn');
   await ctx.close();
 }
 {
   const { ctx, page } = await open(960, 1040);
-  await marks(page, 'combat 960', '.atk__fn');
+  await marks(page, 'combat 960', '.hand .tcard__fn');
   await ctx.close();
 }
 

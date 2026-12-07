@@ -6,14 +6,17 @@ const { say, bad } = reporter();
 const verbose = process.argv.includes('--list');
 
 // 1. the reason line never prints on another text of the bar
+// (rewritten for the table: the roll bar became the situation under the disc, .sit, whose "By hand"
+// row arms advantage and disadvantage; the same test: no text of it on another, no row clipped,
+// no chip spilling out of the block)
 for (const [w, h] of [[1280, 1300], [960, 1040], [1500, 1100], [1920, 1080], [390, 844]]) {
   const { ctx, page } = await open(b, { w, h });
   for (const key of ['a', 'x']) {
     await page.keyboard.press(key);
     await page.waitForTimeout(350);
     const over = await page.evaluate(() => {
-      const bar = document.querySelector('.rollbar');
-      if (!bar) return ['no bar'];
+      const bar = document.querySelector('.sit');
+      if (!bar) return ['no situation block'];
       const texts = [];
       const walker = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -32,16 +35,14 @@ for (const [w, h] of [[1280, 1300], [960, 1040], [1500, 1100], [1920, 1080], [39
           const ow = Math.min(a.r, c.r) - Math.max(a.x, c.x), oh = Math.min(a.b, c.b) - Math.max(a.y, c.y);
           if (ow > 2 && oh > 2) out.push(`"${a.t}" on "${c.t}" ${Math.round(ow)}x${Math.round(oh)}`);
         }
-      const head = bar.querySelector('.rollbar__head');
-      const clipped = head ? head.scrollHeight > head.clientHeight + 1 || head.scrollWidth > head.clientWidth + 1 : false;
-      const why = bar.querySelector('.rollbar__why');
-      const wr = why?.getBoundingClientRect(), hr = head?.getBoundingClientRect();
-      const spill = wr && hr ? wr.right > hr.right + 1 || wr.bottom > hr.bottom + 1 : false;
-      return [...new Set(out), ...(clipped ? ['head clipped'] : []), ...(spill ? [`why spills its head (${Math.round(wr.right)}>${Math.round(hr.right)} or ${Math.round(wr.bottom)}>${Math.round(hr.bottom)})`] : [])];
+      const clipped = [...bar.querySelectorAll('.sit__row, .fact')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => `clipped: "${e.textContent.trim().slice(0, 24)}"`);
+      const br = bar.getBoundingClientRect();
+      const spill = [...bar.querySelectorAll('.fact')].filter((e) => e.getBoundingClientRect().right > br.right + 1).map((e) => `spills the block: "${e.textContent.trim().slice(0, 24)}"`);
+      return [...new Set(out), ...clipped, ...spill];
     });
-    say(over.length === 0, `${w}: roll bar with ${key === 'a' ? 'advantage' : 'disadvantage'} set by hand: ${over.length ? over.join('; ') : 'no text on another, nothing spills'}`);
+    say(over.length === 0, `${w}: the situation with ${key === 'a' ? 'advantage' : 'disadvantage'} set by hand: ${over.length ? over.join('; ') : 'no text on another, nothing spills'}`);
     if (w === 1280 && key === 'a') {
-      const r = await page.evaluate(() => { const q = document.querySelector('.rollbar').getBoundingClientRect(); return { x: 0, y: Math.max(0, q.y - 6), width: 800, height: q.height + 12 }; });
+      const r = await page.evaluate(() => { const q = document.querySelector('.sit').getBoundingClientRect(); return { x: Math.max(0, q.x - 6), y: Math.max(0, q.y - 6), width: Math.min(800, q.width + 12), height: q.height + 12 }; });
       await shot(page, 'lead-rollbar-adv-1280.png', r);
     }
     await page.keyboard.press(key);

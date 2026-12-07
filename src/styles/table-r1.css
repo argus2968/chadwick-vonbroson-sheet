@@ -1,0 +1,3152 @@
+/* THE TABLE, ROUND ONE OF THE REVIEW (src/ui/table). This sheet is its own cascade layer, declared
+   after `components`, so a rule here wins over the first pass in table.css whatever that rule
+   weighs. It restates only what changed:
+
+   .ev        the arena: the played card, dice at the scale of the mast, the total on a slab, the
+              target as a plate at its far end; nothing that states the total before it lands
+   .you/.tgt  the situation as two plates of stamps (was rows of chips)
+   .hand      three sizes of card: the fan (what his hands hold), the clusters hanging from their
+              tokens (bonus action, reaction), the rank (cast, act, use); piles for what is in a bag
+   .tcard     a card as a printed object with thickness; its own plate grows from it when lifted
+   .slip      the thing as a poster, one leading press, changes as before-and-after plates
+
+   Print depth only: flat inks, hard offsets, halftone, held steps on transform and opacity. */
+
+.table,
+.table *,
+.slip,
+.slip * {
+  box-sizing: border-box;
+}
+.table {
+  --fan-w: 136px;
+  --fan-h: 184px;
+  --md-w: 90px;
+  --md-h: 108px;
+  --sm-w: 74px;
+  --sm-h: 92px;
+}
+
+/* ============================================================================ the stage */
+.tdeck {
+  grid-template-columns: calc(292 * var(--u)) minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: stretch;
+}
+.tdeck__under {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: calc(46 * var(--u));
+  padding: 0 0 2px 14px;
+}
+.tdeck__under > .tabs {
+  position: static;
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+}
+.tdeck__under > .tabs .tab {
+  flex: 1;
+  min-height: 26px;
+  justify-content: center;
+  padding: 0 6px 1px 4px;
+  font-size: 12.5px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+}
+.tdeck__under > .tabs .tab[aria-selected='true'] {
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: 3px 3px 0 var(--signal);
+}
+
+/* ---- YOU: stamps of what is true of him, and what he holds in reserve */
+.you {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.you__stamps,
+.you__hand,
+.tgt__stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 9px 3px 3px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  cursor: pointer;
+  transition: transform 80ms steps(2, end);
+}
+.fact__mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--on-plate);
+  background: var(--plate);
+  --mark-key: var(--on-plate);
+}
+.fact__words {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
+  text-align: left;
+}
+.fact b {
+  font: 900 13px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.fact small {
+  font: 600 10.5px/1 var(--font-m);
+  color: var(--signal-ink);
+}
+.fact[data-valence='harm'] small {
+  color: var(--danger-ink);
+}
+.fact[data-quiet] {
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+}
+.fact[data-quiet] .fact__mark {
+  color: var(--ink-3);
+  background: var(--paper-3);
+  --mark-key: var(--ink-3);
+}
+.fact:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 2px var(--ink), 0 3px 0 var(--ink);
+}
+.fact:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* thrown: stamped in the signal ink, a little out of true, like a rubber stamp */
+.fact[aria-pressed='true'],
+.fact[data-on='true'] {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-1.5deg);
+}
+.fact[aria-pressed='true'] small {
+  color: var(--on-signal);
+  opacity: 0.8;
+}
+.fact[aria-pressed='true'][data-valence='harm'] {
+  color: var(--on-danger);
+  background: var(--danger);
+}
+.fact[aria-pressed='true'][data-valence='harm'] small {
+  color: var(--on-danger);
+}
+.fact--more,
+.fact--gear,
+.fact--hand {
+  min-height: 26px;
+  padding: 2px 7px;
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+}
+.fact--more b,
+.fact--gear b {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.fact--gear[data-on] {
+  box-shadow: inset 0 0 0 2px var(--signal-ink);
+}
+.fact--hand b {
+  font-size: 12px;
+}
+.fact .key {
+  margin-left: 2px;
+}
+.you__hand {
+  padding: 5px 6px;
+  background: var(--paper-2);
+  box-shadow: inset 3px 0 0 var(--signal);
+}
+.you__sneak {
+  display: block;
+  margin: 0;
+  font: 600 11.5px/1.3 var(--font-m);
+  color: var(--ink-2);
+}
+.you__sneak b {
+  font: 900 12px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.you__sneak[data-applies='true'] {
+  color: var(--success-ink);
+}
+.you__sneak small {
+  font: 500 10.5px/1 var(--font-m);
+  color: var(--ink-3);
+}
+.you__sneak small::before {
+  content: ' · ';
+}
+/* what he holds in reserve: a dark tray of tokens on his plate */
+.you .boons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  gap: 4px;
+  padding: 5px;
+  background: var(--table);
+  box-shadow: 3px 3px 0 var(--paper-3);
+}
+.you .boon {
+  min-width: 0;
+  width: 100%;
+}
+.you .boon__words b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.you--passive {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.passive {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 4px 7px;
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: 3px 3px 0 var(--signal);
+}
+.passive b {
+  font: 900 38px/0.9 var(--font-d);
+  font-stretch: 72%;
+}
+.passive small {
+  font: 700 10.5px/1.1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--on-plate-2);
+}
+
+/* ---- the arena */
+.ev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  /* the tallest beat (an attack roll with its question, an offer and the two verdicts) fits inside
+     this, so the hand under the stage never moves when a roll lands (scripts/checks/table/r1-turn.mjs) */
+  min-height: 348px;
+  padding: 8px 0 8px 20px;
+}
+.ev__plate {
+  inset: 0 -12px 0 0;
+}
+/* at rest the arena shows where the dice will fall */
+.ev[data-beat='rest'] .ev__plate::before,
+.ev[data-beat='theirs'] .ev__plate::before {
+  content: '';
+  position: absolute;
+  left: 34%;
+  top: 54%;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--well), inset 0 0 0 16px transparent, inset 0 0 0 18px var(--well);
+  transform: translate(-50%, -50%);
+}
+.ev__body {
+  display: block;
+  min-width: 0;
+}
+.ev__main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 6px;
+  align-content: start;
+}
+.ev__main > * {
+  grid-column: 1 / -1;
+  margin: 0;
+  min-width: 0;
+}
+.ev__main > * + * {
+  margin-top: 0;
+}
+/* the played card: on the arena's left, at the size of a card, a little out of true */
+.dock {
+  float: none;
+  position: absolute;
+  left: 20px;
+  top: 52px;
+  width: 80px;
+  height: 104px;
+  margin: 0;
+  box-shadow: 4px 5px 0 var(--ink);
+  transform: rotate(-4deg);
+  overflow: hidden;
+}
+.dock .art,
+.dock .mark {
+  position: absolute;
+  top: 8px;
+  right: -6px;
+}
+.dock__name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 3px 5px 4px;
+  font: 900 10.5px/1.02 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--on-plate);
+  background: var(--plate);
+  overflow-wrap: anywhere;
+}
+.dock[data-empty] {
+  background: none;
+  box-shadow: none;
+  transform: none;
+  overflow: visible;
+}
+.dock__ring {
+  display: none;
+}
+.dock--in,
+.dock--prompt {
+  display: grid;
+  place-items: start center;
+  padding-top: 4px;
+}
+.dock--in .mark,
+.dock--prompt .mark {
+  position: static;
+  margin: 0;
+}
+.dock--in b {
+  bottom: 14px;
+  font-size: 30px;
+}
+.dock--in small {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  font: 800 10px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.dock--down {
+  background: var(--plate);
+  --mark-key: var(--danger-hot);
+}
+/* the title has the whole width: nothing stands over it */
+.ev__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 36px;
+  padding-right: 4px;
+}
+.ev__kind {
+  flex-basis: 100%;
+}
+.ev__title b {
+  font-size: 24px;
+  line-height: 0.96;
+  overflow-wrap: anywhere;
+}
+.ev__title b[data-long] {
+  font-size: 20px;
+}
+.ev__stamp {
+  padding: 2px 7px 1px;
+  font: 900 13px/1 var(--font-d);
+  font-stretch: 76%;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--t-ink, var(--success-ink));
+  box-shadow: inset 0 0 0 2.5px currentColor;
+  transform: rotate(-4deg);
+}
+/* the throw: dice beside the card, the total at the end of the row */
+.ev__throw {
+  min-height: 78px;
+  padding-left: 94px;
+  display: flex;
+  align-items: center;
+}
+.ev__throw + .ev__sum {
+  margin-top: -4px;
+}
+/* damage and healing have no row of bonuses under the dice: the dice hold the height of the card
+   docked beside them, so the line under them starts clear of it */
+.ev:is([data-beat='damage'], [data-beat='healing']) .ev__throw {
+  min-height: 118px;
+}
+.ev__offers-lab {
+  flex-basis: auto;
+  margin: 0;
+}
+.ev[data-beat='roll'] .ev__title,
+.ev[data-beat='damage'] .ev__title,
+.ev[data-beat='healing'] .ev__title {
+  padding-left: 0;
+}
+.ev__dice {
+  flex: 1;
+  flex-wrap: nowrap;
+  gap: 7px;
+  min-height: 88px;
+  min-width: 0;
+}
+.ev__dice[data-kind] {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.ev__dice > .sdie {
+  width: 80px;
+  height: 80px;
+}
+.ev__dice > .sdie .sdie__face {
+  font-size: 40px;
+}
+.ev__dice > .sdie .sdie__under {
+  transform: translate(6px, 6px);
+}
+.ev__dice[data-n='3'] {
+  gap: 5px;
+}
+.ev__dice[data-n='3'] > .sdie {
+  width: 74px;
+  height: 74px;
+}
+.ev__dice[data-size='md'],
+.ev__dice[data-size='sm'] {
+  gap: 4px;
+}
+.ev__dice[data-size='md'] > .sdie {
+  width: 60px;
+  height: 60px;
+}
+.ev__dice[data-size='md'] > .sdie .sdie__face {
+  font-size: 30px;
+}
+.ev__dice[data-size='sm'] > .sdie {
+  width: 50px;
+  height: 50px;
+}
+.ev__dice[data-size='sm'] > .sdie .sdie__face {
+  font-size: 25px;
+}
+.ev__dice[data-size='md'] > .sdie[data-state='dropped'][data-set='true'] {
+  width: 34px;
+  height: 34px;
+}
+.ev__dice[data-size='md'] > .sdie[data-state='dropped'][data-set='true'] .sdie__face {
+  font-size: 16px;
+}
+.ev__dice[data-n='3'] > .sdie[data-state='dropped'][data-set='true'] {
+  width: 42px;
+  height: 42px;
+}
+/* a die that does not count: smaller, in the stock's own tone, struck through */
+.ev__dice > .sdie[data-state='dropped'][data-set='true'] {
+  width: 46px;
+  height: 46px;
+  transform: none;
+  opacity: 1;
+}
+.ev__dice > .sdie[data-state='dropped'][data-set='true'] .sdie__face {
+  font-size: 22px;
+  color: var(--ink-3);
+  background: var(--paper-3);
+}
+.ev__dice > .sdie[data-state='dropped'][data-set='true']::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  height: 3px;
+  background: var(--offence);
+  transform: rotate(-24deg);
+}
+.ev__dice[data-size='sm'] > .sdie[data-state='dropped'][data-set='true'] {
+  width: 30px;
+  height: 30px;
+}
+.ev__dice[data-size='sm'] > .sdie[data-state='dropped'][data-set='true'] .sdie__face {
+  font-size: 14px;
+}
+/* more dice, a narrower slab: the row never runs into the target */
+.ev__dice[data-size='md'] > .join[data-tone='sum'],
+.ev__dice[data-size='sm'] > .join[data-tone='sum'] {
+  height: 54px;
+  padding: 0 8px 0 5px;
+  gap: 3px;
+}
+.ev__dice[data-size='md'] > .join[data-tone='sum'] b,
+.ev__dice[data-size='sm'] > .join[data-tone='sum'] b {
+  font-size: 42px;
+}
+/* a natural 20 is the die's own moment */
+.sdie[data-natural='high'][data-set='true']:not([data-still]) {
+  animation: die-nat 420ms steps(6, end);
+}
+.sdie[data-natural='high'][data-set='true']::before {
+  content: '';
+  position: absolute;
+  inset: -16px;
+  z-index: -1;
+  background: repeating-conic-gradient(var(--signal) 0 8deg, transparent 8deg 30deg);
+  mask-image: radial-gradient(circle, transparent 44%, var(--opaque) 46%, var(--opaque) 68%, transparent 70%);
+}
+@keyframes die-nat {
+  0% {
+    transform: scale(1.7) rotate(12deg);
+  }
+  40% {
+    transform: scale(0.9) rotate(-5deg);
+  }
+  70% {
+    transform: scale(1.12) rotate(2deg);
+  }
+}
+.sdie__tag {
+  bottom: -8px;
+  font-size: 11px;
+}
+.ev__grp small {
+  font-size: 10.5px;
+}
+/* Sneak Attack is the rogue's signature: its dice are in the signal ink, under a strap */
+.ev__grp[data-kind='sneak'] .sdie__face {
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.ev__grp[data-kind='sneak'] .sdie__under {
+  background: var(--edge);
+}
+.ev__grp[data-kind='sneak'] small {
+  padding: 2px 5px 1px;
+  font: 900 10.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-signal);
+  background: var(--signal);
+}
+/* the total: one number on a slab, slammed in held poses */
+.ev__dice > .join[data-tone='sum'] {
+  margin-left: auto;
+  height: 66px;
+  padding: 0 12px 0 8px;
+  gap: 6px;
+  box-shadow: 5px 5px 0 var(--t, var(--offence));
+  transform-origin: 50% 60%;
+  animation: total-slam 200ms steps(4, end) both;
+  animation-delay: var(--d, 0ms);
+}
+.ev__dice > .join[data-tone='sum'][data-still] {
+  animation: none;
+}
+.ev__dice > .join[data-tone='sum'] b {
+  font-size: 54px;
+  line-height: 1;
+  font-stretch: 78%;
+}
+.ev__dice > .join[data-tone='sum'] i {
+  font-size: 20px;
+}
+@keyframes total-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.7) rotate(-5deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(0.92) rotate(1.5deg);
+  }
+  75% {
+    transform: scale(1.05);
+  }
+}
+.ev__sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px 10px;
+  min-height: 24px;
+  margin: 0;
+  padding-left: 94px;
+}
+.ev__sum .join b {
+  font-size: 19px;
+}
+/* why it was rolled this way: straps pinned under the dice */
+.ev__straps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+}
+.ev__straps span {
+  padding: 3px 7px 2px;
+  font: 800 11px/1.15 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--on-plate);
+  background: var(--plate);
+}
+.ev__straps span[data-tone='good'] {
+  color: var(--on-heal);
+  background: var(--success);
+}
+.ev__straps span[data-tone='bad'] {
+  color: var(--on-danger);
+  background: var(--danger);
+}
+.ev__straps--ask {
+  align-items: center;
+}
+/* what depends on the total arrives after it, in one beat */
+.ev__after {
+  display: grid;
+  gap: 5px;
+  animation: after-in 110ms steps(2, end) both;
+}
+.ev__main[data-shown='true'] .ev__after {
+  animation: none;
+}
+.ev__main:not([data-shown='true']) .ev__after {
+  animation: after-in 110ms steps(2, end) both;
+}
+@keyframes after-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ev__why {
+  font-size: 13px;
+  line-height: 1.28;
+}
+.ev__q {
+  font-size: 15px;
+}
+.ev__inline {
+  display: inline-block;
+  padding: 2px 7px 1px;
+  font: 800 11.5px/1.2 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  cursor: pointer;
+}
+.ev__inline:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* one row, whatever is offered: the stage keeps its height, so the hand under it stays where it is */
+.ev__offers {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 4px;
+}
+.ev__offers > * {
+  min-width: 0;
+}
+.ev__offers .offer {
+  flex: 0 1 auto;
+}
+.ev__offers .offer__words {
+  min-width: 0;
+}
+.ev__offers .offer__words :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ev__offers[data-many] .offer {
+  flex: 1 1 0;
+  padding-left: 9px;
+}
+.ev__offers[data-many] .offer__coin {
+  display: none;
+}
+.ev__offers[data-many] .offer .key {
+  margin-left: auto;
+}
+.ev__offers .ask {
+  align-self: center;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the next press: two stamps in fixed places, the first the larger */
+.ev__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.ev__next[data-pair] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+.go {
+  min-height: 46px;
+}
+.go--hit {
+  min-height: 46px;
+  padding: 4px 10px 4px 12px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.go--hit b {
+  font-size: 24px;
+}
+.go--no {
+  min-height: 46px;
+}
+.go--no b {
+  font-size: 22px;
+}
+.go--small {
+  min-height: 34px;
+}
+.go--small b {
+  font-size: 14px;
+}
+.ev__next[data-pair] .go {
+  width: 100%;
+}
+.plan {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+}
+.plan__term {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 800 13px/1 var(--font-m);
+}
+.plan__term b {
+  font: inherit;
+  font-size: 13px;
+}
+.plan__term small {
+  font: 900 10.5px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.plan__term[data-sneak] {
+  padding: 2px 5px;
+  color: var(--on-signal);
+  background: var(--signal);
+}
+/* a small die, by its outline */
+.dg {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background: currentColor;
+  clip-path: polygon(50% 0, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%);
+}
+.dg[data-sides='4'] {
+  clip-path: polygon(50% 4%, 98% 92%, 2% 92%);
+}
+.dg[data-sides='6'] {
+  clip-path: polygon(8% 8%, 92% 8%, 92% 92%, 8% 92%);
+}
+.dg[data-sides='8'] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.dg[data-sides='10'] {
+  clip-path: polygon(50% 0, 98% 40%, 50% 100%, 2% 40%);
+}
+.dg[data-sides='12'] {
+  clip-path: polygon(50% 0, 98% 36%, 80% 96%, 20% 96%, 2% 36%);
+}
+/* option cards: dealt left to right */
+.ev__choices--cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  padding-left: 94px;
+  min-height: 104px;
+}
+.go--opt {
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  gap: 4px;
+  min-height: 100px;
+  padding: 8px 8px 8px 10px;
+  text-align: left;
+  box-shadow: 4px 4px 0 var(--ink);
+  animation: opt-deal 150ms steps(3, end) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.go--opt b {
+  font-size: 19px;
+}
+.go--opt small {
+  font: 600 11px/1.2 var(--font-m);
+  white-space: normal;
+}
+.go--opt .key {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+@keyframes opt-deal {
+  0% {
+    opacity: 0;
+    transform: translate(-30px, 10px) rotate(-8deg);
+  }
+}
+.ev__ask {
+  display: grid;
+  gap: 3px;
+}
+.ev__main--landed .ev__ask,
+.ev[data-beat='blocked'] .ev__ask {
+  padding-left: 94px;
+  min-height: 92px;
+  align-content: start;
+}
+.ev[data-beat='blocked'] .ev__ask b {
+  font: 700 14.5px/1.25 var(--font-d);
+  font-stretch: 100%;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.go--fix {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  padding: 7px 10px 6px 12px;
+}
+.go--fix small {
+  font: 700 11px/1.1 var(--font-m);
+  white-space: normal;
+}
+.ev__main--landed .ev__ask span {
+  font: 500 13.5px/1.3 var(--font-d);
+  color: var(--ink-2);
+}
+.ev__main--landed .ev__ask span[data-tone='good'] {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ev__main--landed .ev__ask span[data-tone='bad'] {
+  color: var(--danger-ink);
+}
+.ev__fix {
+  display: grid;
+  gap: 6px;
+}
+.go--fix {
+  width: 100%;
+  min-height: 50px;
+  text-align: left;
+}
+.go--fix b {
+  font-size: 17px;
+  line-height: 1.05;
+  white-space: normal;
+}
+.ev__chg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+/* a change as a plate: its name small, before and after large */
+.chg {
+  display: inline-grid;
+  gap: 2px;
+  padding: 4px 8px 3px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--paper-3);
+}
+.chg small {
+  font: 800 10.5px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.chg b {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font: 900 19px/1 var(--font-d);
+  font-stretch: 80%;
+}
+.chg s {
+  font-size: 14px;
+  color: var(--ink-3);
+  text-decoration-thickness: 2px;
+}
+.chg i {
+  font: 700 12px/1 var(--font-m);
+  font-style: normal;
+  color: var(--ink-3);
+}
+.chg[data-tone='bad'] b {
+  color: var(--danger-ink);
+}
+.chg[data-tone='good'] b {
+  color: var(--success-ink);
+}
+.chg--line {
+  display: block;
+  padding: 3px 7px;
+  font: 500 12.5px/1.3 var(--font-d);
+  color: var(--ink-2);
+  box-shadow: inset 2px 0 0 var(--paper-3);
+  background: none;
+}
+.chg--line[data-tone='bad'] {
+  color: var(--danger-ink);
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+.chg--line[data-tone='good'] {
+  color: var(--success-ink);
+  box-shadow: inset 2px 0 0 var(--success);
+}
+.ev__ready {
+  font: 600 13px/1.3 var(--font-m);
+  color: var(--ink-2);
+}
+.ev__main--rest .ev__title b {
+  font-size: 40px;
+}
+.ev__main--rest .ev__ask {
+  max-width: 300px;
+}
+
+/* ---- the death save: sockets that are stamped as he rolls */
+.dboard {
+  display: grid;
+  gap: 6px;
+}
+.dboard__row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dboard__row small {
+  width: 52px;
+  font: 800 11px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.dboard__row i {
+  width: 30px;
+  height: 30px;
+  box-shadow: inset 0 0 0 3px var(--ink-3);
+}
+.dboard__row[data-kind='pass'] i {
+  border-radius: 50%;
+}
+.dboard__row[data-kind='pass'] i[data-on] {
+  background: var(--success);
+  box-shadow: inset 0 0 0 3px var(--ink), 3px 3px 0 var(--ink);
+}
+.dboard__row[data-kind='fail'] i[data-on] {
+  background: var(--danger);
+  box-shadow: inset 0 0 0 3px var(--ink), 3px 3px 0 var(--ink);
+}
+.ev__main--down .dboard,
+.ev__main--down .ev__ask,
+.ev__main--down .ev__next,
+.ev__main--down .ev__straps {
+  margin-left: 94px;
+}
+.ev__main--down .ev__title b {
+  font-size: 32px;
+}
+.ev__main--down[data-fate='dead'] .ev__title b {
+  padding: 2px 10px 0;
+  font-size: 44px;
+  color: var(--on-danger);
+  background: var(--danger);
+  transform: rotate(-3deg);
+}
+.ev__say--fate {
+  flex-basis: 100%;
+}
+
+/* ---- an attack on him: their number on a danger slab against his armor class */
+.ev__main--in {
+  position: relative;
+}
+.ev__main--in .ev__in {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: start;
+  align-items: end;
+  gap: 8px;
+  min-height: 96px;
+  padding-left: 94px;
+  flex-wrap: nowrap;
+}
+.ev__main--in .ev__clear {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  margin: 0;
+}
+.ev__field {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+}
+.ev__field .cap {
+  font-size: 10.5px;
+  white-space: nowrap;
+  padding-right: 20px;
+}
+.ev__field--roll .field {
+  width: 86px;
+  height: 70px;
+  padding: 0;
+  font: 900 58px/1 var(--font-d);
+  font-stretch: 78%;
+  text-align: center;
+  color: var(--on-danger);
+  background: var(--danger);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 5px 5px 0 var(--ink);
+  caret-color: var(--on-danger);
+}
+.ev__field--roll .field::placeholder {
+  color: var(--on-danger);
+  opacity: 0.55;
+}
+.ev__field--dmg .field {
+  width: 72px;
+  height: 56px;
+  padding: 0;
+  font: 900 40px/1 var(--font-d);
+  font-stretch: 78%;
+  text-align: center;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+.ev__field .key {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.ev__vs {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  align-self: center;
+  gap: 2px;
+  min-width: 54px;
+  min-height: 40px;
+  font: 900 15px/1 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: none;
+  box-shadow: none;
+}
+.ev__vs small {
+  font: 700 11px/1 var(--font-m);
+}
+.ev__vs[data-verdict='hit'] {
+  padding: 0 7px;
+  color: var(--on-danger);
+  background: var(--danger);
+  transform: rotate(-5deg);
+}
+.ev__vs[data-verdict='miss'] {
+  padding: 0 7px;
+  color: var(--on-defence);
+  background: var(--defence);
+  transform: rotate(-5deg);
+}
+.ev__clear {
+  align-self: start;
+  margin-left: auto;
+}
+.ev__answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 7px;
+}
+.answer {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  min-height: 84px;
+  padding: 7px 8px 7px 9px;
+  color: var(--on-defence);
+  background: var(--defence);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.answer[data-off] {
+  color: var(--ink-2);
+  background: var(--paper-3);
+  box-shadow: none;
+}
+.answer__words {
+  display: grid;
+  gap: 3px;
+}
+.answer__words b {
+  font: 900 17px/1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.answer__words small {
+  justify-self: start;
+  padding: 2px 5px 1px;
+  font: 800 11.5px/1.15 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--slab);
+  background: var(--cream);
+}
+.answer[data-out='miss']:not([data-off]) .answer__words small {
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.answer__pay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.answer__go {
+  flex: 1;
+  min-height: 26px;
+  padding: 3px 7px 2px;
+  font: 800 11.5px/1.1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slab);
+  background: var(--cream);
+  box-shadow: 2px 2px 0 var(--edge);
+  cursor: pointer;
+}
+.answer__go i {
+  font: 600 10.5px/1 var(--font-m);
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--slab-3);
+}
+.answer__go:hover:not(:disabled) {
+  transform: translate(-1px, -2px);
+  box-shadow: 3px 4px 0 var(--edge);
+}
+.answer__go:disabled {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: default;
+}
+.go--take {
+  min-height: 84px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.go--take b {
+  font-size: 24px;
+}
+/* how the exchange ended: a stamp that lands and stays */
+.ev__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-left: 94px;
+}
+.ev__end b {
+  padding: 3px 12px 1px;
+  font: 900 34px/1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--on-defence);
+  background: var(--defence);
+  box-shadow: 5px 5px 0 var(--ink);
+  transform: rotate(-6deg);
+  animation: total-slam 220ms steps(4, end) both;
+}
+.ev__end[data-tone='bad'] b {
+  color: var(--on-danger);
+  background: var(--danger);
+}
+.ev__end span {
+  flex-basis: 100%;
+  font: 600 12.5px/1.3 var(--font-m);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ev__end b[data-long] {
+  font-size: 20px;
+  transform: rotate(-2deg);
+}
+.ev__rider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  font: 500 13px/1.3 var(--font-d);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 4px 0 0 var(--offence);
+}
+.ev__bark {
+  grid-column: 1 / -1;
+}
+
+/* ---- the target: a plate at the arena's far end */
+.tgt {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: calc(126 * var(--u));
+  min-width: 116px;
+  margin: -8px -12px -8px 0;
+  padding: 9px 8px 10px;
+  /* a mass of its own: it keeps its inks while the stage goes to night */
+  color: var(--cream);
+  background: var(--slab);
+  box-shadow: inset 0 5px 0 var(--offence);
+}
+.tgt__head {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 6px 4px 7px;
+  color: var(--cream);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px var(--slab-3);
+  transition: transform 80ms steps(2, end);
+}
+.tgt__head:hover,
+.tgt__head[data-open] {
+  box-shadow: inset 0 0 0 2px var(--signal);
+  transform: translateY(-2px);
+}
+.tgt__cap {
+  font: 900 11px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cream-3);
+}
+.tgt__fig {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--offence);
+  --mark-key: var(--on-offence);
+  --mark-spot: var(--edge);
+}
+.tgt__ac {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.tgt__ac small {
+  font: 800 11px/1 var(--font-d);
+  letter-spacing: 0.1em;
+  color: var(--cream-3);
+}
+.tgt__ac b {
+  font: 900 36px/0.9 var(--font-d);
+  font-stretch: 76%;
+}
+.tgt__ac b[data-long] {
+  font-size: 24px;
+}
+.tgt__stamps {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.tgt .fact {
+  width: 100%;
+  min-height: 32px;
+  padding: 2px 5px 2px 2px;
+  color: var(--cream);
+  background: var(--slab-2);
+  box-shadow: inset 0 0 0 1.5px var(--slab-3);
+}
+.tgt .fact b {
+  font-size: 11.5px;
+  line-height: 1.02;
+  white-space: normal;
+}
+.tgt .fact small {
+  color: var(--signal-hot);
+  font-size: 10px;
+  white-space: normal;
+}
+.tgt .fact__words {
+  min-width: 0;
+}
+.tgt .fact[data-valence='harm'] small {
+  color: var(--danger-hot);
+}
+.tgt .fact__mark {
+  width: 24px;
+  height: 24px;
+  color: var(--slab);
+  background: var(--cream);
+  --mark-key: var(--slab);
+}
+.tgt .fact[data-quiet] .fact__mark {
+  color: var(--cream-3);
+  background: var(--slab-3);
+  --mark-key: var(--cream-3);
+}
+.tgt .fact:hover {
+  box-shadow: inset 0 0 0 2px var(--cream);
+}
+.tgt .fact[aria-pressed='true'] {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 3px 3px 0 var(--edge);
+}
+.tgt .fact[aria-pressed='true'] small {
+  color: var(--on-signal);
+}
+.tgt .fact[aria-pressed='true'][data-valence='harm'] {
+  color: var(--on-danger);
+  background: var(--danger);
+}
+.tgt__rider {
+  display: grid;
+  gap: 3px;
+  margin-top: auto;
+  padding: 6px 6px 5px;
+  text-align: left;
+  color: var(--on-offence);
+  background: var(--offence);
+  box-shadow: 3px 3px 0 var(--edge);
+  cursor: pointer;
+}
+.tgt__rider small {
+  font: 600 10.5px/1.15 var(--font-m);
+}
+.tgt__rider b {
+  font: 900 13px/1.05 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.tgt__rider:hover {
+  transform: translate(-1px, -2px);
+}
+
+/* ---- at 0 hit points the table itself changes */
+.sun[data-kind='down'] .sun__disc {
+  background: var(--plate);
+  box-shadow: inset 0 0 0 5px var(--danger);
+}
+.sun[data-kind='down'] :is(.sun__p2, .sun__p3, .sun__dots) {
+  opacity: 0;
+}
+.sun__body--down {
+  color: var(--cream);
+}
+.sun__body--down .sun__word {
+  color: var(--cream);
+}
+.sun__body--down .sun__kind {
+  color: var(--danger-hot);
+}
+.table[data-down] .tgt,
+.table[data-down] .you > *:not(.boons) {
+  opacity: 0.4;
+}
+
+/* ============================================================================ the ground of the hand */
+.trail {
+  display: block;
+  height: 18px;
+  margin-top: 4px;
+  padding: 0;
+}
+.tline {
+  margin-top: 6px;
+}
+.tline:is(:hover, :focus-within) .tline__body {
+  /* it opens over the page: nothing under it moves */
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: 0;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink), 5px 5px 0 var(--ink);
+}
+.tline {
+  position: relative;
+}
+
+.hand {
+  gap: 6px;
+  padding: 0 12px 12px 14px;
+}
+.hand::before,
+.hand::after {
+  clip-path: none;
+}
+.hand__side {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 14px;
+}
+.lane {
+  gap: 4px;
+}
+.lane__head {
+  min-height: 40px;
+  gap: 9px;
+}
+.lane--cluster .lane__head {
+  min-height: 32px;
+}
+.lane--cluster .ttoken__coin {
+  transform: scale(0.8);
+  transform-origin: 0 50%;
+  margin-right: -8px;
+}
+.lane__tag {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  writing-mode: horizontal-tb;
+  transform: none;
+  font: 800 10.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cream-3);
+}
+.lane__cards {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.lane--rank .lane__cards {
+  gap: 4px;
+}
+.endturn {
+  margin-left: 2px;
+}
+
+/* ---- the two hands at the head of the fan, and the bracket to the cards they make */
+.fanrow {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: var(--fan-h);
+}
+.hands {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+  width: 78px;
+  flex: none;
+}
+.hslot {
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 5px 5px 6px;
+  text-align: left;
+  color: var(--cream);
+  background: var(--table-2);
+  box-shadow: inset 0 0 0 2px var(--table-3);
+  cursor: pointer;
+  transition: transform 80ms steps(2, end);
+}
+.hslot small {
+  font: 800 9.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cream-3);
+}
+.hslot__art {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--on-offence);
+  background: var(--offence);
+  --mark-key: var(--on-offence);
+  --mark-spot: var(--edge);
+}
+.hslot:nth-child(2) .hslot__art {
+  color: var(--on-defence);
+  background: var(--defence);
+  --mark-key: var(--on-defence);
+}
+.hslot b {
+  font: 900 11px/1.02 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.hslot:hover,
+.hslot[data-open] {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 2px var(--cream), 0 3px 0 var(--edge);
+}
+.hslot[data-linked] {
+  box-shadow: inset 0 0 0 3px var(--signal);
+}
+.hslot--empty {
+  cursor: default;
+  color: var(--cream-4);
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--table-3);
+}
+.hslot--empty b {
+  align-self: end;
+}
+.fanrow__bracket {
+  flex: none;
+  width: 12px;
+  margin: 10px 0 0 0;
+  border-top: 2px solid var(--cream-4);
+  align-self: flex-start;
+}
+.fan {
+  flex: 1;
+  gap: 5px;
+  align-items: flex-end;
+  padding-top: 6px;
+  border-top: 2px solid var(--cream-4);
+  margin-top: 10px;
+}
+.hand--scene .fan {
+  border-top: 0;
+  margin-top: 0;
+  flex-wrap: wrap;
+  row-gap: 14px;
+}
+/* a scene's hand is rows of cards, not one fan: each card stands straight, a hair off true */
+.hand--scene {
+  padding-top: 14px;
+}
+.hand--scene .fan > .slot[data-size='lg'] {
+  transform: rotate(calc((mod(var(--i), 3) - 1) * 0.7deg));
+}
+/* the ability a check is made with is read whole on its card */
+.art--text.tcard__mark {
+  top: 5px;
+  right: 8px;
+  font-size: calc(var(--mark) * 0.46) !important;
+  line-height: 1;
+}
+.tcard:has(.art--text.tcard__mark) .tcard__kicker {
+  left: 9px;
+  max-width: 70px;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.12;
+  letter-spacing: 0.06em;
+}
+
+/* ---- a card */
+.slot {
+  position: relative;
+  flex: 0 1 var(--w);
+  width: var(--w);
+  height: var(--h);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  --w: var(--md-w);
+  --h: var(--md-h);
+}
+.slot[data-size='lg'] {
+  --w: var(--fan-w);
+  --h: var(--fan-h);
+  min-width: 104px;
+}
+.slot[data-size='sm'] {
+  --w: var(--sm-w);
+  --h: var(--sm-h);
+}
+/* the fan: each card a little out of true, the ends lower */
+.fan > .slot[data-size='lg'] {
+  transform: translateY(calc((var(--i) - (var(--n) - 1) / 2) * (var(--i) - (var(--n) - 1) / 2) * 3px)) rotate(calc((var(--i) - (var(--n) - 1) / 2) * 2.2deg));
+}
+.slot[data-lift] {
+  z-index: 40;
+}
+.tcard {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: pointer;
+  perspective: 600px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+.tcard:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+}
+.tcard__lift {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-origin: 50% 100%;
+  transform: translate(var(--dx, 0), var(--dy, 0)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 90ms steps(2, end);
+}
+.tcard__plate {
+  position: absolute;
+  inset: 0;
+  background: var(--t-hot, var(--cream-4));
+  transform: translate(calc(4px + var(--sx, 0px)), 5px);
+}
+.tcard__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 52% 1fr;
+  overflow: hidden;
+  color: var(--on-card);
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--edge), inset 0 -6px 0 color-mix(in srgb, var(--t, var(--ink-3)) 55%, var(--edge));
+}
+.tcard[data-size='md'] .tcard__face,
+.tcard[data-size='sm'] .tcard__face {
+  grid-template-rows: 48% 1fr;
+  box-shadow: inset 0 0 0 2px var(--edge), inset 0 -4px 0 color-mix(in srgb, var(--t, var(--ink-3)) 55%, var(--edge));
+}
+.tcard__poster {
+  position: relative;
+  overflow: hidden;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--plate));
+  box-shadow: inset 0 0 0 2px var(--edge);
+  --mark-key: var(--on-t, var(--on-plate));
+  --mark-spot: var(--edge);
+}
+.tcard[data-territory='tempo'] .tcard__poster {
+  --mark-spot: var(--cream);
+}
+.tcard__screen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--lip) 0 1.5px, transparent 1.8px) 0 0 / 6px 6px;
+  mask-image: linear-gradient(200deg, transparent 35%, var(--opaque) 100%);
+}
+.tcard__mark {
+  position: absolute;
+  top: -8px;
+  right: -14px;
+}
+.tcard[data-size='md'] .tcard__mark,
+.tcard[data-size='sm'] .tcard__mark {
+  top: 3px;
+  right: -4px;
+}
+.tcard__second {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: 2px 2px 0 var(--edge);
+  --mark-key: var(--ink);
+}
+.tcard[data-size='md'] .tcard__second,
+.tcard[data-size='sm'] .tcard__second {
+  left: 4px;
+  bottom: 4px;
+  padding: 1px;
+}
+.tcard__lvl {
+  position: absolute;
+  left: 3px;
+  top: 22px;
+  display: grid;
+  gap: 2px;
+}
+.tcard__lvl i {
+  width: 5px;
+  height: 5px;
+  background: var(--on-t, var(--cream));
+  transform: rotate(45deg);
+}
+/* the coin of the token that pays for it */
+.tcard__cost {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 0 0 2px var(--edge), 2px 2px 0 2px var(--edge);
+  --mark-key: var(--on-signal);
+}
+.tcard[data-size='md'] .tcard__cost,
+.tcard[data-size='sm'] .tcard__cost {
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 1.5px var(--edge);
+}
+.tcard__pool {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 3px;
+  color: var(--on-heal);
+  background: var(--success);
+  box-shadow: 2px 2px 0 var(--edge);
+}
+.tcard__pool[data-mode='dis'] {
+  color: var(--on-danger);
+  background: var(--danger);
+}
+.tcard__pool[data-mode='flat'],
+.tcard__pool[data-mode='cancel'] {
+  color: var(--on-plate);
+  background: var(--plate);
+}
+.tcard[data-size='md'] .tcard__pool,
+.tcard[data-size='sm'] .tcard__pool {
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 17px;
+}
+.tcard .key {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  z-index: 2;
+  opacity: 0.55;
+  transform: scale(0.86);
+  transform-origin: 100% 100%;
+}
+.tcard__body {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: 3px;
+  min-height: 0;
+  padding: 0 6px 8px 7px;
+}
+.tcard__kicker {
+  position: absolute;
+  left: 36px;
+  top: -86px;
+  font: 800 9.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--on-t, var(--on-plate));
+  opacity: 0.9;
+}
+/* the name on a charcoal slab across the seam */
+.tcard__name {
+  justify-self: start;
+  max-width: calc(100% + 6px);
+  margin: -14px 0 0 -9px;
+  padding: 4px 8px 3px 9px;
+  font: 900 15px/1 var(--font-d);
+  font-stretch: 68%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--on-plate);
+  background: var(--plate);
+  transform: rotate(-3deg);
+  transform-origin: 0 100%;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: none;
+}
+.tcard__name[data-long] {
+  font-size: 13.5px;
+}
+.tcard[data-size='md'] .tcard__name {
+  margin: -8px 0 0 -8px;
+  padding: 3px 6px 2px 8px;
+  font-size: 12px;
+  line-height: 1.02;
+  transform: rotate(-2deg);
+}
+.tcard[data-size='md'] .tcard__name[data-long] {
+  font-size: 10.5px;
+}
+.tcard[data-size='sm'] .tcard__name {
+  margin: -7px 0 0 -8px;
+  padding: 3px 5px 2px 8px;
+  font-size: 10.5px;
+  line-height: 1.02;
+  transform: rotate(-2deg);
+}
+.tcard[data-size='sm'] .tcard__name[data-long] {
+  font-size: 9.5px;
+  letter-spacing: 0;
+}
+/* a name is never cut by its card: a word too long for the plate takes a second line */
+.tcard:is([data-size='md'], [data-size='sm']) .tcard__name {
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+}
+.tcard:is([data-size='md'], [data-size='sm']) .tcard__name[data-long] {
+  font-stretch: 62%;
+}
+.tcard__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  align-content: end;
+  gap: 2px 6px;
+  min-height: 0;
+}
+/* the number that matters, in a seal */
+.tcard__stat {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 4px;
+  border-radius: 50%;
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--t, var(--plate));
+}
+.tcard__stat b {
+  font: 900 21px/0.9 var(--font-d);
+  font-stretch: 78%;
+  /* on the charcoal seal: the card's own colour lifted toward cream, cream where it has none
+     (a check card's bonus was ink on ink) */
+  color: color-mix(in srgb, var(--t, var(--on-plate)) 50%, var(--on-plate));
+}
+.tcard[data-playable='false'] .tcard__stat b {
+  color: var(--cream-4);
+}
+.tcard__stat small {
+  font: 800 8.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-plate-2);
+}
+.tcard__stat[data-wide] {
+  border-radius: 0;
+  min-width: 0;
+  height: 36px;
+}
+.tcard__stat[data-wide] b {
+  font-size: 16px;
+}
+.tcard[data-size='md'] .tcard__stat,
+.tcard[data-size='sm'] .tcard__stat {
+  min-width: 0;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 0;
+  grid-auto-flow: column;
+  gap: 3px;
+  align-items: baseline;
+  box-shadow: none;
+}
+.tcard[data-size='md'] .tcard__stat b,
+.tcard[data-size='sm'] .tcard__stat b {
+  font-size: 14px;
+  line-height: 24px;
+}
+.tcard[data-size='md'] .tcard__stat small,
+.tcard[data-size='sm'] .tcard__stat small {
+  display: none;
+}
+.tcard__dmg {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  margin-left: auto;
+  padding: 0 2px 15px 0;
+}
+.tcard__die {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--t-ink, var(--ink));
+}
+.tcard__die b {
+  font: 800 12px/1 var(--font-m);
+  color: var(--on-card);
+}
+.tcard__die[data-sneak] {
+  color: var(--ink-3);
+}
+.tcard__die[data-sneak] b {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.tcard__die[data-sneak='true'] {
+  padding: 1px 4px;
+  color: var(--on-signal);
+  background: var(--signal);
+}
+.tcard__die[data-sneak='true'] b {
+  color: var(--on-signal);
+  text-decoration: none;
+}
+.tcard__aside {
+  font: 700 11px/1 var(--font-m);
+  color: var(--on-card-2);
+}
+.tcard__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 14px;
+}
+.tcard__src {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tcard__src i {
+  width: 7px;
+  height: 7px;
+  background: var(--arcane);
+  transform: rotate(45deg);
+}
+.tcard__src[data-kind='ring'] i,
+.tcard__src[data-kind='item'] i {
+  border-radius: 50%;
+  transform: none;
+  background: var(--signal-ink);
+}
+.tcard__src[data-kind='uses'] i {
+  transform: none;
+  background: var(--on-card);
+}
+.tcard__src[data-kind='scroll'] i {
+  transform: none;
+  width: 9px;
+  height: 6px;
+  background: var(--on-card-2);
+}
+.tcard__src i[data-spent] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--on-card-2);
+}
+.tcard__src b {
+  font: 800 10.5px/1 var(--font-m);
+  color: var(--on-card);
+}
+.tcard__src[data-blocked] {
+  opacity: 0.45;
+}
+.tcard__qty {
+  font: 800 11.5px/1 var(--font-m);
+  color: var(--on-card);
+}
+.tcard__why {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 12%;
+  padding: 3px 6px 2px;
+  font: 900 10px/1.05 var(--font-d);
+  font-stretch: 76%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--cream);
+  background: var(--edge);
+  transform: rotate(-4deg);
+}
+.tcard__fn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 3;
+  opacity: 0;
+}
+.slot[data-lift] .tcard__fn,
+.tcard__fn:focus-visible {
+  opacity: 1;
+}
+.slot[data-size='lg'] .tcard__fn {
+  top: 30px;
+  right: 4px;
+}
+
+/* alive: an ochre rim along the top, and it stands a little proud */
+.tcard[data-playable='true'] .tcard__face {
+  box-shadow: inset 0 0 0 2px var(--edge), inset 0 5px 0 var(--signal), inset 0 -6px 0 color-mix(in srgb, var(--t, var(--ink-3)) 55%, var(--edge));
+}
+.tcard[data-playable='true'] .tcard__lift {
+  transform: translate(var(--dx, 0), calc(var(--dy, 0px) - 3px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+/* lifted: the card grows out of its slot toward the pointer */
+.slot[data-lift] .tcard__lift {
+  transform: translate(var(--dx, 0), calc(var(--dy, 0px) - 18px)) scale(1.16) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+.slot[data-size='md'][data-lift] .tcard__lift,
+.slot[data-size='sm'][data-lift] .tcard__lift {
+  transform: translate(var(--dx, 0), calc(var(--dy, 0px) - 12px)) scale(1.22) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+.slot[data-lift] .tcard__plate {
+  transform: translate(calc(7px + var(--sx, 0px)), 9px);
+}
+.tcard[data-linked] .tcard__lift {
+  transform: translateY(-9px);
+}
+.tcard:active .tcard__lift {
+  transform: translate(var(--dx, 0), calc(var(--dy, 0px) + 2px)) scale(0.97);
+}
+.tcard[data-drag] {
+  z-index: 60;
+}
+.tcard[data-drag] .tcard__lift {
+  transition: none;
+  transform: translate(var(--dx, 0), var(--dy, 0)) scale(1.12) rotate(calc(var(--ry, 0deg) * 0.6));
+}
+/* on the stage: the slot keeps its place, the card is away */
+.tcard[data-stage][data-playable='false'][data-dim='lane'] .tcard__lift,
+.tcard[data-asked] .tcard__lift {
+  opacity: 0.35;
+}
+/* spent or blocked: printed, but sunk and grey. No hatch, no motion. */
+.tcard[data-playable='false'] .tcard__lift {
+  transform: translate(var(--dx, 0), calc(var(--dy, 0px) + 7px));
+}
+.tcard[data-playable='false'] .tcard__plate {
+  opacity: 0;
+}
+.tcard[data-playable='false'] .tcard__face {
+  color: var(--cream-4);
+  background: var(--table-2);
+  box-shadow: inset 0 0 0 2px var(--table-3);
+}
+.tcard[data-playable='false'] .tcard__poster {
+  color: var(--cream-4);
+  background: var(--table-3);
+  box-shadow: none;
+  --mark-key: var(--cream-4);
+  --mark-spot: var(--table-2);
+}
+.tcard[data-playable='false'] :is(.tcard__screen, .tcard__second) {
+  display: none;
+}
+.tcard[data-playable='false'] .tcard__mark {
+  opacity: 0.45;
+}
+.tcard[data-playable='false'] .tcard__name {
+  color: var(--cream-3);
+  background: var(--table-3);
+}
+.tcard[data-playable='false'] .tcard__cost {
+  color: var(--table);
+  background: var(--cream-4);
+  box-shadow: none;
+  --mark-key: var(--table);
+}
+.tcard[data-playable='false'] :is(.tcard__stat, .tcard__pool) {
+  color: var(--cream-3);
+  background: var(--table-3);
+  box-shadow: none;
+}
+.tcard[data-playable='false'] .tcard__stat small,
+.tcard[data-playable='false'] .tcard__kicker {
+  color: var(--cream-4);
+}
+.tcard[data-playable='false'] :is(.tcard__die, .tcard__die b, .tcard__aside, .tcard__qty, .tcard__src b) {
+  color: var(--cream-4);
+  background: none;
+}
+.tcard[data-playable='false'] .tcard__src i {
+  background: var(--cream-4);
+}
+.tcard[data-playable='false'] .key {
+  opacity: 0.25;
+}
+.slot[data-lift] .tcard[data-playable='false'] .tcard__lift {
+  transform: translate(var(--dx, 0), calc(var(--dy, 0px) - 6px)) scale(1.06);
+}
+/* down: the hand turns its back */
+.hand[data-down] .tcard__face > * {
+  visibility: hidden;
+}
+.hand[data-down] .tcard__face {
+  background: repeating-linear-gradient(45deg, var(--table-2) 0 6px, var(--table-3) 6px 8px);
+  box-shadow: inset 0 0 0 2px var(--table-3), inset 0 0 0 7px var(--table-2), inset 0 0 0 9px var(--table-3);
+  animation: card-turn 180ms steps(3, end) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+@keyframes card-turn {
+  0% {
+    transform: rotateY(90deg);
+  }
+}
+
+/* the card's own plate, grown upward when it is lifted */
+.tcard__note {
+  position: absolute;
+  z-index: 41;
+  left: 50%;
+  bottom: calc(100% + 30px);
+  display: none;
+  gap: 3px;
+  width: 232px;
+  padding: 9px 11px 10px;
+  text-align: left;
+  color: var(--on-plate);
+  background: var(--plate);
+  box-shadow: inset 0 5px 0 var(--t, var(--signal)), 5px 5px 0 var(--edge);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.slot[data-size='md'] .tcard__note,
+.slot[data-size='sm'] .tcard__note {
+  bottom: calc(100% + 26px);
+}
+.slot[data-note='left'] .tcard__note {
+  left: -4px;
+  transform: none;
+}
+.slot[data-note='right'] .tcard__note {
+  left: auto;
+  right: -8px;
+  transform: none;
+}
+/* it comes after a short dwell: a pointer only crossing the hand raises nothing over the stage */
+.slot[data-note-on] .tcard__note {
+  display: grid;
+  animation: note-up 90ms steps(2, end) 240ms both;
+}
+@keyframes note-up {
+  0% {
+    opacity: 0;
+    visibility: hidden;
+    margin-bottom: -8px;
+  }
+}
+/* in the clusters the plate stands over the lane's head, so the token that pays stays in sight */
+.lane--cluster .tcard__note {
+  bottom: calc(100% + 26px + 38px);
+}
+.tcard__note-name {
+  font: 900 15px/1 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tcard__note-line {
+  font: 500 12px/1.25 var(--font-d);
+  color: var(--on-plate-2);
+}
+.tcard__note-line[data-tone='good'] {
+  color: var(--success-hot);
+}
+.tcard__note-line[data-tone='bad'] {
+  color: var(--danger-hot);
+}
+.tcard__note-cost {
+  margin-top: 2px;
+  font: 600 10.5px/1.2 var(--font-m);
+  color: var(--signal-hot);
+}
+.tcard__note-why {
+  margin-top: 2px;
+  padding: 3px 6px;
+  font: 700 12px/1.25 var(--font-d);
+  color: var(--on-danger);
+  background: var(--danger);
+}
+/* the choices of a lifted card: a stack of presses on the card's own face */
+.tcard__tabs {
+  position: absolute;
+  z-index: 42;
+  left: -12px;
+  right: -12px;
+  bottom: 2px;
+  display: grid;
+  gap: 4px;
+  animation: tabs-in 100ms steps(2, end) both;
+}
+@keyframes tabs-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.tcard__tab {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  min-height: 27px;
+  padding: 5px 4px 4px;
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 0 0 2px var(--edge), 3px 3px 0 2px var(--edge);
+  cursor: pointer;
+  transition: transform 80ms steps(2, end);
+}
+.tcard__tab b {
+  font: 900 14px/1 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.tcard__tab small {
+  font: 600 10px/1 var(--font-m);
+}
+.tcard__tab:hover {
+  color: var(--cream);
+  background: var(--edge);
+  transform: translate(-2px, -2px);
+  box-shadow: 0 0 0 2px var(--signal), 5px 5px 0 2px var(--signal);
+}
+.tcard__tab:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 2px var(--signal);
+}
+/* the ghost that flies to the stage keeps the card's look */
+.tcard--ghost {
+  all: unset;
+  display: block;
+}
+.tcard--ghost .tcard__lift {
+  transform: none;
+}
+
+/* ---- a bag's pile at the end of the fan */
+.pile-slot {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 148px;
+  margin: 0 0 0 auto;
+  list-style: none;
+  align-self: flex-end;
+}
+.pile {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: pointer;
+  color: var(--cream);
+}
+.pile__under,
+.pile__face {
+  position: absolute;
+  inset: 0;
+}
+.pile__under {
+  background: var(--table-3);
+  box-shadow: inset 0 0 0 2px var(--edge);
+  transform: translate(5px, 5px) rotate(3deg);
+}
+.pile__under--2 {
+  transform: translate(9px, 8px) rotate(6deg);
+  background: var(--table-2);
+}
+.pile__face {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  background: var(--table-2);
+  box-shadow: inset 0 0 0 2px var(--cream-4);
+  transition: transform 90ms steps(2, end);
+}
+.pile__art {
+  --mark-key: var(--cream);
+  --mark-spot: var(--signal);
+}
+.pile__count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font: 900 15px/1 var(--font-d);
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: 0 0 0 2px var(--edge);
+}
+.pile__name {
+  font: 900 11.5px/1.05 var(--font-d);
+  font-stretch: 74%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.pile__list {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 5px;
+  font: 600 9.5px/1.1 var(--font-m);
+  color: var(--cream-2);
+  text-align: center;
+}
+.pile__list i {
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+.pile:hover .pile__face,
+.pile[data-open] .pile__face {
+  transform: translate(-2px, -6px) rotate(-2deg);
+  box-shadow: inset 0 0 0 2px var(--signal);
+}
+/* its contents, spread to its left over the fan */
+.tray {
+  position: absolute;
+  z-index: 45;
+  right: calc(100% + 14px);
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 12px 14px;
+  list-style: none;
+  background: var(--table);
+  box-shadow: 0 0 0 2px var(--signal), 6px 6px 0 var(--edge);
+}
+.tray .slot {
+  flex: none;
+  animation: opt-deal 140ms steps(3, end) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+/* in the tray a card is shown as itself; what it costs to take is on its band */
+.tray .tcard[data-playable='false'] .tcard__lift {
+  transform: none;
+}
+
+/* ---- tokens */
+.ttoken[data-locked] {
+  opacity: 0.55;
+}
+.ttoken[data-locked] .ttoken__coin {
+  filter: grayscale(1);
+}
+.lane[data-dim] .lane__tag {
+  color: var(--cream-4);
+}
+
+/* ============================================================================ the slip */
+.slip {
+  padding: 0 0 10px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink), 7px 7px 0 var(--ink);
+}
+.slip[data-side='dock'] {
+  animation: slip-dock 110ms steps(3, end) both;
+}
+@keyframes slip-dock {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+.slip__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 10px 10px 10px 10px;
+  color: var(--on-plate);
+  background: var(--plate);
+}
+.slip__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--slab-3));
+  box-shadow: 4px 4px 0 var(--edge);
+  transform: rotate(-3deg);
+  --mark-key: var(--on-t, var(--on-plate));
+  --mark-spot: var(--edge);
+}
+.slip[data-territory='tempo'] .slip__art {
+  --mark-spot: var(--cream);
+}
+.slip__screen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--lip) 0 1.4px, transparent 1.7px) 0 0 / 6px 6px;
+  mask-image: linear-gradient(200deg, transparent 35%, var(--opaque) 100%);
+}
+.slip__art .art,
+.slip__art .mark {
+  position: relative;
+}
+.slip__art[data-state='off'] {
+  background: var(--slab-3);
+  --mark-key: var(--cream-4);
+}
+.slip__names {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding-top: 2px;
+}
+.slip__kicker {
+  font: 800 10.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--on-plate-2);
+}
+.slip__title {
+  font: 900 24px/0.98 var(--font-d);
+  font-stretch: 70%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--on-plate);
+}
+.slip__stamp {
+  margin-top: 2px;
+  padding: 3px 8px 2px;
+  font: 900 12.5px/1 var(--font-d);
+  font-stretch: 76%;
+  font-style: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--on-plate);
+  box-shadow: inset 0 0 0 2px var(--on-plate-2);
+  transform: rotate(-2deg);
+}
+.slip__stamp[data-state='lit'] {
+  color: var(--on-signal);
+  background: var(--signal);
+  box-shadow: none;
+}
+.slip__stamp[data-state='off'] {
+  color: var(--on-danger);
+  background: var(--danger);
+  box-shadow: none;
+}
+.slip__close {
+  color: var(--on-plate);
+}
+.slip__now,
+.slip__gives,
+.slip__do,
+.slip__target,
+.slip__hp {
+  margin: 0;
+  padding: 9px 12px 0;
+}
+.slip__cap {
+  margin: 0 0 5px;
+  font: 900 10.5px/1 var(--font-d);
+  font-stretch: 78%;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.slip__now ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slip__now li {
+  font: 500 13.5px/1.3 var(--font-d);
+  color: var(--ink);
+}
+.slip__now li[data-tone='good'] {
+  color: var(--success-ink);
+  font-weight: 700;
+}
+.slip__now li[data-tone='bad'] {
+  color: var(--danger-ink);
+  font-weight: 700;
+}
+.slip__plates {
+  display: grid;
+  gap: 3px;
+}
+.slip__acts {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sact {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.sact__go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 9px 4px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  cursor: pointer;
+  transition: transform 80ms steps(2, end);
+}
+.sact__label {
+  flex: 1;
+  font: 800 13px/1.1 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.sact__cost {
+  flex: none;
+  padding: 2px 5px 1px;
+  font: 700 10px/1.1 var(--font-m);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.sact__go:hover:not(:disabled) {
+  transform: translate(-1px, -2px);
+  box-shadow: inset 0 0 0 2px var(--ink), 3px 4px 0 var(--ink);
+}
+.sact__go:active:not(:disabled) {
+  transform: translate(1px, 1px);
+}
+.sact__go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* the thing's own use: the one large press */
+.sact[data-lead] .sact__go {
+  min-height: 50px;
+  padding: 8px 12px 7px;
+  color: var(--on-t, var(--on-plate));
+  background: var(--t, var(--plate));
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.sact[data-lead] .sact__label {
+  font-size: 17px;
+  font-weight: 900;
+  font-stretch: 74%;
+}
+.sact[data-lead] .sact__cost {
+  color: inherit;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.sact[data-lead] .sact__go:hover {
+  box-shadow: 5px 7px 0 var(--ink);
+}
+.sact[data-tone='quiet'] .sact__go {
+  min-height: 26px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--paper-3);
+}
+.sact[data-tone='quiet'] .sact__label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.sact__cost--over {
+  color: var(--danger-ink);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.sact__no {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 9px;
+  box-shadow: inset 2px 0 0 var(--paper-3);
+}
+.sact__no b {
+  font: 800 12px/1.1 var(--font-d);
+  font-stretch: 80%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.sact__no span {
+  font: 500 12px/1.3 var(--font-d);
+  color: var(--danger-ink);
+}
+.sact__then {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 8px;
+}
+.sact__then .chg--line {
+  flex-basis: 100%;
+}
+.slip__hp-go {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 5px;
+  margin-top: 7px;
+}
+.slip__hp .sact__go {
+  min-height: 40px;
+}
+.slip__hp .sact__go[data-kind='harm'] {
+  color: var(--on-danger);
+  background: var(--danger);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.slip__hp .sact__go[data-kind='heal'] {
+  color: var(--on-heal);
+  background: var(--heal);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.slip__hp .slip__ac input {
+  width: 92px;
+  height: 46px;
+  font: 900 30px/1 var(--font-d);
+  text-align: center;
+}
+
+/* ============================================================================ the mast's two new presses */
+.hp__nums[data-thing],
+.ac__emblem[data-thing] {
+  cursor: pointer;
+}
+
+/* ============================================================================ Grimoire: the table in the book's own face */
+:root[data-theme='grimoire'] :is(.ev__title b, .go b, .ttoken__words b, .endturn b, .tcard__name, .piece__name, .slip__title, .tgt__cap, .answer__words b, .pile__name, .hslot b, .tcard__note-name, .ev__end b, .tcard__tab b, .fact b, .sact__label, .dock__name) {
+  font-family: var(--font-b);
+  font-stretch: 100%;
+  font-variant-caps: small-caps;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-weight: 800;
+}
+:root[data-theme='grimoire'] .tcard__name {
+  font-size: 15px;
+  transform: none;
+}
+:root[data-theme='grimoire'] .tcard[data-size='md'] .tcard__name {
+  font-size: 12.5px;
+}
+:root[data-theme='grimoire'] .tcard[data-size='sm'] .tcard__name {
+  font-size: 11px;
+}
+:root[data-theme='grimoire'] .tcard[data-size='sm'] .tcard__name[data-long] {
+  font-size: 9.5px;
+}
+:root[data-theme='grimoire'] .ev__title b {
+  font-size: 27px;
+}
+/* its type sets a line taller: the stage holds its tallest beat here too */
+:root[data-theme='grimoire'] .ev {
+  min-height: 352px;
+}
+:root[data-theme='grimoire'] .ev__plate {
+  box-shadow: inset 0 0 0 6px var(--paper-2), inset 0 0 0 8px var(--signal);
+  clip-path: none;
+}
+:root[data-theme='grimoire'] .tcard[data-playable='true'] .tcard__face {
+  box-shadow: inset 0 0 0 2px var(--signal-ink), inset 0 0 0 3px var(--card), inset 0 0 0 4px var(--signal), inset 0 -6px 0 color-mix(in srgb, var(--t, var(--ink-3)) 55%, var(--edge));
+}
+:root[data-theme='grimoire'] .ev__dice > .sdie[data-state='kept'] .sdie__face {
+  color: var(--offence);
+  background: var(--cream);
+  box-shadow: inset 0 0 0 3px var(--signal);
+}
+:root[data-theme='grimoire'] :is(.fact, .tcard__name, .slip__stamp, .ev__end b, .ev__vs) {
+  transform: none;
+}
+
+/* ============================================================================ bands */
+/* a wide sheet that is also tall has room for larger cards and dice; a wide, short one (1920 x 1080)
+   keeps the sizes of the half screen, so as much of the hand as can be stays on the first screen */
+@media (min-width: 1700px) and (min-height: 1300px) {
+  .table {
+    --fan-w: 164px;
+    --fan-h: 224px;
+    --md-w: 108px;
+    --md-h: 134px;
+    --sm-w: 90px;
+    --sm-h: 114px;
+  }
+  /* larger dice, so a taller stage: still the height of its tallest beat */
+  .ev {
+    min-height: 360px;
+  }
+  .ev__dice > .sdie {
+    width: 104px;
+    height: 104px;
+  }
+  .ev__dice > .sdie .sdie__face {
+    font-size: 52px;
+  }
+  .ev__title b {
+    font-size: 34px;
+  }
+  .ev__dice > .join[data-tone='sum'] {
+    height: 84px;
+  }
+  .ev__dice > .join[data-tone='sum'] b {
+    font-size: 70px;
+  }
+  .tcard__name {
+    font-size: 18px;
+  }
+  .tcard[data-size='md'] .tcard__name {
+    font-size: 13.5px;
+  }
+  .tcard[data-size='sm'] .tcard__name {
+    font-size: 12px;
+  }
+}
+/* a wide, short window (a full screen at 1080 high): the bonus action and the reaction stand beside
+   the hand instead of under it, so every card he plays in a turn is on the first screen */
+@media (min-width: 1800px) and (max-width: 2299px) and (max-height: 1299px) {
+  .table {
+    --md-w: 70px;
+    --md-h: 90px;
+  }
+  .hand:not(.hand--scene) .hands {
+    width: 70px;
+  }
+  .hand:not(.hand--scene) .pile-slot {
+    width: 92px;
+    height: 132px;
+  }
+  .hand:not(.hand--scene) .lane--cluster .tcard__name,
+  .hand:not(.hand--scene) .lane--cluster .tcard__name[data-long] {
+    font-size: 10px;
+  }
+}
+/* the widest table has the room for the same arrangement at any height */
+@media (min-width: 2300px) {
+  .table {
+    --md-w: 98px;
+    --md-h: 118px;
+  }
+}
+@media (min-width: 1800px) and (max-height: 1299px), (min-width: 2300px) {
+  .hand:not(.hand--scene) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-items: start;
+  }
+  .hand:not(.hand--scene) > .lane--fan {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .hand:not(.hand--scene) > .hand__side {
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 6px;
+  }
+  .hand:not(.hand--scene) > .lane--rank {
+    grid-column: 1 / -1;
+  }
+}
+@container sheet (max-width: 1179px) {
+  .table {
+    --fan-w: 100px;
+    --fan-h: 146px;
+    --md-w: 68px;
+    --md-h: 92px;
+    --sm-w: 66px;
+    --sm-h: 84px;
+  }
+  /* a narrower stage wraps its lines sooner: it is taller, so its tallest beat still fits */
+  .ev {
+    min-height: 370px;
+  }
+  /* an attack on him: the roll, the verdict and the damage stay in one row inside the stage */
+  .ev__main--in .ev__in {
+    gap: 6px;
+    padding-left: 76px;
+  }
+  .dock--in {
+    left: 14px;
+    width: 64px;
+    height: 86px;
+  }
+  .ev__field--roll .field {
+    width: 74px;
+    height: 60px;
+    font-size: 48px;
+  }
+  .ev__field--dmg .field {
+    width: 62px;
+    height: 48px;
+    font-size: 34px;
+  }
+  .ev__vs {
+    min-width: 46px;
+  }
+  /* the last row takes a second line before a name on it is cut */
+  .lane--rank .lane__cards {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+  .lane--rank .lane__cards > .slot {
+    flex: none;
+  }
+  .tcard:is([data-size='md'], [data-size='sm']) .tcard__name {
+    overflow-wrap: anywhere;
+  }
+  /* the row of the hand never runs past the table's edge: the cards give way before the pile leaves it */
+  .fan {
+    min-width: 0;
+  }
+  .fan > .slot {
+    flex-shrink: 1;
+  }
+  .hands {
+    width: 62px;
+  }
+  .hslot__art {
+    width: 30px;
+    height: 30px;
+  }
+  .hslot b {
+    font-size: 9.5px;
+  }
+  .slot[data-size='lg'] {
+    min-width: 80px;
+  }
+  .pile-slot {
+    width: 76px;
+    height: 112px;
+  }
+  .pile__art {
+    display: none;
+  }
+  .pile__list {
+    font-size: 8.8px;
+    padding: 0 3px;
+  }
+  .pile__count {
+    top: -13px;
+    right: -11px;
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+  .pile__name {
+    font-size: 10.5px;
+  }
+  .tcard__name {
+    font-size: 12.5px;
+  }
+  .tcard__name[data-long] {
+    font-size: 11px;
+  }
+  .tcard[data-size='md'] .tcard__name {
+    font-size: 10px;
+  }
+  .tcard[data-size='md'] .tcard__name[data-long],
+  .tcard[data-size='sm'] .tcard__name,
+  .tcard[data-size='sm'] .tcard__name[data-long] {
+    font-size: 8.8px;
+    letter-spacing: 0;
+  }
+  /* a card of the hand at this size: a lower poster, the seal without its caption, the dice beside it */
+  .tcard[data-size='lg'] .tcard__face {
+    grid-template-rows: 44% 1fr;
+  }
+  .tcard[data-size='lg'] .tcard__body {
+    padding: 0 5px 6px 6px;
+  }
+  .tcard[data-size='lg'] .tcard__foot {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .tcard[data-size='lg'] .tcard__stat {
+    flex: none;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 2px;
+  }
+  .tcard[data-size='lg'] .tcard__stat b {
+    font-size: 15px;
+  }
+  .tcard[data-size='lg'] .tcard__stat small {
+    display: none;
+  }
+  .tcard[data-size='lg'] .tcard__stat[data-wide] {
+    height: 26px;
+  }
+  .tcard[data-size='lg'] .tcard__stat[data-wide] b {
+    font-size: 13px;
+  }
+  .tcard[data-size='lg'] .tcard__dmg {
+    padding: 0 0 12px;
+    min-width: 0;
+  }
+  .tcard[data-size='lg'] .tcard__die b {
+    font-size: 11px;
+  }
+  .tcard__kicker {
+    display: none;
+  }
+  .lane__cards {
+    gap: 4px;
+  }
+  .hand__side {
+    gap: 6px 8px;
+  }
+  .lane--cluster .ttoken__words small {
+    display: none;
+  }
+  .ev__dice > .sdie {
+    width: 68px;
+    height: 68px;
+  }
+  .ev__dice > .sdie .sdie__face {
+    font-size: 34px;
+  }
+  .ev__dice > .join[data-tone='sum'] {
+    height: 56px;
+  }
+  .ev__dice > .join[data-tone='sum'] b {
+    font-size: 44px;
+  }
+}
+@container sheet (max-width: 820px) {
+  /* one column under a thumb: the cards scroll sideways, so they keep a size a thumb can hit */
+  .table {
+    --fan-w: 124px;
+    --fan-h: 168px;
+    --md-w: 96px;
+    --md-h: 116px;
+    --sm-w: 86px;
+    --sm-h: 104px;
+  }
+  .tcard__name {
+    font-size: 13.5px;
+  }
+  .tcard[data-size='md'] .tcard__name,
+  .tcard[data-size='md'] .tcard__name[data-long] {
+    font-size: 11px;
+  }
+  .tcard[data-size='sm'] .tcard__name,
+  .tcard[data-size='sm'] .tcard__name[data-long] {
+    font-size: 10px;
+  }
+  .tdeck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tdeck__under {
+    margin-top: 0;
+    padding: 0 10px;
+  }
+  .ev {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 9px 10px 10px 12px;
+    min-height: 0;
+  }
+  .tgt {
+    width: auto;
+    margin: 8px 0 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .tgt__head {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+  .tgt__stamps {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex: 1;
+  }
+  .tgt .fact {
+    width: auto;
+  }
+  .dock {
+    left: 12px;
+    width: 62px;
+    height: 82px;
+  }
+  .ev__throw,
+  .ev__sum,
+  .ev__choices--cards,
+  .ev__main--in .ev__in,
+  .ev__end,
+  .ev__main--landed .ev__ask,
+  .ev[data-beat='blocked'] .ev__ask {
+    padding-left: 74px;
+  }
+  .ev__main--down :is(.dboard, .ev__ask, .ev__next, .ev__straps) {
+    margin-left: 74px;
+  }
+  .fanrow {
+    min-height: 0;
+  }
+  .hands {
+    display: none;
+  }
+  .fanrow__bracket {
+    display: none;
+  }
+  .fan {
+    border-top: 0;
+    margin-top: 0;
+  }
+  /* one column: each group of cards scrolls sideways under the thumb; no card name is cut */
+  .lane__cards {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 14px 4px 10px;
+    margin: -14px -4px -6px;
+  }
+  .lane__cards > .slot {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .fan > .slot[data-size='lg'] {
+    transform: none;
+  }
+  .hand__side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pile-slot {
+    margin-left: 8px;
+  }
+  .tray {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    overflow-x: auto;
+  }
+  .lane__hint {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcard__lift,
+  .fact,
+  .hslot,
+  .pile__face {
+    transition: none;
+  }
+  .ev__after,
+  .go--opt,
+  .ev__end b,
+  .ev__dice > .join[data-tone='sum'],
+  .hand[data-down] .tcard__face,
+  .tray .slot,
+  .slot[data-note-on] .tcard__note {
+    animation: none;
+  }
+}

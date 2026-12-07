@@ -46,6 +46,7 @@ import type {
   SneakMode,
   SneakOutlook,
   SpeedNow,
+  StagePlan,
   StateGroup,
   VerdictView,
 } from '../controller';
@@ -163,6 +164,8 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
   publishPlayState(playStateOf(character(), cachedDerived));
   const unsubStore = store.subscribe((s, prev) => {
     if (s.character === prev.character) return;
+    // why he died is remembered only while he is dead
+    if (ui.getState().killed && (s.character.vitals.hp > 0 || s.character.vitals.deathSaves.failures < 3)) ui.setState({ killed: null });
     emitAll(eventsBetween(prev.character, s.character, now()));
     publishPlayState(playStateOf(s.character, derivedOf(s.character).d));
   });
@@ -201,7 +204,7 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
    */
   function logTurn(line: string, how: 'start' | 'chain' | 'new' = 'new'): void {
     const s = ui.getState();
-    if (s.phase !== 'mine') return;
+    // off his turn the entries are collected too: Start your turn writes them as one line
     if (how === 'chain' && s.turnChain !== null && s.turnLog.some((e) => e.id === s.turnChain)) {
       ui.setState({ turnLog: s.turnLog.map((e) => (e.id === s.turnChain ? { ...e, line } : e)) });
       return;
@@ -241,6 +244,28 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
 
   function refuse(message: string): void {
     ui.setState({ refusal: message, warnings: [] });
+  }
+
+  /**
+   * Damage to him. When it drops him to 0 with as much left over as his hit point maximum, he is
+   * killed outright (PHB p. 197, "Instant Death"): the three failure marks are set as their own
+   * undo step and the line for the DM says so. (docs/RULES-REVIEW.md, M3-Z3.)
+   */
+  function takeDamage(amount: number, mode: 'full' | 'half' | 'quarter' = 'full'): void {
+    const before = character();
+    const max = derivedOf(before).d.hp.effectiveMax;
+    const pool = before.vitals.hp + before.vitals.temp;
+    const raw = Math.max(0, Math.floor(amount));
+    const dmg = mode === 'quarter' ? Math.floor(Math.floor(raw / 2) / 2) : mode === 'half' ? Math.floor(raw / 2) : raw;
+    const res = dispatch('applyDamage', { amount: raw, mode });
+    if (!res.ok) return;
+    const left = dmg - pool;
+    if (before.vitals.hp > 0 && character().vitals.hp === 0 && left >= max) {
+      dispatch('setDeathSaves', { successes: 0, failures: 3 }, { dm: false });
+      const line = actionReceipt(character(), `KILLED OUTRIGHT: ${left} dmg left over at 0 HP, HP max ${max} (massive damage, PHB p. 197)`, R());
+      ui.setState({ killed: { left, max }, dmLines: [line] });
+      logTurn(line);
+    }
   }
 
   function boostNames(): Record<string, string> {
@@ -411,6 +436,15 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
 
     undo: () => {
       const st = store.getState();
+      // the first Undo after End turn takes End turn back: his turn again, with its entries
+      const ended = ui.getState().ended;
+      if (ended && ui.getState().phase === 'theirs' && st.past.length === ended.depth) {
+        restoring = true;
+        ui.setState({ phase: 'mine', turnLog: ended.turnLog, turnChain: ended.turnChain, dmLines: ended.dmLines, lastRoll: ended.lastRoll, ended: null, copiedSeq: null, copiedText: null });
+        restoring = false;
+        emitPlayEvent({ kind: 'undo', at: now(), tags: {}, text: 'End turn' });
+        return;
+      }
       const step = st.past.at(-1);
       if (!step) return;
       const snap = outcomes.get(step);
@@ -474,7 +508,7 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     toggleEconomy: (key) => void dispatch('toggleEconomy', { slot: key === 'sneak' ? 'sneakAttack' : key }),
     newTurn: () => void dispatch('newTurn', undefined),
 
-    damage: (amount) => void dispatch('applyDamage', { amount: Math.max(0, Math.floor(amount)) }),
+    damage: (amount) => takeDamage(amount),
     heal: (amount) => void dispatch('heal', { amount: Math.max(0, Math.floor(amount)) }),
     setTempHp: (amount) => void dispatch('setTempHp', { amount: Math.max(0, Math.floor(amount) || 0) }),
     toggleShieldSpell: () => void dispatch('toggleEffect', { key: 'shield-spell' }),
@@ -511,10 +545,10 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       if (damage === null) return;
       if (optionId === 'uncanny-dodge') {
         dispatch('uncannyDodge', undefined);
-        dispatch('applyDamage', { amount: damage, mode: resisted ? 'quarter' : 'half' });
+        takeDamage(damage, resisted ? 'quarter' : 'half');
         return;
       }
-      dispatch('applyDamage', { amount: damage, mode: resisted ? 'half' : 'full' });
+      takeDamage(damage, resisted ? 'half' : 'full');
     },
     answerConcentration: (kept) => void dispatch(kept ? 'keepConcentration' : 'dropConcentration', undefined),
 
@@ -561,6 +595,10 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
 
     rollDeathSave: () => {
       const spec = derivedOf(character()).view.deathSave;
+      // three marks of either kind decide it: no more death saves are rolled (PHB p. 197)
+      const ds = character().vitals.deathSaves;
+      if (ds.failures >= 3) return refuse('Three failed death saves: he is dead. Only the DM brings him back.');
+      if (ds.successes >= 3) return refuse('Three death saves passed: he is stable and rolls no more.');
       if (spec) act.roll(spec);
     },
     setDeathSaves: (successes, failures) => void dispatch('setDeathSaves', { successes: Math.max(0, Math.min(3, successes)), failures: Math.max(0, Math.min(3, failures)) }),
@@ -643,7 +681,7 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       // the turn's one line takes the caption; the copy is made here, once, whatever auto copy says
       restoring = true;
       // the stage is cleared with it: off his turn it shows what comes at him
-      ui.setState({ dmLines: [text], turnLog: [], turnChain: null, phase: 'theirs', copiedSeq: null, lastRoll: null });
+      ui.setState({ dmLines: [text], turnLog: [], turnChain: null, phase: 'theirs', copiedSeq: null, lastRoll: null, ended: { depth: store.getState().past.length, turnLog: s.turnLog, turnChain: s.turnChain, dmLines: s.dmLines, lastRoll: s.lastRoll } });
       restoring = false;
       const shown = shownNow([text]).join('\n');
       if (!clipboard) return false;
@@ -656,8 +694,37 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       }
     },
     startTurn: () => {
+      // what happened off his turn (what he took, the reaction he spent, a save) is one line for the DM
+      const theirs = ui.getState().turnLog.map((e) => e.line);
       dispatch('newTurn', undefined, { dm: false });
-      ui.setState({ phase: 'mine', turnLog: [], turnChain: null, lastRoll: null });
+      const text = theirs.length
+        ? turnReceipt(character(), theirs, R())
+            .replace(/^\[TURN\]/, '[THEIR TURN]')
+            // the old sheet's button names mean nothing to the DM
+            .replace(/\s*\(Cloak suppressed until ↻ New Turn\)/g, ' (Cloak of Displacement off until his next turn)')
+        : null;
+      restoring = true;
+      ui.setState({ phase: 'mine', turnLog: [], turnChain: null, lastRoll: null, ended: null, ...(text ? { dmLines: [text], copiedSeq: null } : {}) });
+      restoring = false;
+      if (text && clipboard) {
+        const shown = shownNow([text]).join('\n');
+        clipboard.writeText(shown).then(
+          () => ui.setState({ copiedText: shown }),
+          () => {},
+        );
+      }
+    },
+    note: (text) => {
+      const line = actionReceipt(character(), text, R());
+      ui.setState({ dmLines: [line] });
+      logTurn(line);
+    },
+    revive: () => {
+      const res = dispatch('setDeathSaves', { successes: 0, failures: 0 }, { dm: false });
+      if (!res.ok) return;
+      if (character().vitals.hp === 0) dispatch('setHp', { hp: 1 }, { dm: false });
+      ui.setState({ killed: null });
+      act.note('The DM brought him back: 1 HP, death saves cleared');
     },
   };
 
@@ -899,6 +966,15 @@ function buildController(
     },
     target: { ...u.target },
     verdict: verdictOf(u),
+    fate:
+      c.vitals.hp !== 0
+        ? null
+        : c.vitals.deathSaves.failures >= 3
+          ? { kind: 'dead', by: u.killed ? 'massive' : 'saves', ...(u.killed ? { left: u.killed.left, max: u.killed.max } : {}) }
+          : c.vitals.deathSaves.successes >= 3
+            ? { kind: 'stable' }
+            : null,
+    rules: { luckyLeavesDeathMarks: rulings.luckyFavoredLeaveDeathSavePips, sneakEveryAttack: rulings.sneakAttackNotLimitedPerTurn, zeroHpKeepsConcentration: rulings.zeroHpKeepsConcentration },
   };
 
   const ac = d.ac.total.total;
@@ -941,7 +1017,12 @@ function buildController(
     return { verdict, ac, options };
   };
 
+  let plan: StagePlan | null | undefined;
   return {
+    get stagePlan() {
+      if (plan === undefined) plan = stagePlanOf(c, u, view, rulings);
+      return plan;
+    },
     view,
     live,
     act,
@@ -980,6 +1061,52 @@ function buildController(
       return out;
     },
   };
+}
+
+/**
+ * The damage of the attack roll on the stage, planned by the engine for the roll as it was made
+ * (its dice decide Sneak Attack, not the situation after it: attacking ends Hidden, the roll keeps
+ * its advantage). The facts it lists are the ones that would add Sneak Attack to this very roll.
+ */
+function stagePlanOf(c: Character, u: UiState, view: PlayView, rulings: Rulings): StagePlan | null {
+  const r = u.lastRoll;
+  if (!r || r.kind !== 'd20' || r.spec.kind !== 'attack' || !r.spec.attack || !u.engineRoll) return null;
+  const attackId = r.spec.attack.id;
+  const attack = view.attacks.find((a) => a.id === attackId);
+  if (!attack) return null;
+  try {
+    const after = { afterRoll: u.engineRoll };
+    const p = planDamage(c, attackId, after, rulings);
+    const terms = p.terms
+      .filter((t) => t.dice.count > 0)
+      .map((t) => {
+        const doubled = p.crit && !!t.doublesOnCrit;
+        return { count: t.dice.count * (doubled ? 2 : 1), sides: t.dice.sides, label: t.label, type: t.damageType ?? null, sneak: t.sourceId === 'sneak-attack', doubled };
+      });
+    let sneak: StagePlan['sneak'] = null;
+    const asks: FactView[] = [];
+    if (attack.sneak) {
+      const held = !c.combat.sneakAttackOn;
+      const applies = p.sneakAttack.eligible;
+      sneak = {
+        applies,
+        dice: p.sneakAttack.dice || attack.sneak.dice,
+        usedThisTurn: c.combat.economy.sneakAttack,
+        reason: held ? 'Sneak Attack held back by you' : applies ? `Sneak Attack applies: ${lower(p.sneakAttack.reason)}` : `No Sneak Attack: ${lower(p.sneakAttack.reason)}`,
+      };
+      if (!applies && !held) {
+        const tryFact = (group: 'states' | 'targetStates', def: StateDef, command: string) => {
+          const res = runOn(c, command, { id: def.id }, SCRATCH);
+          if (!res.ok) return;
+          if (planDamage(res.character, attackId, after, rulings).sneakAttack.eligible) asks.push({ group, id: def.id, name: def.name, short: def.short ?? def.name, tag: def.tag, on: false, lead: !!def.lead, ...(def.valence ? { valence: def.valence } : {}), roll: null, sneak: { applies: true, reason: '' } });
+        };
+        for (const def of view.states.target) if (!c.combat.targetStates.includes(def.id as never)) tryFact('targetStates', def, 'toggleTargetState');
+      }
+    }
+    return { attackId, crit: p.crit, terms, flat: p.flat.total, sneak, asks };
+  } catch {
+    return null;
+  }
 }
 
 /** What `after` worked out for a character already (per command and arguments), so a card that asks on every render costs one run. */

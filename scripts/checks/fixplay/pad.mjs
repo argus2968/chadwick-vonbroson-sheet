@@ -3,6 +3,9 @@ import { launch, open, shot } from './lib.mjs';
 const browser = await launch();
 for (const w of [960, 1100, 1280, 1700]) {
   const { ctx, page } = await open(browser, { w, h: 1100 });
+  // on the table the pad stands under the hand, below the first screen: bring it on screen first
+  await page.locator('.pad').first().scrollIntoViewIfNeeded().catch(() => {});
+  await page.waitForTimeout(200);
   const info = await page.evaluate(() => {
     const pad = document.querySelector('.pad');
     if (!pad) return null;

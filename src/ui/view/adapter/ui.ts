@@ -54,6 +54,10 @@ export interface UiState {
   target: TargetMemory;
   /** The answer he gave for an attack roll (by its seq) when the table could not tell: whether it hit. */
   verdicts: Record<number, 'hit' | 'miss'>;
+  /** Damage that killed him outright (PHB p. 197): what was left over at 0 hit points, and his maximum. Screen memory of why; the marks are in the character. */
+  killed: { left: number; max: number } | null;
+  /** The turn as it stood when End turn was pressed, so the first Undo after it takes End turn back. `depth`: the undo depth then. */
+  ended: { depth: number; turnLog: TurnEntry[]; turnChain: number | null; dmLines: string[]; lastRoll: ViewRoll | null } | null;
 }
 
 export type TurnPhase = 'mine' | 'theirs';
@@ -102,6 +106,8 @@ export function initialUi(): UiState {
     phase: 'mine',
     target: { ...NO_TARGET },
     verdicts: {},
+    killed: null,
+    ended: null,
   };
 }
 

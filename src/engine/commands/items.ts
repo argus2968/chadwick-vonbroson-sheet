@@ -8,7 +8,7 @@
  */
 import { isHeld, sameLoc } from '../../model/inventory';
 import type { Item, ItemLoc } from '../../model/types';
-import { defineCommand } from '../../store/commands';
+import { defineCommand, moveItem } from '../../store/commands';
 import type { CommandOutcome, CommandRoll, RuleWarning } from '../../store/commands';
 import { TIMED_EFFECT_RULES } from '../derive/registry';
 import { rollTerms } from '../dice';
@@ -17,7 +17,7 @@ import type { castingCommands } from './casting';
 import { DENOMINATIONS, coinTotal, setCoinTotal } from './coins';
 import type { Denomination } from './coins';
 import { SELF_STATE_RULES, TIMED_EFFECT_LIFE, durationText } from './rules';
-import { diceGroupText, healBy, needItem, refuse, retrievalNote, rollLine, startEffect, viewOf, wholeNumber } from './support';
+import { diceGroupText, healBy, markEconomy, needItem, refuse, retrievalNote, rollLine, startEffect, viewOf, wholeNumber } from './support';
 import type { Sheet } from './support';
 
 const cap = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
@@ -195,5 +195,23 @@ export function itemCommands(rulings: Rulings, casting: ReturnType<typeof castin
     return `${denomination.toUpperCase()}: ${before} → ${before + delta}.`;
   });
 
-  return { useItem, unuseItem, setShieldHeld, setCoins, addCoins };
+  /**
+   * Several moves of gear as one step, with what it costs in the turn: a weapon drawn out of a bag,
+   * a shield taken off, a switch to a two-handed weapon (blade away, shield off, bow in hand).
+   * `spend` marks the turn token it costs (PHB p. 190: one free object interaction, more takes the
+   * action; donning or doffing a shield is an action, PHB p. 146). One undo step.
+   */
+  const changeGear = defineCommand<{ moves: { id: string; to: ItemLoc; qty?: number }[]; spend?: 'action' | 'bonus' }>('changeGear', 'item', (c, { moves, spend }, ctx) => {
+    const texts: string[] = [];
+    for (const m of moves) {
+      const out = moveItem({ id: m.id, to: m.to, ...(m.qty != null ? { qty: m.qty } : {}) }).run(c as never, ctx);
+      const text = typeof out === 'string' ? out : out ? out.text : null;
+      if (text) texts.push(text);
+    }
+    if (!texts.length) return;
+    if (spend) markEconomy(c, spend);
+    return `${texts.join(' ')}${spend ? ` (${spend === 'action' ? 'Action' : 'Bonus action'} used)` : ''}`;
+  });
+
+  return { useItem, unuseItem, setShieldHeld, setCoins, addCoins, changeGear };
 }

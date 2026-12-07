@@ -1279,6 +1279,7 @@
   .insert .detail__close,
   .insert .spl-jump__key,
   .insert .ek-toggle,
+  .insert .ft__edit,
   .insert label.btn {
     min-height: 44px;
   }

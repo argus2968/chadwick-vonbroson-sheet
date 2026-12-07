@@ -47,8 +47,16 @@ export function stampOf(c: PlayController, r: RollResult | null, dc: number | nu
 /** The roll boosts that can still be spent on this roll: the response window. `failed`: the roll is known to have failed or missed. */
 export function boostsFor(c: PlayController, r: D20Result, failed: boolean): RollBoost[] {
   const { view, live } = c;
+  const attack = r.spec.kind === 'attack';
+  // a natural 20 on an attack already hits and crits: nothing to buy. A natural 1 misses whatever
+  // the total, so dice added to the total buy nothing either (a reroll still can).
+  if (attack && r.nat20) return [];
+  // while the death save marks do not follow a changed total (ruling 12, not signed off), a boost
+  // on a death save would change a number and nothing else: it is not offered
+  if (isDeathSave(c, r) && live.rules.luckyLeavesDeathMarks) return [];
   return view.rollBoosts.filter(
     (b) =>
+      !(attack && r.nat1 && b.kind === 'add-dice') &&
       b.appliesTo.includes(r.spec.kind) &&
       (live.pools[b.poolId] ?? 0) > 0 &&
       !r.boosts?.some((x) => x.name === b.name) &&
@@ -65,7 +73,9 @@ export function attackOf(c: PlayController, r: RollResult | null): AttackView | 
 }
 
 /** The card of the hand a result came from, if it came from one. */
-export function cardOf(c: PlayController, cards: readonly TableCard[], r: RollResult | null, playedId: string | null): TableCard | undefined {
+export function cardOf(c: PlayController, cards: readonly TableCard[], r: RollResult | null, played: { cardId: string; seq: number } | null): TableCard | undefined {
+  // the card that was played last answers for a roll only when that roll is the one it made
+  const playedId = played && (!r || r.kind === 'd20' || r.seq === played.seq + 1) ? played.cardId : null;
   if (!r) return playedId ? cards.find((k) => k.id === playedId) : undefined;
   const attack = attackOf(c, r);
   if (attack) {

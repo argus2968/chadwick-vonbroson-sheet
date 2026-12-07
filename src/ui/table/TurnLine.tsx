@@ -9,13 +9,16 @@ import { usePlay } from '../view/PlayContext';
 import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { RuleNote } from '../play/combat/RuleNote';
+import { useTable } from './store';
 
 export function TurnLine() {
   const { live, act, dmText } = usePlay();
-  const lines = live.turn.lines;
-  const turn = live.tab === 'combat' && live.turn.phase === 'mine' && lines.length > 0;
+  const rolling = useTable((s) => s.rolling);
+  // while the dice are still landing the newest entry is not printed: the line never tells the total first
+  const lines = rolling && live.turn.lines.length > 0 ? [...live.turn.lines.slice(0, -1), 'Rolling…'] : live.turn.lines;
+  const turn = live.tab === 'combat' && lines.length > 0;
   const copied = dmText !== '' && live.copiedText === dmText;
-  const text = dmText || (live.tab === 'combat' ? 'What you do this turn is written here. End turn copies it as one line.' : 'What you roll is written here for the DM.');
+  const text = rolling ? 'Rolling…' : dmText || (live.tab === 'combat' ? 'What you do this turn is written here. End turn copies it as one line.' : 'What you roll is written here for the DM.');
   return (
     <section className="tline" data-copied={copied} data-turn={turn || undefined} data-short={(!turn && text.length < 90) || undefined} data-empty={dmText === '' && !turn} aria-label="For the DM" tabIndex={0}>
       <span className="tline__lab">For the DM</span>

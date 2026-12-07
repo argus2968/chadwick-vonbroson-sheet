@@ -3,7 +3,22 @@
 Written 2026-12-06 (evening) by the lead session, just before Charlie compacted the chat. A new
 context reads this first, then `CLAUDE.md`, then `docs/design/BRIEF-M3.md`.
 
-## OVERNIGHT PLAN, written about 00:45 on 2026-12-07 (newest; read this first, then THE PIVOT)
+## STATUS at 01:55 on 2026-12-07 (newest)
+
+- The table's first pass is built, checked by the lead (type check clean, 4,787 tests, smoke
+  test passes) and committed locally as `c33519d` (not pushed; `origin/rebuild` = `0b7847a`).
+  Code in `src/ui/table`; frames in `docs/design/shots/m3/table/`; file
+  `preview/Chadwick - Table.html`. The logic is right (play a card, roll on the stage, Lucky
+  offered on the roll, Hit or Miss, one line per turn, every thing opens a slip); the look is a
+  rough first pass.
+- **Running: the overnight loop**, workflow task `w9sqdbzjc`, run `wf_3de062a3-e98` (relaunched at 03:10 with a shorter build step; the first launch spent an hour rewriting old check scripts)
+  (`chadwick-m3-table-loop.js`, 3 rounds: build, three critics, one builder; then packaging).
+  Journal: `...\subagents\workflows\wf_6890d02c-8cf\journal.jsonl`. Steps 4 and 5 of the plan
+  below are what is left for the lead: watch for stalls, then check, commit, push and write
+  Charlie the morning note. He asked for frequent build-log updates with frames along the way
+  ("pretend im a youtuber ... 'along the way of the build'"): post one whenever a round reports.
+
+## OVERNIGHT PLAN, written about 00:45 on 2026-12-07 (read this, then THE PIVOT)
 
 Charlie has gone to bed. His last words: "k. save and push to repo. then think good and hard at
 how you want to do this. then BUILD."; "and of course, BG3 lol"; "like i cant even figure out how

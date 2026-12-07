@@ -255,6 +255,12 @@ register('scribeScroll', 'Scribes a 1st-level spell scroll for 25 gp.', z.object
 register('useItem', 'Uses one of an item: a potion, antitoxin, holy water, a tattoo, a scroll, an arrow.', z.object({ itemId: id }), rules('useItem'));
 register('unuseItem', 'Puts one back (a mis-click, or an arrow recovered).', z.object({ itemId: id }), rules('unuseItem'));
 register('setShieldHeld', 'Shield in the off hand or doffed (carried). Without `held` it toggles.', z.object({ held: z.boolean().optional(), itemId: id.optional() }), rules('setShieldHeld'));
+register(
+  'changeGear',
+  'Several item moves as one step (a weapon switch: blade away, shield off, bow in hand); `spend` marks the turn token it costs.',
+  z.object({ moves: z.array(z.object({ id, to: itemLoc, qty: whole.positive().optional() })).min(1), spend: z.enum(['action', 'bonus']).optional() }),
+  rules('changeGear'),
+);
 register('setCoins', 'Sets the total of one coin denomination.', z.object({ denomination, qty: z.number().min(0) }), rules('setCoins'));
 register('addCoins', 'Gains (or with a negative number spends) coins of one denomination.', z.object({ denomination, qty: whole }), rules('addCoins'));
 

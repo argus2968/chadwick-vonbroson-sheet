@@ -14,11 +14,33 @@ export type Ask =
   /** A save attack was played: did the target fail its save? */
   | { kind: 'save'; cardId: string; attackId: string }
   /** An attack against him: the roll and the damage the DM gave. */
-  | { kind: 'incoming' };
+  | { kind: 'incoming' }
+  /** A card that cannot be played now was pressed: why, the one press that would make it playable, and the override. */
+  | { kind: 'blocked'; cardId: string };
+
+/** A card that rolled nothing has landed on the stage: what it did, what it cost. It stays until the next card. */
+export interface Landed {
+  n: number;
+  cardId: string;
+  title: string;
+  /** The stamp on it: "Cast", "Used", "In effect". */
+  stamp: string;
+  lines: { text: string; tone?: 'good' | 'bad' | 'plain' }[];
+  /** The roll that was on the stage when it landed: a newer roll takes the stage back. */
+  rollSeq: number | null;
+}
+
+/** How an exchange on the stage ended, stamped for a beat and then left as a line: "MISS: 23 against AC 26". */
+export interface Aftermath {
+  n: number;
+  stamp: string;
+  text: string;
+  tone: 'good' | 'bad' | 'plain';
+}
 
 /** A thing on the table whose slip is open: what it is doing, what he can do with it, what would change. */
 export interface SlipTarget {
-  kind: 'gear' | 'pool' | 'token' | 'state' | 'effect' | 'target' | 'concentration' | 'move';
+  kind: 'gear' | 'pool' | 'token' | 'state' | 'effect' | 'target' | 'concentration' | 'move' | 'hp' | 'ac';
   id: string;
   /** Where the thing is on the page, so the slip stands beside it. */
   rect: { x: number; y: number; w: number; h: number };
@@ -26,7 +48,7 @@ export interface SlipTarget {
 
 interface TableState {
   /** The card that was played last and is on the stage (its id, and the roll it made, if it made one). */
-  played: { cardId: string; n: number } | null;
+  played: { cardId: string; n: number; seq: number } | null;
   /** The card under the pointer or the keyboard. */
   lifted: string | null;
   ask: Ask | null;
@@ -37,10 +59,24 @@ interface TableState {
   incoming: { roll: string; damage: string };
   /** One line the stage says about a thing that was pressed while nothing could use it. */
   say: { n: number; title: string; text: string } | null;
-  /** A follow-up left on the target after a hit (Booming Blade's movement), by attack id. */
-  rider: { attackId: string; riderId: string } | null;
+  /** A follow-up left on the target after a hit (Booming Blade's movement), by attack id. It stays through the other side's turn. */
+  rider: { attackId: string; riderId: string; label: string; dice: string } | null;
+  /** A performed roll whose dice have not all landed and summed: nothing that states its total shows yet. */
+  rolling: boolean;
+  landed: Landed | null;
+  aftermath: Aftermath | null;
+  /** He switched the cloak's displacement off himself (the engine keeps one switch for hand and damage). */
+  cloakByHand: boolean;
+  /** The container whose contents are spread on the table (the bag pile was pressed). */
+  bag: string | null;
 
-  play(cardId: string): void;
+  setRolling(rolling: boolean): void;
+  land(landed: Omit<Landed, 'n'>): void;
+  end(aftermath: Omit<Aftermath, 'n'> | null): void;
+  setCloakByHand(on: boolean): void;
+  openBag(id: string | null): void;
+  /** `seq`: the number of the roll on the stage when the card was played (the roll it makes is the next one). */
+  play(cardId: string, seq?: number): void;
   lift(cardId: string | null): void;
   setAsk(ask: Ask | null): void;
   openSlip(slip: SlipTarget | null): void;
@@ -62,16 +98,26 @@ export const useTable = create<TableState>()((set) => ({
   incoming: { roll: '', damage: '' },
   say: null,
   rider: null,
-  play: (cardId) => set({ played: { cardId, n: ++n }, refused: null, say: null }),
+  rolling: false,
+  landed: null,
+  aftermath: null,
+  cloakByHand: false,
+  bag: null,
+  setRolling: (rolling) => set((s) => (s.rolling === rolling ? s : { rolling })),
+  land: (landed) => set({ landed: { ...landed, n: ++n }, aftermath: null }),
+  end: (aftermath) => set({ aftermath: aftermath ? { ...aftermath, n: ++n } : null }),
+  setCloakByHand: (cloakByHand) => set((s) => (s.cloakByHand === cloakByHand ? s : { cloakByHand })),
+  openBag: (bag) => set({ bag }),
+  play: (cardId, seq = 0) => set({ played: { cardId, n: ++n, seq }, refused: null, say: null, landed: null, aftermath: null }),
   lift: (lifted) => set((s) => (s.lifted === lifted ? s : { lifted })),
-  setAsk: (ask) => set({ ask, ...(ask ? { say: null, refused: null } : {}) }),
+  setAsk: (ask) => set({ ask, ...(ask ? { say: null, refused: null, aftermath: null } : {}) }),
   openSlip: (slip) => set({ slip }),
   refuse: (cardId, text) => set({ refused: { cardId, n: ++n, text }, say: null }),
   clearRefused: () => set({ refused: null }),
   setIncoming: (next) => set((s) => ({ incoming: { ...s.incoming, ...next } })),
   tell: (title, text) => set({ say: { n: ++n, title, text }, refused: null }),
   setRider: (rider) => set({ rider }),
-  clearStage: () => set({ played: null, ask: null, refused: null, say: null }),
+  clearStage: () => set({ played: null, ask: null, refused: null, say: null, landed: null, aftermath: null, rolling: false, bag: null }),
 }));
 
 /** The rectangle of an element in page terms, for a slip to stand beside. */

@@ -82,14 +82,15 @@ await part('copy attack', async () => {
   console.log('     ' + label + ' -> ' + JSON.stringify(custom).slice(0, 260) + ' (keys ' + keys.join(',') + ', before ' + before + ')');
   await page.keyboard.press('F2');
   await page.waitForTimeout(400);
-  const rows = await page.locator('.atks [data-row-go], .atks .atk').evaluateAll((l) => l.map((r) => (r.querySelector('.atk__name')?.textContent ?? '').trim()).filter(Boolean));
-  console.log('     rows: ' + rows.join(' | '));
-  say(!!custom && rows.some((n) => n === custom.name), 'the copy is a row of its own on the stage');
-  const row = page.locator('.atks .atk').filter({ hasText: custom.name }).first();
-  await faces(page, [[14, 20]]);
-  await row.locator('[data-roll]').first().click();
+  // (the table: the attack rows are the hand's cards; the roll lands in the stage's event, .ev)
+  const rows = await page.locator('.hand .tcard[data-group="attack"] .tcard__name').evaluateAll((l) => l.map((r) => r.textContent.trim()).filter(Boolean));
+  console.log('     cards: ' + rows.join(' | '));
+  say(!!custom && rows.some((n) => n === custom.name), 'the copy is a card of its own in the hand');
+  const row = page.locator('.hand .tcard[data-group="attack"]').filter({ has: page.locator('.tcard__name', { hasText: custom.name }) }).first();
+  await faces(page, [[14, 20], [14, 20], [14, 20]]);
+  await row.click();
   await page.waitForTimeout(900);
-  const strip = await page.locator('.strip').innerText();
+  const strip = await page.locator('.ev').innerText();
   say(/\d/.test(strip) && page.errs.length === 0, 'the copy rolls: ' + strip.replace(/\s+/g, ' ').slice(0, 110) + (page.errs.length ? ' ERR ' + page.errs[0] : ''));
   await ctx.close();
 });
@@ -98,7 +99,8 @@ await part('rest enter', async () => {
   const { ctx, page } = await open(browser, { w: 1280, h: 1300 });
   await page.evaluate(() => 0);
   // take some damage first so a rest has something to show
-  const btn = page.getByRole('button', { name: /rest/i }).first();
+  // (the hand now holds a Greater Restoration card, so the Rest tool is found by its own label)
+  const btn = page.getByRole('button', { name: /^Rest:/ }).first();
   console.log('     opener: ' + (await btn.getAttribute('aria-label')) + ' / ' + (await btn.innerText()).replace(/\s+/g, ' '));
   await btn.click();
   await page.waitForTimeout(500);
@@ -117,19 +119,21 @@ await part('rest enter', async () => {
 
 await part('lucky under disadvantage', async () => {
   const { ctx, page } = await open(browser, { w: 1280, h: 1300 });
-  await page.getByRole('button', { name: /^Disadvantage: off/ }).first().click();
+  // (the table: disadvantage by hand is the situation's chip; Lucky is offered on the stage)
+  await page.locator('.sit .fact--hand[aria-keyshortcuts="X"]').click();
   await page.waitForTimeout(200);
   await faces(page, [[5, 20], [12, 20], [17, 20]]);
   await page.keyboard.press('q');
   await page.waitForTimeout(1000);
-  const lucky = page.locator('.strip').getByRole('button', { name: /lucky/i }).first();
+  const lucky = page.locator('.offer[data-boost="lucky"]').first();
   say((await lucky.count()) === 1, 'a Lucky key is offered on the roll');
   await lucky.click();
   await page.waitForTimeout(1000);
-  const dice = await page.locator('.strip__dice .die').evaluateAll((l) => l.map((d) => d.textContent.trim()));
-  const text = (await page.locator('.strip').innerText()).replace(/\s+/g, ' ');
-  say(dice.length >= 3 && dice.includes('17'), 'three d20 are printed: ' + dice.join(', '));
-  say(/any of the three/.test(text), 'the text says he chooses any of the three: ' + (text.match(/Lucky under[^.]*\./)?.[0] ?? text.slice(0, 160)));
+  const dice = await page.locator('.ev__dice .sdie').evaluateAll((l) => l.map((d) => d.textContent.trim()));
+  const text = (await page.locator('.ev').innerText()).replace(/\s+/g, ' ');
+  // (the table's die carries its source as a label: "17Lucky" is the Lucky die showing 17)
+  say(dice.length >= 3 && dice.some((d) => /^17(\D|$)/.test(d)), 'three d20 are printed: ' + dice.join(', '));
+  say(/any of the three|three dice, and you choose/.test(text), 'the text says he chooses any of the three: ' + (text.match(/Lucky under[^.]*\./)?.[0] ?? text.slice(0, 160)));
   await shot(page, 'lucky-dis-1280.png', { x: 300, y: 380, width: 700, height: 260 });
   await ctx.close();
 });

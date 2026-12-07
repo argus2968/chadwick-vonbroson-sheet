@@ -5,7 +5,10 @@ const b = await launch();
 let bad = 0;
 const rects = (page) => page.evaluate(() => [...document.querySelectorAll('.tip')].map((t) => { const r = t.getBoundingClientRect(); return { d: Number(t.dataset.depth), locked: t.dataset.locked, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), title: t.querySelector('.tip__title')?.textContent }; }));
 const overlaps = (list) => { const out = []; for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], c = list[j]; const w = Math.min(a.x + a.w, c.x + c.w) - Math.max(a.x, c.x); const h = Math.min(a.y + a.h, c.y + c.h) - Math.max(a.y, c.y); if (w > 1 && h > 1) out.push(`${a.d}/${c.d}: ${w}x${h}`); } return out; };
-for (const [w, h, start] of [[1280, 1300, 'War Caster'], [1280, 1300, 'Shield'], [960, 1040, 'War Caster'], [1280, 700, 'Sneak Attack']]) {
+// (on the table the Shield term of the old Defend block is gone; the armor class breakdown's
+// "Shield spell" is the same rule card on the play screen. Condition stamps are the table's
+// .stamp pieces, which replaced the old .cstamp.)
+for (const [w, h, start] of [[1280, 1300, 'War Caster'], [1280, 1300, 'Shield spell'], [960, 1040, 'War Caster'], [1280, 700, 'Sneak Attack']]) {
   const { ctx, page } = await open(b, { w, h });
   const first = page.locator('.sheet .term', { hasText: new RegExp(`^${start}$`) }).first();
   await first.scrollIntoViewIfNeeded();
@@ -45,18 +48,31 @@ for (const [w, h, start] of [[1280, 1300, 'War Caster'], [1280, 1300, 'Shield'],
   await page.keyboard.type('poison');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
-  for (const sel of ['.bed__s', '.cstamp']) {
+  // on the table a stamp is a thing: a press opens its slip, and the slip carries the rule card
+  // ("Rules: Poisoned [?]"), which opens on hover like any term
+  // (the mast's bed and the old condition stamp are one element on the table: .bed__s .stamp)
+  for (const sel of ['.bed__s .stamp']) {
     await page.mouse.move(3, 3);
     await page.waitForTimeout(350);
     const el = page.locator(sel).first();
     await el.scrollIntoViewIfNeeded();
-    await el.hover();
-    await page.waitForTimeout(700);
+    await el.click();
+    await page.waitForTimeout(500);
+    const term = page.locator('.slip .term').first();
+    if (await term.count()) {
+      await term.hover();
+      await page.waitForTimeout(700);
+    }
     const t = await rects(page);
-    console.log(`stamp ${sel}:`, t.map((r) => r.title).join(', ') || 'NO CARD');
+    console.log(`stamp ${sel}: slip ${(await page.locator('.slip').count()) ? 'open' : 'NOT OPEN'}, card:`, t.map((r) => r.title).join(', ') || 'NO CARD');
     if (!t.length) bad++;
+    await page.mouse.move(3, 3);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
   }
   await ctx.close();
 }
 await b.close();
 console.log(bad ? `FAIL ${bad}` : 'PASS');
+process.exit(bad ? 1 : 0);

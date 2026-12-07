@@ -67,7 +67,9 @@ export function useStageFeedback(settle: number, seq: number | undefined): Landi
         document.querySelectorAll('.ttoken').forEach((el, i) => punch(el, 'pop', { delay: i * 60 }));
         document.querySelectorAll('.tcard[data-playable="true"]').forEach((el, i) => punch(el, 'press', { delay: 90 + Math.min(i, 12) * 18 }));
       }
-      if (crit) return later(() => fx.play('crit', { at: disc(), text: crit.amount ?? null, label: null }), wait);
+      // a natural 20 is the die's own moment (it bursts where it lands, table-r1.css) and a short cut
+      // on the disc; the full splash is kept for the critical damage, once
+      if (crit) return later(() => fx.play('hit', { at: disc(), valence: 'favour', label: null }), wait);
       if (dealt) {
         const damageTypes = dealt.tags.damageTypes ?? [];
         return later(() => {

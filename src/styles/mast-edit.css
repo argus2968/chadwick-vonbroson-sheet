@@ -636,7 +636,7 @@
 }
 
 /* the kit's small size prints its labels at 10.5 px; on the sheet nothing is set under 11 */
-:is(.hpmax, .acedit, .pooled, .abils--edit, .skills--edit, .profs, .cls, .slip) :is(.ek-label, .ek-add__text, .ek-select__v, .ek-hint, .ek-rank__l) {
+:is(.hpmax, .acedit, .pooled, .atkedit, .abils--edit, .skills--edit, .profs, .cls, .slip) :is(.ek-label, .ek-add__text, .ek-select__v, .ek-hint, .ek-rank__l) {
   font-size: 11px;
 }
 .ident.ident--edit {

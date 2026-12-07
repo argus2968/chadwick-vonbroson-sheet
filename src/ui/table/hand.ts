@@ -118,6 +118,16 @@ export interface TableCard {
   modes: AttackView[];
   /** The item that puts this card in the hand (a weapon in a hand, a ring on a finger). */
   itemId: string | null;
+  /** A spell's level (0: a cantrip). Null: not a spell. */
+  level: number | null;
+  /** The container it is in (a weapon or a potion in a bag): such cards lie in that bag's pile, not in the hand. */
+  bagId: string | null;
+}
+
+/** What the table itself knows that changes which cards are alive. */
+export interface HandContext {
+  /** An attack against him is on the stage: the reactions that answer an attack are alive. */
+  incoming: boolean;
 }
 
 const TOKEN_USED: Record<Exclude<Lane, 'free'>, string> = { action: 'Action used', bonus: 'Bonus action used', reaction: 'Reaction used' };
@@ -147,6 +157,8 @@ function diceNamed(spec: DamageSpec): string {
 }
 
 interface Ctx {
+  /** An attack against him is on the stage. */
+  incoming: boolean;
   c: PlayController;
   /** Why no card can be played at all right now. */
   blanket: { short: string; long: string } | null;
@@ -170,7 +182,14 @@ function finish(card: Omit<TableCard, 'playable' | 'why' | 'whyLong' | 'dimBy'>,
   return { ...card, playable: !why, why: (own ?? lane)?.short ?? null, whyLong: why?.long ?? null, dimBy: own ? 'own' : lane ? 'lane' : null };
 }
 
-const BASE = { sources: [] as CardSource[], options: [] as CardOption[], uses: null, qty: null, hotkey: null, roll: null, sneak: null, attack: null, modes: [] as AttackView[], itemId: null, aside: null, stat: null };
+const BASE = { sources: [] as CardSource[], options: [] as CardOption[], uses: null, qty: null, hotkey: null, roll: null, sneak: null, attack: null, modes: [] as AttackView[], itemId: null, aside: null, stat: null, level: null as number | null, bagId: null as string | null };
+
+/** The container an item is in, if it is in one. */
+const bagOf = (items: readonly ItemView[], id: string | null | undefined): string | null => {
+  const it = id ? items.find((i) => i.id === id) : undefined;
+  return it?.where.at === 'container' ? it.where.id : null;
+};
+const FULL = { short: 'At full hit points', long: 'You are at full hit points: it would heal nothing.' };
 
 function attackArt(a: AttackView): CardArt {
   const types = [...new Set(a.damage.terms.map((t) => t.type).filter((t): t is DamageType => !!t))];
@@ -228,6 +247,8 @@ function attackCards(x: Ctx): TableCard[] {
       attack: a,
       modes: g.modes,
       itemId: a.weaponId ?? null,
+      level: a.delivery === 'spell' ? 0 : null,
+      bagId: bagOf(live.items, a.weaponId),
     };
     return finish(card, x, own);
   });
@@ -284,6 +305,7 @@ function spellCards(x: Ctx, taken: Set<string>, free = false): TableCard[] {
           term: s.term,
           play: { kind: 'spell', spellId: s.id },
           itemId: s.sources.find((q) => q.itemId)?.itemId ?? null,
+          level: s.level,
         },
         x,
         on ? { short: 'Concentrating', long: 'You are concentrating on it now.' } : noSource(sources),
@@ -328,9 +350,10 @@ function itemCards(x: Ctx, taken: Set<string>): TableCard[] {
           term: it.term ?? `item:${it.id}`,
           play: { kind: 'item', itemId: it.id },
           itemId: it.id,
+          bagId: bagOf(live.items, it.id),
         },
         x,
-        itemWhere(it, live.items),
+        itemWhere(it, live.items) ?? (heal && live.hp >= view.vitals.hpMax ? FULL : null),
       ),
     );
   }
@@ -395,7 +418,7 @@ function bonusCards(x: Ctx): TableCard[] {
         play: { kind: 'bonus', id: b.id },
       },
       x,
-      left === 0 ? { short: 'No uses left', long: `${pool?.name ?? b.name}: no uses left until a ${pool?.recharge ?? 'rest'}.` } : null,
+      left === 0 ? { short: 'No uses left', long: `${pool?.name ?? b.name}: no uses left until a ${pool?.recharge ?? 'rest'}.` } : b.heal && live.hp >= view.vitals.hpMax ? FULL : null,
     );
   });
 }
@@ -439,7 +462,11 @@ function reactionCards(x: Ctx): TableCard[] {
         attack: attack ?? null,
       },
       x,
-      left === 0 ? { short: 'No uses left', long: `${pool?.name ?? r.name}: no uses left.` } : noSource(sources),
+      left === 0
+        ? { short: 'No uses left', long: `${pool?.name ?? r.name}: no uses left.` }
+        : (noSource(sources) ??
+            // a ward against an attack answers an attack: it is alive while one is on the stage
+            (raisesAc && !x.incoming && !live.shieldUp ? { short: 'When an attack hits you', long: `${r.name} answers an attack on you. Type the attack roll the DM gave on the stage (D): it is offered there with what it would change.` } : null)),
     );
   });
 }
@@ -474,15 +501,17 @@ function checkCards(x: Ctx): TableCard[] {
 }
 
 /** The hand for the scene on the table. */
-export function buildHand(c: PlayController): TableCard[] {
+export function buildHand(c: PlayController, ctx: HandContext = { incoming: false }): TableCard[] {
   const { view, live } = c;
   const stopped = view.states.conditions.find((d) => live.conditions.includes(d.id) && NO_ACTIONS.includes(d.tag));
   const blanket = live.atZero
-    ? { short: 'You are down', long: 'At 0 hit points you can only make death saves.' }
+    ? live.fate?.kind === 'dead'
+      ? { short: 'Dead', long: 'He is dead: nothing can be played.' }
+      : { short: 'You are down', long: 'At 0 hit points you are unconscious: you can only make death saves.' }
     : stopped
       ? { short: stopped.name, long: `${stopped.name}: you cannot take actions or reactions.` }
       : null;
-  const x: Ctx = { c, blanket, phase: live.turn.phase };
+  const x: Ctx = { c, blanket, phase: live.turn.phase, incoming: ctx.incoming };
   if (live.tab !== 'combat') {
     // out of combat the hand is the scene's checks; a cantrip to concentrate on stays at hand, and no token pays for it
     return [...checkCards(x), ...spellCards(x, new Set(), true).filter((k) => k.sources.length === 0)];

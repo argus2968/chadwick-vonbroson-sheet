@@ -205,6 +205,39 @@ export interface LiveState {
   target: TargetView;
   /** Whether the attack roll on the stage hit, when anything decides it: the dice, the target's armor class, or his answer. Null while nobody knows. */
   verdict: VerdictView | null;
+  /**
+   * At 0 hit points with the matter decided: three failed death saves (or damage that killed him
+   * outright), or three passed ones (stable). Null while it is still open, and above 0.
+   */
+  fate: { kind: 'dead'; by: 'saves' | 'massive'; left?: number; max?: number } | { kind: 'stable' } | null;
+  /** The table rulings (docs/RULES-REVIEW.md) the stage has to be honest about while they are not signed off. */
+  rules: { luckyLeavesDeathMarks: boolean; sneakEveryAttack: boolean; zeroHpKeepsConcentration: boolean };
+}
+
+/** One group of dice a damage roll will throw. */
+export interface PlanTerm {
+  count: number;
+  sides: number;
+  label: string;
+  type: DamageType | null;
+  sneak: boolean;
+  /** Doubled because the roll is a critical hit. */
+  doubled: boolean;
+}
+
+/**
+ * The damage the attack roll on the stage will deal if it hit, by the engine and for the roll as
+ * it was made: what the damage button prints is what the damage roll throws.
+ */
+export interface StagePlan {
+  attackId: string;
+  crit: boolean;
+  terms: PlanTerm[];
+  flat: number;
+  /** Sneak Attack for this roll (its dice are in `terms` when it applies). Null: the attack has none. */
+  sneak: { applies: boolean; reason: string; dice: number; usedThisTurn: boolean } | null;
+  /** Facts of the fiction that would add Sneak Attack to this roll without changing its dice (an ally beside the target). */
+  asks: FactView[];
 }
 
 /** Whose turn it is on the table: his, or the other side's (after End turn, until his next turn starts). */
@@ -349,8 +382,12 @@ export interface PlayActions {
   newTarget(): void;
   /** Ends his turn: the turn's one line is written for the DM and copied. Resolves to whether it reached the clipboard. */
   endTurn(): Promise<boolean>;
-  /** Starts his turn: tokens back, one-turn effects over. Writes no line for the DM. */
+  /** Starts his turn: tokens back, one-turn effects over. What happened off his turn is written as one line for the DM and copied. */
   startTurn(): void;
+  /** A line of the table's own for the DM (what the DM rolled against him, a reaction named): joins the turn's entries. No character data changes. */
+  note(text: string): void;
+  /** The DM brought him back from death: the death save marks are cleared and he stands at 1 hit point. */
+  revive(): void;
 }
 
 export interface LoadSummary {
@@ -436,6 +473,8 @@ export interface PlayController {
    * command would be refused. Its `act` is the live one; a consideration is for reading only.
    */
   after(name: string, args?: unknown): Consideration | null;
+  /** The damage of the attack roll on the stage, for the roll as it was made. Null: no attack roll is on the stage. */
+  stagePlan: StagePlan | null;
 }
 
 export interface Consideration {

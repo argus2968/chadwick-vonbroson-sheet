@@ -20,10 +20,10 @@ import { Event, settleOf } from './Event';
 import { useStageFeedback } from './feedback';
 import type { TableCard } from './hand';
 import { FLIGHT_MS } from './play';
-import { Situation } from './Situation';
+import { TargetPlate, YouPlate } from './Situation';
 import { useTable } from './store';
 import { TurnLine } from './TurnLine';
-import { boostsFor, isConcentrationSave, passed, stampOf } from './verdict';
+import { boostsFor, isConcentrationSave, isDeathSave, passed, stampOf } from './verdict';
 
 /** The DC of the concentration save on the stage, kept for the roll (the prompt's DC goes when it is answered). */
 export function useRollDc(): number | null {
@@ -61,7 +61,13 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const title = useShownTitle(r);
-  const moment = useMoments(c);
+  const anyMoment = useMoments(c);
+  // at 0 hit points the disc says so and nothing else: an old spell's name or armor class is not true any more
+  const deathRollOn = r?.kind === 'd20' && isDeathSave(c, r);
+  const rolling = useTable((s) => s.rolling);
+  // (a death save shows its total; once it has decided his fate and the dice have landed, the disc says the fate)
+  const down = live.atZero && (!deathRollOn || (!!live.fate && !rolling));
+  const moment = live.atZero ? null : anyMoment;
   // performed or printed still: decided once per result, with the moment its card took off
   const seen = useRef(r?.seq ?? -1);
   const flewAt = useRef(0);
@@ -96,7 +102,7 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
   const stamp = moment ? null : stampOf(c, r, dc);
   const crit = !!r && (r.kind === 'd20' ? r.nat20 && r.spec.kind === 'attack' : r.crit);
   const loose = !!r && r.kind === 'damage' && r.type === 'dice';
-  const kind = moment ? 'moment' : r ? (r.kind === 'd20' ? r.spec.kind : loose ? 'dice' : r.kind) : 'rest';
+  const kind = down ? 'down' : moment ? 'moment' : r ? (r.kind === 'd20' ? r.spec.kind : loose ? 'dice' : r.kind) : 'rest';
   const types = r && r.kind !== 'd20' ? [...new Set(r.groups.map((g) => g.type).filter((t) => t && markDef('damage', t)))] : [];
   const style = { ['--settle' as string]: `${settle}ms` } as CSSProperties;
   const territory = moment ? moment.territory : r && !loose ? territoryOfRoll(r, view.attacks) : null;
@@ -104,12 +110,19 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
   return (
     <div className="outcome tstage" data-on={!!r} data-phase={live.turn.phase}>
       <i className="sun__shade" aria-hidden="true" />
-      <div className="sun" data-kind={kind} data-territory={territory ?? undefined} data-crit={crit && !moment} data-on={!!r || !!moment} data-still={still && !moment}>
+      <div className="sun" data-kind={kind} data-territory={down ? undefined : (territory ?? undefined)} data-crit={crit && !moment && !down} data-on={!!r || !!moment || down} data-still={still && !moment} data-fate={live.fate?.kind}>
         <i className="sun__p2" aria-hidden="true" />
         <i className="sun__p3" aria-hidden="true" />
         <i className="sun__disc" aria-hidden="true" />
         <i className="sun__dots" aria-hidden="true" />
-        {moment ? (
+        {down ? (
+          <div key="down" className="sun__body sun__body--moment sun__body--down" role="status">
+            <span className="sun__word" style={{ fontSize: wordSize(live.fate?.kind === 'stable' ? 'Stable' : 'Down') }}>
+              {live.fate?.kind === 'dead' ? 'Dead' : live.fate?.kind === 'stable' ? 'Stable' : 'Down'}
+            </span>
+            <span className="sun__kind sun__kind--moment">0 hit points</span>
+          </div>
+        ) : moment ? (
           <div key={`m${moment.id}`} className="sun__body sun__body--moment" role="status">
             <span className="sun__word" style={{ fontSize: wordSize(moment.title) }}>
               {moment.title}
@@ -147,22 +160,25 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
           </div>
         )}
       </div>
-      {r && !moment && (
+      {r && !moment && !down && (
         <span key={`t${r.seq}`} className="sun__label" data-still={still}>
           {title}
         </span>
       )}
-      {r && !moment && stamp && (
+      {r && !moment && !down && stamp && (
         <span key={`${r.seq}${stamp.text}`} className="verdict" data-good={stamp.good} data-crit={crit} data-long={stamp.text.length > 12 || undefined} style={style}>
           {stamp.text}
         </span>
       )}
-      <SceneTabs />
       <div className="tdeck">
         <div className="tdeck__under">
-          <Situation cards={cards} />
+          <YouPlate cards={cards} dc={dc} />
+          {/* the scene is chosen at the foot of his own plate: it is navigation, not part of an event */}
+          <SceneTabs />
         </div>
-        <Event cards={cards} still={still} t0={t0} dc={dc} />
+        <Event cards={cards} still={still} t0={t0} dc={dc}>
+          <TargetPlate cards={cards} />
+        </Event>
       </div>
       <TurnLine />
       {landing && !reducedMotion() && !moment && (
