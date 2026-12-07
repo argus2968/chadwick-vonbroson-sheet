@@ -128,7 +128,13 @@ in Phase 2."
   repeat an approach that just failed and expect it to come out better; change the approach).
 - **What "done" means to him:** "understand my intent, be smart, have taste, impress me. i should
   sit down and this be a joy to use, playing with, edit, etc..."
-- Never open a browser window or app on his screen (he games on this PC): headless only.
+- Do not open a browser window or app on his screen **while he is at the PC** (he games on it):
+  checks run headless. This rule is about not stealing focus mid-game, nothing more. Charlie,
+  2026-12-07, after an overnight build that left nothing open for him: "i said i was going to bed
+  your you're dumb ass still applied this?" and "LET ME ACCESS WHAT YOU MADE". So when he is
+  away or asleep and work finishes, or whenever he asks to see it: build the single file, copy
+  it to `preview/`, push, open it in his browser (`Start-Process` on the file) and send it with
+  SendUserFile. Agents and checks still stay headless.
 - Commits are credited to his GitHub (argus2968); no AI attribution lines.
 - The project lives outside OneDrive on purpose (OneDrive corrupts `node_modules`).
 
