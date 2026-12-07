@@ -28,7 +28,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const file = path.join(root, 'dist-single', 'index.html');
-const outDir = path.join(root, 'docs', 'design', 'shots', 'm3', 'table-review', 'hands');
+// HANDS_SUB=r2 keeps a later round's frames beside (not over) the first round's.
+const outDir = path.join(root, 'docs', 'design', 'shots', 'm3', 'table-review', 'hands', process.env.HANDS_SUB ?? '');
 fs.mkdirSync(outDir, { recursive: true });
 const logFile = path.join(outDir, 'clicks.jsonl');
 

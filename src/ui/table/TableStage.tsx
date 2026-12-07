@@ -16,6 +16,7 @@ import { Mark, markDef } from '../seams/marks';
 import { territoryOfRoll } from '../theme/territory';
 import { KIND, useMoments, useShownTitle, wordSize } from '../play/Outcome';
 import { SceneTabs } from '../play/Stage';
+import { useEditing } from '../play/editing/editMode';
 import { Event, settleOf } from './Event';
 import { useStageFeedback } from './feedback';
 import type { TableCard } from './hand';
@@ -24,6 +25,9 @@ import { TargetPlate, YouPlate } from './Situation';
 import { useTable } from './store';
 import { TurnLine } from './TurnLine';
 import { boostsFor, isConcentrationSave, isDeathSave, passed, stampOf } from './verdict';
+
+/** The faces the disc passes through while the dice are in the air (a fixed run: it is a flicker, not a result). */
+const TUMBLE = [7, 15, 3, 19, 11, 4, 18, 9];
 
 /** The DC of the concentration save on the stage, kept for the roll (the prompt's DC goes when it is answered). */
 export function useRollDc(): number | null {
@@ -60,6 +64,7 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
     void useImages.getState().setPortrait(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const editingName = useEditing('name');
   const title = useShownTitle(r);
   const anyMoment = useMoments(c);
   // at 0 hit points the disc says so and nothing else: an old spell's name or armor class is not true any more
@@ -110,7 +115,7 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
   return (
     <div className="outcome tstage" data-on={!!r} data-phase={live.turn.phase}>
       <i className="sun__shade" aria-hidden="true" />
-      <div className="sun" data-kind={kind} data-territory={down ? undefined : (territory ?? undefined)} data-crit={crit && !moment && !down} data-on={!!r || !!moment || down} data-still={still && !moment} data-fate={live.fate?.kind}>
+      <div className="sun" data-kind={kind} data-territory={down ? undefined : (territory ?? undefined)} data-crit={crit && !moment && !down} data-on={!!r || !!moment || down} data-still={still && !moment} data-fate={live.fate?.kind} data-verdict={r && !moment && !down && stamp ? (stamp.good ? 'good' : 'bad') : undefined}>
         <i className="sun__p2" aria-hidden="true" />
         <i className="sun__p3" aria-hidden="true" />
         <i className="sun__disc" aria-hidden="true" />
@@ -131,6 +136,12 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
           </div>
         ) : r ? (
           <div key={r.seq} className="sun__body" style={style}>
+            {/* while the dice tumble the disc is not empty: passing faces in outline, until the total slams */}
+            {!still && settle > 200 && r.kind === 'd20' && (
+              <span className="sun__tumble" aria-hidden="true">
+                <i>{TUMBLE.map((n) => `${n}\n`).join('')}</i>
+              </span>
+            )}
             <span className="sun__total" aria-label={`Total ${r.total}`}>
               {r.total}
             </span>
@@ -143,19 +154,26 @@ export function TableStage({ cards, dc }: { cards: TableCard[]; dc: number | nul
           </div>
         ) : (
           <div className="sun__body sun__body--rest">
-            <label className="sun__portrait" aria-label={portrait ? 'Change the portrait' : 'Add a portrait'}>
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void setPortrait(file);
-                  e.target.value = '';
-                }}
-              />
-              {portrait ? <img src={portrait} alt={`Portrait of ${view.identity.name}`} /> : <span className="sun__mono">{view.identity.monogram}</span>}
-            </label>
+            {/* the disc is the stage of the outcome: in play a press on it opens nothing. The portrait
+                is changed while the name is being edited (its pencil, or F2), never by a stray press */}
+            {editingName ? (
+              <label className="sun__portrait sun__portrait--edit" aria-label={portrait ? 'Change the portrait' : 'Add a portrait'}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void setPortrait(file);
+                    e.target.value = '';
+                  }}
+                />
+                {portrait ? <img src={portrait} alt={`Portrait of ${view.identity.name}`} /> : <span className="sun__mono">{view.identity.monogram}</span>}
+                <small className="sun__portrait-cap">{portrait ? 'Change the portrait' : 'Add a portrait'}</small>
+              </label>
+            ) : (
+              <span className="sun__portrait">{portrait ? <img src={portrait} alt={`Portrait of ${view.identity.name}`} /> : <span className="sun__mono">{view.identity.monogram}</span>}</span>
+            )}
             <span className="sun__kind">{restWords}</span>
           </div>
         )}

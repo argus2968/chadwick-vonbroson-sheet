@@ -11,9 +11,10 @@
  * knows. Everything on the table is a thing he can press: a card plays; anything else opens its
  * slip (what it is doing, what he can do with it, what would change).
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { usePlay } from '../view/PlayContext';
 import { onPlayEvent } from '../view/feedback';
+import { useMoment } from '../play/combat/moment';
 import { plainLine } from '../play/combat/words';
 import { ConditionPicker } from '../play/combat/Conditions';
 import { DicePad } from '../play/combat/DicePad';
@@ -48,7 +49,7 @@ function HandEdits() {
 
 export function Table() {
   const c = usePlay();
-  const { view, live } = c;
+  const { view, live, act } = c;
   const incoming = useTable((s) => s.ask?.kind === 'incoming' || s.incoming.roll !== '');
   const cards = useMemo(() => buildHand(c, { incoming }), [c, incoming]);
   const dc = useRollDc();
@@ -58,14 +59,75 @@ export function Table() {
   useEffect(
     () =>
       onPlayEvent((e) => {
-        if (e.kind === 'undo') useTable.getState().tell('Undone', e.text ? plainLine(e.text) : 'The last step was taken back.');
-        else if (e.kind === 'redo') useTable.getState().tell('Redone', e.text ? plainLine(e.text) : 'The step is back.');
+        const table = useTable.getState();
+        if (e.kind === 'undo') {
+          // End turn taken back: what was typed for their attack goes with their turn
+          if (e.text === 'End turn') {
+            table.clearStage();
+            table.setIncoming({ roll: '', damage: '' });
+          }
+          table.tell('Undone', e.text ? plainLine(e.text) : 'The last step was taken back.');
+        } else if (e.kind === 'redo') table.tell('Redone', e.text ? plainLine(e.text) : 'The step is back.');
+        // what strikes the target is stamped on its plate
+        else if (e.kind === 'attack-miss') table.strike('miss', 'Miss');
+        else if (e.kind === 'damage-dealt' && e.sourceId) table.strike(e.tags.crit ? 'crit' : 'damage', `−${e.amount ?? ''}`);
       }),
     [],
   );
+  // a new scene starts with a clean stage: a combat roll is not the news of a conversation
+  const tab = live.tab;
+  const firstTab = useRef(tab);
+  useEffect(() => {
+    if (firstTab.current === tab) return;
+    firstTab.current = tab;
+    const table = useTable.getState();
+    table.clearStage();
+    table.setIncoming({ roll: '', damage: '' });
+    table.openSlip(null);
+    useMoment.getState().clear();
+    act.dismissRoll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+  // the turn changing hands crosses the table as a banner
+  const phase = live.turn.phase;
+  const firstPhase = useRef(phase);
+  useEffect(() => {
+    if (firstPhase.current === phase) return;
+    firstPhase.current = phase;
+    if (tab === 'combat') useTable.getState().showBanner(phase === 'mine' ? 'Your turn' : 'Their turn', phase);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+  // why the cloak's displacement is off, as the table saw it happen
+  const suppressedBy = c.cloakSuppressedBy;
+  const cloakByHand = useTable((s) => s.cloakByHand);
+  useEffect(() => {
+    const table = useTable.getState();
+    const was = table.cloakWhy;
+    if (live.cloakOn) return table.setCloakWhy(null);
+    if (suppressedBy) return table.setCloakWhy({ by: 'condition', name: suppressedBy, ended: false });
+    if (was?.by === 'condition') return table.setCloakWhy({ ...was, ended: true });
+    if (!was) table.setCloakWhy(cloakByHand ? { by: 'hand' } : { by: 'damage' });
+  }, [live.cloakOn, suppressedBy, cloakByHand]);
+  // a new target: what was answered about the old one is forgotten
+  const targetKey = `${live.target.ac}|${live.target.hitAt}|${live.target.missAt}|${live.targetStates.length}`;
+  useEffect(() => {
+    if (live.target.ac === null && live.target.hitAt === null && live.target.missAt === null && live.targetStates.length === 0) useTable.getState().forgetAnswers();
+  }, [targetKey, live.target, live.targetStates.length]);
+  // an unanswered "did hiding work?" goes when he is no longer hidden
+  const hiddenOn = view.states.self.some((d) => d.tag === 'unseen' && live.states.includes(d.id));
+  useEffect(() => {
+    if (!hiddenOn) useTable.getState().setHide(null);
+  }, [hiddenOn]);
+  const banner = useTable((s) => s.banner);
   return (
     <main className="table stage" aria-label="The table" data-scene={live.tab} data-phase={live.turn.phase} data-down={live.atZero || undefined} data-fate={live.fate?.kind}>
       <i className="stage__alarm" aria-hidden="true" />
+      {banner && (
+        <div key={banner.n} className="tbanner" data-phase={banner.phase} aria-hidden="true">
+          <i className="tbanner__plate" />
+          <b>{banner.text}</b>
+        </div>
+      )}
       <TableStage cards={cards} dc={dc} />
       <Rail />
       <Lanes cards={cards} />

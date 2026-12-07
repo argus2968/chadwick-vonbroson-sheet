@@ -13,27 +13,27 @@
  *
  * A card that cannot be played now sinks and goes grey, and carries the reason on a band.
  */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { Key } from '../primitives/kit';
 import { Mark, PoolMark } from '../seams/marks';
 import { Fn } from '../play/combat/parts';
 import type { DamageSpec } from '../view/types';
 import { signed } from '../view/format';
-import { Art } from './art';
-import { cardLabel, openSources, type CardSource, type TableCard } from './hand';
+import { Art, type ArtSpec } from './art';
+import { cardLabel, type CardSource, type TableCard } from './hand';
 import { useCardPlay } from './play';
 import { useTable } from './store';
 
 const LANE_NAME = { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction', free: 'No cost' } as const;
 export type CardSize = 'lg' | 'md' | 'sm';
-const MARK: Record<CardSize, number> = { lg: 92, md: 46, sm: 38 };
+const MARK: Record<CardSize, number> = { lg: 124, md: 70, sm: 58 };
 
 /** A source's uses as pips: gems for slots, discs for stored spells, tickets for scrolls. */
 function SourcePips({ s, tight }: { s: CardSource; tight: boolean }) {
   // more than fit as pips: one pip and the count
   const n = tight && s.left > 2 ? 1 : Math.min(s.left, 4);
   return (
-    <span className="tcard__src" data-kind={s.kind} data-blocked={!!s.blocked || undefined}>
+    <span className="tcard__src" data-kind={s.kind} data-blocked={!!s.blocked || undefined} title={`${s.label}: ${s.left} left${s.blocked ? ` (${s.blocked})` : ''}`}>
       {Array.from({ length: n }, (_, i) => (
         <i key={i} />
       ))}
@@ -89,14 +89,6 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
   /** Lifted by the pointer or the keyboard; quiet: pressed or dragged, so its plate stays away until the pointer returns. */
   const [lifted, setLifted] = useState(false);
   const [quiet, setQuiet] = useState(false);
-  // the choices come after a short dwell: a quick press on the card always plays the card itself
-  // (the stage then asks), never whatever choice happened to come up under the pointer
-  const [dwelt, setDwelt] = useState(false);
-  useEffect(() => {
-    if (!lifted || quiet) return setDwelt(false);
-    const id = window.setTimeout(() => setDwelt(true), 280);
-    return () => window.clearTimeout(id);
-  }, [lifted, quiet]);
 
   const lean = (e: RPointerEvent<HTMLLIElement>) => {
     const el = slot.current;
@@ -173,9 +165,13 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
 
   const o = card.roll?.outlook;
   const mode = o ? (o.flat10 ? 'flat' : o.canceled ? 'cancel' : o.mode) : 'none';
-  const sources = openSources(card);
-  // a choice the card needs is on its own plate: one press plays it with that choice
-  const tabs = !card.playable ? [] : card.options.length > 0 ? card.options.map((x) => ({ id: x.id, label: x.label, small: '', go: () => play(card, { option: x.id, el: btn.current }) })) : sources.length > 1 ? sources.map((s) => ({ id: s.id, label: s.label, small: `${s.left} left`, go: () => play(card, { sourceId: s.id, el: btn.current }) })) : [];
+  // a weapon attack that carries a spell (a blade cantrip) is known by what the spell adds: that
+  // damage type is its picture, bled off the card's edge, and the weapon's own goes to the corner.
+  // So three cards of one weapon are three different pictures.
+  const hero: ArtSpec = card.art.second ? { mark: { group: 'damage', id: card.art.second } } : card.art;
+  const corner = card.art.second ? (card.art.mark?.id ?? null) : null;
+  // a card with a choice (Dash, Disengage or Hide; a slot or the ring) asks on the stage: nothing
+  // ever slides under the pointer and takes the press meant for the card
   const showNote = lifted && !quiet;
   return (
     <li
@@ -206,6 +202,7 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
         data-card={card.id}
         data-size={size}
         data-territory={card.territory ?? undefined}
+        data-ability={card.group === 'check' ? card.art.text : undefined}
         data-lane={card.lane}
         data-group={card.group}
         data-playable={card.playable}
@@ -249,10 +246,10 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
           <span className="tcard__face">
             <span className="tcard__poster" aria-hidden="true">
               <i className="tcard__screen" />
-              <Art art={card.art} size={MARK[size]} tone="spot" className="tcard__mark" />
-              {card.art.second && (
+              <Art art={hero} size={MARK[size]} tone="spot" className="tcard__mark" />
+              {corner && (
                 <span className="tcard__second">
-                  <Mark group="damage" id={card.art.second} size={size === 'lg' ? 30 : 16} />
+                  <Mark group="damage" id={corner} size={size === 'lg' ? 26 : 16} />
                 </span>
               )}
               {card.level !== null && card.level > 0 && (
@@ -276,9 +273,16 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
             {card.hotkey && <Key>{card.hotkey}</Key>}
             <span className="tcard__body">
               {size === 'lg' && <span className="tcard__kicker">{card.kicker}</span>}
-              <b className="tcard__name" data-long={card.name.length > 15 || card.name.split(/[\s-]+/).some((w) => w.length > 10) || undefined}>
+              <b className="tcard__name" data-long={card.name.length > 15 || card.name.split(/[\s-]+/).some((w) => w.length > 10) || undefined} data-xlong={card.name.split(/[\s-]+/).some((w) => w.length > 12) || undefined}>
                 {card.name}
               </b>
+              {card.options.length > 0 && (
+                <span className="tcard__opts" aria-hidden="true">
+                  {card.options.map((x) => (
+                    <i key={x.id}>{x.label}</i>
+                  ))}
+                </span>
+              )}
               <span className="tcard__foot">
                 {card.stat && (
                   <span className="tcard__stat" data-wide={card.stat.value.length > 3 || undefined}>
@@ -297,7 +301,7 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
                       <SourcePips key={s.id} s={s} tight={card.sources.length > 1 || size === 'sm'} />
                     ))}
                     {card.uses && (
-                      <span className="tcard__src" data-kind="uses">
+                      <span className="tcard__src" data-kind="uses" title={`${card.uses.name}: ${card.uses.left} of ${card.uses.max} left`}>
                         {Array.from({ length: Math.min(card.uses.max, 5) }, (_, i) => (
                           <i key={i} data-spent={i >= card.uses!.left || undefined} />
                         ))}
@@ -323,27 +327,6 @@ export function Card({ card, index, count, size, tabbable, onArrow }: { card: Ta
         <span className="tcard__note-cost">{costWords(card)}</span>
         {!card.playable && <span className="tcard__note-why">{card.whyLong}</span>}
       </div>
-      {/* a choice the card needs lies on the lifted card itself: one press, no travel */}
-      {tabs.length > 0 && showNote && dwelt && (
-        <span className="tcard__tabs" role="group" aria-label={`${card.name}: choose`}>
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className="tcard__tab"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.stopPropagation();
-                setQuiet(true);
-                t.go();
-              }}
-            >
-              <b>{t.label}</b>
-              {t.small && <small>{t.small}</small>}
-            </button>
-          ))}
-        </span>
-      )}
     </li>
   );
 }

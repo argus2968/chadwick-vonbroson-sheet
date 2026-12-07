@@ -36,15 +36,25 @@ export interface Aftermath {
   stamp: string;
   text: string;
   tone: 'good' | 'bad' | 'plain';
+  /** What the DM rolled and dealt, kept printed on the stage under the stamp. */
+  roll?: number | null;
+  damage?: number | null;
 }
 
 /** A thing on the table whose slip is open: what it is doing, what he can do with it, what would change. */
 export interface SlipTarget {
-  kind: 'gear' | 'pool' | 'token' | 'state' | 'effect' | 'target' | 'concentration' | 'move' | 'hp' | 'ac';
+  /** 'slot': an empty hand (id: 'main-hand' or 'off-hand'): what can go in it. */
+  kind: 'gear' | 'slot' | 'pool' | 'token' | 'state' | 'effect' | 'target' | 'concentration' | 'move' | 'hp' | 'ac';
   id: string;
   /** Where the thing is on the page, so the slip stands beside it. */
   rect: { x: number; y: number; w: number; h: number };
 }
+
+/**
+ * Why the displacement is off: he switched it off; he took damage; a condition is holding it off;
+ * or a condition switched it off and has since ended (the engine keeps it off until his next turn).
+ */
+export type CloakWhy = { by: 'hand' } | { by: 'damage' } | { by: 'condition'; name: string; ended: boolean } | null;
 
 interface TableState {
   /** The card that was played last and is on the stage (its id, and the roll it made, if it made one). */
@@ -69,7 +79,23 @@ interface TableState {
   cloakByHand: boolean;
   /** The container whose contents are spread on the table (the bag pile was pressed). */
   bag: string | null;
+  /** Why the cloak's displacement is off, as far as the table saw it happen. */
+  cloakWhy: CloakWhy;
+  /** What only the fiction knows and he has answered for this target (the id of the fact): it is not asked again. */
+  answered: string[];
+  /** He rolled to hide and the DM has not said yet whether it worked: the Stealth total that is waiting. */
+  hide: { total: number } | null;
+  /** The banner that crosses the table when the turn changes hands. */
+  banner: { n: number; text: string; phase: 'mine' | 'theirs' } | null;
+  /** What just struck the target: stamped on its plate for a beat. */
+  struck: { n: number; kind: 'hit' | 'miss' | 'crit' | 'damage'; text: string } | null;
 
+  setCloakWhy(why: CloakWhy): void;
+  answer(id: string): void;
+  forgetAnswers(): void;
+  setHide(hide: TableState['hide']): void;
+  showBanner(text: string, phase: 'mine' | 'theirs'): void;
+  strike(kind: 'hit' | 'miss' | 'crit' | 'damage', text: string): void;
   setRolling(rolling: boolean): void;
   land(landed: Omit<Landed, 'n'>): void;
   end(aftermath: Omit<Aftermath, 'n'> | null): void;
@@ -89,7 +115,7 @@ interface TableState {
 }
 
 let n = 0;
-export const useTable = create<TableState>()((set) => ({
+export const useTable = create<TableState>()((set, get) => ({
   played: null,
   lifted: null,
   ask: null,
@@ -103,6 +129,24 @@ export const useTable = create<TableState>()((set) => ({
   aftermath: null,
   cloakByHand: false,
   bag: null,
+  cloakWhy: null,
+  answered: [],
+  hide: null,
+  banner: null,
+  struck: null,
+  setCloakWhy: (cloakWhy) => set((s) => (JSON.stringify(s.cloakWhy) === JSON.stringify(cloakWhy) ? s : { cloakWhy })),
+  answer: (id) => set((s) => (s.answered.includes(id) ? s : { answered: [...s.answered, id] })),
+  forgetAnswers: () => set({ answered: [], hide: null }),
+  setHide: (hide) => set({ hide }),
+  showBanner: (text, phase) => set({ banner: { n: ++n, text, phase } }),
+  strike: (kind, text) => {
+    const mine = ++n;
+    set({ struck: { n: mine, kind, text } });
+    // a beat, not a state: the plate that comes back later (a new turn) must not be stamped again
+    setTimeout(() => {
+      if (get().struck?.n === mine) set({ struck: null });
+    }, 4000);
+  },
   setRolling: (rolling) => set((s) => (s.rolling === rolling ? s : { rolling })),
   land: (landed) => set({ landed: { ...landed, n: ++n }, aftermath: null }),
   end: (aftermath) => set({ aftermath: aftermath ? { ...aftermath, n: ++n } : null }),

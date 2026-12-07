@@ -54,25 +54,44 @@ export function flyToStage(from: Element | null | undefined): void {
   const dx = b.left + b.width / 2 - (a.left + a.width / 2);
   const dy = b.top + b.height / 2 - (a.top + a.height / 2);
   const s = Math.min(b.width / a.width, b.height / a.height);
+  // the card itself leaves: its place in the hand is empty while it is in the air, and its place on
+  // the stage is an empty outline until it lands (the stage's event may be up before it arrives)
+  const home = from as HTMLElement;
+  home.dataset.flying = 'true';
+  const stage = document.querySelector<HTMLElement>('.ev');
+  if (stage) stage.dataset.flight = 'true';
+  // held poses: a dip and a lean back, the throw on an arc (larger at the top), then the landing
+  // in three steps at the size of the dock: over, under, true
   const run = ghost.animate(
     [
       { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
-      { transform: `translate(${dx * 0.12}px, ${dy * 0.12 - 26}px) scale(1.14) rotate(-7deg)`, offset: 0.22 },
-      { transform: `translate(${dx * 0.7}px, ${dy * 0.7 - 30}px) scale(${(1 + s) / 2}) rotate(5deg)`, offset: 0.7 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(0deg)` },
+      { transform: 'translate(0, 6px) scale(0.98) rotate(-4deg)', offset: 0.14 },
+      { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 44}px) scale(1.2) rotate(-7deg)`, offset: 0.36 },
+      { transform: `translate(${dx * 0.72}px, ${dy * 0.72 - 36}px) scale(${Math.max(s * 1.5, 0.9)}) rotate(5deg)`, offset: 0.62 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s * 1.14}) rotate(-3deg)`, offset: 0.8 },
+      { transform: `translate(${dx}px, ${dy + 2}px) scale(${s * 0.95}) rotate(-4deg)`, offset: 0.9 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(-4deg)` },
     ],
-    { duration: 230, easing: 'steps(7, end)', fill: 'forwards' },
+    { duration: FLIGHT_MS, easing: 'steps(10, end)', fill: 'forwards' },
   );
   const done = () => {
     ghost.remove();
-    punch(dock, 'slam');
+    delete home.dataset.flying;
+    if (stage) delete stage.dataset.flight;
+    punch(document.querySelector('[data-stage-dock]') ?? dock, 'slam');
+    // the stage takes the weight: its plate jolts and a puff of dots leaves the landing place
+    const ev = stage ?? dock.closest<HTMLElement>('.ev');
+    if (ev) {
+      ev.dataset.jolt = String(Date.now());
+      window.setTimeout(() => delete ev.dataset.jolt, 260);
+    }
   };
   run.onfinish = done;
   run.oncancel = done;
 }
 
 /** The flight's length: the stage starts its own beat when the card has landed. */
-export const FLIGHT_MS = 230;
+export const FLIGHT_MS = 300;
 
 const TOKEN_OF: Record<Lane, 'action' | 'bonus' | 'reaction' | null> = { action: 'action', bonus: 'bonus', reaction: 'reaction', free: null };
 
@@ -188,6 +207,9 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
         if (opts.option && /hide/i.test(opts.option)) {
           const stealth = view.skills.find((s) => /^stealth$/i.test(s.name));
           if (stealth) act.roll(stealth.roll);
+          // whether it worked is the DM's call: until he answers, Hidden is marked as not confirmed
+          const rolled = playAdapter().getController().live.lastRoll;
+          if (stealth && rolled?.kind === 'd20') table.setHide({ total: rolled.total });
         }
         land(
           'Used',

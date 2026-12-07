@@ -92,15 +92,16 @@ const cases = {
     await click(page, '.go--take', 900);
     const s = await stage(page);
     say(s.beat === 'down', `the stage is the death save and nothing else: ${s.beat}, "${s.title}"`);
-    console.log('   concentration:', await txt(page, '.ev__straps--ask'));
+    // round 2 of the table: what his table rules differently is one sentence (.ev__ruling) with one press
+    console.log('   concentration:', await txt(page, '.ev__ruling'));
     say(!(await page.locator('[data-concentration-roll]').count()), 'no concentration save is asked of a downed character');
     say((await page.locator('.ttoken[data-locked]').count()) >= 3, 'the three tokens are locked');
     console.log('   cloak row:', await txt(page, '.ac__cloak'));
     say(/suppressed/i.test(await txt(page, '.ac__cloak')), 'the cloak reads suppressed');
     console.log('   disc:', await txt(page, '.sun__body'));
     await whole(page, 'down-1.png');
-    await click(page, page.locator('.ev__straps--ask .ev__inline').first());
-    say(!(await page.locator('.ev__straps--ask').count()), 'one press ends the spell; nothing more is asked');
+    await click(page, page.locator('.ev__ruling .ev__inline').first());
+    say(!(await page.locator('.ev__ruling').count()), 'one press ends the spell; nothing more is asked');
     await click(page, '.endturn');
     console.log('   after Start your turn:', (await stage(page)).beat, '| cloak:', await txt(page, '.ac__cloak-l2'), '| tokens locked:', await page.locator('.ttoken[data-locked]').count());
     await page.context().close();

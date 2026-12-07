@@ -82,7 +82,8 @@ function PipRow({ kind, count, onSet }: { kind: Kind; count: number; onSet(next:
   );
 }
 
-export function DeathSaves() {
+/** `onStage`: the table's stage rolls and answers the save; this widget is then the marks only. */
+export function DeathSaves({ onStage = false }: { onStage?: boolean } = {}) {
   const { view, live, act, outlook } = usePlay();
   const character = useSheet((s) => s.character);
   const roll = useRoll();
@@ -161,7 +162,11 @@ export function DeathSaves() {
         <PipRow kind="fail" count={failures} onSet={(n) => set(successes, n)} />
       </div>
 
-      {state === 'dying' ? (
+      {/* on the table the save itself is rolled and answered on the stage (the one place for it): the
+          mast keeps the marks, and the marks for damage taken at 0 */}
+      {onStage ? (
+        <p className="ds__final ds__final--stage">{state === 'dying' ? 'Rolled on the stage.' : state === 'stable' ? 'Three passes: stable.' : 'Three failures.'}</p>
+      ) : state === 'dying' ? (
         <button
           type="button"
           className="ds__roll"
@@ -185,6 +190,7 @@ export function DeathSaves() {
         <p className="ds__final">{state === 'stable' ? 'Three passes. You are unconscious and stable: no more rolls.' : 'Three failures.'}</p>
       )}
 
+      {!onStage && (
       <p className="ds__last" aria-live="polite">
         {last && verdict ? (
           <>
@@ -199,13 +205,14 @@ export function DeathSaves() {
           <span>{state === 'dying' ? 'Any healing brings you back.' : state === 'stable' ? 'Healing wakes you.' : 'Take the marks off if the table rules otherwise.'}</span>
         )}
       </p>
+      )}
 
-      {leftOver && (
+      {!onStage && leftOver && (
         <p className="ds__note">
           These marks are from an earlier fall: healing keeps them by a ruling on the Campaign panel (<Key>J</Key>). Clear them to start over.
         </p>
       )}
-      {marksKept && (
+      {!onStage && marksKept && (
         <p className="ds__note">
           The marks still show the first roll (the old sheet's ruling, Rulings no. 12 on the Campaign panel, <Key>J</Key>).
           {canCount && (
@@ -216,7 +223,7 @@ export function DeathSaves() {
         </p>
       )}
 
-      {boosts.length > 0 && (
+      {!onStage && boosts.length > 0 && (
         <div className="ds__boosts">
           {boosts.map((b) => (
             <button key={b.id} type="button" className="ds__boost" onClick={() => act.boostRoll(b.id)} aria-label={`${b.name}: ${b.effect} ${live.pools[b.poolId] ?? 0} left`} {...tip(view.pools.find((p) => p.id === b.poolId)?.term)}>

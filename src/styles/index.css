@@ -17,5 +17,8 @@
 /* the table after the first review round: its own layer, after `components`, so it restates the
    first pass (table.css) without weighing rules against each other */
 @import "./table-r1.css" layer(table2);
+/* the table after the second review round (one stage height, the laid-out rest state, the rack,
+   fans that fit, the slip beside the thing): after round one, so it restates it the same way */
+@import "./table-r2.css" layer(table3);
 /* the Grimoire theme on the surfaces whose stylesheets are unlayered (panels, widgets, slips) */
 @import "./theme-grimoire-panels.css";

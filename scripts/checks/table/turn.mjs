@@ -92,7 +92,8 @@ await part('the turn by pointer, 1280 x 1300, Paper', async () => {
   await page.locator('[data-incoming-damage]').fill('18');
   await page.waitForTimeout(350);
   const answers = (await page.locator('.answer').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
-  say(answers.some((a) => /Shield.*it misses/i.test(a)), `an attack on him: the reactions say what they would change (${answers.join(' / ').slice(0, 120)})`);
+  // round 2 of the table prints the outcome on each plate as "AC 26 · misses"
+  say(answers.some((a) => /Shield.*AC \d+.*misses/i.test(a)), `an attack on him: the reactions say what they would change (${answers.join(' / ').slice(0, 120)})`);
   await snap(page, '09-incoming-shield.png');
   await page.locator('.answer', { hasText: 'Shield' }).locator('.answer__go').first().click();
   await page.waitForTimeout(700);

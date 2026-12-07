@@ -166,6 +166,8 @@ export interface LiveState {
   copiedSeq: number | null;
   /** How many changes Undo can take back. */
   undoDepth: number;
+  /** The next Undo takes End turn back. */
+  undoEndsTurn: boolean;
 
   // ---- added with the adapter (docs/ADAPTER.md) ----
   /** How many undone changes Redo can bring back. */
@@ -211,7 +213,7 @@ export interface LiveState {
    */
   fate: { kind: 'dead'; by: 'saves' | 'massive'; left?: number; max?: number } | { kind: 'stable' } | null;
   /** The table rulings (docs/RULES-REVIEW.md) the stage has to be honest about while they are not signed off. */
-  rules: { luckyLeavesDeathMarks: boolean; sneakEveryAttack: boolean; zeroHpKeepsConcentration: boolean };
+  rules: { luckyLeavesDeathMarks: boolean; sneakEveryAttack: boolean; zeroHpKeepsConcentration: boolean; luckyForgetsAdvantage: boolean; inspirationAuto: boolean; healingKeepsDeathMarks: boolean; moveDiceOnOpportunity: boolean };
 }
 
 /** One group of dice a damage roll will throw. */
@@ -235,9 +237,18 @@ export interface StagePlan {
   terms: PlanTerm[];
   flat: number;
   /** Sneak Attack for this roll (its dice are in `terms` when it applies). Null: the attack has none. */
-  sneak: { applies: boolean; reason: string; dice: number; usedThisTurn: boolean } | null;
+  sneak: {
+    applies: boolean;
+    reason: string;
+    dice: number;
+    usedThisTurn: boolean;
+    /** Under the table's ruling, Lucky or Favored on this roll 'would' cost its Sneak Attack, or 'did'. */
+    boostCost: 'would' | 'did' | null;
+  } | null;
   /** Facts of the fiction that would add Sneak Attack to this roll without changing its dice (an ally beside the target). */
   asks: FactView[];
+  /** Leading facts of the fiction that would take Sneak Attack off this roll (another creature within 5 ft of him). */
+  denies: FactView[];
 }
 
 /** Whose turn it is on the table: his, or the other side's (after End turn, until his next turn starts). */

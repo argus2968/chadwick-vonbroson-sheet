@@ -14,11 +14,10 @@
  *
  * The hand is one stop for the Tab key; the arrow keys walk the cards by position.
  */
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useSheet } from '../../store/store';
 import { usePlay } from '../view/PlayContext';
 import { Mark } from '../seams/marks';
-import { ExploreNotes, SocialNotes } from '../play/combat/Scenes';
 import { Art } from './art';
 import { Card, type CardSize } from './Card';
 import type { TableCard } from './hand';
@@ -86,6 +85,9 @@ function Hands({ cards }: { cards: TableCard[] }) {
   const openId = useTable((s) => (s.slip?.kind === 'gear' ? s.slip.id : null));
   const lift = useTable((s) => s.lift);
   const liftedItem = cards.find((k) => k.id === lifted)?.itemId ?? null;
+  const openSlot = useTable((s) => (s.slip?.kind === 'slot' ? s.slip.id : null));
+  // a weapon or a shield he carries but does not hold stays beside his hands: nothing leaves the table when it leaves a hand
+  const carried = items.filter((i) => 'carried' in i.loc && (i.kind === 'weapon' || i.kind === 'shield')).slice(0, 3);
   return (
     <div className="hands" role="group" aria-label="In your hands">
       {(['main-hand', 'off-hand'] as const).map((slot) => {
@@ -93,10 +95,11 @@ function Hands({ cards }: { cards: TableCard[] }) {
         const it = model ? c.live.items.find((i) => i.id === model.id) : undefined;
         if (!model || !it) {
           return (
-            <span key={slot} className="hslot hslot--empty" aria-label={`${slot === 'main-hand' ? 'Main hand' : 'Off hand'}: empty`}>
+            <button key={slot} type="button" className="hslot hslot--empty" data-thing="slot" data-slot={slot} data-open={openSlot === slot || undefined} aria-expanded={openSlot === slot} aria-label={`${slot === 'main-hand' ? 'Main hand' : 'Off hand'}: empty. What can go in it`} onClick={(e) => pressThing('slot', slot, e.currentTarget)}>
               <small>{slot === 'main-hand' ? 'Main hand' : 'Off hand'}</small>
+              <i className="hslot__plus" aria-hidden="true" />
               <b>Empty</b>
-            </span>
+            </button>
           );
         }
         const status = gearStatus(c, it, model);
@@ -124,6 +127,12 @@ function Hands({ cards }: { cards: TableCard[] }) {
           </button>
         );
       })}
+      {carried.map((model) => (
+        <button key={model.id} type="button" className="hcarried" data-thing="gear" data-item={model.id} data-open={openId === model.id || undefined} aria-expanded={openId === model.id} aria-label={`${bare(model.name)}: carried, not in a hand. What you can do with it`} onClick={(e) => pressThing('gear', model.id, e.currentTarget)}>
+          <small>Carried</small>
+          <b>{bare(model.name)}</b>
+        </button>
+      ))}
     </div>
   );
 }
@@ -182,6 +191,7 @@ function Cards({ cards, size, label, active, setActive, onArrow, className }: { 
       className={`lane__cards ${className ?? ''}`}
       data-size={size}
       data-n={cards.length}
+      style={{ ['--fit' as string]: cards.length } as CSSProperties}
       aria-label={label}
       onFocus={(e) => {
         const id = (e.target as HTMLElement).dataset.card;
@@ -235,7 +245,6 @@ export function Lanes({ cards }: { cards: TableCard[] }) {
         <div className="lane" data-lane="free">
           <Cards cards={cards} size="lg" label="Checks" {...share} className="fan" />
         </div>
-        {live.tab === 'explore' ? <ExploreNotes /> : <SocialNotes />}
       </section>
     );
   }
@@ -266,7 +275,8 @@ export function Lanes({ cards }: { cards: TableCard[] }) {
           <ul
             className="lane__cards fan"
             data-size="lg"
-            data-n={attacks.length}
+            data-n={attacks.length + bags.length}
+            style={{ ['--fit' as string]: attacks.length + bags.length } as CSSProperties}
             aria-label="Action: attacks"
             onFocus={(e) => {
               const id = (e.target as HTMLElement).dataset.card;

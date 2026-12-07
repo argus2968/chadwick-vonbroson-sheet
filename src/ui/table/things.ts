@@ -21,7 +21,7 @@ import { plainLine } from '../play/combat/words';
 import { itemArt, type ArtSpec } from './art';
 import { changesBetween, type ChangeLine } from './changes';
 import { artOfEffects, type TableCard } from './hand';
-import type { SlipTarget } from './store';
+import type { CloakWhy, SlipTarget } from './store';
 
 export interface ThingLine {
   text: string;
@@ -86,12 +86,15 @@ export function fixFor(c: PlayController, character: Character, card: TableCard)
     if (needsBoth && off) moves.push({ id: off.id, to: { carried: true } });
     if (!inMain) moves.push({ id: model.id, to: { slot: 'main-hand' }, qty: 1 });
     if (!moves.length) return null;
-    const costs = bagCost || (needsBoth && off?.kind === 'shield');
+    const shieldOff = needsBoth && off?.kind === 'shield';
+    const costs = bagCost || shieldOff;
     const away = [!inMain && main ? `${bare(main.name)} away` : null, needsBoth && off ? `${bare(off.name)} off` : null].filter(Boolean).join(', ');
+    // taking it out of a bag and taking the shield off are an action each by the book; the table charges one for the whole switch and says so
+    const both = bagCost && shieldOff;
     return {
       id: 'switch',
       label: `Switch to the ${bare(model.name)}${away ? `: ${away}` : ''}`,
-      cost: costs ? (inTurn ? 'Your action this turn' : 'An action') : 'Free: one object a turn',
+      cost: costs ? (both ? 'One action for the whole switch' : inTurn ? 'Your action this turn' : 'An action') : 'Free: one object a turn',
       consider: { name: 'changeGear', args: { moves, ...(costs && inTurn ? { spend: 'action' } : {}) } },
       tone: 'go',
       ...(costs && inTurn && c.live.economy.action ? { blocked: 'Your action is used this turn: it has to wait for your next turn.' } : {}),
@@ -107,6 +110,29 @@ export function fixFor(c: PlayController, character: Character, card: TableCard)
     };
   }
   return null;
+}
+
+/**
+ * The same switch with a shield he carries taken up as well, when the weapon leaves the off hand
+ * free (the rapier after the longbow). Null: nothing to add.
+ */
+export function fixWithShield(c: PlayController, character: Character, card: TableCard): ThingAct | null {
+  const fix = fixFor(c, character, card);
+  const model = card.itemId ? character.items.find((i) => i.id === card.itemId) : undefined;
+  if (!fix || fix.id !== 'switch' || !model || twoHanded(model) || !fix.consider) return null;
+  if (character.items.some((i) => i.id !== model.id && 'slot' in i.loc && i.loc.slot === 'off-hand')) return null;
+  const shield = character.items.find((i) => i.kind === 'shield' && 'carried' in i.loc);
+  if (!shield) return null;
+  const inTurn = c.live.tab === 'combat' && c.live.turn.phase === 'mine';
+  const moves = [...(fix.consider.args as { moves: { id: string; to: ItemLoc; qty?: number }[] }).moves, { id: shield.id, to: { slot: 'off-hand' as const } }];
+  return {
+    id: 'switch-shield',
+    label: `…and the ${bare(shield.name)} back on your arm`,
+    cost: inTurn ? 'Your action this turn' : 'An action',
+    consider: { name: 'changeGear', args: { moves, ...(inTurn ? { spend: 'action' } : {}) } },
+    tone: 'go',
+    ...(inTurn && c.live.economy.action ? { blocked: 'Your action is used this turn: it has to wait for your next turn.' } : {}),
+  };
 }
 
 export interface Thing {
@@ -213,7 +239,7 @@ export function gearStatus(c: PlayController, it: ItemView, model: Item | undefi
   const slot = model ? inSlot(model.loc) : null;
   if (model?.attunement?.required && !model.attunement.attuned) return { text: 'Not attuned', state: 'off' };
   if (!slot) return { text: whereWords(c, model ?? ({ loc: { carried: true } } as Item)).replace(/^Carried.*/, 'Carried'), state: 'idle' };
-  if (sp.includes('cloak-of-displacement')) return live.atZero ? { text: 'Suppressed: down', state: 'off' } : live.cloakOn ? { text: 'Displacing', state: 'lit' } : { text: c.cloakSuppressedBy ? 'Suppressed' : 'Off until your turn', state: 'off' };
+  if (sp.includes('cloak-of-displacement')) return live.atZero ? { text: 'Suppressed: down', state: 'off' } : live.cloakOn ? { text: 'Displacing', state: 'lit' } : { text: c.cloakSuppressedBy ? 'Suppressed' : 'Off', state: 'off' };
   if (sp.includes('shadow-step-boots')) return live.moveMode === 'boots' ? { text: 'Flying', state: 'lit' } : { text: 'Walking', state: 'idle' };
   if (sp.includes('clockwork-amulet') && live.clockworkArmed) return { text: 'Armed', state: 'lit' };
   if (model?.storage) return { text: `${model.storage.stored.length} stored`, state: model.storage.stored.length ? 'lit' : 'idle' };
@@ -238,7 +264,7 @@ function asStanding(line: ChangeLine, without: string): ChangeLine {
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
 
-function gearThing(c: PlayController, character: Character, id: string, cards: TableCard[], byHand: boolean): Thing | null {
+function gearThing(c: PlayController, character: Character, id: string, cards: TableCard[], cloakWhy: CloakWhy): Thing | null {
   const it = c.live.items.find((i) => i.id === id);
   const model = character.items.find((i) => i.id === id);
   if (!it || !model) return null;
@@ -259,11 +285,14 @@ function gearThing(c: PlayController, character: Character, id: string, cards: T
     if (live.atZero) now.push({ text: 'Suppressed: you are down. It does nothing while you are unconscious.', tone: 'bad' });
     else if (live.cloakOn) now.push({ text: 'Displacing you: attack rolls against you have disadvantage until you take damage.', tone: 'good' });
     else if (c.cloakSuppressedBy) now.push({ text: `Suppressed while you are ${c.cloakSuppressedBy.toLowerCase()}.`, tone: 'bad' });
-    else if (byHand) now.push({ text: 'Off: you switched it off. Attackers roll against you as usual until your next turn starts.', tone: 'bad' });
+    else if (cloakWhy?.by === 'hand') now.push({ text: 'Off: you switched it off. Attackers roll against you as usual until your next turn starts.', tone: 'bad' });
+    // a condition switched it off and has ended: the old sheet keeps it off until his next turn (the book brings it back at once)
+    else if (cloakWhy?.by === 'condition') now.push({ text: `Off: it was switched off while you were ${cloakWhy.name.toLowerCase()}. That has ended; at your table it stays off until your next turn starts.`, tone: 'bad' });
     else now.push({ text: 'Off: you took damage. Attackers roll against you as usual. It comes back at the start of your next turn.', tone: 'bad' });
     // the engine keeps one switch for it: off by hand is the same "off" damage causes, and a new turn ends it
-    if (live.cloakOn) acts.push({ id: 'cloak', label: 'Switch the displacement off', consider: { name: 'setCloakOn', args: { on: false } }, tone: 'plain', mark: 'cloak-off', note: 'Until your next turn starts. To keep it off, take the cloak off.' });
-    else if (byHand && !c.cloakSuppressedBy) acts.push({ id: 'cloak', label: 'Switch the displacement back on', consider: { name: 'setCloakOn', args: { on: true } }, tone: 'go', mark: 'cloak-on' });
+    if (live.cloakOn) acts.push({ id: 'cloak', label: 'Switch the displacement off', consider: { name: 'setCloakOn', args: { on: false } }, tone: 'plain', mark: 'cloak-off', note: 'It stays on your shoulders and attuned. Back on when your next turn starts; to keep it off, take the cloak off.' });
+    else if (cloakWhy?.by === 'hand' && !c.cloakSuppressedBy) acts.push({ id: 'cloak', label: 'Switch the displacement back on', consider: { name: 'setCloakOn', args: { on: true } }, tone: 'go', mark: 'cloak-on' });
+    else if (cloakWhy?.by === 'condition' && cloakWhy.ended && !c.cloakSuppressedBy) acts.push({ id: 'cloak', label: 'Switch it back on now', consider: { name: 'setCloakOn', args: { on: true } }, tone: 'go', mark: 'cloak-on', note: 'By the book it works again the moment the condition ends (DMG p. 158).' });
     // off by the rules (damage, a condition): switching it on is the player overruling the table
     else acts.push({ id: 'cloak', label: 'The DM says it is back: switch it on', consider: { name: 'setCloakOn', args: { on: true } }, tone: 'quiet', override: true, mark: 'cloak-on' });
   }
@@ -292,8 +321,12 @@ function gearThing(c: PlayController, character: Character, id: string, cards: T
     if (it.container?.retrieve) now.push({ text: sentence(`Taking something out: ${it.container.retrieve}`) });
     // what is inside, each with taking it out as one press
     const costs = model.container.retrieveCost === 'action';
-    for (const inner of inside.slice(0, 7)) acts.push({ id: `out:${inner.id}`, label: `Take out: ${bare(inner.name)}${inner.qty > 1 ? ` (1 of ${inner.qty})` : ''}`, ...(costs ? { cost: 'Action' } : {}), ...gearMove(c, inner.id, { carried: true }, costs, 1), tone: 'plain' });
-    if (inside.length > 7) acts.push({ id: 'out-more', label: `and ${inside.length - 7} more in the inventory`, run: 'panel', panel: 'inventory', tone: 'quiet', closes: true });
+    // the three he is most likely to want now (what puts a card in his hand first), then the inventory for the rest
+    const makesCard = new Set(cards.map((k) => k.itemId));
+    const likely = [...inside].sort((a, b) => Number(makesCard.has(b.id)) - Number(makesCard.has(a.id))).slice(0, 3);
+    // ammunition and other stacks come out whole (a quiver, a bundle), not one piece at a time
+    for (const inner of likely) acts.push({ id: `out:${inner.id}`, label: `Take out the ${bare(inner.name)}${inner.qty > 1 ? ` (all ${inner.qty})` : ''}`, ...(costs ? { cost: 'Action' } : {}), ...gearMove(c, inner.id, { carried: true }, costs, makesCard.has(inner.id) ? 1 : undefined), tone: 'plain' });
+    if (inside.length > likely.length) acts.push({ id: 'out-more', label: `All ${inside.length} in the inventory`, run: 'panel', panel: 'inventory', tone: 'quiet', closes: true });
   }
   const held = poolOfItem(c, model);
   if (it.summary && now.length < 2) now.push({ text: sentence(plainLine(it.summary)) });
@@ -329,7 +362,7 @@ function gearThing(c: PlayController, character: Character, id: string, cards: T
   // ---- where it is
   const bags = character.items.filter((i) => i.container && i.id !== id && !('stash' in i.loc) && !('unplaced' in i.loc)).slice(0, 2);
   if (slot && slot !== 'skin') {
-    const off = model.kind === 'weapon' ? { label: 'Sheathe it', cost: 'Free, once a turn' } : model.kind === 'shield' ? { label: 'Take it off your arm: carried, on your back', cost: 'Action' } : model.kind === 'armor' ? { label: 'Take it off', cost: 'Takes minutes' } : { label: 'Take it off: carried, not worn' };
+    const off = model.kind === 'weapon' ? { label: 'Sheathe it', cost: 'Free, once a turn' } : model.kind === 'shield' ? { label: 'Take it off your arm', cost: 'Action' } : model.kind === 'armor' ? { label: 'Take it off', cost: 'Takes minutes' } : { label: 'Take it off', note: needs && attuned ? 'You carry it and stay attuned; it does nothing until it is back on.' : 'You carry it; it does nothing until it is back on.' };
     acts.push({ id: 'off', ...off, ...gearMove(c, id, { carried: true }, model.kind === 'shield') });
     for (const b of bags) acts.push({ id: `stow:${b.id}`, label: `Put it away in the ${bare(b.name)}`, consider: { name: 'moveItem', args: { id, to: { container: b.id } } }, tone: 'quiet' });
   } else if (!slot) {
@@ -470,15 +503,34 @@ function stateThing(c: PlayController, key: string): Thing | null {
 function effectThing(c: PlayController, id: string): Thing | null {
   const { view, live } = c;
   if (id === 'inspiration') {
+    const held = live.inspiration;
+    const auto = live.rules.inspirationAuto;
+    const armed = live.rollBar.value === 'inspiration';
+    const acts: ThingAct[] = [];
+    if (!held) acts.push({ id: 'toggle', label: 'The DM gave you Inspiration', consider: { name: 'setInspiration', args: {} }, tone: 'go' });
+    else {
+      // at his table it is spent by the next roll by itself (the old sheet); the book lets him choose
+      if (auto) acts.push({ id: 'choose', label: 'Let me choose which roll gets it', consider: { name: 'setRuling', args: { id: 'inspirationAppliesAutomatically', value: false } }, tone: 'go', note: 'By the book (PHB p. 125). This changes your table’s ruling; Rulings on the Campaign panel changes it back.' });
+      else acts.push({ id: 'arm', label: armed ? 'Not on the next roll after all' : 'Use it on the next roll', consider: { name: 'setRollBar', args: { option: armed ? 'normal' : 'inspiration' } }, tone: armed ? 'plain' : 'go', closes: true });
+      acts.push({ id: 'toggle', label: 'Give it up without rolling', consider: { name: 'setInspiration', args: {} }, tone: 'quiet' });
+    }
     return {
       kicker: 'Held in reserve',
       title: 'Inspiration',
       art: { mark: { group: 'situation', id: 'inspiration' } },
       territory: 'tempo',
       term: 'inspiration-rule',
-      now: [live.inspiration ? { text: 'You hold it. Spend it for advantage on one attack roll, saving throw or ability check.', tone: 'good' } : { text: 'You do not hold it. The DM gives it.' }],
+      now: [
+        !held
+          ? { text: 'You do not hold it. The DM gives it.' }
+          : auto
+            ? { text: 'You hold it. At your table your next attack roll, check or save takes it by itself: advantage, and it is spent.', tone: 'good' }
+            : armed
+              ? { text: 'Armed: your next attack roll, check or save is made with advantage and spends it.', tone: 'good' }
+              : { text: 'You hold it. Press it before a roll to make that roll with advantage.', tone: 'good' },
+      ],
       gives: null,
-      acts: [{ id: 'toggle', label: live.inspiration ? 'Give it up without rolling' : 'The DM gave you Inspiration', consider: { name: 'setInspiration', args: {} }, tone: live.inspiration ? 'quiet' : 'go' }],
+      acts,
     };
   }
   if (id === 'exhaustion') {
@@ -605,15 +657,58 @@ function acThing(c: PlayController): Thing {
   };
 }
 
+/** An empty hand: what can go in it, each as one press with what it costs and what would change. */
+function slotThing(c: PlayController, character: Character, id: string): Thing | null {
+  if (id !== 'main-hand' && id !== 'off-hand') return null;
+  const main = id === 'main-hand';
+  const other = character.items.find((i) => 'slot' in i.loc && i.loc.slot === (main ? 'off-hand' : 'main-hand'));
+  const now: ThingLine[] = [{ text: 'Empty.' }];
+  if (!main && twoHanded(other)) now.push({ text: `The ${bare(other!.name)} needs both hands: with something in this hand it cannot be used.`, tone: 'bad' });
+  const fits = (i: Item): boolean => !('slot' in i.loc) && !('stash' in i.loc) && !('unplaced' in i.loc) && (i.kind === 'weapon' || (!main && i.kind === 'shield'));
+  // what he carries first (a shield before a weapon in the off hand), then what is in a bag
+  const rank = (i: Item): number => ('carried' in i.loc ? 0 : 2) + (i.kind === 'shield' ? 0 : 1);
+  const acts: ThingAct[] = character.items
+    .filter(fits)
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 5)
+    .map((i, n) => {
+      const from = 'container' in i.loc ? character.items.find((b) => 'container' in i.loc && b.id === (i.loc as { container: string }).container) : undefined;
+      const costs = i.kind === 'shield' || from?.container?.retrieveCost === 'action';
+      return {
+        id: `take:${i.id}`,
+        label: `${i.kind === 'shield' ? 'Take up' : 'Draw'} the ${bare(i.name)}${from ? ` from the ${bare(from.name)}` : ''}`,
+        cost: costs ? 'Action' : 'Free, once a turn',
+        ...gearMove(c, i.id, { slot: main ? 'main-hand' : 'off-hand' }, costs, 1),
+        tone: n === 0 ? ('go' as const) : ('plain' as const),
+        closes: true,
+      };
+    });
+  if (!acts.length) now.push({ text: 'Nothing you carry goes in a hand.' });
+  acts.push({ id: 'inventory', label: 'Everything you carry', run: 'panel', panel: 'inventory', tone: 'quiet', closes: true });
+  return {
+    kicker: 'Empty hand',
+    title: main ? 'Main hand' : 'Off hand',
+    art: { glyph: 'empty' },
+    territory: null,
+    term: null,
+    now,
+    gives: null,
+    acts,
+    stamp: { text: 'Empty', state: 'idle' },
+  };
+}
+
 /** The thing a slip is about, with what it is doing and what he can do with it. Null: it is gone. */
-export function thingOf(c: PlayController, character: Character, target: Pick<SlipTarget, 'kind' | 'id'>, cards: TableCard[], cloakByHand = false): Thing | null {
+export function thingOf(c: PlayController, character: Character, target: Pick<SlipTarget, 'kind' | 'id'>, cards: TableCard[], cloakWhy: CloakWhy = null): Thing | null {
   switch (target.kind) {
     case 'hp':
       return hpThing(c);
     case 'ac':
       return acThing(c);
+    case 'slot':
+      return slotThing(c, character, target.id);
     case 'gear':
-      return gearThing(c, character, target.id, cards, cloakByHand);
+      return gearThing(c, character, target.id, cards, cloakWhy);
     case 'pool':
       return poolThing(c, target.id, cards);
     case 'token':

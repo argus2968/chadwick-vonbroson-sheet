@@ -11,7 +11,7 @@
  * End turn writes the turn's one line for the DM and copies it; then the table is on the other
  * side's turn (reactions stay live, an incoming attack is typed on the stage) until his turn starts.
  */
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { playAdapter } from '../view/adapter';
 import { usePlay } from '../view/PlayContext';
 import type { Pool } from '../view/types';
@@ -45,8 +45,24 @@ export function Boons({ cards, dc }: { cards: TableCard[]; dc: number | null }) 
   // nothing lights before the total has landed
   const lit = r?.kind === 'd20' && !rolling ? boostsFor(c, r, passed(c, r, dc) === false) : [];
   const insp = live.rollBar.options.find((o) => o.id === 'inspiration');
+  const inspArmed = live.inspiration && (live.rules.inspirationAuto || live.rollBar.value === 'inspiration');
+  /** A pool as chips in a rack: one chip a use, an empty socket where one was spent; the front chip carries its mark. */
+  const chips = (max: number, left: number, art: ArtSpec) => {
+    const shown = Math.min(max, 5);
+    const have = Math.min(left, shown);
+    return (
+      <span className="boon__stack" data-n={shown} aria-hidden="true">
+        {Array.from({ length: shown }, (_, i) => (
+          <i key={i} className="chip" data-spent={i >= have || undefined}>
+            {i === have - 1 && <Art art={art} size={15} tone="key" />}
+          </i>
+        ))}
+        {max > 5 && <em>{left}</em>}
+      </span>
+    );
+  };
   return (
-    <div className="boons" role="group" aria-label="What you hold in reserve">
+    <div className="boons" role="group" aria-label="What you hold in reserve" style={{ ['--n' as string]: boons.length + (insp && !insp.absent ? 1 : 0) } as CSSProperties}>
       {boons.map((p) => {
         const boost = lit.find((b) => b.poolId === p.id);
         const left = live.pools[p.id] ?? 0;
@@ -74,18 +90,8 @@ export function Boons({ cards, dc }: { cards: TableCard[]; dc: number | null }) 
               } else pressThing('pool', p.id, e.currentTarget);
             }}
           >
-            <span className="boon__coin" aria-hidden="true">
-              <Art art={poolArt(p)} size={17} tone="key" />
-            </span>
-            <span className="boon__words">
-              <b>{p.name.replace(/\s*\((\d\w\w)\)$/, ' $1').replace(/^Sorcerer |^Spell /, '')}</b>
-              <span className="boon__pips" data-kind={p.kind === 'slots' ? 'gem' : 'disc'} aria-hidden="true">
-                {Array.from({ length: Math.min(p.max, 8) }, (_, i) => (
-                  <i key={i} data-spent={i >= left || undefined} />
-                ))}
-                {p.max > 8 && <em>{left}</em>}
-              </span>
-            </span>
+            {chips(p.max, left, poolArt(p))}
+            <b className="boon__name">{p.name.replace(/\s*\((\d\w\w)\)$/, ' $1').replace(/^Sorcerer |^Spell /, '')}</b>
             {boost?.hotkey && <Key>{boost.hotkey}</Key>}
           </button>
         );
@@ -98,21 +104,35 @@ export function Boons({ cards, dc }: { cards: TableCard[]; dc: number | null }) 
           data-thing="effect"
           data-pool="inspiration"
           data-spent={!live.inspiration || undefined}
-          data-armed={(live.inspiration && live.rollBar.value === 'inspiration') || undefined}
+          data-armed={inspArmed || undefined}
           data-open={(slip?.kind === 'effect' && slip.id === 'inspiration') || undefined}
           aria-expanded={slip?.kind === 'effect' && slip.id === 'inspiration'}
-          aria-label={`Inspiration: ${live.inspiration ? 'held' : 'none'}. What it is and what you can do with it`}
-          onClick={(e) => pressThing('effect', 'inspiration', e.currentTarget)}
+          aria-pressed={live.inspiration && !live.rules.inspirationAuto ? live.rollBar.value === 'inspiration' : undefined}
+          aria-label={
+            !live.inspiration
+              ? 'Inspiration: none. What it is and what you can do with it'
+              : live.rules.inspirationAuto
+                ? 'Inspiration: held; your next roll takes it. What it is and what you can do with it'
+                : live.rollBar.value === 'inspiration'
+                  ? 'Inspiration: on your next roll. Press to take it off'
+                  : 'Inspiration: held. Press to use it on your next roll'
+          }
+          onClick={(e) => {
+            // he chooses the roll: one press arms it for the next roll, a second takes it off again
+            if (live.inspiration && !live.rules.inspirationAuto) {
+              punch(e.currentTarget, 'press');
+              openSlip(null);
+              act.setRollBar(live.rollBar.value === 'inspiration' ? 'normal' : 'inspiration');
+            } else pressThing('effect', 'inspiration', e.currentTarget);
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            pressThing('effect', 'inspiration', e.currentTarget);
+          }}
         >
-          <span className="boon__coin" aria-hidden="true">
-            <Art art={{ mark: { group: 'situation', id: 'inspiration' } }} size={17} tone="key" />
-          </span>
-          <span className="boon__words">
-            <b>Inspiration</b>
-            <span className="boon__pips" aria-hidden="true">
-              <i data-spent={!live.inspiration || undefined} />
-            </span>
-          </span>
+          {chips(1, live.inspiration ? 1 : 0, { mark: { group: 'situation', id: 'inspiration' } })}
+          <b className="boon__name">Inspiration</b>
+          {inspArmed && <small className="boon__note">next roll</small>}
         </button>
       )}
     </div>

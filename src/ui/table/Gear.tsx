@@ -16,7 +16,7 @@ import { itemTags, territoryOf } from '../theme/territory';
 import type { ItemView } from '../view/types';
 import { Art } from './art';
 import { pressThing, useTable } from './store';
-import { gearArt, gearStatus } from './things';
+import { gearArt, gearStatus, homeSlot } from './things';
 
 const ORDER: SlotId[] = ['main-hand', 'off-hand', 'armor', 'cloak', 'neck', 'finger', 'feet', 'pocket', 'worn', 'belt', 'skin'];
 const HANDS: SlotId[] = ['main-hand', 'off-hand'];
@@ -26,7 +26,11 @@ interface PieceData {
   it: ItemView;
   model: Item;
   slot: SlotId | null;
+  /** Where it is, or where it goes when it is put back on: its fixed place among the pieces. */
+  home: SlotId | null;
 }
+/** The kinds of thing that are worn or held, and so keep a place on him while only carried. */
+const CARRIED_KINDS: Item['kind'][] = ['weapon', 'shield', 'armor', 'wondrous', 'ring'];
 
 /** A piece's name: the item's own; among several of one name (four tattoos), what tells them apart (the words in brackets). */
 function pieceName(p: PieceData, all: PieceData[]): string {
@@ -57,6 +61,7 @@ function Piece({ p, name, big }: { p: PieceData; name: string; big?: boolean }) 
         data-thing="gear"
         data-size={big ? 'big' : undefined}
         data-state={status.state}
+        data-carried={!p.slot && !p.model.container ? 'true' : undefined}
         data-open={open || undefined}
         data-territory={territoryOf(itemTags(p.it)) ?? undefined}
         aria-expanded={open}
@@ -79,27 +84,47 @@ export function Gear() {
   const c = usePlay();
   const items = useSheet((s) => s.character.items);
   const { live, view } = c;
+  const openSlot = useTable((s) => (s.slip?.kind === 'slot' ? s.slip.id : null));
   const pieces: PieceData[] = [];
   for (const model of items) {
     const it = live.items.find((i) => i.id === model.id);
     if (!it) continue;
     const slot = 'slot' in model.loc ? model.loc.slot : null;
-    if (slot) pieces.push({ it, model, slot });
-    else if ('carried' in model.loc && model.container) pieces.push({ it, model, slot: null });
+    if (slot) pieces.push({ it, model, slot, home: slot });
+    else if ('carried' in model.loc) {
+      if (model.container) pieces.push({ it, model, slot: null, home: null });
+      // a thing he took off or put away on his person keeps its place, dim: nothing leaves the table when it leaves a slot
+      else if (CARRIED_KINDS.includes(model.kind) && homeSlot(model)) pieces.push({ it, model, slot: null, home: homeSlot(model) });
+    }
   }
-  pieces.sort((a, b) => (a.slot ? ORDER.indexOf(a.slot) : 99) - (b.slot ? ORDER.indexOf(b.slot) : 99));
-  const held = pieces.filter((p) => p.slot && HANDS.includes(p.slot));
-  const worn = pieces.filter((p) => !p.slot || !HANDS.includes(p.slot));
+  pieces.sort((a, b) => (a.home ? ORDER.indexOf(a.home) : 99) - (b.home ? ORDER.indexOf(b.home) : 99));
+  const inHand = (p: PieceData) => !!p.home && HANDS.includes(p.home);
+  const carriedHand = pieces.filter((p) => !p.slot && inHand(p));
+  const worn = pieces.filter((p) => !inHand(p));
   if (pieces.length === 0) return null;
   return (
     <section className="gear" aria-label={view.inventory.wornLabel || 'On you'}>
       <div className="gear__row gear__row--hands">
         <span className="cap gear__cap">In hand</span>
         <ul className="gear__list">
-          {held.map((p) => (
-            <Piece key={p.it.id} p={p} name={pieceName(p, pieces)} big />
-          ))}
-          {held.length === 0 && <li className="gear__none">Empty hands</li>}
+          {/* the two hands are always there, and only they: an empty one is a place to put something, and
+              says what he carries for it (the pieces themselves stand beside the hand of cards) */}
+          {HANDS.map((slot) => {
+            const p = pieces.find((x) => x.slot === slot);
+            if (p) return <Piece key={p.it.id} p={p} name={pieceName(p, pieces)} big />;
+            const forIt = carriedHand.filter((x) => slot === 'off-hand' || x.model.kind === 'weapon');
+            return (
+              <li key={slot} className="gear__slot">
+                <button type="button" className="piece piece--empty" data-thing="slot" data-size="big" data-open={openSlot === slot || undefined} aria-expanded={openSlot === slot} aria-label={`${slot === 'main-hand' ? 'Main hand' : 'Off hand'}: empty. What can go in it`} onClick={(e) => pressThing('slot', slot, e.currentTarget)}>
+                  <span className="piece__art" aria-hidden="true" />
+                  <span className="piece__text">
+                    <span className="piece__name">{slot === 'main-hand' ? 'Main hand' : 'Off hand'}: empty</span>
+                    <span className="piece__status">{forIt.length ? `Carried: ${forIt.map((x) => bare(x.it.name)).join(', ')}` : 'Nothing carried for it'}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </div>
       {worn.length > 0 && (

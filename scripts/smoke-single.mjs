@@ -67,7 +67,8 @@ await blur();
 await page.locator('.tcard', { has: page.locator('.tcard__name', { hasText: /^\+1 Rapier$/i }) }).first().click();
 await page.waitForTimeout(1400);
 check('table.diceOnStage', (await page.locator('.ev__dice .sdie').count()) >= 1);
-await page.locator('.go[data-judge="hit"], .go[data-territory="offence"]').first().click();
+// a natural 1 misses whatever the total (2014): the stage then offers "Roll damage anyway" instead of Hit
+await page.locator('.go[data-judge="hit"], .go[data-territory="offence"], .ev__next button:has-text("Roll damage anyway")').first().click();
 await page.waitForTimeout(1500);
 const attackLine = (await tape()).match(/\+1 rapier[^|]*/i)?.[0] ?? null;
 check('attack.dmLine', !!attackLine && /to hit/i.test(attackLine) && /dmg/i.test(attackLine), attackLine);

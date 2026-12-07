@@ -51,13 +51,15 @@ export function boostsFor(c: PlayController, r: D20Result, failed: boolean): Rol
   // a natural 20 on an attack already hits and crits: nothing to buy. A natural 1 misses whatever
   // the total, so dice added to the total buy nothing either (a reroll still can).
   if (attack && r.nat20) return [];
-  // while the death save marks do not follow a changed total (ruling 12, not signed off), a boost
-  // on a death save would change a number and nothing else: it is not offered
-  if (isDeathSave(c, r) && live.rules.luckyLeavesDeathMarks) return [];
+  // a death save takes them like any save. At his table the mark of the first roll stays when the
+  // total changes (the old sheet): the stage then asks which mark is to stand, in one press
+  const death = isDeathSave(c, r);
+  // a natural 20 on a death save is already the best there is; a save that passed needs nothing
+  if (death && (r.nat20 || !failed)) return [];
   return view.rollBoosts.filter(
     (b) =>
       !(attack && r.nat1 && b.kind === 'add-dice') &&
-      b.appliesTo.includes(r.spec.kind) &&
+      (b.appliesTo.includes(r.spec.kind) || (death && b.appliesTo.includes('save'))) &&
       (live.pools[b.poolId] ?? 0) > 0 &&
       !r.boosts?.some((x) => x.name === b.name) &&
       (!b.onFailOnly || failed) &&
@@ -83,7 +85,8 @@ export function cardOf(c: PlayController, cards: readonly TableCard[], r: RollRe
     if (played && (played.attack?.id === attack.id || played.modes.some((m) => m.id === attack.id))) return played;
     return cards.find((k) => k.attack?.id === attack.id || k.modes.some((m) => m.id === attack.id));
   }
-  if (r.kind === 'd20') return cards.find((k) => k.roll?.spec.id === r.spec.id && k.group === 'check');
+  // a check card's own roll; else the card that was just played and made this roll (Cunning Action: Hide rolls Stealth)
+  if (r.kind === 'd20') return cards.find((k) => k.roll?.spec.id === r.spec.id && k.group === 'check') ?? (played && r.seq - (r.boosts?.length ?? 0) === played.seq + 1 ? cards.find((k) => k.id === played.cardId && k.group !== 'attack' && k.group !== 'check') : undefined);
   const title = r.title.toLowerCase();
   const named = cards.find((k) => title.startsWith(k.name.toLowerCase()) || (k.itemId && c.live.items.find((i) => i.id === k.itemId)?.name.toLowerCase() === title));
   return named ?? (playedId ? cards.find((k) => k.id === playedId && k.group !== 'attack') : undefined);

@@ -33,7 +33,7 @@ await part('a worn item is a thing: what it does, what he can do, what would cha
   const after = (await sheet(page))?.combat?.cloakOn;
   say(after === false, `one press switches it off (store: cloakOn ${after})`);
   say(/Off until your turn/i.test(await piece(page, 'Cloak of Displacement').innerText()), 'the piece on the table says so: off until his turn');
-  await act(page, 'Switch the displacement on').locator('.sact__go').click();
+  await act(page, 'Switch the displacement back on').locator('.sact__go').click();
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');
   say((await page.locator('.slip').count()) === 0, 'Esc closes the slip');
@@ -43,43 +43,57 @@ await part('a worn item is a thing: what it does, what he can do, what would cha
   await piece(page, 'Sentinel Shield').click();
   await page.waitForTimeout(400);
   const off = ((await act(page, 'Take it off your arm').locator('.sact__then').innerText()) ?? '').replace(/\s+/g, ' ');
-  say(new RegExp(`Armor class ${ac0} → ${ac0 - 2}`).test(off), `taking the shield off: "${off.slice(0, 80)}"`);
+  say(new RegExp(`Armor class ${ac0} → ${ac0 - 2}`, 'i').test(off), `taking the shield off: "${off.slice(0, 80)}"`);
   await act(page, 'Take it off your arm').locator('.sact__go').click();
   await page.waitForTimeout(500);
   const ac1 = Number((await page.locator('.ac__num').first().innerText()).trim());
   say(ac1 === ac0 - 2, `armor class ${ac0} to ${ac1}`);
   t = await slipText(page);
   say(/Take it up/i.test(t), 'the same slip now offers to take it up again');
-  await act(page, 'Take it up').locator('.sact__go').click();
+  // taking it off spent the action (round 1: donning or doffing a shield is an action), so the
+  // shield goes back up on the next turn
+  await page.keyboard.press('Escape');
+  await page.locator('.endturn').click();
+  await page.waitForTimeout(300);
+  await page.locator('.endturn').click();
   await page.waitForTimeout(400);
+  const there = (await page.locator('.piece', { hasText: 'Sentinel Shield' }).count()) > 0;
+  say(there, 'next turn, the shield taken off is still on the table to press (Gear.tsx shows loose carried items only when they are containers)');
+  if (there) {
+    await piece(page, 'Sentinel Shield').click();
+    await page.waitForTimeout(400);
+    await act(page, 'Take it up').locator('.sact__go').click();
+    await page.waitForTimeout(500);
+    const ac2 = Number((await page.locator('.ac__num').first().innerText()).trim());
+    say(ac2 === ac0, `next turn, taken up again: armor class ${ac2}`);
+  }
   errs(page);
   await page.context().close();
 });
 
 await part('equipment decides the hand: a weapon that is not in hand', async () => {
+  // round 1: a weapon in the bag lives in the pile beside the hand; its blocked card answers on the
+  // stage with one press that does the whole switch (draw it, shield off) and spends the action
   const { page } = await open(browser, {});
+  await page.locator('.pile').first().click();
+  await page.waitForTimeout(350);
   const bow = card(page, 'Longbow');
-  say((await bow.getAttribute('data-playable')) === 'false', 'the Longbow card is in the hand, dim: it is in the bag');
+  say((await bow.getAttribute('data-playable')) === 'false', 'the bag opens: the Longbow card is there, dim: it is in the bag');
   await bow.click();
   await page.waitForTimeout(500);
-  const t = await slipText(page);
-  say(/Draw it from the/i.test(t), 'pressing it opens the bow itself, with drawing it as one press');
-  const then = ((await act(page, 'Draw it from the').first().locator('.sact__then').innerText()) ?? '').replace(/\s+/g, ' ');
-  say(/Longbow, still not: Two-handed/i.test(then) && /Cannot be played \(carried\): \+1 Rapier/i.test(then), `the consequence for the hand is shown first: "${then.slice(0, 200)}"`);
+  say((await stage(page)).beat === 'blocked', 'pressing it answers on the stage: blocked, and why');
+  const fix = ((await page.locator('.go--fix').first().innerText()) ?? '').replace(/\s+/g, ' ');
+  say(/switch to the longbow/i.test(fix) && /shield off/i.test(fix), `one press offered: "${fix.slice(0, 120)}"`);
   await snap(page, '20-slip-longbow.png', false);
-  await act(page, 'Draw it from the').first().locator('.sact__go').click();
+  await page.locator('.go--fix').first().click();
   await page.waitForTimeout(600);
-  say((await card(page, '+1 Rapier').getAttribute('data-playable')) === 'false', 'drawn: the rapier, pushed out of the hand, cannot be played');
-  say(/Two-handed/i.test(await card(page, 'Longbow').innerText()), 'the Longbow card now says what is still in the way: two-handed');
-  await page.keyboard.press('Escape');
-  // the shield is the next thing in the way; its slip says taking it off frees the bow
-  await piece(page, 'Sentinel Shield').click();
+  say((await stage(page)).tokens.action === 'used', 'the switch spent the action');
+  await page.locator('.endturn').click();
+  await page.waitForTimeout(300);
+  await page.locator('.endturn').click();
   await page.waitForTimeout(400);
-  const off = ((await act(page, 'Take it off your arm').locator('.sact__then').innerText()) ?? '').replace(/\s+/g, ' ');
-  say(/You can play: Longbow/i.test(off), `the shield's slip: "${off.slice(0, 120)}"`);
-  await act(page, 'Take it off your arm').locator('.sact__go').click();
-  await page.waitForTimeout(600);
-  say((await card(page, 'Longbow').getAttribute('data-playable')) === 'true', 'shield off: the Longbow card can be played');
+  say((await card(page, 'Longbow').getAttribute('data-playable')) === 'true', 'next turn: the Longbow card can be played');
+  say((await card(page, '+1 Rapier').getAttribute('data-playable')) === 'false', 'and the rapier, put away, cannot');
   errs(page);
   await page.context().close();
 });
@@ -102,7 +116,7 @@ await part('pools, tokens and the target are things too', async () => {
   await page.keyboard.press('Escape');
 
   // the armor class the DM gave: the table says hit or miss by itself from then on
-  await page.locator('.sit__lab--target').click();
+  await page.locator('.tgt__head').click();
   await page.waitForTimeout(300);
   await page.locator('.slip__ac input').fill('15');
   await page.keyboard.press('Enter');
@@ -154,7 +168,7 @@ await part('an attack that misses; 0 hit points', async () => {
   await page.waitForTimeout(400);
   await page.locator('[data-hotkey="d"]').fill('12');
   await page.waitForTimeout(300);
-  say(/misses AC/i.test(await page.locator('.ev__vs').innerText()), 'an attack roll of 12 misses: the stage says so and asks for nothing');
+  say(/misses\s*AC/i.test(await page.locator('.ev__vs').innerText()), 'an attack roll of 12 misses: the stage says so and asks for nothing');
   await page.keyboard.press('Escape');
   await page.locator('[data-hotkey="d"]').fill('24');
   await page.locator('[data-incoming-damage]').fill('70');
@@ -162,13 +176,13 @@ await part('an attack that misses; 0 hit points', async () => {
   await page.locator('.go--take').click();
   await page.waitForTimeout(900);
   let s = await stage(page);
-  say(s.beat === 'prompt' && /down/i.test(s.title), `70 damage: "${s.title}", the death save is the one press (${s.next.join(', ')})`);
+  say(s.beat === 'down' && /down/i.test(s.title), `70 damage: "${s.title}", the death save is the one press (${s.next.join(', ')})`);
   await snap(page, '18-zero-hp.png');
   await faces(page, [[15, 20]]);
   await page.keyboard.press('0');
   await page.waitForTimeout(1200);
   s = await stage(page);
-  say(/a success/i.test(s.say), `the death save: "${s.say.slice(0, 70)}"`);
+  say(/against 10: passed/i.test(s.say), `the death save: "${s.say.slice(0, 70)}"`);
   errs(page);
   await page.context().close();
 });

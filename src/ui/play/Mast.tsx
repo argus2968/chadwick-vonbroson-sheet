@@ -43,7 +43,9 @@ function Tools() {
   const sound = usePrefs((s) => s.sound);
   const toggleSound = usePrefs((s) => s.toggleSound);
   // what the next Undo and Redo would take back and bring back, in the words of the log
-  const undoText = useSheet((s) => s.past.at(-1)?.text ?? null);
+  const lastText = useSheet((s) => s.past.at(-1)?.text ?? null);
+  // End turn is a step too: the first Undo after it gives the turn back
+  const undoText = live.undoEndsTurn ? 'End turn' : lastText;
   const redoText = useSheet((s) => s.future.at(-1)?.text ?? null);
   const restOpen = useRestSheet((s) => s.open);
   const rest = (kind: RestKind) => {
@@ -411,7 +413,7 @@ function HitPoints() {
         {/* at 0 hit points the death saves are laid over the numeral, which keeps its room */}
         {down && (
           <div className="hp__ds" style={{ ['--ds-over' as string]: `${over}px` }} data-wide={over > 0}>
-            <DeathSaves />
+            <DeathSaves onStage />
           </div>
         )}
         <div className="hp__rest" aria-hidden={down || undefined}>
@@ -790,7 +792,10 @@ function Bed() {
       ),
     });
   for (const a of live.active) {
-    if (a.group === 'effect') all.push({ key: `e:${a.id}`, kind: 'effect', id: a.id, tone: 'defence', node: a.id === 'shield-spell' ? `Shield +${view.vitals.shieldSpellBonus}` : a.name });
+    // the Shield spell is one stamp, whatever the engine calls its effect
+    const shield = a.group === 'effect' && (a.id === 'shield-spell' || (live.shieldUp && /^shield\b/i.test(a.name)));
+    if (shield && all.some((s) => s.id === 'shield-spell')) continue;
+    if (a.group === 'effect') all.push({ key: `e:${a.id}`, kind: 'effect', id: shield ? 'shield-spell' : a.id, tone: 'defence', node: shield ? `Shield +${view.vitals.shieldSpellBonus} AC` : a.name });
     else if (a.group === 'concentration') all.push({ key: `k:${a.id}`, kind: 'concentration', id: a.id, tone: 'arcane', node: `Concentrating: ${a.name}` });
   }
   if (live.shieldUp && !all.some((s) => s.id === 'shield-spell')) all.push({ key: 'shield', kind: 'effect', id: 'shield-spell', tone: 'defence', node: `Shield +${view.vitals.shieldSpellBonus}` });

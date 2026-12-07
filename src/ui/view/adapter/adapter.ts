@@ -106,6 +106,9 @@ const DM_COMMANDS = new Set([
   'dropConcentration',
   'setDeathSaves',
   'setMountHp',
+  // a change of what he holds or wears is part of the turn's line (a weapon switch costs the action)
+  'changeGear',
+  'setCloakOn',
 ]);
 
 /** Game events that are not part of a turn: they write their own line and stay out of the turn's one line. */
@@ -350,7 +353,8 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     rollDamage: (attackId) => {
       const s = ui.getState();
       try {
-        const planned = planDamage(character(), attackId, s.engineRoll ? { afterRoll: s.engineRoll } : {}, R());
+        const from = rollForDamage(s, R());
+        const planned = planDamage(character(), attackId, from ? { afterRoll: from } : {}, R());
         // nothing blocks (Charlie, 2026-12-06): a verbal save cantrip inside Silence rolls and warns
         // (the old sheet refused; tests/oracle/README.md, explained differences)
         const silenced = planned.blockedBy;
@@ -943,7 +947,8 @@ function buildController(
     dmLines: shown.lines(u.dmLines),
     autoCopy: u.autoCopy,
     copiedSeq: u.copiedSeq,
-    undoDepth: st.past.length,
+    undoDepth: st.past.length + (endTurnIsNext(u, st) ? 1 : 0),
+    undoEndsTurn: endTurnIsNext(u, st),
     redoDepth: st.future.length,
     rollBar: rollBarOf(c, d, rulings),
     sneakMode: !c.combat.sneakAttackOn ? 'hold' : c.combat.sneakAttackForce ? 'apply' : 'auto',
@@ -974,7 +979,15 @@ function buildController(
           : c.vitals.deathSaves.successes >= 3
             ? { kind: 'stable' }
             : null,
-    rules: { luckyLeavesDeathMarks: rulings.luckyFavoredLeaveDeathSavePips, sneakEveryAttack: rulings.sneakAttackNotLimitedPerTurn, zeroHpKeepsConcentration: rulings.zeroHpKeepsConcentration },
+    rules: {
+      luckyLeavesDeathMarks: rulings.luckyFavoredLeaveDeathSavePips,
+      sneakEveryAttack: rulings.sneakAttackNotLimitedPerTurn,
+      zeroHpKeepsConcentration: rulings.zeroHpKeepsConcentration,
+      luckyForgetsAdvantage: rulings.luckyFavoredForgetAdvantage,
+      inspirationAuto: rulings.inspirationAppliesAutomatically,
+      healingKeepsDeathMarks: rulings.healingKeepsDeathSavePips,
+      moveDiceOnOpportunity: rulings.opportunityAttackAlwaysAddsMoveDice,
+    },
   };
 
   const ac = d.ac.total.total;
@@ -1075,7 +1088,8 @@ function stagePlanOf(c: Character, u: UiState, view: PlayView, rulings: Rulings)
   const attack = view.attacks.find((a) => a.id === attackId);
   if (!attack) return null;
   try {
-    const after = { afterRoll: u.engineRoll };
+    const base = rollForDamage(u, rulings) ?? u.engineRoll;
+    const after = { afterRoll: base };
     const p = planDamage(c, attackId, after, rulings);
     const terms = p.terms
       .filter((t) => t.dice.count > 0)
@@ -1085,6 +1099,7 @@ function stagePlanOf(c: Character, u: UiState, view: PlayView, rulings: Rulings)
       });
     let sneak: StagePlan['sneak'] = null;
     const asks: FactView[] = [];
+    const denies: FactView[] = [];
     if (attack.sneak) {
       const held = !c.combat.sneakAttackOn;
       const applies = p.sneakAttack.eligible;
@@ -1093,7 +1108,15 @@ function stagePlanOf(c: Character, u: UiState, view: PlayView, rulings: Rulings)
         dice: p.sneakAttack.dice || attack.sneak.dice,
         usedThisTurn: c.combat.economy.sneakAttack,
         reason: held ? 'Sneak Attack held back by you' : applies ? `Sneak Attack applies: ${lower(p.sneakAttack.reason)}` : `No Sneak Attack: ${lower(p.sneakAttack.reason)}`,
+        boostCost: null,
       };
+      // the table's ruling drops a roll's advantage for Sneak Attack once Lucky or Favored is spent on
+      // it: said before the press (it would cost the dice) and after it (it did), never silently
+      if (!held && rulings.luckyFavoredForgetAdvantage) {
+        const boosted = (r.boosts?.length ?? 0) > 0;
+        if (applies && base.pairedMode === 'advantage' && !planDamage(c, attackId, { afterRoll: { ...base, pairedMode: 'normal' } }, rulings).sneakAttack.eligible) sneak.boostCost = 'would';
+        else if (!applies && boosted && r.outlook.mode === 'adv' && !r.outlook.canceled && planDamage(c, attackId, { afterRoll: { ...base, pairedMode: 'advantage' } }, rulings).sneakAttack.eligible) sneak.boostCost = 'did';
+      }
       if (!applies && !held) {
         const tryFact = (group: 'states' | 'targetStates', def: StateDef, command: string) => {
           const res = runOn(c, command, { id: def.id }, SCRATCH);
@@ -1102,11 +1125,38 @@ function stagePlanOf(c: Character, u: UiState, view: PlayView, rulings: Rulings)
         };
         for (const def of view.states.target) if (!c.combat.targetStates.includes(def.id as never)) tryFact('targetStates', def, 'toggleTargetState');
       }
+      // the other way round: a leading fact of the fiction that would take Sneak Attack off this roll
+      // (another creature within 5 ft of him ends Rakish Audacity) is asked too, never assumed
+      if (applies && !held) {
+        for (const def of view.states.target) {
+          if (!def.lead || c.combat.targetStates.includes(def.id as never)) continue;
+          const res = runOn(c, 'toggleTargetState', { id: def.id }, SCRATCH);
+          if (res.ok && !planDamage(res.character, attackId, after, rulings).sneakAttack.eligible) denies.push({ group: 'targetStates', id: def.id, name: def.name, short: def.short ?? def.name, tag: def.tag, on: false, lead: true, ...(def.valence ? { valence: def.valence } : {}), roll: null, sneak: { applies: false, reason: '' } });
+        }
+      }
     }
-    return { attackId, crit: p.crit, terms, flat: p.flat.total, sneak, asks };
+    return { attackId, crit: p.crit, terms, flat: p.flat.total, sneak, asks, denies };
   } catch {
     return null;
   }
+}
+
+/**
+ * The attack roll a damage roll is planned from. A roll made with advantage keeps that advantage
+ * for Sneak Attack when the table's ruling says so, also when the ruling was switched after Lucky
+ * or Favored was already spent on the roll (the engine dropped the flag at that moment).
+ */
+function rollForDamage(u: UiState, rulings: Rulings): EngineRoll | null {
+  const r = u.engineRoll;
+  const v = u.lastRoll;
+  if (!r) return null;
+  if (!rulings.luckyFavoredForgetAdvantage && r.pairedMode === 'normal' && v?.kind === 'd20' && (v.boosts?.length ?? 0) > 0 && v.outlook.mode === 'adv' && !v.outlook.canceled) return { ...r, pairedMode: 'advantage' };
+  return r;
+}
+
+/** The next Undo takes End turn back (a step of the table, not of the character). */
+function endTurnIsNext(u: UiState, st: SheetState): boolean {
+  return !!u.ended && u.phase === 'theirs' && st.past.length === u.ended.depth;
 }
 
 /** What `after` worked out for a character already (per command and arguments), so a card that asks on every render costs one run. */

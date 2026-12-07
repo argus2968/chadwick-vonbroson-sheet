@@ -5,11 +5,14 @@
  * target grants advantage, someone else stands within 5 ft) is a stamp on the plate it is true of:
  * one press throws it, and it stays for this target until "New target". Each stamp says what it
  * would change for the attack in question: the one on the stage, or the card under the pointer
- * while the pointer is on it (never a card it merely crossed). The stamps keep their places: the
- * facts of most fights are always there, and one that changes nothing for this attack is only quiet.
+ * while the pointer is on it (never a card it merely crossed).
  *
- * YOU also holds what he has in reserve (luck, slots, Inspiration: the response window lights them
- * beside the dice) and, behind one small switch, the overrides by hand.
+ * Every stamp keeps its place whatever is on or off: his own three in one row, the conditions on
+ * him in a row of their own under it, the target's three in a column. Nothing here moves another
+ * control when it is pressed.
+ *
+ * YOU also holds what he has in reserve as chips in a rack (luck, slots, Inspiration: the response
+ * window lights them beside the dice) and, behind one small switch, the overrides by hand.
  */
 import { useState } from 'react';
 import { usePlay } from '../view/PlayContext';
@@ -42,25 +45,23 @@ export function targetWords(t: { ac: number | null; hitAt: number | null; missAt
 }
 
 /** The attack the stamps speak about: the card under the pointer while it is there, else the one on the stage, else the first he can play. */
-function useFocus(cards: TableCard[]): TableCard | undefined {
+export function useFocus(cards: TableCard[]): TableCard | undefined {
   const c = usePlay();
   const lifted = useTable((s) => s.lifted);
   const onStage = attackOf(c, c.live.lastRoll);
   return cards.find((k) => k.id === lifted && k.attack) ?? cards.find((k) => k.attack && onStage && k.attack.id === onStage.id) ?? cards.find((k) => k.attack && k.playable) ?? cards.find((k) => k.attack);
 }
 
-/** The stamps of one plate: its lead facts in their own order, then whatever else is on. */
+/** The stamps of one plate: its lead facts in their own order (they keep their places), then whatever else is on. */
 function stampsOf(defs: readonly StateDef[], on: readonly string[], facts: FactView[], group: FactView['group']): FactView[] {
   const out: FactView[] = [];
-  for (const d of defs) {
-    const isOn = on.includes(d.id);
-    if (!d.lead && !isOn) continue;
-    out.push(facts.find((f) => f.group === group && f.id === d.id) ?? { group, id: d.id, name: d.name, short: d.short ?? d.name, tag: d.tag, on: isOn, lead: !!d.lead, ...(d.valence ? { valence: d.valence } : {}), roll: null, sneak: null });
-  }
+  const make = (d: StateDef): FactView => facts.find((f) => f.group === group && f.id === d.id) ?? { group, id: d.id, name: d.name, short: d.short ?? d.name, tag: d.tag, on: on.includes(d.id), lead: !!d.lead, ...(d.valence ? { valence: d.valence } : {}), roll: null, sneak: null };
+  for (const d of defs) if (d.lead) out.push(make(d));
+  for (const d of defs) if (!d.lead && on.includes(d.id)) out.push(make(d));
   return out;
 }
 
-function Stamp({ f, after }: { f: FactView; after: boolean }) {
+function Stamp({ f, after, note }: { f: FactView; after: boolean; note?: string | null }) {
   const { act } = usePlay();
   const tip = useTip();
   // once the dice are on the stage, a fact that would have changed them is no longer offered as a change
@@ -73,8 +74,9 @@ function Stamp({ f, after }: { f: FactView; after: boolean }) {
       data-valence={f.valence ?? 'none'}
       data-state-id={f.id}
       data-quiet={(!f.on && !then) || undefined}
+      data-pending={note ? 'true' : undefined}
       aria-pressed={f.on}
-      aria-label={`${f.name}: ${f.on ? 'yes' : 'no'}.${then ? ` If so: ${then}.` : ''}`}
+      aria-label={`${f.name}: ${f.on ? 'yes' : 'no'}.${note ? ` ${note}.` : ''}${then ? ` If so: ${then}.` : ''}`}
       onClick={(e) => {
         t?.onPointerLeave(e as never);
         fx.play(f.on ? 'disarm' : 'arm', { at: e.currentTarget, valence: f.valence === 'harm' ? 'harm' : 'favour' });
@@ -83,12 +85,11 @@ function Stamp({ f, after }: { f: FactView; after: boolean }) {
       {...(t ? { onPointerEnter: t.onPointerEnter, onPointerMove: t.onPointerMove, onPointerLeave: t.onPointerLeave } : {})}
     >
       <span className="fact__mark" aria-hidden="true">
-        <Mark group="situation" id={f.tag} size={18} />
+        <Mark group="situation" id={f.tag} size={20} />
       </span>
       <span className="fact__words">
         <b>{f.short}</b>
-        {then && <small>{then}</small>}
-        {f.on && <small>yes</small>}
+        <small>{note ?? (f.on ? 'yes' : (then ?? ' '))}</small>
       </span>
     </button>
   );
@@ -100,6 +101,7 @@ export function YouPlate({ cards, dc }: { cards: TableCard[]; dc: number | null 
   const pressBar = useRollBarPress();
   const cycleSneak = useSneakCycle();
   const focus = useFocus(cards);
+  const hide = useTable((s) => s.hide);
   const [hand, setHand] = useState(false);
   // the roll bar holds one setting: a press by hand takes an armed amulet's place, and the stage says so
   const press = (mode: 'adv' | 'dis') => {
@@ -116,54 +118,48 @@ export function YouPlate({ cards, dc }: { cards: TableCard[]; dc: number | null 
   const afterRoll = live.lastRoll?.kind === 'd20' && live.lastRoll.spec.kind === 'attack';
   return (
     <section className="you" aria-label="You: the situation and what you hold in reserve">
-      <div className="you__stamps">
+      <div className="you__stamps" data-n={stamps.length}>
         {stamps.map((f) => (
-          <Stamp key={f.id} f={f} after={afterRoll} />
+          <Stamp key={f.id} f={f} after={afterRoll} note={f.tag === 'unseen' && f.on && hide ? `Stealth ${hide.total}?` : null} />
         ))}
+      </div>
+      {/* the conditions on him have a row of their own: one going on or off moves nothing else */}
+      <div className="you__conds" data-empty={conditions.length === 0 || undefined}>
         {conditions.map((d) => (
-          <button key={d.id} type="button" className="fact fact--cond" data-thing="state" data-valence="harm" aria-pressed="true" onClick={(e) => pressThing('state', `conditions:${d.id}`, e.currentTarget)}>
-            <span className="fact__mark" aria-hidden="true">
-              <Mark group="condition" id={d.tag} size={18} />
-            </span>
-            <span className="fact__words">
-              <b>{d.name}</b>
-            </span>
+          <button key={d.id} type="button" className="cond" data-thing="state" data-valence="harm" aria-pressed="true" aria-label={`${d.name}: on you. What it does and how to end it`} onClick={(e) => pressThing('state', `conditions:${d.id}`, e.currentTarget)}>
+            <Mark group="condition" id={d.tag} size={15} />
+            <b>{d.name}</b>
           </button>
         ))}
-        <button type="button" className="fact fact--more" aria-keyshortcuts="K" aria-label="Every condition and state" onClick={() => act.setPickerOpen(true)}>
-          <b>More</b>
+        <button type="button" className="cond cond--more" aria-keyshortcuts="K" aria-label="Every condition and state" onClick={() => act.setPickerOpen(true)}>
+          <b>{conditions.length === 0 ? 'Conditions' : 'More'}</b>
           <Key>K</Key>
         </button>
-        <button type="button" className="fact fact--gear" data-on={byHand || undefined} aria-expanded={hand || byHand} aria-label="Overrule the table by hand: advantage, disadvantage, Sneak Attack" onClick={() => setHand((v) => !v)}>
-          <b>By hand</b>
-        </button>
       </div>
-      {(hand || byHand) && (
-        <div className="you__hand" role="group" aria-label="By hand">
-          <button type="button" className="fact fact--hand" aria-pressed={live.rollMode === 'adv'} aria-keyshortcuts="A" onClick={() => press('adv')}>
-            <b>Advantage</b>
-            <Key>A</Key>
-          </button>
-          <button type="button" className="fact fact--hand" data-valence="harm" aria-pressed={live.rollMode === 'dis'} aria-keyshortcuts="X" onClick={() => press('dis')}>
-            <b>Disadvantage</b>
-            <Key>X</Key>
-          </button>
-          {sa && (
-            <button type="button" className="fact fact--hand fact--sneak" data-applies={live.sneakMode === 'hold' ? false : live.sneakMode === 'apply' ? true : sa.applies} aria-pressed={live.sneakMode !== 'auto'} aria-keyshortcuts="B" aria-label={`Sneak Attack: ${live.sneakMode === 'hold' ? 'held back by hand' : live.sneakMode === 'apply' ? 'added by hand' : 'by the rules'}. Press to change`} onClick={cycleSneak}>
-              <b>Sneak Attack</b>
-              <small>{live.sneakMode === 'hold' ? 'held back' : live.sneakMode === 'apply' ? 'added by hand' : 'by the rules'}</small>
-              <Key>B</Key>
-            </button>
-          )}
-        </div>
-      )}
       <Boons cards={cards} dc={dc} />
-      {focus && !afterRoll && sa && (
-        <p className="you__sneak" data-applies={sa.applies}>
-          <b>Sneak Attack</b> {sa.applies ? (live.economy.sneak ? 'dealt this turn' : 'ready') : 'not now'}
-          <small>for {focus.name}</small>
-        </p>
-      )}
+      <div className="you__foot">
+        <button type="button" className="you__byhand" data-on={byHand || undefined} aria-expanded={hand || byHand} aria-label="Overrule the table by hand: advantage, disadvantage, Sneak Attack" onClick={() => setHand((v) => !v)}>
+          By hand
+        </button>
+        {(hand || byHand) && (
+          <div className="you__hand" role="group" aria-label="By hand">
+            <button type="button" className="fact fact--hand" aria-pressed={live.rollMode === 'adv'} aria-keyshortcuts="A" onClick={() => press('adv')}>
+              <b>Adv</b>
+              <Key>A</Key>
+            </button>
+            <button type="button" className="fact fact--hand" data-valence="harm" aria-pressed={live.rollMode === 'dis'} aria-keyshortcuts="X" onClick={() => press('dis')}>
+              <b>Dis</b>
+              <Key>X</Key>
+            </button>
+            {sa && (
+              <button type="button" className="fact fact--hand fact--sneak" data-applies={live.sneakMode === 'hold' ? false : live.sneakMode === 'apply' ? true : sa.applies} aria-pressed={live.sneakMode !== 'auto'} aria-keyshortcuts="B" aria-label={`Sneak Attack: ${live.sneakMode === 'hold' ? 'held back by hand' : live.sneakMode === 'apply' ? 'added by hand' : 'by the rules'}. Press to change`} onClick={cycleSneak}>
+                <b>Sneak {live.sneakMode === 'hold' ? 'held' : live.sneakMode === 'apply' ? 'added' : 'auto'}</b>
+                <Key>B</Key>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -191,23 +187,34 @@ export function TargetPlate({ cards }: { cards: TableCard[] }) {
   const slipOn = useTable((s) => s.slip?.kind === 'target');
   const rider = useTable((s) => s.rider);
   const setRider = useTable((s) => s.setRider);
+  const struck = useTable((s) => s.struck);
+  const rolling = useTable((s) => s.rolling);
   const focus = useFocus(cards);
   if (live.tab !== 'combat') return null;
   const facts = focus?.attack ? c.facts(focus.attack.id) : [];
   const stamps = stampsOf(view.states.target, live.targetStates, facts, 'targetStates');
   const afterRoll = live.lastRoll?.kind === 'd20' && live.lastRoll.spec.kind === 'attack' && !!focus?.attack && attackOf(c, live.lastRoll)?.id === focus.attack.id;
   const ac = targetWords(live.target);
+  // what struck it shows once the dice that say so have landed
+  const hit = struck && !rolling ? struck : null;
   return (
-    <aside className="tgt" aria-label="The target">
+    <aside className="tgt" aria-label="The target" data-struck={hit?.kind}>
       <button type="button" className="tgt__head" data-thing="target" data-known={live.target.ac !== null || undefined} data-open={slipOn || undefined} aria-expanded={slipOn} aria-label={`The target. Armor class ${ac}. What the table knows about it`} onClick={(e) => pressThing('target', 'target', e.currentTarget)}>
         <span className="tgt__cap">Target</span>
         <span className="tgt__fig" aria-hidden="true">
-          <Mark group="situation" id="target" size={34} tone="spot" />
+          <Mark group="situation" id="target" size={44} tone="spot" />
         </span>
         <span className="tgt__ac">
           <small>AC</small>
-          <b data-long={ac.length > 3 || undefined}>{ac}</b>
+          <b key={ac} data-long={ac.length > 3 || undefined}>
+            {ac}
+          </b>
         </span>
+        {hit && (
+          <em key={hit.n} className="tgt__struck" data-kind={hit.kind} aria-hidden="true">
+            {hit.text}
+          </em>
+        )}
       </button>
       <div className="tgt__stamps">
         {stamps.map((f) => (
@@ -225,7 +232,7 @@ export function TargetPlate({ cards }: { cards: TableCard[] }) {
             setRider(null);
           }}
         >
-          <small>{view.attacks.find((a) => a.id === rider.attackId)?.name ?? 'Follow-up'} is on it</small>
+          <small>{view.attacks.find((a) => a.id === rider.attackId)?.name ?? 'Follow-up'}</small>
           <b>
             {/move/i.test(rider.label) ? 'It moved' : rider.label}: {rider.dice}
           </b>

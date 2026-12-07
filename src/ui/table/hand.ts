@@ -193,6 +193,8 @@ const FULL = { short: 'At full hit points', long: 'You are at full hit points: i
 
 function attackArt(a: AttackView): CardArt {
   const types = [...new Set(a.damage.terms.map((t) => t.type).filter((t): t is DamageType => !!t))];
+  // a ranged weapon is known by its shape (a bow), not by the kind of wound it leaves
+  if (a.delivery === 'ranged' && types.length <= 1) return { mark: { group: 'delivery', id: 'ranged' } };
   return { mark: { group: 'damage', id: types[0] }, ...(types[1] ? { second: types[1] } : {}) };
 }
 
@@ -263,8 +265,11 @@ function sourcesOf(list: { id: string; kind: string; label: string; count: numbe
     ...(s.blockedBy ? { blocked: plainLine(s.blockedBy) } : s.caveat ? { blocked: bare(plainLine(s.caveat)) } : {}),
   }));
 }
-/** The sources a card can be paid from right now. */
-export const openSources = (card: Pick<TableCard, 'sources'>): CardSource[] => card.sources.filter((s) => s.left > 0 && !s.blocked);
+/** What costs him least comes first: a spell stored in an item or on a scroll before one of his own slots. */
+const SOURCE_RANK: Record<CardSource['kind'], number> = { 'at-will': 0, ring: 1, item: 1, scroll: 2, slot: 3 };
+export const bySourceCost = (sources: readonly CardSource[]): CardSource[] => [...sources].sort((a, b) => SOURCE_RANK[a.kind] - SOURCE_RANK[b.kind]);
+/** The sources a card can be paid from right now, the cheapest first. */
+export const openSources = (card: Pick<TableCard, 'sources'>): CardSource[] => bySourceCost(card.sources.filter((s) => s.left > 0 && !s.blocked));
 
 function noSource(sources: CardSource[]): { short: string; long: string } | null {
   if (sources.length === 0 || sources.some((s) => s.left > 0 && !s.blocked)) return null;
