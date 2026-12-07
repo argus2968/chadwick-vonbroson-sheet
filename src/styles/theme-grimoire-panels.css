@@ -31,7 +31,7 @@
     .rest__title h2,
     .mount__name,
     .mount__atk-name,
-    .slip__head h3,
+    .eslip__head h3,
     .spl-cast__what,
     .spl-head__concname
   ) {
@@ -71,7 +71,7 @@
   font-size: 38px;
   line-height: 1;
 }
-:root[data-theme='grimoire'] :is(.mount__name, .slip__head h3) {
+:root[data-theme='grimoire'] :is(.mount__name, .eslip__head h3) {
   font-size: 15px;
 }
 :root[data-theme='grimoire'] .fts__tab {
@@ -146,7 +146,7 @@
 }
 
 /* the sheets that come over the page: framed, a hard gilt edge, pinned to the cloth */
-:root[data-theme='grimoire'] :is(.warn, .slip) {
+:root[data-theme='grimoire'] :is(.warn, .eslip) {
   background: var(--g-corners), var(--g-stock), var(--paper);
   background-size: 11px 11px, 11px 11px, 11px 11px, 11px 11px, auto, 1024px 1024px;
   box-shadow: var(--g-card), 6px 6px 0 var(--gilt), 0 0 0 1.5px var(--ink);

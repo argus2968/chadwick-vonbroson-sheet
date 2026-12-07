@@ -106,14 +106,14 @@ export function Slip({ anchor, title, onClose, placement = 'bottom-start', width
   }, [anchor, onClose, refs]);
   return (
     <FloatingPortal>
-      <div ref={refs.setFloating} className="slip" role="group" aria-label={title} style={{ ...floatingStyles, width, visibility: isPositioned ? 'visible' : 'hidden' }}>
-        <header className="slip__head">
+      <div ref={refs.setFloating} className="eslip" role="group" aria-label={title} style={{ ...floatingStyles, width, visibility: isPositioned ? 'visible' : 'hidden' }}>
+        <header className="eslip__head">
           <h3>{title}</h3>
-          <button type="button" className="slip__close" onClick={onClose} aria-label={`Close: ${title}`}>
+          <button type="button" className="eslip__close" onClick={onClose} aria-label={`Close: ${title}`}>
             Done <Key>Esc</Key>
           </button>
         </header>
-        <div className="slip__body">{children}</div>
+        <div className="eslip__body">{children}</div>
       </div>
     </FloatingPortal>
   );

@@ -25,9 +25,9 @@ import { Fn } from '../play/combat/parts';
 import { Art, type ArtSpec } from '../table/art';
 import { useIncoming } from '../table/Event';
 import { cardLabel, openSources, type CardSource, type TableCard } from '../table/hand';
-import { TurnToken } from '../table/Lanes';
 import { useCardPlay } from '../table/play';
 import { useTable } from '../table/store';
+import { TurnToken } from './primitives';
 import { useCardDrag } from './TargetRibbon';
 
 export type DeckTab = 'ready' | 'action' | 'bonus' | 'reaction' | 'spell' | 'bag';
@@ -111,8 +111,12 @@ function ArenaCard({
   const slotRef = useRef<HTMLLIElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const dragRef = useRef<{ x: number; y: number; active: boolean; id: number; startX: number; startY: number } | null>(null);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
   const justDragged = useRef(false);
   const [hovered, setHovered] = useState(false);
+
+  // Guarantee window listeners & global drag datasets are always cleaned up if card unmounts mid-drag
+  useEffect(() => () => cleanupDragRef.current?.(), []);
 
   // Fan geometry: gentle curve across cards when 3+ cards are visible
   const mid = (count - 1) / 2;
@@ -148,6 +152,7 @@ function ArenaCard({
     if (e.button !== 0) return;
     const b = btnRef.current;
     if (!b) return;
+    cleanupDragRef.current?.();
     const r = b.getBoundingClientRect();
     const d = {
       x: e.clientX,
@@ -160,6 +165,24 @@ function ArenaCard({
     dragRef.current = d;
     justDragged.current = false;
 
+    let tgtRect: DOMRect | null = null;
+    let stgRect: DOMRect | null = null;
+
+    const detach = (abort: boolean) => {
+      window.removeEventListener('pointermove', onWinMove, true);
+      window.removeEventListener('pointerup', onWinUp, true);
+      window.removeEventListener('pointercancel', onWinUp, true);
+      cleanupDragRef.current = null;
+      dragRef.current = null;
+      if (abort && d.active) {
+        dragStore.getState().end();
+        delete document.body.dataset.cardDrag;
+        delete document.body.dataset.cardOver;
+        delete b.dataset.dragging;
+        resetTilt();
+      }
+    };
+
     const onWinMove = (ev: PointerEvent) => {
       if (ev.pointerId !== d.id) return;
       const dist = Math.hypot(ev.clientX - d.x, ev.clientY - d.y);
@@ -170,6 +193,9 @@ function ArenaCard({
         b.dataset.dragging = 'true';
         document.body.dataset.cardDrag = card.playable || !!surge ? 'true' : 'dim';
         sfx('card-lift', 0, 0.55);
+        // Cache drop rects once at drag activation (layout is 100dvh locked during drag)
+        tgtRect = document.querySelector<HTMLElement>('[data-target-drop]')?.getBoundingClientRect() ?? null;
+        stgRect = document.querySelector<HTMLElement>('[data-stage-drop]')?.getBoundingClientRect() ?? null;
         dragStore.getState().start({
           cardId: card.id,
           label: card.name,
@@ -181,23 +207,29 @@ function ArenaCard({
         });
       }
 
-      const tgtEl = document.querySelector<HTMLElement>('[data-target-drop]');
-      const stgEl = document.querySelector<HTMLElement>('[data-stage-drop]');
       let overZone: 'target' | 'stage' | null = null;
       let snapX: number | null = null;
       let snapY: number | null = null;
 
-      if (tgtEl) {
-        const tr = tgtEl.getBoundingClientRect();
-        if (ev.clientX >= tr.left - 18 && ev.clientX <= tr.right + 18 && ev.clientY >= tr.top - 18 && ev.clientY <= tr.bottom + 18) {
+      if (tgtRect) {
+        if (
+          ev.clientX >= tgtRect.left - 18 &&
+          ev.clientX <= tgtRect.right + 18 &&
+          ev.clientY >= tgtRect.top - 18 &&
+          ev.clientY <= tgtRect.bottom + 18
+        ) {
           overZone = 'target';
-          snapX = tr.left + tr.width / 2;
-          snapY = tr.top + Math.min(tr.height * 0.45, 110);
+          snapX = tgtRect.left + tgtRect.width / 2;
+          snapY = tgtRect.top + Math.min(tgtRect.height * 0.45, 110);
         }
       }
-      if (!overZone && stgEl) {
-        const sr = stgEl.getBoundingClientRect();
-        if (ev.clientX >= sr.left - 12 && ev.clientX <= sr.right + 12 && ev.clientY >= sr.top - 12 && ev.clientY <= sr.bottom + 18) {
+      if (!overZone && stgRect) {
+        if (
+          ev.clientX >= stgRect.left - 12 &&
+          ev.clientX <= stgRect.right + 12 &&
+          ev.clientY >= stgRect.top - 12 &&
+          ev.clientY <= stgRect.bottom + 18
+        ) {
           overZone = 'stage';
           snapX = null;
           snapY = null;
@@ -210,18 +242,10 @@ function ArenaCard({
 
     const onWinUp = (ev: PointerEvent) => {
       if (ev.pointerId !== d.id) return;
-      window.removeEventListener('pointermove', onWinMove, true);
-      window.removeEventListener('pointerup', onWinUp, true);
-      window.removeEventListener('pointercancel', onWinUp, true);
-      dragRef.current = null;
-      if (!d.active) return;
-
-      const overZone = dragStore.getState().overZone;
-      dragStore.getState().end();
-      delete document.body.dataset.cardDrag;
-      delete document.body.dataset.cardOver;
-      delete b.dataset.dragging;
-      resetTilt();
+      const wasActive = d.active;
+      const overZone = wasActive ? dragStore.getState().overZone : null;
+      detach(true);
+      if (!wasActive) return;
 
       if (overZone) {
         if (surge) {
@@ -233,6 +257,7 @@ function ArenaCard({
       }
     };
 
+    cleanupDragRef.current = () => detach(true);
     window.addEventListener('pointermove', onWinMove, true);
     window.addEventListener('pointerup', onWinUp, true);
     window.addEventListener('pointercancel', onWinUp, true);

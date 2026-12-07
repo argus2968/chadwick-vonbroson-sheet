@@ -1,9 +1,0 @@
-/* EXPERIMENT (injected, not source) */
-.atk[data-territory='offence'] .atk__tile { isolation: isolate; background: var(--ink); color: var(--offence); --mark-spot: var(--ink); }
-.atk[data-territory='offence'] .atk__tile::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--paper-2);
-  clip-path: polygon(13.5px 2.5px, calc(100% - 2.8px) 2.5px, calc(100% - 9.3px) calc(100% - 2.5px), 3px calc(100% - 2.5px)); }
-.atk[data-territory='offence']:is(:has(.atk__go:hover), :has(.atk__go:focus-visible), [data-on='true']) .atk__tile { background: var(--offence); color: var(--on-offence); --mark-spot: var(--slab); }
-.atk[data-territory='offence']:is(:has(.atk__go:hover), :has(.atk__go:focus-visible), [data-on='true']) .atk__tile::after { display: none; }
-
-.sheet__side > .bonus, .sheet__side > .pools { margin-left: 0; }
-.ref--foot { margin: 12px 0 0 16px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 22px; align-items: start; }

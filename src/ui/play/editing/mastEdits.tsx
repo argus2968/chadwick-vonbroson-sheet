@@ -109,11 +109,11 @@ export function IdentEdit() {
                 Class levels: {total}. Character level: {id.level}.
               </p>
             </div>
-            <p className="slip__note">
+            <p className="eslip__note">
               The character level follows the class levels. What a level brings (hit points, hit dice, features) is applied on the Levels panel.
               <button
                 type="button"
-                className="slip__link"
+                className="eslip__link"
                 onClick={() => {
                   setOpen(false);
                   act.openPanel('levels');
@@ -123,7 +123,7 @@ export function IdentEdit() {
               </button>
             </p>
           </div>
-          <div className="slip__grid">
+          <div className="eslip__grid">
             <TextField size="sm" label="Race" value={identity.race} onCommit={patch('race')} />
             <TextField size="sm" label="Alignment" value={identity.alignment} onCommit={patch('alignment')} />
             <TextField size="sm" label="Background" value={identity.background} onCommit={patch('background')} />
@@ -160,7 +160,7 @@ export function SpeedEdit() {
       </button>
       {open && (
         <Slip anchor={anchor} title="Speed" onClose={() => setOpen(false)} width={300}>
-          <div className="slip__grid slip__grid--1">
+          <div className="eslip__grid eslip__grid--1">
             <NumberField
               label="Base walking speed"
               value={manual.walkSpeed ?? null}

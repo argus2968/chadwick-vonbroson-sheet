@@ -82,7 +82,14 @@ let comboTimer: number | null = null;
 
 /** User-loaded custom samples (e.g. ElevenLabs MP3/WAV packs). */
 const customSamples = new Map<Cue, { name: string; buffer: AudioBuffer }>();
+let cachedSamples: Partial<Record<Cue, string>> = {};
 const subs = new Set<() => void>();
+
+function rebuildSampleSnapshot(): void {
+  const next: Partial<Record<Cue, string>> = {};
+  for (const [k, v] of customSamples) next[k] = v.name;
+  cachedSamples = next;
+}
 
 function notify(): void {
   subs.forEach((f) => f());
@@ -98,8 +105,7 @@ if (typeof window !== 'undefined') {
   }
 }
 
-function ensure(): AudioContext | null {
-  if (!gestured || !enabled) return null;
+function ensureContext(): AudioContext | null {
   if (!ctx) {
     try {
       ctx = new AudioContext();
@@ -131,8 +137,14 @@ function ensure(): AudioContext | null {
     }
   }
   if (ctx && ctx.state === 'suspended') void ctx.resume();
-  syncAmbient();
   return ctx;
+}
+
+function ensure(): AudioContext | null {
+  if (!gestured || !enabled) return null;
+  const c = ensureContext();
+  if (c) syncAmbient();
+  return c;
 }
 
 function syncAmbient(): void {
@@ -242,17 +254,13 @@ export function subscribeSound(f: () => void): () => void {
 /** Decode and register a user-uploaded ElevenLabs / WAV / MP3 sample for a cue slot. */
 export async function loadCustomSample(cue: Cue, file: File): Promise<boolean> {
   gestured = true;
-  const prevEnabled = enabled;
-  if (!ctx) {
-    enabled = true;
-    ensure();
-    if (!prevEnabled) enabled = false;
-  }
-  if (!ctx) return false;
+  const c = ensureContext();
+  if (!c) return false;
   try {
     const arr = await file.arrayBuffer();
-    const buf = await ctx.decodeAudioData(arr);
+    const buf = await c.decodeAudioData(arr);
     customSamples.set(cue, { name: file.name, buffer: buf });
+    rebuildSampleSnapshot();
     notify();
     return true;
   } catch {
@@ -262,13 +270,12 @@ export async function loadCustomSample(cue: Cue, file: File): Promise<boolean> {
 
 export function clearCustomSample(cue: Cue): void {
   customSamples.delete(cue);
+  rebuildSampleSnapshot();
   notify();
 }
 
 export function getLoadedSamples(): Partial<Record<Cue, string>> {
-  const out: Partial<Record<Cue, string>> = {};
-  for (const [k, v] of customSamples) out[k] = v.name;
-  return out;
+  return cachedSamples;
 }
 
 interface Burst {

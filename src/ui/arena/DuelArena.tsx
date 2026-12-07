@@ -15,14 +15,13 @@
  * - Bottom Dock: Full-size fanned CardHand.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSheet } from '../../store/store';
 import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { Mark } from '../seams/marks';
 import { fx } from '../seams/fx';
 import { sfx, resetCombo } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
-import type { FactView } from '../view/controller';
-import type { StateDef } from '../view/types';
 import { onPlayEvent } from '../view/feedback';
 import { ConditionPicker } from '../play/combat/Conditions';
 import { DicePad } from '../play/combat/DicePad';
@@ -32,24 +31,31 @@ import { Pools } from '../play/combat/Resources';
 import { plainLine } from '../play/combat/words';
 import { AttacksEdit } from '../play/editing/AttacksEdit';
 import { useEditing } from '../play/editing/editMode';
-import { KIND, useMoments } from '../play/Outcome';
-import { SceneTabs } from '../play/Stage';
 import { Event, settleOf } from '../table/Event';
 import { useStageFeedback } from '../table/feedback';
 import { buildHand, type TableCard } from '../table/hand';
 import { useTableKeys } from '../table/keys';
 import { FLIGHT_MS } from '../table/play';
 import { EndTurn } from '../table/Rail';
-import { targetWords, useFocus } from '../table/Situation';
 import { Slip } from '../table/Slip';
 import { pressThing, useTable } from '../table/store';
-import { useRollDc } from '../table/TableStage';
 import { TurnLine } from '../table/TurnLine';
 import { attackOf, boostsFor, isConcentrationSave, isDeathSave, passed, stampOf } from '../table/verdict';
 import { reducedMotion } from '../fx';
 import { territoryOfRoll } from '../theme/territory';
 import { CardHand } from './CardHand';
 import { HeroStandee } from './HeroStandee';
+import {
+  KIND,
+  SceneTabs,
+  consequence,
+  stampsOf,
+  targetWords,
+  useDismissable,
+  useFocus,
+  useMoments,
+  useRollDc,
+} from './primitives';
 import { TargetRibbon, useCardDrag } from './TargetRibbon';
 
 function HandEdits() {
@@ -62,33 +68,6 @@ function HandEdits() {
       {pools && <Pools />}
     </section>
   );
-}
-
-function consequence(f: FactView): string | null {
-  const parts: string[] = [];
-  if (f.roll) parts.push(f.roll.flat10 ? 'counts as 10' : f.roll.mode === 'adv' ? `${f.roll.pool}d20` : f.roll.mode === 'dis' ? 'disadvantage' : '1d20');
-  if (f.sneak) parts.push(f.sneak.applies ? 'Sneak' : 'no Sneak');
-  return parts.length ? parts.join(' · ') : null;
-}
-
-function targetStampsOf(defs: readonly StateDef[], on: readonly string[], facts: FactView[]): FactView[] {
-  const out: FactView[] = [];
-  const make = (d: StateDef): FactView =>
-    facts.find((f) => f.group === 'targetStates' && f.id === d.id) ?? {
-      group: 'targetStates',
-      id: d.id,
-      name: d.name,
-      short: d.short ?? d.name,
-      tag: d.tag,
-      on: on.includes(d.id),
-      lead: !!d.lead,
-      ...(d.valence ? { valence: d.valence } : {}),
-      roll: null,
-      sneak: null,
-    };
-  for (const d of defs) if (d.lead) out.push(make(d));
-  for (const d of defs) if (!d.lead && on.includes(d.id)) out.push(make(d));
-  return out;
 }
 
 /** Combat Right Flank: Encounter Target Standee + Fiction Toggles + Rider + Crimson "STRIKE ME [D]" */
@@ -106,7 +85,7 @@ function TargetStandee({ cards }: { cards: TableCard[] }) {
   const focus = useFocus(cards);
 
   const facts = focus?.attack ? c.facts(focus.attack.id) : [];
-  const stamps = targetStampsOf(view.states.target, live.targetStates, facts);
+  const stamps = stampsOf(view.states.target, live.targetStates, facts, 'targetStates');
   const afterRoll =
     live.lastRoll?.kind === 'd20' &&
     live.lastRoll.spec.kind === 'attack' &&
@@ -314,33 +293,47 @@ function ExploreFlank() {
   );
 }
 
-/** Social Right Flank: Persona, Shiftweave Outfits & Disguise Dossier */
+const DEFAULT_SHIFTWEAVE_OUTFITS = ['Outfit 1', 'Outfit 2', 'Outfit 3', 'Outfit 4', 'Outfit 5'] as const;
+
+/** Social Right Flank: Persona, Multi-Outfit Garment Switcher (ERLW Shiftweave) & Disguise Dossier */
 function SocialFlank() {
-  const { view, live, act } = usePlay();
-  const [outfitIdx, setOutfitIdx] = useState(0);
+  const { view, act } = usePlay();
+  const items = useSheet((s) => s.character.items);
+  const activeOutfits = useTable((s) => s.activeOutfits);
+  const setActiveOutfit = useTable((s) => s.setActiveOutfit);
   const so = view.social;
 
-  // Detect any Shiftweave / multi-outfit garment dynamically from inventory
-  const shiftweave = live.items.find((i) => /shiftweave/i.test(i.name));
+  // Detect any worn/carried Shiftweave garment by its structured 5e special key (zero character hardcoding)
+  const garment = useMemo(
+    () =>
+      items.find(
+        (i) => i.qty > 0 && i.effects.some((e) => e.type === 'special' && e.key === 'shiftweave'),
+      ) ?? null,
+    [items],
+  );
+
   const outfits = useMemo(() => {
-    if (!shiftweave?.summary) return ['Traveler', 'Noble', 'Guild Clerk', 'Dockhand', 'Evening'];
-    const m = shiftweave.summary.match(/:\s*([^.]+)/);
-    if (m && m[1]) {
+    if (!garment) return [];
+    const note = garment.note ?? '';
+    const m = note.match(/:\s*([^.]+)/);
+    if (m?.[1]) {
       const parts = m[1]
         .split(/,|;|\band\b/i)
         .map((s) => s.trim())
         .filter((s) => s.length > 2 && s.length < 28);
       if (parts.length >= 2) return parts.slice(0, 5);
     }
-    return ['Traveler', 'Noble', 'Guild Clerk', 'Dockhand', 'Evening'];
-  }, [shiftweave]);
+    return [...DEFAULT_SHIFTWEAVE_OUTFITS];
+  }, [garment]);
+
+  const outfitIdx = garment ? (activeOutfits[garment.id] ?? 0) : 0;
 
   return (
     <aside className="tflank tflank--scene" aria-label="Persona and disguise">
-      {shiftweave && (
+      {garment && outfits.length > 0 && (
         <div className="sflank__card">
-          <span className="sflank__cap">Shiftweave · Active Look</span>
-          <div className="soutfits" role="radiogroup" aria-label="Shiftweave outfits">
+          <span className="sflank__cap">{garment.name} · Active Look</span>
+          <div className="soutfits" role="radiogroup" aria-label={`${garment.name} outfits`}>
             {outfits.map((name, i) => (
               <button
                 key={name}
@@ -350,8 +343,8 @@ function SocialFlank() {
                 aria-checked={outfitIdx === i}
                 onClick={() => {
                   sfx('click');
-                  setOutfitIdx(i);
-                  act.note(`Shiftweave: switched outfit to ${name}.`);
+                  setActiveOutfit(garment.id, i);
+                  act.note(`${garment.name}: switched outfit to ${name}.`);
                 }}
               >
                 {name}
@@ -416,6 +409,8 @@ function QuickDicePopover() {
   const [open, setOpen] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
 
+  useDismissable(hostRef, open, () => setOpen(false));
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -427,21 +422,11 @@ function QuickDicePopover() {
         window.setTimeout(() => {
           hostRef.current?.querySelector<HTMLElement>('[data-pad-die][tabindex="0"], [data-pad-die]')?.focus();
         }, 20);
-      } else if (e.key === 'Escape' && open) {
-        e.stopImmediatePropagation();
-        setOpen(false);
       }
     };
-    const onDown = (e: PointerEvent) => {
-      if (open && hostRef.current && !hostRef.current.contains(e.target as Node)) setOpen(false);
-    };
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('pointerdown', onDown, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('pointerdown', onDown, true);
-    };
-  }, [open]);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   return (
     <div className="qdice" ref={hostRef}>

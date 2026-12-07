@@ -14,13 +14,13 @@ import { punch } from '../fx';
 import { usePlay } from '../view/PlayContext';
 import { itemTags, territoryOf } from '../theme/territory';
 import type { ItemView } from '../view/types';
+import { bare } from '../play/combat/words';
 import { Art } from './art';
 import { pressThing, useTable } from './store';
 import { gearArt, gearStatus, homeSlot } from './things';
 
 const ORDER: SlotId[] = ['main-hand', 'off-hand', 'armor', 'cloak', 'neck', 'finger', 'feet', 'pocket', 'worn', 'belt', 'skin'];
 const HANDS: SlotId[] = ['main-hand', 'off-hand'];
-const bare = (name: string): string => name.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
 
 interface PieceData {
   it: ItemView;

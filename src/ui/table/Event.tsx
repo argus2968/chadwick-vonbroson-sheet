@@ -40,13 +40,11 @@ import { signed } from '../view/format';
 import { territoryOf } from '../theme/territory';
 import { Fn } from '../play/combat/parts';
 import { plainLine, plainReasons, properAfterColon, riderName } from '../play/combat/words';
-import { KIND } from '../play/Outcome';
+import { KIND, TurnToken, useFocus } from '../arena/primitives';
 import { Art } from './art';
 import { Joins, StageDie } from './Dice';
 import { bySourceCost, cardLabel, dice as diceText, type TableCard } from './hand';
-import { TurnToken } from './Lanes';
 import { useCardPlay } from './play';
-import { useFocus } from './Situation';
 import { useTable } from './store';
 import { fixFor, fixWithShield, thenOf } from './things';
 import { attackOf, boostsFor, cardOf, isConcentrationSave, isDeathSave, passed, splitByType } from './verdict';
@@ -1357,7 +1355,7 @@ function Rest({ cards }: { cards: TableCard[] }) {
         <span className="rest__eyebrow">
           {scene ? (live.tab === 'explore' ? 'FIELD & SENSES' : 'INTRIGUE & PARLEY') : 'COMBAT ARENA'}
         </span>
-        <h3 className="rest__title">
+        <h3 className="arena-rest__title">
           {scene ? (live.tab === 'explore' ? 'SURVEY THE SCENE' : 'WORK THE ROOM') : 'YOUR TURN'}
         </h3>
         {!scene && sa && focus && (

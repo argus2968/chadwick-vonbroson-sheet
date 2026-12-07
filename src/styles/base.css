@@ -1,4 +1,15 @@
 /* Stock, type and the small printed parts every region shares. Inks are in tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+img,
+svg,
+canvas {
+  display: block;
+  max-width: 100%;
+}
 html,
 body,
 #root {
@@ -21,7 +32,9 @@ body {
   overflow: hidden;
 }
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;

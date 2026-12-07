@@ -53,7 +53,7 @@ export const useAnyEditing = (): boolean => useEditMode((s) => s.all || s.sectio
  * Layers that close on Escape before edit mode does: a list, a card, a slip, the rule warnings, a
  * menu, a dialog. Escape closes one layer at a time.
  */
-const LAYERS = '.ek-list, .tip, .slip, .warn--list, .warn--note, .conc__menu, .rest, [role="menu"], [role="dialog"], [cmdk-root]';
+const LAYERS = '.ek-list, .tip, .slip, .eslip, .warn--list, .warn--note, .conc__menu, .rest, [role="menu"], [role="dialog"], [cmdk-root]';
 
 const isTyping = (el: EventTarget | null): el is HTMLElement =>
   el instanceof HTMLElement && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);

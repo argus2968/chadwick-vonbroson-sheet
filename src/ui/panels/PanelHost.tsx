@@ -186,7 +186,7 @@ function useInsertPlace(active: boolean) {
     };
     place();
     const ro = new ResizeObserver(queue);
-    const main = document.querySelector<HTMLElement>('.sheet__main');
+    const main = document.querySelector<HTMLElement>('.arena-main');
     if (main) ro.observe(main);
     app?.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);

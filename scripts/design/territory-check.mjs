@@ -58,8 +58,8 @@ function blocks(css) {
   grab('paper', /^:root,\s*\n\[data-theme='paper'\]\s*\{/m);
   grab('dark', /^\[data-theme='dark'\]\s*\{/m);
   grab('grimoire', /^\[data-theme='grimoire'\]\s*\{/m);
-  grab('semantic', /^\.sheet\[data-unseen='true'\] \.stage,\s*\n:root\s*\{/m);
-  grab('night', /^\.sheet\[data-unseen='true'\] \.stage\s*\{/m);
+  grab('semantic', /^\.sheet\[data-unseen='true'\] (?:\.stage|:is\([^)]+\)),\s*\n:root\s*\{/m);
+  grab('night', /^\.sheet\[data-unseen='true'\] (?:\.stage|:is\([^)]+\))\s*\{/m);
   return out;
 }
 

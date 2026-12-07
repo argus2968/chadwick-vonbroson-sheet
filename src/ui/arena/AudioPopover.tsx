@@ -15,6 +15,7 @@ import {
   subscribeSound,
   type Cue,
 } from '../seams/sound';
+import { useDismissable } from './primitives';
 
 const TEST_CUES: { cue: Cue; label: string }[] = [
   { cue: 'card-play', label: 'Card' },
@@ -42,25 +43,7 @@ export function AudioPopover() {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeSound(() => setLoaded(getLoadedSamples())), []);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (hostRef.current && !hostRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopImmediatePropagation();
-        setOpen(false);
-      }
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [open]);
+  useDismissable(hostRef, open, () => setOpen(false));
 
   const audition = (cue: Cue) => {
     if (!sound) setSoundEnabled(true);
@@ -176,7 +159,7 @@ export function AudioPopover() {
               onClick={() => setPacksOpen((v) => !v)}
             >
               <span>Custom Sample Slots (MP3 / WAV)</span>
-              <b>{customCount > 0 ? `${customCount}/10 loaded` : packsOpen ? 'Hide' : 'Open'}</b>
+              <b>{customCount > 0 ? `${customCount}/${SAMPLE_SLOTS.length} loaded` : packsOpen ? 'Hide' : 'Open'}</b>
             </button>
             {packsOpen && (
               <ul className="apop__slots">

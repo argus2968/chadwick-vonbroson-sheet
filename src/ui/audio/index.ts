@@ -29,6 +29,8 @@ export {
 } from './synth';
 export { connectAudio, cuesFor, cutoffFor } from './bridge';
 
+const EMPTY_SAMPLES: Partial<Record<Cue, string>> = {};
+
 /**
  * One global sound hook backed by the 3-bus audio engine.
  */
@@ -42,7 +44,7 @@ export function useSound(): {
   clearSample(cue: Cue): void;
 } {
   const on = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
-  const samples = useSyncExternalStore(subscribeSound, getLoadedSamples, () => ({}));
+  const samples = useSyncExternalStore(subscribeSound, getLoadedSamples, () => EMPTY_SAMPLES);
   return {
     on,
     toggle: () => setSoundOn(!isSoundOn()),

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@layer components;
 @import "./fonts.css";
 @import "./tokens.css";
 @import "./base.css" layer(components);
@@ -6,9 +6,12 @@
 @import "./overlay.css" layer(components);
 @import "./territory.css" layer(components);
 @import "./panels-jl.css" layer(components);
-/* Milestone 4: Clean consolidated Arena, Poster Card Hand, and 3-Skin visual layers
-   replacing the 340KB stacked override pileup (mast/stage/combat/layout/table/r1/r2). */
-@import "./arena.css" layer(components);
+/* Milestone 4 — Modular Arena, Poster Card Hand, and 3-Skin visual layers */
+@import "./arena-shell.css" layer(components);
+@import "./arena-hud.css" layer(components);
+@import "./arena-flanks.css" layer(components);
+@import "./arena-mat.css" layer(components);
+@import "./arena-overlays.css" layer(components);
 @import "./cards.css" layer(components);
 @import "./themes-v4.css" layer(components);
 /* Unlayered Grimoire styling for component-imported panels, widgets, and edit slips */

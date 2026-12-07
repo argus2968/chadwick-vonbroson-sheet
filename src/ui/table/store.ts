@@ -89,8 +89,11 @@ interface TableState {
   banner: { n: number; text: string; phase: 'mine' | 'theirs' } | null;
   /** What just struck the target: stamped on its plate for a beat. */
   struck: { n: number; kind: 'hit' | 'miss' | 'crit' | 'damage'; text: string } | null;
+  /** Selected look/form index per multi-outfit garment item id (persisted across scene switches). */
+  activeOutfits: Record<string, number>;
 
   setCloakWhy(why: CloakWhy): void;
+  setActiveOutfit(itemId: string, index: number): void;
   answer(id: string): void;
   forgetAnswers(): void;
   setHide(hide: TableState['hide']): void;
@@ -134,7 +137,9 @@ export const useTable = create<TableState>()((set, get) => ({
   hide: null,
   banner: null,
   struck: null,
+  activeOutfits: {},
   setCloakWhy: (cloakWhy) => set((s) => (JSON.stringify(s.cloakWhy) === JSON.stringify(cloakWhy) ? s : { cloakWhy })),
+  setActiveOutfit: (itemId, index) => set((s) => ({ activeOutfits: { ...s.activeOutfits, [itemId]: index } })),
   answer: (id) => set((s) => (s.answered.includes(id) ? s : { answered: [...s.answered, id] })),
   forgetAnswers: () => set({ answered: [], hide: null }),
   setHide: (hide) => set({ hide }),

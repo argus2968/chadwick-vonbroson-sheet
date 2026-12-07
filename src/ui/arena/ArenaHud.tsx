@@ -27,7 +27,7 @@ import { sfx } from '../seams/sound';
 import { TerritoryMark } from '../theme/TerritoryMark';
 import { signed } from '../view/format';
 import { usePlay } from '../view/PlayContext';
-import { outlookWords } from '../play/combat/words';
+import { bare, outlookWords } from '../play/combat/words';
 import { useEditKeys, useEditing } from '../play/editing/editMode';
 import { AcEdit, IdentEdit, MaxHpEdit, NameEdit, SpeedEdit } from '../play/editing/mastEdits';
 import { EditTool, Pencil } from '../play/editing/parts';
@@ -38,9 +38,9 @@ import { Gear } from '../table/Gear';
 import { pressThing, useTable } from '../table/store';
 import { gearArt, gearStatus } from '../table/things';
 import { AudioPopover } from './AudioPopover';
+import { useDismissable } from './primitives';
 
 const SHIELD = 'M2 2H94V52C94 82 70 99 48 110C26 99 2 82 2 52Z';
-const bare = (name: string): string => name.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
 
 function T({ k, children }: { k: string | undefined; children: ReactNode }) {
   return k ? (
@@ -61,26 +61,10 @@ function QuickLoadout() {
   const [gearOpen, setGearOpen] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!gearOpen) return;
-    const onDown = (e: PointerEvent) => {
-      const el = e.target as Element | null;
-      if (popRef.current?.contains(el) || el?.closest('.slip, .tip')) return;
-      setGearOpen(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && !useTable.getState().slip) {
-        e.stopImmediatePropagation();
-        setGearOpen(false);
-      }
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [gearOpen]);
+  useDismissable(popRef, gearOpen, () => setGearOpen(false), {
+    ignoreClosest: '.slip, .tip',
+    canEscape: () => !useTable.getState().slip,
+  });
 
   const bySlot = (slot: SlotId) => {
     const model = items.find((i) => 'slot' in i.loc && i.loc.slot === slot);
@@ -241,24 +225,7 @@ function HudVitals() {
     }
   }, [live.hp]);
 
-  useEffect(() => {
-    if (!concOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (concRef.current && !concRef.current.contains(e.target as Node)) setConcOpen(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopImmediatePropagation();
-        setConcOpen(false);
-      }
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [concOpen]);
+  useDismissable(concRef, concOpen, () => setConcOpen(false));
 
   const submit = (kind: 'damage' | 'heal') => (e?: FormEvent) => {
     e?.preventDefault();
@@ -517,24 +484,7 @@ function HudDefenseMove() {
   const [moveOpen, setMoveOpen] = useState(false);
   const moveRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!moveOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (moveRef.current && !moveRef.current.contains(e.target as Node)) setMoveOpen(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopImmediatePropagation();
-        setMoveOpen(false);
-      }
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [moveOpen]);
+  useDismissable(moveRef, moveOpen, () => setMoveOpen(false));
 
   const cloakOn = (preview.cloakOn ?? live.cloakOn) && !live.atZero && !cloakSuppressedBy;
   const shieldPreview = preview.ac !== null && !live.shieldUp;

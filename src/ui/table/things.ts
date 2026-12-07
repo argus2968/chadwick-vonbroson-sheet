@@ -17,7 +17,7 @@ import type { PlayController } from '../view/controller';
 import type { ItemView, Pool, RollSpec } from '../view/types';
 import { signed } from '../view/format';
 import { itemTags, territoryOf, territoryOfPool, type Territory } from '../theme/territory';
-import { plainLine } from '../play/combat/words';
+import { bare, plainLine } from '../play/combat/words';
 import { itemArt, type ArtSpec } from './art';
 import { changesBetween, type ChangeLine } from './changes';
 import { artOfEffects, type TableCard } from './hand';
@@ -155,7 +155,6 @@ export interface Thing {
   pips?: { left: number; max: number; name: string } | null;
 }
 
-const bare = (name: string): string => name.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
 const cap1 = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const sentence = (s: string): string => {
   const t = s.trim();

@@ -131,3 +131,6 @@ export function riderName(label: string, attackName: string): string {
   while (i < words.length - 1 && shared.has(words[i]!.toLowerCase())) i++;
   return words.slice(i).join(' ');
 }
+
+/** Strips parenthetical qualifiers from an item/attack label ("Rapier (main)" -> "Rapier"). */
+export const bare = (name: string): string => name.replace(/\s*\([^)]*\)\s*/g, ' ').trim();

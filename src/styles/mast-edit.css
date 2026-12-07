@@ -60,7 +60,7 @@
   box-shadow: inset 0 -3px 0 var(--lip);
 }
 .pencil:focus-visible,
-.slip :is(button):focus-visible,
+.eslip :is(button):focus-visible,
 .chips :is(button):focus-visible,
 .ident--edit:focus-visible,
 .ticket__edit:focus-visible,
@@ -103,15 +103,15 @@
   min-width: 0;
 }
 
-/* ---- the slip */
-.slip {
+/* ---- the edit slip (.eslip — distinct from Arena Thing Detail .slip) */
+.eslip {
   z-index: 240;
   background: var(--paper);
   color: var(--ink);
   box-shadow: 7px 7px 0 var(--signal), 0 0 0 2.5px var(--ink);
-  animation: slip-in 130ms steps(3, end);
+  animation: eslip-in 130ms steps(3, end);
 }
-@keyframes slip-in {
+@keyframes eslip-in {
   from {
     clip-path: inset(0 0 100% 0);
     transform: translateY(-6px);
@@ -121,7 +121,7 @@
     transform: none;
   }
 }
-.slip__head {
+.eslip__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -130,7 +130,7 @@
   background: var(--slab);
   color: var(--cream);
 }
-.slip__head h3 {
+.eslip__head h3 {
   font-size: 15px;
   font-weight: 900;
   font-stretch: 70%;
@@ -138,7 +138,7 @@
   line-height: 1;
   text-transform: uppercase;
 }
-.slip__close {
+.eslip__close {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -150,28 +150,28 @@
   color: var(--cream);
   box-shadow: inset 0 0 0 1.5px var(--cream-3);
 }
-.slip__close:hover {
+.eslip__close:hover {
   background: var(--cream);
   color: var(--slab);
 }
-.slip__body {
+.eslip__body {
   display: grid;
   gap: 12px;
   padding: 10px 11px 12px;
 }
-.slip__grid {
+.eslip__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 9px 10px;
 }
-.slip__grid--1 {
+.eslip__grid--1 {
   grid-template-columns: minmax(0, 1fr);
 }
-.slip__note {
+.eslip__note {
   font: 500 11px/1.35 var(--font-m);
   color: var(--ink-3);
 }
-.slip__link {
+.eslip__link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -636,7 +636,7 @@
 }
 
 /* the kit's small size prints its labels at 10.5 px; on the sheet nothing is set under 11 */
-:is(.hpmax, .acedit, .pooled, .atkedit, .abils--edit, .skills--edit, .profs, .cls, .slip) :is(.ek-label, .ek-add__text, .ek-select__v, .ek-hint, .ek-rank__l) {
+:is(.hpmax, .acedit, .pooled, .atkedit, .abils--edit, .skills--edit, .profs, .cls, .eslip) :is(.ek-label, .ek-add__text, .ek-select__v, .ek-hint, .ek-rank__l) {
   font-size: 11px;
 }
 .ident.ident--edit {

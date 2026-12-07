@@ -17,7 +17,7 @@ import { signed } from '../view/format';
 import { BEHAVIOUR_EFFECTS, attackTags, bonusTags, itemTags, reactionTags, territoryOf, type Territory } from '../theme/territory';
 import { itemArt, type ArtSpec } from './art';
 import { attackLabel, groupAttacks } from '../play/combat/parts';
-import { ROW_KEYS, outlookWords, plainLine, plainNotes, properAfterColon } from '../play/combat/words';
+import { ROW_KEYS, bare, outlookWords, plainLine, plainNotes, properAfterColon } from '../play/combat/words';
 
 /** Which turn token pays for a card. 'free': nothing does (a check out of combat). */
 export type Lane = 'action' | 'bonus' | 'reaction' | 'free';
@@ -139,8 +139,6 @@ export const REACTION_KEYS = ['8', '9'] as const;
 
 const cap1 = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const sentence = (s: string): string => `${cap1(s.replace(/[.\s]+$/, ''))}${/[!?]$/.test(s.trim()) ? '' : '.'}`;
-/** "Bag of Holding (Campaign)" -> "Bag of Holding": the note in brackets is the record's, not the card's. */
-const bare = (name: string): string => name.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
 
 /** "Ranged, 150 / 600 ft" -> "150/600 ft": the way of attacking is said beside it. */
 const shortRange = (range: string): string => range.replace(/^[A-Za-z]+,\s*/, '').replace(/\s*\/\s*/g, '/');

@@ -158,6 +158,12 @@
   --card-2: #48423a;
   --on-card: #f3ead6;
   --on-card-2: #cfc5ad;
+  --arena-mat: #171513;
+  --arena-card: #23201c;
+  --arena-plaque: #12100e;
+  --arena-foot: #141210;
+  --arena-hand: #0c0b0a;
+  --arena-hand-bar: #151311;
 
   --vermilion: #c63916;
   --verm-hot: #f0683f;
@@ -429,7 +435,8 @@
 :root[data-theme='grimoire'] {
   /* the display and text serif (fonts.css); --font-d stays Archivo for the dense rows */
   --font-b: 'EB Garamond', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --font-m: 'EB Garamond Text', 'EB Garamond', 'Iowan Old Style', Georgia, serif;
+  --font-m: 'EB Garamond', 'Iowan Old Style', Georgia, serif;
+  --standee-mid: #3a1214;
 
   /* the vellum is drawn at seven times its strength and veiled with the stock colour here, so the
      codec keeps it and any tint can carry it (scripts/design/grimoire-vellum.mjs) */

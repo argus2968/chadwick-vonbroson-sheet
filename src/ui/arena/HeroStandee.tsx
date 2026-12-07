@@ -16,41 +16,13 @@ import { Mark } from '../seams/marks';
 import { sfx } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
 import type { FactView } from '../view/controller';
-import type { StateDef } from '../view/types';
 import { shrink, useImages } from '../view/images';
 import { useRollBarPress, useSneakCycle } from '../play/combat/RollBar';
 import { useEditing } from '../play/editing/editMode';
 import type { TableCard } from '../table/hand';
 import { Boons } from '../table/Rail';
-import { useFocus } from '../table/Situation';
 import { pressThing, useTable } from '../table/store';
-
-function consequence(f: FactView): string | null {
-  const parts: string[] = [];
-  if (f.roll) parts.push(f.roll.flat10 ? 'counts as 10' : f.roll.mode === 'adv' ? `${f.roll.pool}d20` : f.roll.mode === 'dis' ? 'disadvantage' : '1d20');
-  if (f.sneak) parts.push(f.sneak.applies ? 'Sneak' : 'no Sneak');
-  return parts.length ? parts.join(' · ') : null;
-}
-
-function leadStampsOf(defs: readonly StateDef[], on: readonly string[], facts: FactView[]): FactView[] {
-  const out: FactView[] = [];
-  const make = (d: StateDef): FactView =>
-    facts.find((f) => f.group === 'states' && f.id === d.id) ?? {
-      group: 'states',
-      id: d.id,
-      name: d.name,
-      short: d.short ?? d.name,
-      tag: d.tag,
-      on: on.includes(d.id),
-      lead: !!d.lead,
-      ...(d.valence ? { valence: d.valence } : {}),
-      roll: null,
-      sneak: null,
-    };
-  for (const d of defs) if (d.lead) out.push(make(d));
-  for (const d of defs) if (!d.lead && on.includes(d.id)) out.push(make(d));
-  return out;
-}
+import { consequence, stampsOf, useFocus } from './primitives';
 
 function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: string | null }) {
   const { act } = usePlay();
@@ -131,7 +103,7 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
   const down = live.atZero;
 
   const facts = focus?.attack ? c.facts(focus.attack.id) : [];
-  const stamps = leadStampsOf(view.states.self, live.states, facts);
+  const stamps = stampsOf(view.states.self, live.states, facts, 'states');
   const conditions = view.states.conditions.filter((d) => live.conditions.includes(d.id));
   const sa = focus?.attack ? c.sneak(focus.attack) : null;
   const byHand = live.rollMode !== 'normal' || live.sneakMode !== 'auto';
