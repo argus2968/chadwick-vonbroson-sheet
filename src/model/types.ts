@@ -740,6 +740,13 @@ export interface PlaybookCard {
   origin?: RecordOrigin;
 }
 
+/** A number the player added by hand, with a name, so the breakdown can list it. */
+export interface ManualModifier {
+  id: string;
+  label: string;
+  value: number;
+}
+
 export type Theme = 'dark' | 'paper' | 'grimoire';
 
 export interface Settings {
@@ -757,6 +764,11 @@ export interface Settings {
     walkSpeed?: number | null;
     /** Feet added to the walking speed (a bonus or a penalty). Absent = 0. */
     speedBonus?: number;
+    /**
+     * Named armor class modifiers added by hand (a table ruling, a boon, an effect the sheet does
+     * not model). Each is added to AC and listed on its own line of the breakdown. Absent = none.
+     */
+    acModifiers?: ManualModifier[];
   };
   /**
    * The table's rulings: switches of src/engine/rulings.ts this character plays with, by id.

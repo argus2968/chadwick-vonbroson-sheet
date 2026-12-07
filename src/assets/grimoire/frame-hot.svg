@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#d2a848" stroke-width="1" stroke-linecap="square">
+  <!-- The engraved inner rule of a panel of dark cloth or a plate, as a nine-slice border image (slice 16).
+       At each corner the rule steps in around a lozenge. Colour: the grimoire --gilt-hot. -->
+  <path d="M16 2.5H32M16 45.5H32M2.5 16V32M45.5 16V32"/>
+  <path d="M16 2.5H9.5V9.5H2.5V16M32 2.5H38.5V9.5H45.5V16M16 45.5H9.5V38.5H2.5V32M32 45.5H38.5V38.5H45.5V32"/>
+  <g fill="#d2a848" stroke="none">
+    <path d="M5 2 8 5 5 8 2 5ZM43 2 46 5 43 8 40 5ZM5 40 8 43 5 46 2 43ZM43 40 46 43 43 46 40 43Z"/>
+  </g>
+</svg>

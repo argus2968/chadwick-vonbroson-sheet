@@ -76,6 +76,11 @@ export interface Identity {
   background: string;
   alignment: string;
   monogram: string;
+  /**
+   * Tooltip keys of the name plate (Milestone 3, additive): the class levels' breakdown, the race
+   * (its first race feature's key), the alignment rules, the level (hit points by level).
+   */
+  terms?: { classes?: string; race?: string; alignment?: string; level?: string };
 }
 
 export interface MoveMode {
@@ -150,6 +155,8 @@ export interface Pool {
   kind?: 'pool' | 'slots' | 'storage';
   /** Set when the pool comes from a die size (Superiority Dice: 8). */
   die?: number;
+  /** What the pool's owner (a feature or an item) does, as effect tags of src/ui/theme/territory.ts: its colour territory reads them. */
+  tags?: string[];
 }
 
 export interface HitDie {
@@ -226,6 +233,8 @@ export interface AttackView {
   average?: number;
   /** The attack row's own id in the character (same as `id`). */
   recordId?: string;
+  /** The weapon item the row attacks with. Rows that share it and carry a `modeLabel` are one weapon's modes. */
+  weaponId?: string;
 }
 
 export interface BonusActionView {

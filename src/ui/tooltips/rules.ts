@@ -9,7 +9,7 @@
  * instruction is left out. The two entries that describe the old interface itself are written for
  * this one.
  */
-import { derive } from '../../engine';
+import { derive, rulingsOf } from '../../engine';
 import type { Character } from '../../model/types';
 import { sheetStore } from '../../store/store';
 import { GLOSSARY_KEYS, breakdownCard, buildAllTerms, cardTotalText } from '../../rules';
@@ -78,12 +78,26 @@ interface Built {
 }
 let cache: Built | null = null;
 
+/**
+ * Where the cards read the character from: the app's sheet store unless something else is set.
+ * The app points it at the same store the play adapter runs on (App.tsx via the adapter), tests at
+ * their own store, so a card never computes from a character other than the one on screen.
+ */
+let source: () => Character = () => sheetStore().getState().character;
+export function setTermsCharacter(get: () => Character): void {
+  source = get;
+  cache = null;
+}
+/** The character the cards are computed from now. */
+export const termsCharacter = (): Character => source();
+
 /** The terms for the store's current Character, rebuilt only when that object changes. */
 function current(): Built {
-  const character = sheetStore().getState().character;
+  const character = source();
   if (cache?.character === character) return cache;
-  const derived = derive(character);
-  const built = buildAllTerms(character, derived);
+  const rulings = rulingsOf(character);
+  const derived = derive(character, rulings);
+  const built = buildAllTerms(character, derived, rulings);
   const terms: Record<string, TipEntry> = {};
   for (const [key, e] of Object.entries(built)) {
     const row = ROW_TAG.find(([pre]) => key.startsWith(pre));

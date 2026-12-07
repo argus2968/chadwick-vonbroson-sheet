@@ -1333,9 +1333,12 @@ button.sw:active {
   padding-left: 0;
 }
 
-/* the Sneak Attack phrase wraps as a whole, never leaving one word behind */
+/* the Sneak Attack phrase starts on a line of its own when it does not fit after the range, and
+   may then wrap (a long reason must never run off the row) */
 .atk__l2 > .atk__sneak {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
 }
 
 /* the armed tiles: the longest label (Disadvantage) stays inside its tile */

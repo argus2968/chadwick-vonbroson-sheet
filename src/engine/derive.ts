@@ -110,6 +110,10 @@ function deriveAc(f: Facts): Derived['ac'] {
   }
   const cover = c.combat.cover;
   const misc = c.settings.manual.acMisc;
+  // named modifiers the player added by hand: each is its own line of the breakdown
+  const named: Part[] = (c.settings.manual.acModifiers ?? [])
+    .filter((m) => m.value !== 0)
+    .map((m) => ({ label: m.label.trim() || 'Modifier', value: m.value, sourceId: m.id, sourceKind: 'manual' as const, key: 'manual' }));
 
   const baseParts: Part[] = [
     {
@@ -126,6 +130,7 @@ function deriveAc(f: Facts): Derived['ac'] {
     ...gear,
     ...(cover ? [{ label: 'Cover', value: cover, sourceKind: 'state' as const, key: 'cover' }] : []),
     ...(misc ? [{ label: 'Manual adjustment', value: misc, sourceKind: 'manual' as const, key: 'manual' }] : []),
+    ...named,
   ];
   const baseTotal = sum(baseParts);
 
@@ -146,6 +151,7 @@ function deriveAc(f: Facts): Derived['ac'] {
   if (of(gear)) text.push(`+${of(gear)}`);
   if (cover) text.push(`+${cover} Cov`);
   if (misc) text.push(signed(misc));
+  for (const p of named) text.push(`${signed(p.value)} ${p.label}`);
 
   const shieldItem = c.items.find((i) => i.kind === 'shield' && isHeld(i)) ?? c.items.find((i) => i.kind === 'shield') ?? null;
   return {

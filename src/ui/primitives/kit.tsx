@@ -1,4 +1,5 @@
 /** Small printed parts shared by every region: keycaps, physical buttons, pips, rulers, stamps, dice lines. */
+import { plainReason } from '../play/combat/words';
 import { Fragment, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { usePlay } from '../view/PlayContext';
@@ -196,9 +197,11 @@ export function Stamp({ tone = 'ink', size = 'md', label, onClick, children }: S
 
 /** What the dice will be and why, in a few words, before the roll is made. */
 export function poolWords(o: RollOutlook): string {
-  if (o.canceled) return `1d20: ${o.adv.join(', ')} and ${o.dis.join(', ')} cancel`;
-  if (o.mode === 'adv') return `${o.pool}d20, keep highest: ${o.adv.join(', ')}`;
-  if (o.mode === 'dis') return `2d20, keep lowest: ${o.dis.join(', ')}`;
+  const adv = o.adv.map(plainReason);
+  const dis = o.dis.map(plainReason);
+  if (o.canceled) return `1d20: ${adv.join(', ')} and ${dis.join(', ')} cancel`;
+  if (o.mode === 'adv') return `${o.pool}d20, keep highest: ${adv.join(', ')}`;
+  if (o.mode === 'dis') return `2d20, keep lowest: ${dis.join(', ')}`;
   return '1d20';
 }
 

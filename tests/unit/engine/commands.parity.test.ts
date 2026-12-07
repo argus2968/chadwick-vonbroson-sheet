@@ -341,13 +341,41 @@ const ATTACK_ROLL_FOLLOWS = ['reaction-war-caster-oa', 'reaction-riposte-level-1
 
 const nonRoll = fixtures.transitions.filter((t) => !t.name.startsWith('roll-'));
 
+/**
+ * Refusals of the old sheet that the engine now carries out with a rule warning (guardrails warn,
+ * they never block; tests/oracle/README.md, explained differences): the casting is made and the
+ * slot spent instead of the old state staying as it was.
+ */
+const WARNS_NOW: Record<string, string> = {
+  'reaction-shield-in-silence-ring-empty': 'verbal-in-silence',
+  'condition-surprised-refused-level-14': 'condition-immune',
+  'condition-paralyzed-refused-with-oil': 'condition-immune',
+};
+/** What each of those carries out instead of the old refusal. */
+const CARRIED_OUT: Record<string, (before: ReturnType<typeof migrateLegacyState>, after: ReturnType<typeof migrateLegacyState>) => void> = {
+  'reaction-shield-in-silence-ring-empty': (before, after) => {
+    const slots = (c: typeof before) => c.resources.find((r) => r.id === 'sorcerer-slots-1')!.cur;
+    expect(slots(after)).toBe(slots(before) - 1);
+  },
+  'condition-surprised-refused-level-14': (before, after) => expect(after.combat.conditions).toEqual([...before.combat.conditions, 'surprised']),
+  'condition-paralyzed-refused-with-oil': (before, after) => expect(after.combat.conditions).toEqual([...before.combat.conditions, 'paralyzed']),
+};
+
 describe('rules commands: parity on every recorded non-roll transition', () => {
   it('covers the 74 non-roll transitions of the 136 recorded', () => {
     expect(fixtures.transitions).toHaveLength(136);
     expect(nonRoll).toHaveLength(74);
   });
 
-  it.each(nonRoll.map((t) => [t.name, t] as const))('%s', (_name, t) => {
+  it.each(Object.keys(WARNS_NOW).map((n) => [n] as const))('%s: carried out with a rule warning', (name) => {
+    const t = nonRoll.find((x) => x.name === name)!;
+    const run = new Replay(t.before.state, rngFromValues(t.randoms)).play(t.action);
+    const before = migrateLegacyState(t.before.state);
+    expect(run.refusals).toEqual([]);
+    CARRIED_OUT[name]!(before, run.character);
+  });
+
+  it.each(nonRoll.filter((t) => !(t.name in WARNS_NOW)).map((t) => [t.name, t] as const))('%s', (_name, t) => {
     const rollFollows = ATTACK_ROLL_FOLLOWS.includes(t.name);
     const rng = rngFromValues(rollFollows ? [] : t.randoms);
     const run = new Replay(t.before.state, rng).play(t.action);
@@ -410,14 +438,37 @@ describe('rules commands: parity on every recorded non-roll transition', () => {
 
 // --- 2. the 161 recorded states, replayed from a fresh sheet --------------------------------------
 
+/**
+ * Recorded states whose clicks include a condition chip the old sheet refused because he was immune
+ * (Alert, the oil). The engine puts the condition on with the rule warning condition-immune
+ * (tests/oracle/README.md, explained differences): the state differs by exactly these conditions,
+ * and by the Cloak, which a restraining condition switches off.
+ */
+const IMMUNE_APPLIED: Record<string, string[]> = {
+  'oil-then-restrained': ['restrained', 'paralyzed'],
+  'level-14-surprised': ['surprised'],
+  'mix-10': ['surprised'],
+  'mix-24': ['surprised'],
+  'mix-54': ['surprised'],
+};
+
 describe('rules commands: the clicks behind every recorded state, replayed as commands', () => {
   it('has the 161 recorded states', () => {
     expect(fixtures.cases).toHaveLength(161);
   });
 
-  it.each(fixtures.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+  it.each(fixtures.cases.map((c) => [c.name, c] as const))('%s', (name, c) => {
     const run = new Replay(DEFAULT_STATE, rngFromValues([])).play(c.steps);
-    expect(comparable(run.character)).toEqual(comparable(migrateLegacyState(c.state)));
+    const expected = migrateLegacyState(c.state);
+    let got = run.character;
+    if (name in IMMUNE_APPLIED) {
+      // explained difference (tests/oracle/README.md): the old sheet refused these chips, the engine puts them on with a warning
+      const extra = got.combat.conditions.filter((x) => !expected.combat.conditions.includes(x));
+      expect(extra).toEqual(IMMUNE_APPLIED[name]);
+      const cloak = IMMUNE_APPLIED[name]!.some((x) => x === 'restrained' || x === 'paralyzed') ? expected.combat.cloakOn : got.combat.cloakOn;
+      got = { ...got, combat: { ...got.combat, cloakOn: cloak, conditions: got.combat.conditions.filter((x) => !extra.includes(x)) } };
+    }
+    expect(comparable(got)).toEqual(comparable(expected));
   });
 });
 

@@ -233,11 +233,13 @@ describe('healing, hit dice, death saves', () => {
 describe('casting from a chosen source', () => {
   const inSilence = (c: Character = seed()): Character => run(c, C.toggleSelfState({ id: 'silence' })).character;
 
-  it('a slot casting in Silence: Shield is refused, Absorb Elements (no verbal component) is cast', () => {
+  it('a slot casting in Silence: Shield is cast with a rule warning (never blocked), Absorb Elements (no verbal component) is cast plainly', () => {
     const c = inSilence();
-    expect(refusal(c, C.castSpell({ spell: 'shield', source: { kind: 'slot' } }))).toBe(
-      'Shield from Sorcerer Slots (1st) has a Verbal component — blocked in Silence (use Ring!)',
-    );
+    // The old sheet refused (legacy 3266); guardrails warn and never block (tests/oracle/README.md).
+    const shield = run(c, C.castSpell({ spell: 'shield', source: { kind: 'slot' } }));
+    expect(shield.text).toBe('Cast Shield (Sorcerer Slots (1st): 1/2 left)');
+    expect(shield.warnings?.map((w) => w.code)).toEqual(['verbal-in-silence']);
+    expect(shield.warnings?.[0]?.source).toBe('PHB p. 275');
     const res = run(c, C.castSpell({ spell: 'absorb-elements', source: { kind: 'slot' } }));
     expect(res.text).toBe('Cast Absorb Elements (Sorcerer Slots (1st): 1/2 left)');
     expect(flags(res.character)).toEqual(['absorb-elements']);
@@ -253,17 +255,18 @@ describe('casting from a chosen source', () => {
   it('a spell whose components nobody wrote down counts as verbal, as in the old sheet (legacy 3266)', () => {
     const custom: Spell = { id: 'sleep', name: 'Sleep', level: 1, known: true, knownVia: null, castingTime: null, concentration: false, components: null, meta: null, ck: null, brief: null, detail: null };
     const c = inSilence({ ...seed(), spells: [...seed().spells, custom] });
-    expect(refusal(c, C.castSpell({ spell: 'sleep', source: { kind: 'slot' } }))).toMatch(/blocked in Silence/);
+    expect(run(c, C.castSpell({ spell: 'sleep', source: { kind: 'slot' } })).warnings?.map((w) => w.code)).toEqual(['verbal-in-silence']);
     // Out of Silence it is an action, like every list spell that is not a reaction (legacy 3553).
     const cast = run({ ...seed(), spells: [...seed().spells, custom] }, C.castSpell({ spell: 'sleep', source: { kind: 'slot' } }));
     expect(cast.character.combat.economy).toMatchObject({ action: true, reaction: false });
   });
 
-  it('scrolls ignore Silence in the old sheet; the other ruling blocks a verbal scroll', () => {
+  it('scrolls ignore Silence in the old sheet; under the other ruling a verbal scroll warns (never blocks)', () => {
     const source = { kind: 'scroll', itemId: 'spell-scroll-shield' } as const;
     expect(run(inSilence(), C.castSpell({ spell: 'shield', source })).character.combat.effects[0]?.key).toBe('shield-spell');
     const strict = makeCommands(withRulings({ scrollsIgnoreSilence: false }));
-    expect(refusal(inSilence(), strict.castSpell({ spell: 'shield', source }))).toMatch(/Verbal component — blocked in Silence/);
+    const strictShield = applyCommand(inSilence(), strict.castSpell({ spell: 'shield', source }), ctx());
+    expect(strictShield.ok && strictShield.warnings?.map((w) => w.code)).toEqual(['verbal-in-silence']);
     const absorb = { kind: 'scroll', itemId: 'spell-scroll-absorb-elements' } as const;
     expect(run(inSilence(), strict.castSpell({ spell: 'absorb-elements', source: absorb })).character.combat.effects[0]?.key).toBe('absorb-elements');
   });
@@ -530,18 +533,30 @@ describe('items', () => {
 });
 
 describe('conditions, states, switches', () => {
-  it('Surprised is refused with Alert, from the level the plan gives it', () => {
+  it('Surprised with Alert is applied with a rule warning (the old sheet refused it; guardrails never block)', () => {
     const c = run(seed(), C.applyLevel({ level: 14 })).character;
-    expect(refusal(c, C.toggleCondition({ id: 'surprised' }))).toBe('Alert Feat (Lv 14+): You CANNOT be Surprised while conscious!');
-    expect(run(seed(), C.toggleCondition({ id: 'surprised' })).character.combat.conditions).toEqual(['surprised']);
+    const res = applyCommand(c, C.toggleCondition({ id: 'surprised' }), ctx());
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.character.combat.conditions).toEqual(['surprised']);
+    expect(res.warnings?.map((w) => [w.code, w.source])).toEqual([['condition-immune', 'PHB p. 165']]);
+    const plain = run(seed(), C.toggleCondition({ id: 'surprised' }));
+    expect(plain.character.combat.conditions).toEqual(['surprised']);
+    expect(plain.warnings ?? []).toEqual([]);
   });
 
-  it('the oil refuses Paralyzed and Restrained; under the other ruling it does not (§7.4)', () => {
+  it('Paralyzed or Restrained under the oil is applied with a rule warning; under the other ruling with none (§7.4)', () => {
     const oiled = run(seed(), C.toggleSelfState({ id: 'oil-fom' })).character;
-    expect(refusal(oiled, C.toggleCondition({ id: 'restrained' }))).toBe('Oil of Slipperiness (8-hr FoM): You are IMMUNE to restrained!');
-    expect(run(oiled, C.toggleCondition({ id: 'stunned' })).character.combat.conditions).toEqual(['stunned']);
+    const res = applyCommand(oiled, C.toggleCondition({ id: 'restrained' }), ctx());
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.character.combat.conditions).toEqual(['restrained']);
+    expect(res.warnings?.map((w) => [w.code, w.source])).toEqual([['condition-immune', 'DMG p. 184']]);
+    expect(run(oiled, C.toggleCondition({ id: 'stunned' })).warnings ?? []).toEqual([]);
     const strict = makeCommands(withRulings({ oilNegatesParalyzedAndRestrained: false }));
-    expect(run(oiled, strict.toggleCondition({ id: 'paralyzed' })).character.combat.conditions).toEqual(['paralyzed']);
+    const loose = run(oiled, strict.toggleCondition({ id: 'paralyzed' }));
+    expect(loose.character.combat.conditions).toEqual(['paralyzed']);
+    expect(loose.warnings ?? []).toEqual([]);
   });
 
   it('a condition that suppresses the Cloak switches it off; Grappled only under the old ruling (§7.7)', () => {
@@ -919,7 +934,9 @@ describe('nothing is tied to this one character', () => {
     expect(run(c, C.shortRest()).text).toBe('Short Rest: Favored by the Gods restored!');
     expect(run(c, C.castSpell({ spell: 'shield', source: { kind: 'auto' } })).text).toBe('Cast Shield (Wizard Slots (1st): 1/2 left)');
     const silent = run(c, C.toggleSelfState({ id: 'silence' })).character;
-    expect(refusal(silent, C.castSpell({ spell: 'shield', source: { kind: 'slot' } }))).toBe('Shield from Wizard Slots (1st) has a Verbal component — blocked in Silence');
+    expect(run(silent, C.castSpell({ spell: 'shield', source: { kind: 'slot' } })).warnings?.[0]?.text).toBe(
+      'Shield from Wizard Slots (1st) has a verbal component; inside Silence a spell with a verbal component cannot be cast.',
+    );
     const dry = chain(c, C.castSpell({ spell: 'shield', source: { kind: 'auto' } }), C.castSpell({ spell: 'shield', source: { kind: 'auto' } }));
     expect(refusal(dry, C.castSpell({ spell: 'shield', source: { kind: 'auto' } }))).toBe('Out of Wizard Slots (1st) — check Scribed Scrolls!');
   });

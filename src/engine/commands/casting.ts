@@ -119,6 +119,16 @@ export function slugOf(name: string): string {
     .replace(/^-|-$/g, '');
 }
 
+/** The rule warning of a casting with a verbal component made inside Silence. */
+function verbalInSilence(name: string, from: string, recordId: string): RuleWarning {
+  return {
+    code: 'verbal-in-silence',
+    text: `${name} from ${from} has a verbal component; inside Silence a spell with a verbal component cannot be cast.`,
+    source: 'PHB p. 275',
+    recordId,
+  };
+}
+
 export function castingCommands(rulings: Rulings) {
   /**
    * What a spell does once it is out, whatever it came from: its timed effect, and the mount when
@@ -173,10 +183,10 @@ export function castingCommands(rulings: Rulings) {
       const fits = slotPools(c).filter((p) => p.level >= record.level);
       const slot = fits.find((p) => p.pool.cur > 0);
       if (!slot) refuse(fits[0] ? `No ${fits[0].pool.name} left.` : `No spell slots for ${name}.`);
-      // The old Silence rule (legacy 3266): a slot casting is refused unless the spell has no verbal component.
-      if (silence && isVerbal(record)) {
-        refuse(`${name} from ${slot.pool.name} has a Verbal component — blocked in Silence${storageItem(c) ? ' (use Ring!)' : ''}`);
-      }
+      // Inside Silence a spell with a verbal component cannot be cast (PHB p. 275). The old sheet
+      // refused (legacy 3266); guardrails warn and never block, so the casting is made and the
+      // warning says what it bends (tests/oracle/README.md, explained differences).
+      if (silence && isVerbal(record)) warnings.push(verbalInSilence(name, slot.pool.name, record.id));
       slot.pool.cur -= 1;
       text = `Cast ${name} (${slot.pool.name}: ${slot.pool.cur}/${maxOf(c, slot.pool)} left)`;
     } else if (chosen.kind === 'ring') {
@@ -197,9 +207,7 @@ export function castingCommands(rulings: Rulings) {
       if (!effect || effect.type !== 'cast') refuse(`${item.name} does not cast ${name}.`);
       const isScroll = item.kind === 'scroll';
       const where = retrievalNote(c, item);
-      if (effect.components === 'normal' && silence && isVerbal(record) && !(isScroll && rulings.scrollsIgnoreSilence)) {
-        refuse(`${name} from ${item.name} has a Verbal component — blocked in Silence`);
-      }
+      if (effect.components === 'normal' && silence && isVerbal(record) && !(isScroll && rulings.scrollsIgnoreSilence)) warnings.push(verbalInSilence(name, item.name, record?.id ?? spellId));
       if (effect.consumes === 'item') {
         if (item.qty <= 0) refuse(isScroll ? `No ${name} scrolls left — scribe more (25 gp)!` : `No ${item.name} left!`);
         item.qty -= 1;

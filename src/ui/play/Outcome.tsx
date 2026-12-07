@@ -1,25 +1,37 @@
 /**
  * The outcome stage. Every roll performs in one fixed home: the total lands in the sun (the big
- * vermilion disc in the corner of the mast), the dice, the reasons and the follow-ups print on the
- * strip beside it (`.deck`: the strip, then the scene tabs). The strip grows with what it holds;
- * controls added to it (the DM caption, copy, a dice pad) go inside `.strip` and push the stage down. Nothing here covers a control: the sun and the strip have their own ground, and
- * the impact marks that cross the mast for a few stepped beats take no pointer events.
- * Order is cause, then effect: dice land, dropped dice go to a dot screen, the total slams in,
- * the verdict is stamped.
+ * disc in the corner of the mast), and beside and under it, always in the same places:
+ *
+ *   the strip      the dice as they fell, the sum, why, and the follow-ups with their keys
+ *                  (Enter damage, U and G the roll boosts, R the follow-up roll)
+ *   the scene tabs
+ *   the dice pad   under the sun: loose dice, d4 to d100, with a count
+ *   the caption    the line for the DM, whether it is on the clipboard, Copy [M], auto-copy
+ *
+ * Nothing here changes size when a roll lands: each part keeps the room its fullest state needs
+ * (the strip's height is a band variable, the caption scrolls inside its box), so nothing below
+ * moves under the pointer. At rest the strip lists the last things that happened.
+ *
+ * Order is cause, then effect: dice land, dropped dice go to a dot screen, the sum prints, the
+ * total slams into the sun, the verdict is stamped. The effects are fired by play events
+ * (combat/feedback.ts); a result put back by undo or a reload is printed still.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { usePlay } from '../view/PlayContext';
-import type { AmountResult, D20Result, RollResult } from '../view/controller';
+import type { AmountResult, D20Result } from '../view/controller';
 import type { RollBoost } from '../view/types';
-import { Icon } from '../icons';
 import { Mark, markDef } from '../seams/marks';
 import { Btn, Key } from '../primitives/kit';
 import { useImages } from '../view/images';
-import { sfx } from '../seams/sound';
-import { fx } from '../seams/fx';
+import { emitPlayEvent } from '../view/feedback';
 import { signed } from '../view/format';
 import { SceneTabs } from './Stage';
 import { territoryOf, territoryOfRoll } from '../theme/territory';
+import { Caption, Ledger } from './combat/Caption';
+import { DicePad } from './combat/DicePad';
+import { RuleNote } from './combat/RuleNote';
+import { useOutcomeFeedback } from './combat/feedback';
+import { plainReason } from './combat/words';
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -58,20 +70,19 @@ function useBoosts(r: D20Result, failed: boolean): RollBoost[] {
   return view.rollBoosts.filter((b) => b.appliesTo.includes(r.spec.kind) && (live.pools[b.poolId] ?? 0) > 0 && !r.boosts?.some((x) => x.name === b.name) && (!b.onFailOnly || failed));
 }
 
-function CopyKey() {
-  const { act, live } = usePlay();
-  const copied = live.lastRoll !== null && live.copiedSeq === live.lastRoll.seq;
-  return (
-    <Btn size="sm" k="M" data-done={copied} onClick={() => void act.copyLastRoll()}>
-      <Icon name={copied ? 'check' : 'copy'} size={11} />
-      {copied ? 'Copied' : 'Copy for DM'}
-    </Btn>
-  );
-}
-
 interface Verdict {
   text: string;
   good: boolean;
+}
+
+/** The key that puts the result away: small, in the strip's corner. */
+function Away() {
+  const { act } = usePlay();
+  return (
+    <button type="button" className="strip__away" aria-label="Put the result away" aria-keyshortcuts="Escape" onClick={act.dismissRoll}>
+      Clear <Key>Esc</Key>
+    </button>
+  );
 }
 
 function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVerdict(v: Verdict | null): void }) {
@@ -99,18 +110,28 @@ function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVer
   const luckyKept = keptAt < 0;
   const sa = attack ? sneak(attack) : null;
   const text = isAttack ? (r.nat20 ? 'Critical hit' : r.nat1 ? 'Natural 1' : passed === null ? null : passed ? 'Hit' : 'Miss') : passed === null ? null : passed ? 'Pass' : 'Fail';
+  const first = useRef(true);
   useEffect(() => {
     onVerdict(text ? { text, good: passed === true } : null);
-    if (text && !r.nat20 && !still) fx.play(passed ? 'hit' : 'miss', { at: document.querySelector('.sun'), valence: passed ? 'favour' : 'harm' });
+    // A verdict that a target number made is an event of its own: the attack hit, or missed. (A
+    // natural 20 or 1 was published by the roll itself; a result printed still publishes nothing.)
+    const typed = isAttack && !r.nat20 && !r.nat1 && passed !== null;
+    if (typed && !(first.current && still)) emitPlayEvent({ kind: passed ? 'attack-hit' : 'attack-miss', at: Date.now(), tags: { roll: 'attack' }, amount: r.total, ...(attack ? { sourceId: attack.id } : {}) });
+    first.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, passed]);
-  const why = r.outlook.canceled
-    ? `Advantage (${r.outlook.adv.join(', ')}) and disadvantage (${r.outlook.dis.join(', ')}) cancel: one d20.`
-    : r.outlook.mode === 'adv'
-      ? `Advantage: ${r.outlook.adv.join(', ')}. Highest of ${r.outlook.pool} kept.`
-      : r.outlook.mode === 'dis'
-        ? `Disadvantage: ${r.outlook.dis.join(', ')}. Lowest kept.`
-        : 'One d20.';
+  // "Advantage: set by hand", never "Advantage: Advantage set by hand"
+  const adv = r.outlook.adv.map((x) => plainReason(x).replace(/^advantage /i, ''));
+  const dis = r.outlook.dis.map((x) => plainReason(x).replace(/^disadvantage /i, ''));
+  const why = r.outlook.flat10
+    ? 'Clockwork Amulet: no die, the d20 counts as 10.'
+    : r.outlook.canceled
+      ? `Advantage (${adv.join(', ')}) and disadvantage (${dis.join(', ')}) cancel: one d20.`
+      : r.outlook.mode === 'adv'
+        ? `Advantage: ${adv.join(', ')}. Highest of ${r.outlook.pool} kept.`
+        : r.outlook.mode === 'dis'
+          ? `Disadvantage: ${dis.join(', ')}. Lowest kept.`
+          : 'One d20.';
   return (
     <>
       <div className="strip__dice" data-mode={r.outlook.mode}>
@@ -126,6 +147,7 @@ function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVer
               +{b.dice.reduce((a, d) => a + d, 0)} <small>{b.name}</small>
             </span>
           ))}
+          <b className="strip__sum">= {r.total}</b>
         </span>
         <label className="strip__vs">
           <span className="cap">{isAttack ? 'vs AC' : 'vs DC'}</span>
@@ -152,7 +174,7 @@ function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVer
         <span>{why}</span>
         {lucky.length > 0 && <span>Lucky: one more d20, the higher is used.</span>}
         {sa && isAttack && <span data-on={sa.applies}>{sa.reason}.</span>}
-        {r.nat20 && attack && <span>Damage dice are doubled; dice that only apply later are not.</span>}
+        {r.nat20 && attack && <span>Critical: damage dice doubled.</span>}
       </p>
       <div className="strip__keys">
         {attack && (
@@ -161,14 +183,11 @@ function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVer
           </Btn>
         )}
         {boosts.map((b) => (
-          <Btn key={b.id} tone="tempo" size="sm" k={b.hotkey} onClick={() => act.boostRoll(b.id)}>
-            {b.name} <small>{live.pools[b.poolId]}</small>
+          <Btn key={b.id} tone="tempo" size="sm" k={b.hotkey} aria-label={`${b.name}: ${live.pools[b.poolId]} left. ${b.effect}`} onClick={() => act.boostRoll(b.id)}>
+            <span className="strip__boost">{b.name}</span> <small>{live.pools[b.poolId]}</small>
           </Btn>
         ))}
-        <CopyKey />
-        <Btn size="sm" k="Esc" className="strip__away" aria-label="Put the result away" onClick={act.dismissRoll}>
-          Clear
-        </Btn>
+        <Away />
       </div>
     </>
   );
@@ -177,6 +196,7 @@ function D20Strip({ r, still, onVerdict }: { r: D20Result; still: boolean; onVer
 function AmountStrip({ r, still }: { r: AmountResult; still: boolean }) {
   const { act, view } = usePlay();
   const attack = r.attackId ? view.attacks.find((a) => a.id === r.attackId) : undefined;
+  const loose = r.kind === 'damage' && r.type === 'dice';
   let k = 0;
   // the total split by damage type: Sneak Attack and the flat bonus are the attack's own type
   const byType = new Map<string, number>();
@@ -186,9 +206,10 @@ function AmountStrip({ r, still }: { r: AmountResult; still: boolean }) {
   }
   byType.set(r.type, (byType.get(r.type) ?? 0) + r.flat);
   const split = [...byType].filter(([, v]) => v > 0);
+  const count = r.groups.reduce((n, g) => n + g.dice.length, 0);
   return (
     <>
-      <div className="strip__dice" data-kind={r.kind} data-many={r.groups.reduce((n, g) => n + g.dice.length, 0) > 8}>
+      <div className="strip__dice" data-kind={r.kind} data-many={count > 8} data-crowd={count > 14}>
         {r.groups.map((g, gi) => (
           <span key={gi} className="grp" data-kind={g.kind} data-territory={g.kind === 'healing' ? 'heal' : (territoryOf({ damageTypes: g.type ? [g.type] : [] }) ?? undefined)}>
             <span className="grp__dice">
@@ -198,71 +219,36 @@ function AmountStrip({ r, still }: { r: AmountResult; still: boolean }) {
               ))}
             </span>
             <small>
-              {g.dice.length}d{g.sides} {g.label}
+              {g.dice.length}d{g.sides} {loose ? '' : g.label}
               {r.crit && <em data-doubled={!!g.doubled}>{g.doubled ? ' ×2' : ' ×1'}</em>}
             </small>
           </span>
         ))}
-        {r.flat !== 0 && <span className="strip__math">{signed(r.flat)}</span>}
+        <span className="strip__math">
+          {r.flat !== 0 && signed(r.flat)}
+          <b className="strip__sum">= {r.total}</b>
+        </span>
       </div>
       <p className="strip__why">
-        <span data-on="true">{r.kind === 'healing' ? `${r.total} hit points regained.` : split.length > 1 ? `${r.total} damage: ${split.map(([t, v]) => `${v} ${t}`).join(' + ')}.` : `${r.total} ${r.type} damage.`}</span>
+        <span data-on="true">
+          {r.kind === 'healing' ? `${r.total} hit points regained.` : loose ? `Loose dice: ${r.total}.` : split.length > 1 ? `${r.total} damage: ${split.map(([t, v]) => `${v} ${t}`).join(' + ')}.` : `${r.total} ${r.type} damage.`}
+        </span>
         {r.crit && <span>Critical hit: weapon, spell and Sneak Attack dice are doubled.</span>}
       </p>
       <div className="strip__keys">
         {r.kind === 'damage' &&
           attack?.riders?.map((rd, i) => (
             <Btn key={rd.id} tone="offence" size="sm" k={i === 0 ? 'R' : undefined} onClick={() => act.rollRider(attack.id, rd.id)}>
-              {rd.label}
+              <span className="strip__boost">{rd.label}</span>
             </Btn>
           ))}
-        <CopyKey />
-        <Btn size="sm" k="Esc" className="strip__away" aria-label="Put the result away" onClick={act.dismissRoll}>
-          Clear
-        </Btn>
+        <Away />
       </div>
     </>
   );
 }
 
-const LEGEND: [string, string][] = [
-  ['/', 'search'],
-  ['1 2 3', 'scene'],
-  ['N', 'new turn'],
-  ['Z', 'undo'],
-  ['H', 'hit points'],
-  ['D', 'defend'],
-  ['K', 'conditions'],
-  ['M', 'copy'],
-];
-
-/** Seeded scatter for the ink off the sun, so a roll's landing is the same if it is drawn twice. */
-function splatter(seed: number, count: number): CSSProperties[] {
-  let s = seed * 9301 + 49297;
-  const rnd = () => ((s = (s * 233280 + 49297) % 2147483647) / 2147483647);
-  return Array.from({ length: count }, () => {
-    const a = rnd() * Math.PI * 2;
-    const d = 228 + rnd() * 70;
-    const size = 5 + rnd() * 15;
-    return { left: 140 + Math.cos(a) * d - size / 2, top: 175 + Math.sin(a) * d * 0.9 - size / 2, width: size, height: size * (0.7 + rnd() * 0.5) };
-  });
-}
-
-/** The quiet landing of a roll that is no event of its own (a check, a save, an attack roll before its verdict): two rings and a little ink off the sun. */
-function Impact({ r, settle }: { r: RollResult; settle: number }) {
-  const blobs = splatter(r.seq, 4).filter((b) => (b.left as number) > 4 && (b.top as number) > 4);
-  return (
-    <div key={r.seq} className="imp" data-kind={r.kind} style={{ ['--settle' as string]: `${settle}ms` }} aria-hidden="true">
-      <i className="imp__ring" />
-      <i className="imp__ring imp__ring--2" />
-      {blobs.map((b, i) => (
-        <i key={i} className="imp__blob" style={b} />
-      ))}
-    </div>
-  );
-}
-
-const KIND: Record<string, string> = { attack: 'To hit', check: 'Check', skill: 'Check', tool: 'Check', save: 'Save', initiative: 'Initiative', damage: 'Damage', healing: 'Healing' };
+const KIND: Record<string, string> = { attack: 'To hit', check: 'Check', skill: 'Check', tool: 'Check', save: 'Save', initiative: 'Initiative', damage: 'Damage', healing: 'Healing', dice: 'Dice' };
 
 export function Outcome() {
   const { live, view } = usePlay();
@@ -282,45 +268,28 @@ export function Outcome() {
   const n = r ? (r.kind === 'd20' ? r.dice.length + (r.boosts?.filter((b) => b.kind === 'extra-d20').length ?? 0) : r.groups.reduce((s, g) => s + g.dice.length, 0)) : 0;
   const settle = !r || still || reduced() ? 0 : r.kind === 'd20' ? 80 + (r.dice.length - 1) * 36 + 70 : 80 + Math.min(n - 1, 6) * 24 + 70;
   const seq = r?.seq;
-  // Which event this result is. A critical hit, a damage roll and a healing roll are sequences of
-  // the effects library, each its own; anything else lands quietly with the sheet's own rings.
-  const event: 'crit' | 'hit' | 'heal' | null = !r ? null : r.kind === 'd20' ? (r.nat20 && r.spec.kind === 'attack' ? 'crit' : null) : r.kind === 'healing' ? 'heal' : r.crit ? 'crit' : 'hit';
-  useEffect(() => {
-    if (seq === undefined || still || !r) return;
-    if (!event) {
-      sfx('clack', 80);
-      sfx('thud', settle);
-      return;
-    }
-    const damageTypes = r.kind === 'd20' ? [] : [...new Set(r.groups.flatMap((g) => (g.type ? [g.type] : [])))];
-    // cause before effect: the dice land, then the sequence fires as the total arrives. A crit prints
-    // the total in its burst (its slab covers the sun for the beat); a hit's burst is hollow over the
-    // sun's own numeral. The sheet's verdict stamp is the only lettering, so the sequence prints none.
-    const id = window.setTimeout(() => fx.play(event, { at: document.querySelector('.sun__disc'), damageTypes, label: null, ...(event === 'crit' ? { text: r.total } : {}) }), settle);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seq]);
+  const landing = useOutcomeFeedback(settle, seq);
   useEffect(() => {
     if (!r || r.kind !== 'd20') setVerdict(r?.crit ? { text: 'Critical', good: true } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seq]);
   const crit = !!r && (r.kind === 'd20' ? r.nat20 && r.spec.kind === 'attack' : r.crit);
-  const kind = r ? (r.kind === 'd20' ? r.spec.kind : r.kind) : 'rest';
+  const loose = !!r && r.kind === 'damage' && r.type === 'dice';
+  const kind = r ? (r.kind === 'd20' ? r.spec.kind : loose ? 'dice' : r.kind) : 'rest';
   const types = r && r.kind !== 'd20' ? [...new Set(r.groups.map((g) => g.type).filter((t) => t && markDef('damage', t)))] : [];
-  const style = { ['--settle' as string]: `${settle}ms` };
-  // the sun prints in the ink of what was rolled: healing, a save, an arcane attack; a check lands on the stage's own
-  const territory = r ? territoryOfRoll(r, view.attacks) : null;
+  const style = { ['--settle' as string]: `${settle}ms` } as CSSProperties;
+  // the sun prints in the ink of what was rolled: healing, a save, an arcane attack; a check and loose dice land on the stage's own
+  const territory = r && !loose ? territoryOfRoll(r, view.attacks) : null;
   return (
-    <div className="outcome">
+    <div className="outcome" data-on={!!r}>
       <i className="sun__shade" aria-hidden="true" />
       <div className="sun" data-kind={kind} data-territory={territory ?? undefined} data-crit={crit} data-on={!!r} data-still={still}>
         <i className="sun__p2" aria-hidden="true" />
-      <i className="sun__p3" aria-hidden="true" />
+        <i className="sun__p3" aria-hidden="true" />
         <i className="sun__disc" aria-hidden="true" />
         <i className="sun__dots" aria-hidden="true" />
         {r ? (
           <div key={r.seq} className="sun__body" style={style}>
-            <span className="sun__title">{r.title}</span>
             <span className="sun__total" aria-label={`Total ${r.total}`}>
               {r.total}
             </span>
@@ -350,39 +319,39 @@ export function Outcome() {
           </div>
         )}
       </div>
+      {/* what was rolled, on a label of its own above the effects: a loud beat never covers it */}
+      {r && (
+        <span key={`t${r.seq}`} className="sun__label" data-still={still}>
+          {r.title}
+        </span>
+      )}
       {r && verdict && (
         <span key={`${r.seq}${verdict.text}`} className="verdict" data-good={verdict.good} data-crit={crit} style={style}>
           {verdict.text}
         </span>
       )}
       <div className="deck">
-      <section className="strip" data-on={!!r} aria-live="polite" aria-label="Roll result">
-        {r ? (
-          <div key={r.seq} className="strip__feed" data-still={still} style={style}>
-            {r.kind === 'd20' ? <D20Strip r={r} still={still} onVerdict={setVerdict} /> : <AmountStrip r={r} still={still} />}
-          </div>
-        ) : (
-          <div className="strip__rest">
-            {[LEGEND.slice(0, 4), LEGEND.slice(4)].map((row, i) => (
-              <ul key={i} className="strip__legend">
-                {row.map(([k, what]) => (
-                  <li key={k}>
-                    {k.split(' ').map((cap) => (
-                      <kbd key={cap} className="keycap">
-                        {cap}
-                      </kbd>
-                    ))}
-                    <b>{what}</b>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </div>
-        )}
-      </section>
-      <SceneTabs />
+        <section className="strip" data-on={!!r} aria-live="polite" aria-label="Roll result">
+          {r ? (
+            <div key={r.seq} className="strip__feed" data-still={still} style={style}>
+              {r.kind === 'd20' ? <D20Strip r={r} still={still} onVerdict={setVerdict} /> : <AmountStrip r={r} still={still} />}
+            </div>
+          ) : (
+            <Ledger />
+          )}
+        </section>
+        <SceneTabs />
+        <DicePad />
+        <Caption />
+        <RuleNote />
       </div>
-      {r && !event && !still && !reduced() && <Impact r={r} settle={settle} />}
+      {landing && !reduced() && (
+        <div key={landing.id} className="land" data-kind={landing.kind} data-territory={territory ?? undefined} style={style} aria-hidden="true">
+          <i className="land__ring" />
+          <i className="land__ring land__ring--2" />
+          <i className="land__mark" />
+        </div>
+      )}
     </div>
   );
 }

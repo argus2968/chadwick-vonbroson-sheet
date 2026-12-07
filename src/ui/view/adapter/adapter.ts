@@ -156,12 +156,22 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     publishPlayState(playStateOf(s.character, derivedOf(s.character).d));
   });
 
-  // ---- auto copy: a new roll goes to the clipboard as it is made ---------------------------------
+  // ---- auto copy: the lines for the DM go to the clipboard as they are written --------------------
+  // A new roll, and a game event that is not a roll (damage taken, a spell cast, a rest): whatever
+  // the caption shows is what a paste gives. Undo and redo put old lines back and copy nothing.
+  let restoring = false;
   const unsubCopy = ui.subscribe((s, prev) => {
-    if (!s.lastRoll || s.lastRoll === prev.lastRoll || !s.autoCopy || !clipboard || !s.dmLines.length) return;
-    const seq = s.lastRoll.seq;
-    clipboard.writeText(s.dmLines.join('\n')).then(
-      () => ui.getState().lastRoll?.seq === seq && ui.setState({ copiedSeq: seq }),
+    if (restoring || !s.autoCopy || !clipboard || !s.dmLines.length) return;
+    const newRoll = !!s.lastRoll && s.lastRoll !== prev.lastRoll;
+    if (!newRoll && s.dmLines === prev.dmLines) return;
+    const text = s.dmLines.join('\n');
+    const seq = s.lastRoll?.seq ?? null;
+    clipboard.writeText(text).then(
+      () => {
+        const now = ui.getState();
+        if (now.dmLines.join('\n') !== text) return;
+        ui.setState({ copiedText: text, ...(newRoll && seq !== null && now.lastRoll?.seq === seq ? { copiedSeq: seq } : {}) });
+      },
       () => {},
     );
   });
@@ -278,11 +288,15 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
     rollDamage: (attackId) => {
       const s = ui.getState();
       try {
-        const plan = planDamage(character(), attackId, s.engineRoll ? { afterRoll: s.engineRoll } : {}, R());
-        if (plan.blockedBy) return refuse(plan.blockedBy);
+        const planned = planDamage(character(), attackId, s.engineRoll ? { afterRoll: s.engineRoll } : {}, R());
+        // nothing blocks (Charlie, 2026-12-06): a verbal save cantrip inside Silence rolls and warns
+        // (the old sheet refused; tests/oracle/README.md, explained differences)
+        const silenced = planned.blockedBy;
+        const plan = silenced ? { ...planned, blockedBy: null } : planned;
         const result = rollDamage(plan, rng);
         const res = dispatch('commitRoll', { damage: result }, { dm: false });
         if (!res.ok) return;
+        if (silenced) ui.setState({ warnings: [...ui.getState().warnings, { code: 'verbal-in-silence', text: `${silenced.replace(/ — blocked inside Silence!$/, '')}; inside Silence a spell with a verbal component cannot be cast.`, source: 'PHB p. 275' }] });
         const after = character();
         const view = damageView(result, nextSeq());
         ui.setState({ lastRoll: view, engineDamage: result, dmLines: [receiptOf(after, result, R())] });
@@ -326,7 +340,7 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       if (!text || !clipboard) return false;
       try {
         await clipboard.writeText(text);
-        ui.setState({ copiedSeq: ui.getState().lastRoll?.seq ?? null });
+        ui.setState({ copiedSeq: ui.getState().lastRoll?.seq ?? null, copiedText: text });
         return true;
       } catch {
         return false;
@@ -358,7 +372,9 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       const snap = outcomes.get(step);
       if (snap) snap.after = outcomeOf(ui.getState());
       const text = st.undo();
+      restoring = true;
       if (snap) ui.setState({ ...snap.before, copiedSeq: null, preview: null });
+      restoring = false;
       emitPlayEvent({ kind: 'undo', at: now(), tags: {}, ...(text ? { text } : {}) });
     },
     redo: () => {
@@ -367,7 +383,9 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       if (!step) return;
       const text = st.redo();
       const snap = outcomes.get(step);
+      restoring = true;
       if (snap?.after) ui.setState({ ...snap.after, copiedSeq: null, preview: null });
+      restoring = false;
       emitPlayEvent({ kind: 'redo', at: now(), tags: {}, ...(text ? { text } : {}) });
     },
 
@@ -534,6 +552,9 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
       return res.ok ? { ok: true, text: res.text } : res;
     },
     dismissWarnings: () => ui.setState({ warnings: [], refusal: null }),
+    setAttackMode: (weaponId, attackId) => {
+      if (ui.getState().attackModes[weaponId] !== attackId) ui.setState((s) => ({ attackModes: { ...s.attackModes, [weaponId]: attackId } }));
+    },
   };
 
   // ---- the controller ----------------------------------------------------------------------------
@@ -653,7 +674,7 @@ function rollBarOf(c: Character, d: ReturnType<typeof derive>, rulings: Rulings)
       id: 'clockwork',
       label: amulet ? `${amulet.name} (d20 = 10)` : 'Clockwork d20 = 10',
       available: !!amulet && (amuletPool?.cur ?? 0) > 0,
-      ...(!amulet ? { reason: 'No Clockwork Amulet' } : (amuletPool?.cur ?? 0) <= 0 ? { reason: 'No charge left: it recharges at dawn' } : {}),
+      ...(!amulet ? { reason: 'No Clockwork Amulet', absent: true } : (amuletPool?.cur ?? 0) <= 0 ? { reason: 'No charge left: it recharges at dawn' } : {}),
       note: 'Next attack roll only',
     },
     {
@@ -662,6 +683,7 @@ function rollBarOf(c: Character, d: ReturnType<typeof derive>, rulings: Rulings)
       available: c.vitals.inspiration,
       ...(c.vitals.inspiration ? {} : { reason: 'No Inspiration' }),
       note: rulings.inspirationAppliesAutomatically ? 'Applied to the next attack, check or save automatically' : 'Advantage on the next attack, check or save',
+      ...(rulings.inspirationAppliesAutomatically ? { sticky: true } : {}),
     },
   ];
   return { value: rollBarValue(c, rulings), options };
@@ -755,6 +777,8 @@ function buildController(
     refusal: u.refusal,
     playState: playStateOf(c, d),
     clockworkArmed: c.combat.clockworkArmed,
+    attackModes: u.attackModes,
+    copiedText: u.copiedText,
   };
 
   const ac = d.ac.total.total;

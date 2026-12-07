@@ -423,3 +423,15 @@ describe('saved characters gain the new default attacks once', () => {
     expect(parseCharacter(again.store.getState().character).ok).toBe(true);
   });
 });
+
+describe('nothing blocks (integration, stage B)', () => {
+  it('rolls a verbal save cantrip inside Silence and warns instead of refusing', () => {
+    const { act, c } = setup();
+    act.command('toggleSelfState', { id: 'silence' });
+    act.rollDamage('atk-ms');
+    const live = c().live;
+    expect(live.refusal).toBeNull();
+    expect(live.warnings.map((w) => w.code)).toContain('verbal-in-silence');
+    expect(c().live.lastRoll).toBeTruthy();
+  });
+});

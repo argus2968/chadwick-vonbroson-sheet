@@ -66,6 +66,8 @@ export { RULING_INFO, listHouseRules, listRulings } from './rulingsCatalog';
 export type { HouseRuleId, HouseRuleView, ReviewVerdict, RulingInfo, RulingView } from './rulingsCatalog';
 export { levelRoadmap, previewLevel } from './levels';
 export type { Change, LevelPreview, LevelRow } from './levels';
+export { previewCommand } from './preview';
+export type { CommandPreview } from './preview';
 export { evaluateExpression, playbookValues, playbookView, renderPlaybookText, unresolvedPlaceholders } from './playbook';
 export type { PlaybookCardView, PlaybookValues, PlaybookView } from './playbook';
 export { FEATURE_GROUPS, campaignView, featureGroups, poolViews } from './panels';

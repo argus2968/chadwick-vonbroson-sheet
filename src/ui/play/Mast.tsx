@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { usePlay } from '../view/PlayContext';
+import { useSheet } from '../../store/store';
 import { Icon } from '../icons';
 import { Mark, PoolMark } from '../seams/marks';
-import { Btn, Key, Num, Scale, Stamp, poolWords, useRoll } from '../primitives/kit';
+import { Btn, Key, Num, Scale, Stamp, useRoll } from '../primitives/kit';
 import { Term, useTip } from '../primitives/Tooltip';
 import { usePrefs } from '../prefs';
 import { sfx } from '../seams/sound';
@@ -10,12 +11,43 @@ import { PlateSplit, SplitFlap, fx, punch } from '../seams/fx';
 import { signed } from '../view/format';
 import { THEMES } from '../prefs';
 import { TerritoryMark } from '../theme/TerritoryMark';
+import type { RollOutlook } from '../view/controller';
+import { outlookWords, plainReason } from './combat/words';
+import { useEditKeys, useEditing } from './editing/editMode';
+import { AcEdit, IdentEdit, MaxHpEdit, NameEdit, SpeedEdit } from './editing/mastEdits';
+import { EditTool, Pencil } from './editing/parts';
+import { DeathSaves } from './widgets/DeathSaves';
+import { RestSheet, useRestSheet } from './widgets/RestSheet';
+import { WarnCount, WarnMark } from './widgets/RuleWarnings';
+import type { RestKind } from '../../engine/restPreview';
 
-/** The tools that act on the whole sheet, in two rows: what you do, then how the sheet is set. */
+/** The dice a roll is made with and why, in a few plain words, for the ticket. */
+function poolLine(o: RollOutlook): string {
+  if (o.flat10) return 'the d20 counts as 10';
+  if (o.canceled) return '1d20: advantage and disadvantage cancel';
+  if (o.mode === 'adv') return `Advantage${o.pool > 2 ? `, ${o.pool}d20` : ''}: ${o.adv.map((x) => plainReason(x).replace(/^advantage /i, '')).join(', ')}`;
+  if (o.mode === 'dis') return `Disadvantage: ${o.dis.map((x) => plainReason(x).replace(/^disadvantage /i, '')).join(', ')}`;
+  return '1d20';
+}
+
+const ARROW = { undo: 'M11 4.500H5.500a3 3 0 0 0 0 6H10M11 4.500 8.500 2M11 4.500 8.500 7', redo: 'M3 4.500h5.500a3 3 0 0 1 0 6H4M3 4.500 5.500 2M3 4.500 5.500 7' };
+
+/**
+ * The tools that act on the whole sheet, in two rows: what you do (search, take back, bring back,
+ * rest), then how the sheet is set (edit, the rule warnings, copying, sound, the theme).
+ */
 function Tools() {
   const { live, act } = usePlay();
   const sound = usePrefs((s) => s.sound);
   const toggleSound = usePrefs((s) => s.toggleSound);
+  // what the next Undo and Redo would take back and bring back, in the words of the log
+  const undoText = useSheet((s) => s.past.at(-1)?.text ?? null);
+  const redoText = useSheet((s) => s.future.at(-1)?.text ?? null);
+  const restOpen = useRestSheet((s) => s.open);
+  const rest = (kind: RestKind) => {
+    sfx('click');
+    useRestSheet.getState().show(kind, { hp: live.hp, hitDice: { ...live.hitDice } });
+  };
   return (
     <div className="tools">
       <div className="tools__row">
@@ -23,23 +55,42 @@ function Tools() {
           <Icon name="search" size={11} />
           Search <Key>/</Key>
         </button>
-        <button type="button" className="tool" disabled={live.undoDepth === 0} onClick={act.undo} aria-label={live.undoDepth > 0 ? `Undo: ${live.undoDepth} step${live.undoDepth === 1 ? '' : 's'} to take back` : 'Undo: nothing to take back'}>
-          Undo {live.undoDepth > 0 && <b className="tool__n">{live.undoDepth}</b>} <Key>Z</Key>
-        </button>
-        <button type="button" className="tool" onClick={() => {
-          fx.play('rest');
-          act.rest('short');
-        }}>
-          Short rest
-        </button>
-        <button type="button" className="tool" onClick={() => {
-          fx.play('rest');
-          act.rest('long');
-        }}>
-          Long rest
+        <span className="tools__pair" role="group" aria-label="Take back and bring back">
+          <button
+            type="button"
+            className="tool tool--step"
+            disabled={live.undoDepth === 0}
+            onClick={act.undo}
+            aria-label={live.undoDepth > 0 ? `Undo: ${live.undoDepth} step${live.undoDepth === 1 ? '' : 's'} to take back${undoText ? `. Next: ${undoText}` : ''}` : 'Undo: nothing to take back'}
+          >
+            <svg className="tool__arrow" viewBox="0 0 14 12" aria-hidden="true">
+              <path d={ARROW.undo} />
+            </svg>
+            Undo <b className="tool__n">{live.undoDepth}</b> <Key>Z</Key>
+          </button>
+          <button
+            type="button"
+            className="tool tool--step"
+            disabled={live.redoDepth === 0}
+            onClick={act.redo}
+            aria-label={live.redoDepth > 0 ? `Redo: ${live.redoDepth} step${live.redoDepth === 1 ? '' : 's'} to bring back${redoText ? `. Next: ${redoText}` : ''}` : 'Redo: nothing to bring back'}
+          >
+            <svg className="tool__arrow" viewBox="0 0 14 12" aria-hidden="true">
+              <path d={ARROW.redo} />
+            </svg>
+            Redo <b className="tool__n">{live.redoDepth}</b> <Key>⇧Z</Key>
+          </button>
+        </span>
+        <button type="button" className="tool tool--rest" aria-haspopup="dialog" aria-expanded={restOpen !== null} aria-label="Rest: short rest, long rest, dawn and sunset" onClick={() => rest('short')}>
+          <svg className="tool__sun" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M1 10.500h12M3.500 10.500a3.500 3.500 0 0 1 7 0M7 2v2M2.200 5.200l1.400 1.400M11.800 5.200l-1.400 1.400" />
+          </svg>
+          Rest
         </button>
       </div>
       <div className="tools__row">
+        <EditTool />
+        <WarnCount />
         <button type="button" className="tool" aria-pressed={live.autoCopy} onClick={act.toggleAutoCopy} aria-label={`Copy each roll for the DM as it is made: ${live.autoCopy ? 'on' : 'off'}`}>
           Auto-copy
         </button>
@@ -65,29 +116,45 @@ function MoveTicket() {
   const { view, live, act, speed, preview, outlook } = usePlay();
   const roll = useRoll();
   const tip = useTip();
+  const editing = useEditing('move');
   const init = view.vitals.initiative;
   const o = outlook(init);
   const would = preview.outlook(init);
   const sp = preview.speed ?? speed;
+  const flying = /fly/i.test(sp.unit);
+  const speedTerm = flying ? view.terms?.fly : view.terms?.speed;
+  // each way of travelling opens the card of what gives it: the item, the mount
+  const modeTerm = (m: (typeof view.vitals.moveModes)[number]): string | undefined => (m.id === 'pegasus' ? view.mount?.term : m.id === 'boots' ? live.items.find((i) => i.name === m.name)?.term : view.terms?.speed);
   return (
-    <div className="ticket">
+    <div className="ticket" data-editing={editing || undefined}>
       <i className="ticket__p2" aria-hidden="true" />
       <i className="ticket__p1" aria-hidden="true" />
-      <button type="button" className="ticket__init" data-mode={o.mode} data-would={would?.mode} data-roll={init.id} aria-label={`Roll initiative, ${signed(init.bonus)}, ${poolWords(o)}`} onClick={(e) => roll(init, e)} {...tip(`roll:${init.id}`)}>
+      <button type="button" className="ticket__init" data-mode={o.mode} data-would={would?.mode} data-roll={init.id} aria-label={`Roll initiative, ${signed(init.bonus)}, ${outlookWords(o)}`} onClick={(e) => roll(init, e)} {...tip(`roll:${init.id}`)}>
         <span className="ticket__n">{signed(init.bonus)}</span>
         <span className="ticket__l">
           <b>Initiative</b>
           <span className="ticket__why">
             <PoolMark pool={(would ?? o).pool} mode={(would ?? o).mode} size={12} />
-            {poolWords(would ?? o)}
+            {poolLine(would ?? o)}
           </span>
         </span>
       </button>
       <div className="ticket__move" data-zero={sp.zero} data-preview={preview.speed !== null}>
         <Num value={sp.value} className="ticket__n" />
         <span className="ticket__l">
-          <b>{sp.unit}</b>
-          <span className="ticket__why">{sp.reason ?? (preview.speed ? 'if set' : 'Speed')}</span>
+          <b>
+            {speedTerm ? (
+              <Term k={speedTerm} quiet>
+                {sp.unit}
+              </Term>
+            ) : (
+              sp.unit
+            )}
+          </b>
+          <span className="ticket__why ticket__why--speed">
+            {sp.reason ?? (preview.speed ? 'if set' : 'Speed')}
+            <Pencil section="move" label="speed" className="ticket__pencil" />
+          </span>
         </span>
       </div>
       <div className="ticket__modes" role="radiogroup" aria-label="Movement">
@@ -102,12 +169,14 @@ function MoveTicket() {
               sfx('click');
               act.setMoveMode(m.id);
             }}
+            {...tip(modeTerm(m))}
           >
             <Mark group="move" id={m.type} size={13} />
             <span className="mode__name">{m.name}</span>
             <span className="mode__speed">{m.speed}</span>
           </button>
         ))}
+        {editing && <SpeedEdit />}
       </div>
     </div>
   );
@@ -167,6 +236,7 @@ function Concentration() {
 
 function HitPoints() {
   const { view, live, act, preview } = usePlay();
+  const editing = useEditing('hp');
   const max = view.vitals.hpMax;
   const total = live.hp + live.tempHp;
   const span = Math.max(max, total);
@@ -178,18 +248,33 @@ function HitPoints() {
   const hp = pv ? pv.hp : live.hp;
   const temp = pv ? pv.tempHp : live.tempHp;
   const low = live.hp <= max / 4;
+  const down = live.atZero;
   const conSave = view.vitals.concentrationSave;
 
-  // a hit lands: the numeral is jolted and the damage arrives as its own sequence, with the amount
+  // a hit lands: the numeral is jolted and the damage arrives as its own sequence, with the amount.
+  // Dropping to 0 is its own event: the drop sequence, then the death save plate slams in.
   const now = useRef<HTMLSpanElement | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
   const prev = useRef(live.hp);
   useEffect(() => {
     const lost = prev.current - live.hp;
+    const rose = prev.current === 0 && live.hp > 0;
     prev.current = live.hp;
+    if (rose) {
+      punch(box.current, 'pop');
+      return;
+    }
     if (lost <= 0) return;
-    punch(now.current, 'shake');
-    if (live.hp === 0) fx.play('drop-to-zero', { at: now.current, valence: 'harm' });
-    else fx.play('damage-taken', { at: now.current, valence: 'harm', text: `−${lost}` });
+    if (live.hp === 0) {
+      fx.play('drop-to-zero', { at: box.current, valence: 'harm' });
+      punch(box.current, 'slam', { strength: 1.6 });
+      // the amount field gives up the keyboard, so the death save's key rolls at once
+      const at = document.activeElement;
+      if (at instanceof HTMLElement && box.current?.contains(at)) at.blur();
+    } else {
+      punch(now.current, 'shake');
+      fx.play('damage-taken', { at: now.current, valence: 'harm', text: `−${lost}` });
+    }
   }, [live.hp]);
 
   const submit = (kind: 'damage' | 'heal') => (e?: FormEvent) => {
@@ -262,11 +347,21 @@ function HitPoints() {
 
   const heal = preview.heal;
   const band = (from: number, to: number) => ({ left: `${(Math.min(from, span) / span) * 100}%`, width: `${((Math.min(to, span) - Math.min(from, span)) / span) * 100}%` });
+  const maxTerm = view.terms?.maxHp;
 
   return (
-    <div className="hp" data-low={low} data-preview={pv ? (pv.delta < 0 ? 'harm' : 'good') : heal ? 'good' : undefined}>
+    <div ref={box} className="hp" data-low={low} data-down={down || undefined} data-editing={editing || undefined} data-preview={pv ? (pv.delta < 0 ? 'harm' : 'good') : heal ? 'good' : undefined}>
       <div className="hp__head">
-        <span className="cap">Hit points</span>
+        <span className="cap">
+          {maxTerm ? (
+            <Term k={maxTerm} quiet>
+              Hit points
+            </Term>
+          ) : (
+            'Hit points'
+          )}
+        </span>
+        <Pencil section="hp" label="maximum hit points" onSlab />
         {live.ward && <span className="hp__ward">{view.vitals.ward.name}</span>}
         <label className="hp__temp" data-territory="heal" data-on={live.tempHp > 0}>
           <span className="cap">
@@ -276,68 +371,80 @@ function HitPoints() {
         </label>
       </div>
 
-      <div className="hp__nums" aria-label={`${live.hp} of ${max} hit points${live.tempHp ? `, ${live.tempHp} temporary` : ''}`}>
-        <span ref={now} className="hp__now" data-ghost={!!pv}>
-          <SplitFlap value={hp} onFlip={() => sfx('flap', 0, 0.5)} />
-        </span>
-        <span className="hp__of">
-          {pv && <em className="hp__real">now {live.hp}</em>}
-          {temp > 0 && <i className="hp__plus">+{temp} temp</i>}
-          <b>/{max}</b>
-        </span>
-      </div>
-
-      <p className="hp__note" aria-live="polite">
-        {pv ? (
-          <>
-            <b>{pv.delta < 0 ? `−${-pv.delta}` : `+${pv.delta}`}</b>
-            {pv.concentrationDc !== null && <span>Concentration DC {pv.concentrationDc}</span>}
-            {pv.cloakOff && <span>Cloak drops</span>}
-            {pv.wardSpent && <span>{view.vitals.ward.name} spent: you stay at 1</span>}
-            {pv.hp === 0 && <span>Down to 0</span>}
-          </>
-        ) : heal ? (
-          <>
-            <b>
-              +{heal.min} to {heal.max}
-            </b>
-            <span>
-              up to {Math.min(max, live.hp + heal.max)} / {max}
+      {down ? (
+        // at 0 hit points the numeral gives its place to the death saves
+        <DeathSaves />
+      ) : (
+        <>
+          <div className="hp__nums" aria-label={`${live.hp} of ${max} hit points${live.tempHp ? `, ${live.tempHp} temporary` : ''}`}>
+            <span ref={now} className="hp__now" data-ghost={!!pv}>
+              <SplitFlap value={hp} onFlip={() => sfx('flap', 0, 0.5)} />
             </span>
-          </>
-        ) : (
-          <span className="hp__hint">Pull · Enter harms · Shift+Enter heals</span>
-        )}
-      </p>
+            <span className="hp__of">
+              {pv && <em className="hp__real">now {live.hp}</em>}
+              {temp > 0 && <i className="hp__plus">+{temp} temp</i>}
+              <b>
+                /{max}
+                <WarnMark match="max-hp-override" onSlab />
+              </b>
+            </span>
+          </div>
 
-      <Scale
-        className="hp__scale"
-        max={span}
-        value={live.hp}
-        ghost={pv ? pv.hp : null}
-        ghostTone={pv && pv.delta < 0 ? 'harm' : 'good'}
-        major={10}
-        role="slider"
-        tabIndex={0}
-        aria-label="Hit points: drag left for damage, right to heal, or use the arrow keys and Enter"
-        aria-valuemin={0}
-        aria-valuemax={max}
-        aria-valuenow={hp}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={cancel}
-        onKeyDown={onKey}
-        onBlur={() => keyed.current !== null && cancel()}
-      >
-        {temp > 0 && <i className="scale__band scale__band--temp" style={band(hp, hp + temp)} />}
-        {heal && !pv && (
-          <>
-            <i className="scale__band scale__band--heal" style={band(live.hp, Math.min(max, live.hp + heal.min))} />
-            <i className="scale__band scale__band--maybe" style={band(Math.min(max, live.hp + heal.min), Math.min(max, live.hp + heal.max))} />
-          </>
-        )}
-      </Scale>
+          <p className="hp__note" aria-live="polite">
+            {pv ? (
+              <>
+                <b>{pv.delta < 0 ? `−${-pv.delta}` : `+${pv.delta}`}</b>
+                {pv.concentrationDc !== null && <span>Concentration DC {pv.concentrationDc}</span>}
+                {pv.cloakOff && <span>Cloak drops</span>}
+                {pv.wardSpent && <span>{view.vitals.ward.name} spent: you stay at 1</span>}
+                {pv.hp === 0 && <span>Down to 0</span>}
+              </>
+            ) : heal ? (
+              <>
+                <b>
+                  +{heal.min} to {heal.max}
+                </b>
+                <span>
+                  up to {Math.min(max, live.hp + heal.max)} / {max}
+                </span>
+              </>
+            ) : (
+              <span className="hp__hint">Pull · Enter harms · Shift+Enter heals</span>
+            )}
+          </p>
+
+          <Scale
+            className="hp__scale"
+            max={span}
+            value={live.hp}
+            ghost={pv ? pv.hp : null}
+            ghostTone={pv && pv.delta < 0 ? 'harm' : 'good'}
+            major={10}
+            role="slider"
+            tabIndex={0}
+            aria-label="Hit points: drag left for damage, right to heal, or use the arrow keys and Enter"
+            aria-valuemin={0}
+            aria-valuemax={max}
+            aria-valuenow={hp}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={cancel}
+            onKeyDown={onKey}
+            onBlur={() => keyed.current !== null && cancel()}
+          >
+            {temp > 0 && <i className="scale__band scale__band--temp" style={band(hp, hp + temp)} />}
+            {heal && !pv && (
+              <>
+                <i className="scale__band scale__band--heal" style={band(live.hp, Math.min(max, live.hp + heal.min))} />
+                <i className="scale__band scale__band--maybe" style={band(Math.min(max, live.hp + heal.min), Math.min(max, live.hp + heal.max))} />
+              </>
+            )}
+          </Scale>
+        </>
+      )}
+
+      {editing && <MaxHpEdit />}
 
       <form className="hp__adjust" onSubmit={submit('damage')}>
         <span className="hp__amount">
@@ -397,12 +504,13 @@ const SHIELD = 'M2 2H94V52C94 82 70 99 48 110C26 99 2 82 2 52Z';
 function ArmorClass() {
   const { view, live, act, ac, preview, cloakSuppressedBy } = usePlay();
   const tip = useTip();
+  const editing = useEditing('ac');
   const cloakOn = preview.cloakOn ?? live.cloakOn;
   const suppressedBy = preview.cloakOn === false ? preview.cloakSuppressedBy : cloakSuppressedBy;
   const shieldPreview = preview.ac !== null && !live.shieldUp;
   const bonus = view.vitals.shieldSpellBonus;
   return (
-    <div className="ac" data-territory="defence" data-cloak={cloakOn ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
+    <div className="ac" data-territory="defence" data-editing={editing || undefined} data-cloak={cloakOn ? 'on' : 'off'} data-would={preview.cloakOn !== null} data-shield={live.shieldUp ? 'up' : shieldPreview ? 'preview' : 'none'}>
       <button
         type="button"
         className="ac__emblem"
@@ -412,7 +520,7 @@ function ArmorClass() {
           sfx('click');
           act.toggleShieldSpell();
         }}
-        {...tip('shield-spell')}
+        {...tip(view.terms?.ac ?? 'card:ac')}
       >
         {/* the Cloak of Displacement: while it is active the emblem prints as three plates out of
             register, drifting; when damage suppresses it they snap into one */}
@@ -440,6 +548,9 @@ function ArmorClass() {
               Armor class
             </Term>
           </dt>
+          <dd>
+            <Pencil section="ac" label="armor class modifiers" onSlab />
+          </dd>
         </div>
         {view.vitals.acParts.map((p) => (
           <div key={p.label} className="ac__row">
@@ -448,7 +559,11 @@ function ArmorClass() {
           </div>
         ))}
         <div className="ac__row ac__row--cover" data-on={live.cover > 0}>
-          <dt>Cover</dt>
+          <dt>
+            <Term k="cover-rules" quiet>
+              Cover
+            </Term>
+          </dt>
           <dd className="seg" role="radiogroup" aria-label="Cover">
             {([0, 2, 5] as const).map((v) => (
               <button key={v} type="button" role="radio" aria-checked={live.cover === v} aria-label={v === 0 ? 'No cover' : v === 2 ? 'Half cover, +2' : 'Three-quarters cover, +5'} onClick={() => act.setCover(v)}>
@@ -466,6 +581,7 @@ function ArmorClass() {
           <dd>+{bonus}</dd>
         </div>
       </dl>
+      {editing && <AcEdit />}
       <div className="ac__cloak" data-state={cloakOn ? 'on' : suppressedBy ? 'suppressed' : 'off'}>
         <p className="ac__cloak-l1">
           <i className="ac__cloak-mark" aria-hidden="true" />
@@ -488,13 +604,18 @@ const ECONOMY = [
 
 function Turn() {
   const { live, act } = usePlay();
+  const tip = useTip();
   const press = (key: 'action' | 'bonus' | 'reaction' | 'sneak') => {
     sfx('click');
     act.toggleEconomy(key);
   };
   return (
     <div className="turn">
-      <span className="cap">This turn</span>
+      <span className="cap">
+        <Term k="turn-economy" quiet>
+          This turn
+        </Term>
+      </span>
       <div className="turn__marks">
         {ECONOMY.map((m) => (
           <button key={m.key} type="button" className="econ" data-used={live.economy[m.key]} aria-pressed={live.economy[m.key]} aria-label={`${m.name}: ${live.economy[m.key] ? 'used' : 'available'}`} onClick={() => press(m.key)}>
@@ -503,7 +624,7 @@ function Turn() {
           </button>
         ))}
       </div>
-      <button type="button" className="econ econ--once" data-used={live.economy.sneak} aria-pressed={live.economy.sneak} aria-label={`Sneak Attack this turn: ${live.economy.sneak ? 'used' : 'available'}`} onClick={() => press('sneak')}>
+      <button type="button" className="econ econ--once" data-used={live.economy.sneak} aria-pressed={live.economy.sneak} aria-label={`Sneak Attack this turn: ${live.economy.sneak ? 'used' : 'available'}`} onClick={() => press('sneak')} {...tip('sneak-attack')}>
         <Mark group="action" id="once" size={16} />
         <span>Sneak Attack</span>
         <i>{live.economy.sneak ? 'used' : 'ready'}</i>
@@ -530,7 +651,7 @@ function Bed() {
         </Stamp>
       ),
     });
-  if (live.exhaustion > 0) all.push({ key: 'exh', node: <Stamp tone="offence" size="sm"><Mark group="condition" id="exhaustion" size={11} />Exhaustion {live.exhaustion}</Stamp> });
+  if (live.exhaustion > 0) all.push({ key: 'exh', node: <Stamp tone="offence" size="sm"><Mark group="condition" id="exhaustion" size={11} /><Term k="exhaustion-rules" quiet>Exhaustion {live.exhaustion}</Term></Stamp> });
   if (live.shieldUp) all.push({ key: 'shield', node: <Stamp tone="defence" size="sm" label="Shield spell: end" onClick={act.toggleShieldSpell}>Shield +{view.vitals.shieldSpellBonus}</Stamp> });
   if (live.resistAll) all.push({ key: 'resist', node: <Stamp tone="defence" size="sm">Resistance</Stamp> });
   if (live.ward) all.push({ key: 'ward', node: <Stamp tone="defence" size="sm">{view.vitals.ward.name}</Stamp> });
@@ -548,6 +669,17 @@ function Bed() {
   );
 }
 
+/** A term when there is a card for it, the plain words when there is none. */
+function T({ k, children }: { k: string | undefined; children: React.ReactNode }) {
+  return k ? (
+    <Term k={k} quiet>
+      {children}
+    </Term>
+  ) : (
+    <>{children}</>
+  );
+}
+
 /** The three plates of the slab. Each half of the mast prints its own; their shapes are in layout.css. */
 function Plates({ ghost }: { ghost?: string }) {
   return (
@@ -562,26 +694,48 @@ function Plates({ ghost }: { ghost?: string }) {
 /** The mast over the stage: who he is, how he moves, his hit points. The cut on the bolt is its lower edge. */
 export function Mast() {
   const { view } = usePlay();
+  const editing = useEditing('name');
   const id = view.identity;
   return (
-    <header className="mast mast--main">
+    <header className="mast mast--main" data-down={view.vitals.hp === 0 || undefined}>
       <Plates ghost={id.nameLines[id.nameLines.length - 1]} />
       <i className="mast__hazard" aria-hidden="true" />
-      <h1 className="name" data-text={id.name}>
-        {id.name}
-      </h1>
-      <p className="ident">
-        <span className="ident__classes">
-          {id.classes.map((c, i) => (
-            <span key={`${c.name}${i}`}>
-              {c.name} {c.level}
+      {editing ? (
+        <NameEdit />
+      ) : (
+        <h1 className="name" data-text={id.name}>
+          {id.name}
+        </h1>
+      )}
+      <Pencil section="name" label="the name plate" onSlab className="name__pencil" />
+      <div className="identbox" data-editing={editing || undefined}>
+        {editing ? (
+          <IdentEdit />
+        ) : (
+          // one line of chunks that wraps only between chunks: the classes with their levels, then
+          // level, race and alignment; each opens its card
+          <p className="ident">
+            {id.classes.map((c, i) => (
+              <span key={`${c.name}${i}`} className="ident__c">
+                <T k={id.terms?.classes}>{c.name}</T> <b className="ident__lv">{c.level}</b>
+              </span>
+            ))}
+            <span className="ident__r">
+              <T k={id.terms?.level}>Level {id.level}</T>
             </span>
-          ))}
-        </span>
-        <span>
-          Level {id.level} {id.race} · {id.alignment}
-        </span>
-      </p>
+            {id.race && (
+              <span className="ident__r">
+                <T k={id.terms?.race}>{id.race}</T>
+              </span>
+            )}
+            {id.alignment && (
+              <span className="ident__r">
+                <T k={id.terms?.alignment}>{id.alignment}</T>
+              </span>
+            )}
+          </p>
+        )}
+      </div>
       <MoveTicket />
       <HitPoints />
     </header>
@@ -590,6 +744,10 @@ export function Mast() {
 
 /** The mast over the reference: the sheet's tools, armor class, this turn and what is in effect. */
 export function MastSide() {
+  const { live } = usePlay();
+  const restOpen = useRestSheet((s) => s.open !== null);
+  // the keys of edit mode are held back while search or the rest sheet has the keyboard
+  useEditKeys(live.searchOpen || restOpen);
   return (
     <div className="mast mast--side">
       <Plates />
@@ -598,6 +756,7 @@ export function MastSide() {
       <Turn />
       <Bed />
       <span className="mast__saved">Saved in this browser</span>
+      <RestSheet />
     </div>
   );
 }

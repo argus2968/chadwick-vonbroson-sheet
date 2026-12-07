@@ -5,6 +5,11 @@
  * card is pinned and sits heavier. Cards open up to four deep, each beside the one that holds its
  * term. Click or Enter on a term pins at once. Escape closes one card per press, deepest first;
  * a click elsewhere closes them all. Text comes from tooltips/source.ts, which can be swapped.
+ *
+ * Controls that act when pressed (roll buttons, switches; `useTip`) open their card after
+ * OPEN_SLOW_MS (280 ms). Pressing one, by pointer or by Enter/Space, cancels its waiting card and
+ * puts away its unpinned one, and the card stays shut until the pointer leaves the control: a card
+ * never opens, and so never pins itself, as a side effect of rolling.
  */
 import { createContext, createElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,8 +21,8 @@ import { lookupTerm } from '../tooltips/source';
 import { signed } from '../view/format';
 
 const OPEN_MS = 140;
-/** Controls that act when pressed open their card only after a deliberate pause. */
-const OPEN_SLOW_MS = 700;
+/** Controls that act when pressed open their card only after a deliberate pause (Charlie: "700ms feels broken"). */
+export const OPEN_SLOW_MS = 280;
 const LOCK_MS = 480;
 const CLOSE_MS = 280;
 const MAX_DEPTH = 4;
@@ -28,6 +33,8 @@ interface Tip {
   anchor: HTMLElement;
   depth: number;
   locked: boolean;
+  /** Opened from a control that acts when pressed (useTip): pressing it puts the card away. */
+  slow: boolean;
 }
 
 interface Api {
@@ -55,6 +62,13 @@ export function TipProvider({ children }: { children: ReactNode }) {
   /** The card element at each depth, so a nested card can sit beside its parent instead of on top of it. */
   const cards = useRef<Record<number, HTMLElement | null>>({});
   const lockDue = useRef<Record<number, boolean>>({});
+  /** The control whose card is waiting to open at each depth, and whether it acts when pressed. */
+  const pending = useRef<Record<number, { anchor: HTMLElement; slow: boolean } | undefined>>({});
+  /**
+   * A control that was just pressed: its card stays shut until the pointer leaves it. Pressing a
+   * roll button and resting on it must never open, and so never pin, its card as a side effect.
+   */
+  const pressed = useRef<HTMLElement | null>(null);
   const ids = useRef(0);
 
   const api = useMemo<Api>(() => {
@@ -67,10 +81,11 @@ export function TipProvider({ children }: { children: ReactNode }) {
       lockDue.current[depth] = false;
       setTips((prev) => prev.map((t) => (t.depth === depth ? { ...t, locked: true } : t)));
     };
-    const openAt = (k: string, anchor: HTMLElement, depth: number, locked: boolean) => {
+    const openAt = (k: string, anchor: HTMLElement, depth: number, locked: boolean, slow = false) => {
       clear(lockT, depth);
       lockDue.current[depth] = false;
-      setTips((prev) => [...prev.slice(0, depth), { id: ++ids.current, k, anchor, depth, locked }]);
+      pending.current[depth] = undefined;
+      setTips((prev) => [...prev.slice(0, depth), { id: ++ids.current, k, anchor, depth, locked, slow }]);
       if (!locked) {
         lockT.current[depth] = window.setTimeout(() => {
           if (hover.current[depth]) lockNow(depth);
@@ -91,6 +106,8 @@ export function TipProvider({ children }: { children: ReactNode }) {
     return {
       enter(k, anchor, depth, slow) {
         if (depth >= MAX_DEPTH || !lookupTerm(k)) return;
+        if (pressed.current === anchor) return;
+        pressed.current = null;
         hover.current[depth] = true;
         clear(closeT, depth);
         const cur = tipsRef.current[depth];
@@ -100,10 +117,13 @@ export function TipProvider({ children }: { children: ReactNode }) {
           return;
         }
         clear(openT, depth);
-        openT.current[depth] = window.setTimeout(() => openAt(k, anchor, depth, false), slow ? OPEN_SLOW_MS : OPEN_MS);
+        pending.current[depth] = { anchor, slow: !!slow };
+        openT.current[depth] = window.setTimeout(() => openAt(k, anchor, depth, false, !!slow), slow ? OPEN_SLOW_MS : OPEN_MS);
       },
       leave(depth) {
         hover.current[depth] = false;
+        pressed.current = null;
+        pending.current[depth] = undefined;
         clear(openT, depth);
         scheduleClose(depth);
       },
@@ -142,15 +162,42 @@ export function TipProvider({ children }: { children: ReactNode }) {
       e.preventDefault();
       setTips((prev) => prev.slice(0, -1));
     };
+    /** A control that acts when pressed was pressed: cancel its waiting card, put away its unpinned one. */
+    const pressedOn = (el: Element | null) => {
+      if (!el) return;
+      for (let d = 0; d < MAX_DEPTH; d++) {
+        const p = pending.current[d];
+        const t = tipsRef.current[d];
+        const hit = p?.slow && p.anchor.contains(el) ? p.anchor : t && t.slow && !t.locked && t.anchor.contains(el) ? t.anchor : null;
+        if (!hit) continue;
+        const t0 = openT.current[d];
+        if (t0 !== undefined) window.clearTimeout(t0);
+        openT.current[d] = undefined;
+        const t1 = lockT.current[d];
+        if (t1 !== undefined) window.clearTimeout(t1);
+        lockT.current[d] = undefined;
+        pending.current[d] = undefined;
+        lockDue.current[d] = false;
+        pressed.current = hit;
+        setTips((prev) => (prev[d] && !prev[d]!.locked ? prev.slice(0, d) : prev));
+        return;
+      }
+    };
     const onDown = (e: PointerEvent) => {
       const el = e.target as Element | null;
+      pressedOn(el);
       if (!tipsRef.current.length || el?.closest?.('.tip, .term')) return;
       setTips([]);
     };
+    const onPressKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') pressedOn(document.activeElement);
+    };
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onPressKey, true);
     window.addEventListener('pointerdown', onDown, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onPressKey, true);
       window.removeEventListener('pointerdown', onDown, true);
     };
   }, []);

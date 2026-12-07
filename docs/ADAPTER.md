@@ -140,8 +140,13 @@ tools, abilities, states, hit dice; `ToolView.id`, `rank`; `FeatureLine.id`; `Bo
 Every entity the view hands out carries a stable key. It is the record's glossary key when it has
 rules text, else a computed key: `roll:<roll id>`, `card:<breakdown id>` (src/rules/breakdown.ts:
 `card:ac`, `card:skill-stealth`, `card:attack-hit-atk-bb`, ...), `state:<id>`, `item:<id>`,
-`feature:<id>`, `pool:<id>`, `spell:<id>`. The `feature:`, `pool:` and `spell:` kinds have no
-tooltip source yet.
+`feature:<id>`, `pool:<id>`, `spell:<id>`. Every key has a card (src/ui/tooltips/dynamic.ts): the
+`feature:`, `pool:` and `spell:` kinds use the record's glossary entry when it has one, else a card
+generated from the record's own fields, so a record he makes himself has a card too; the mount's
+rolls and `proficiency-bonus` have cards. `tests/unit/tooltips.coverage.test.ts` walks every key
+the adapter hands out for the real character and fails on a key without a card or a link inside a
+card that leads nowhere. Cards read the character from `setTermsCharacter` (src/ui/tooltips/rules.ts;
+default: the app's sheet store, the store the adapter runs on).
 
 ### Roll ids
 
@@ -259,16 +264,20 @@ hand-set number that differs from the rules). The default character has none.
 | `load-over-capacity` | carried load above STR × 15 | PHB p. 176 |
 | `max-hp-override` (info) | max HP differs from what the active rule gives | PHB p. 15 when the house rule is off |
 | `spell-not-known` (command only) | a slot cast of a spell he does not know | PHB p. 201 |
+| `verbal-in-silence` (command only) | a verbal spell cast from a slot (or a scroll under the strict ruling) inside Silence | PHB p. 275 |
+| `condition-immune` (command only) | a condition put on while he is immune to it: Surprised with Alert, Paralyzed or Restrained under the Oil of Slipperiness | PHB p. 165 / DMG p. 184 |
 
 Plain skill and tool proficiencies are not checked: a class's skill picks are not recorded as
 effects, so an unsourced proficiency cannot be told from a pick.
 
 Changed from refusing to applying with a warning: `setResource` above the maximum,
 `storeSpellInRing` / `reloadRing` beyond capacity, a cantrip, or a spell below its level, and
-`castSpell` from a slot of a spell he does not know. Still refused because the old sheet's
-recorded outputs contain the refusal (parity): Surprised with Alert (`toggleCondition`), a
-verbal spell from a slot inside Silence (`castSpell`), Paralyzed or Restrained under the Oil
-(`toggleCondition`, ruling `oilNegatesParalyzedAndRestrained`). Still clamped: `setHp` to 0 ...
+`castSpell` from a slot of a spell he does not know, and (stage B) `castSpell` of a verbal spell
+from a slot, or a scroll under the strict scroll ruling, inside Silence (`verbal-in-silence`, PHB
+p. 275; the parity tests list it as an explained difference, tests/oracle/README.md), and (stage
+B, combat track) `toggleCondition` of a condition he is immune to: Surprised while he has Alert,
+Paralyzed or Restrained under the Oil with the ruling `oilNegatesParalyzedAndRestrained` on
+(`condition-immune`, PHB p. 165 / DMG p. 184; explained differences in tests/oracle/README.md), and (stage B, integration) `act.rollDamage` of a verbal save cantrip (Mind Sliver) inside Silence: the engine's damage plan still carries `blockedBy`, but the adapter rolls it and sets the warning `verbal-in-silence`. Still clamped: `setHp` to 0 ...
 effective maximum, `restoreResource` to the maximum.
 
 ### Commands
@@ -364,6 +373,7 @@ The whole sheet
 | `featureGroups(c)` | features grouped: class, subclass, race, feat, background, gift, other |
 | `poolViews(c)` | every pool with its current maximum, owner name, `over` |
 | `chargesPoolOf(c, itemId)` | the pool that holds an item's charges |
+| `previewCommand(c, name, args)` | runs any rules command on a copy (no store, no log, no undo step) and returns `{ ok, character, text, warnings }` or `{ ok: false, error }`: what a press would change, before the press (src/engine/preview.ts) |
 
 Labels as data: `src/model/catalog/campaign.ts` (tracker, campaign fields, details, roleplay),
 `src/model/catalog/playbook.ts` (`PLAYBOOK_CATEGORIES`, `PLAYBOOK_TITLE`, `DEFAULT_PLAYBOOK`).

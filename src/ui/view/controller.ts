@@ -33,6 +33,10 @@ export interface RollBarOptionView {
   reason?: string;
   /** A short note on what it does, e.g. "Attack rolls only". */
   note?: string;
+  /** It stays set until it is used up or taken away (Inspiration that applies to the next roll by itself): choosing another option does not clear it. */
+  sticky?: boolean;
+  /** The character has nothing that offers this option (no Clockwork Amulet): a screen may leave it out. */
+  absent?: boolean;
 }
 export type RollBarOption = 'dis' | 'normal' | 'adv' | 'clockwork' | 'inspiration';
 
@@ -183,6 +187,10 @@ export interface LiveState {
   playState: PlayState;
   /** Clockwork Amulet armed for the next attack roll. */
   clockworkArmed: boolean;
+  /** For a weapon with a row per way of attacking (melee, thrown): the row the stage shows, by weapon id. Screen state. */
+  attackModes: Record<string, string>;
+  /** The exact text last put on the clipboard for the DM (a copy, or auto copy), or null. The caption is on the clipboard when this equals `dmText`. */
+  copiedText: string | null;
 }
 
 export interface PlayActions {
@@ -268,6 +276,8 @@ export interface PlayActions {
   command(name: string, args?: unknown): { ok: true; text: string | null } | { ok: false; error: string };
   /** Clears the warnings and refusal of the last action. */
   dismissWarnings(): void;
+  /** Picks which of a weapon's attack rows (melee, thrown) the stage shows. Screen state: no command, no undo step. */
+  setAttackMode(weaponId: string, attackId: string): void;
 }
 
 export interface LoadSummary {

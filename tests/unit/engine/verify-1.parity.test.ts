@@ -202,6 +202,10 @@ const WHY = {
   refusedChangesNothing:
     'The old sheet marked the reaction before refusing a Riposte with no superiority dice left. A refused command changes nothing (docs/ARCHITECTURE.md, Store).',
   noChangeNoLog: 'Healing 0 changes nothing, and a command that changes nothing logs nothing (docs/ARCHITECTURE.md, Store). The old sheet toasted "Healed +0 HP".',
+  warnsNotBlocks:
+    "A verbal spell from a slot inside Silence. The old sheet refused it (legacy 3266); guardrails warn and never block (Charlie, 2026-12-06), so the engine casts it, spends the slot, and reports the rule warning verbal-in-silence (PHB p. 275).",
+  conditionImmune:
+    'A condition he is immune to (Surprised with Alert, Paralyzed or Restrained under the oil). The old sheet refused the chip (legacy 2973-2989); guardrails warn and never block (Charlie, 2026-12-06), so the engine puts it on and reports the rule warning condition-immune (PHB p. 165, DMG p. 184).',
   refusalWording:
     'Refusal wording: the engine words it for any item ("No <item> left!", "No <spell> scrolls left — scribe more (25 gp)!"); the old toasts named a container per item ("flasks") and a button ("-25 gp Scroll") the new screen does not have.',
 } as const;
@@ -274,8 +278,16 @@ const EXPECTED_DIFFERENCES: ExpectedDifference[] = [
   { section: 'commands (cases)', name: 'x-settings-level-20', why: 'levelNumber', items: [RESOURCES] },
   { section: 'commands (cases)', name: 'x-raw-broom-body-120', why: 'bodyWeight120', items: [/^state\.identity\.details\.bodyWeightLb:/] },
   { section: 'commands (cases)', name: 'x-guidance-chip-then-stunned', why: 'guidanceFlag', items: [/^state\.combat\.concentration:/] },
+  { section: 'commands (cases)', name: 'mix-L17-044', why: 'conditionImmune', items: [/^state\.combat\.conditions: expected \[[^\]]*\] got \[.*"surprised".*\]$/] },
+  { section: 'commands (cases)', name: 'mix-L16-054', why: 'conditionImmune', items: [/^state\.combat\.conditions: expected \[[^\]]*\] got \[.*"surprised".*\]$/] },
   // transitions
   { section: 'transitions', name: 'heal-0-after-10', why: 'noChangeNoLog', items: [/^toast:/] },
+  {
+    section: 'transitions',
+    name: 'cast-bless-in-silence-ring-empty-refused',
+    why: 'warnsNotBlocks',
+    items: [/^state\.resources\[sorcerer-slots-1\]\.cur:/, /^state\.combat\.concentration:/, /^state\.combat\.economy\.action:/, /^toast:/],
+  },
   { section: 'transitions', name: 'settings-level-18', why: 'levelNumber', items: [RESOURCES] },
   { section: 'transitions', name: 'scroll-bless-none-left', why: 'refusalWording', items: [/^toast:/] },
   { section: 'transitions', name: 'scroll-shield-seventh-none-left', why: 'refusalWording', items: [/^toast:/] },

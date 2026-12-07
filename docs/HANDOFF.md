@@ -3,7 +3,34 @@
 Written 2026-12-06 (evening) by the lead session, just before Charlie compacted the chat. A new
 context reads this first, then `CLAUDE.md`, then `docs/design/BRIEF-M3.md`.
 
-## State at 18:00 on 2026-12-06 (newest; read this first)
+## State at 19:35 on 2026-12-06 (newest; read this first)
+
+- Charlie came back, reset his usage (Fable 1%, all models 6%) and set the goal "complete it".
+- The Fable limit had run out mid-run: the Fable combat-zone and mast-and-rail builders failed
+  and the workflow ran both again on Opus by itself. At 19:35: panels I S F done, panels J L with
+  tooltips and search done, mast and rail (second run) done, combat zone (second run) and the
+  Grimoire agent still working. Then come stage B integration, two proof rounds, packaging; all
+  inside the same workflow run `wf_f79b1ec2-632`.
+- The lead waits with `node <scratchpad>\wait.mjs` (prints each builder's summary as it reports).
+
+## State at 18:25 on 2026-12-06
+
+- Local checkpoint commit `4a5e9f3` holds stage A and the colour pass (not pushed;
+  `origin/rebuild` is still `60717ae`). Working frames under `docs/design/shots/m3/` are ignored
+  by git except `final/`.
+- **Running unattended:** the workflow `chadwick-m3-rest.js`, task `w1pzorp7z`, run
+  `wf_f79b1ec2-632` (journal in `...\subagents\workflows\wf_f79b1ec2-632\journal.jsonl`). It does
+  stage B with the Grimoire agent alongside, then two proof rounds, then packaging. If it died,
+  relaunch with the same `scriptPath` and `args` plus `resumeFromRunId: "wf_f79b1ec2-632"` (the
+  args are in the launch call in the session transcript; the stage A summary in them can be
+  rebuilt from this file and `docs/ADAPTER.md`).
+- The colour agent's own verdict, which the stage B briefs act on: the first screen at 1280 still
+  reads red first (emerald 0.7%, amethyst 1.1%, vermilion 12.2% of pixels at rest), because the
+  to-hit plates are a red wall under the disc and the emerald and amethyst cards sit below the
+  fold. Stage B is told to break up the wall and bring bonus-action cards and pools up.
+- When the workflow reports: follow "When the workflow reports" below.
+
+## State at 18:00 on 2026-12-06
 
 - **Stage A is finished and checked by the lead:** `npx tsc --noEmit` clean, `npx vitest run`
   4,681 of 4,681, both builds and the from-disk smoke test pass. The play screen runs on the real

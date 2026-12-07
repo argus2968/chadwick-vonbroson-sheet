@@ -52,6 +52,7 @@ import type {
   StateDef,
   Where,
 } from '../types';
+import { BEHAVIOUR_EFFECTS, tagsOfEffects } from '../../theme/territory';
 import { rollId } from './context';
 
 // --- small helpers -------------------------------------------------------------------------------
@@ -140,6 +141,18 @@ function identityOf(c: Character, d: Derived): PlayView['identity'] {
     background: withoutSource(c.identity.background),
     alignment: c.identity.alignment,
     monogram,
+    terms: identityTerms(c),
+  };
+}
+
+/** The name plate's tooltip keys: only keys a card exists for are given (the glossary's, or a race feature's). */
+function identityTerms(c: Character): NonNullable<PlayView['identity']['terms']> {
+  const race = c.features.find((f) => f.source.kind === 'race');
+  return {
+    classes: 'multiclass-breakdown',
+    ...(race ? { race: race.ck ?? `feature:${race.id}` } : {}),
+    alignment: 'alignment-law',
+    level: 'hp-breakdown',
   };
 }
 
@@ -377,6 +390,7 @@ function attackView(c: Character, d: Derived, f: Facts, attack: AttackEntry): At
   };
   if (spell?.school) view.school = spell.school as School;
   if (modeLabel) view.modeLabel = modeLabel;
+  if (item) view.weaponId = item.id;
   if (row.toHit) {
     view.toHit = spec(c, rollId.attack(attack.id), name, 'attack', row.toHit, {
       ability: (row.toHit.parts.find((p) => p.key === 'ability')?.label
@@ -566,6 +580,19 @@ function pools(c: Character, d: Derived): Pool[] {
     const slot = /slot/i.test(r.id);
     const view: Pool = { id: r.id, name: r.name, max: r.max, recharge: RECHARGE[pool?.recharge ?? 'manual'] ?? 'manual', term: r.ck ?? `pool:${r.id}`, kind: slot ? 'slots' : 'pool' };
     if (pool?.die) view.die = pool.die;
+    // What the owner does, in the territory helper's effect tags: a plain pool takes its ink from it.
+    // a derived pool (a spell-storing item's levels) has no record of its own: its owner is named by derive
+    const owner = pool
+      ? pool.owner.kind === 'item'
+        ? c.items.find((i) => i.id === pool.owner.id)
+        : c.features.find((x) => x.id === pool.owner.id)
+      : (c.items.find((i) => i.id === r.ownerId) ?? c.features.find((x) => x.id === r.ownerId));
+    if (owner && !slot) {
+      const t = tagsOfEffects(owner.effects);
+      const tags: string[] = [...t.behaviours.flatMap((k) => BEHAVIOUR_EFFECTS[k] ?? []), ...t.effects];
+      if ('storage' in owner && owner.storage) tags.unshift('spell-storage');
+      if (tags.length) view.tags = [...new Set(tags)];
+    }
     return view;
   });
   if (d.ring) {

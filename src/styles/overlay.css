@@ -78,10 +78,13 @@
 /* ---- inventory */
 .inv {
   position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   height: 100%;
+}
+.inv > * {
+  flex: none;
 }
 .inv__load {
   display: grid;
@@ -163,6 +166,7 @@
   display: grid;
   grid-template-columns: 286px 268px 1fr;
   gap: 16px;
+  flex: 1 1 auto;
   min-height: 0;
 }
 .inv__col {
@@ -269,7 +273,7 @@
   fill: var(--offence);
 }
 .figure__rows li {
-  height: 42px;
+  height: 48px;
   display: grid;
   align-items: center;
 }
@@ -295,7 +299,7 @@
 .item--fixed {
   cursor: pointer;
 }
-.item[aria-pressed='true'] {
+.item[data-selected='true'] {
   background: var(--ink);
   color: var(--paper);
 }
@@ -363,7 +367,7 @@
   text-transform: uppercase;
   color: var(--ink-3);
 }
-.item[aria-pressed='true'] .item__sub {
+.item[data-selected='true'] .item__sub {
   color: var(--paper-3);
 }
 .rarity[data-rarity='rare'] {
@@ -378,18 +382,20 @@
   align-items: center;
   gap: 2px;
 }
+/* an item's sheet: it docks at the foot of the panel; the places above it shrink and scroll */
 .detail {
-  position: absolute;
-  left: -14px;
-  right: -28px;
-  bottom: 0;
+  position: sticky;
+  bottom: -12px;
   z-index: 5;
   display: grid;
   gap: 8px;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  margin: 0 -28px -12px -14px;
   padding: 12px 28px 16px 14px;
   background: var(--paper-2);
   border-top: 5px solid var(--ink);
-  box-shadow: 0 -6px 0 var(--signal);
+  box-shadow: 0 -6px 0 var(--t, var(--signal));
 }
 .detail__head {
   display: grid;
@@ -564,7 +570,7 @@
   padding: 2px 4px;
 }
 .tip[data-locked='true'] .tip__state {
-  color: var(--paper);
+  color: var(--on-offence);
   background: var(--offence);
   transform: rotate(3deg);
 }
@@ -618,23 +624,28 @@
 }
 .tip__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 3px 8px;
   padding: 5px 8px;
   background: var(--plate);
   color: var(--on-plate);
   font: 500 11px/1.2 var(--font-m);
 }
+/* the lineage takes its own line (it wraps), the depth and Close sit under it */
 .tip__trail {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
 }
 .tip__trail li {
-  white-space: nowrap;
+  white-space: normal;
   opacity: 0.6;
+}
+.tip__depth {
+  margin-right: auto;
 }
 .tip__trail li[data-here='true'] {
   opacity: 1;
@@ -679,9 +690,9 @@
   position: fixed;
   left: 50%;
   top: 76px;
-  width: 660px;
+  width: 780px;
   max-width: calc(100vw - 40px);
-  margin-left: -330px;
+  translate: -50% 0;
   z-index: 201;
   display: grid;
   background: var(--paper);
@@ -749,7 +760,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 25px;
+  height: 27px;
+  min-width: 0;
   white-space: nowrap;
 }
 .search__mark {
@@ -763,11 +775,22 @@
   stroke-width: 1.4;
 }
 .search__title {
+  flex: none;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
   font-weight: 800;
 }
 .search__value {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 600 11px var(--font-m);
+}
+.search__query input:focus {
+  outline: none;
 }
 .search__does {
   min-width: 54px;
@@ -966,7 +989,6 @@
 @container insert (max-width: 860px) {
   .inv {
     height: auto;
-    grid-template-rows: auto auto;
   }
   .inv__load {
     grid-template-columns: auto minmax(0, 1fr);

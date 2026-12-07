@@ -6,7 +6,7 @@
 import { CONCENTRATION_OPTIONS, CONDITIONS, SELF_STATES, TARGET_STATES } from '../../model/catalog/rules';
 import type { ConcentrationId, ConditionId, Movement, RollMode, SelfStateId, TargetStateId, TimedEffectKey } from '../../model/types';
 import { defineCommand } from '../../store/commands';
-import type { CommandOutcome } from '../../store/commands';
+import type { CommandOutcome, RuleWarning } from '../../store/commands';
 import { CONDITION_RULES, EXHAUSTION, TIMED_EFFECT_RULES } from '../derive/registry';
 import type { Rulings } from '../rulings';
 import { DISMOUNTED_MODE, RIDING_MODE, SELF_STATE_RULES, TIMED_EFFECT_LIFE, durationText } from './rules';
@@ -38,11 +38,13 @@ export function stateCommands(rulings: Rulings) {
   }
 
   /**
-   * A condition chip (legacy 2973-2989). Taking one on is refused when he is immune (Alert against
-   * Surprised, the oil against Paralyzed and Restrained); it switches the Cloak off when the
-   * condition suppresses it, and ends concentration when it incapacitates.
+   * A condition chip (legacy 2973-2989). Taking one on while he is immune (Alert against
+   * Surprised, the oil against Paralyzed and Restrained) is applied with a rule warning: the old
+   * sheet refused it, guardrails warn and never block (tests/oracle/README.md, explained
+   * differences). It switches the Cloak off when the condition suppresses it, and ends
+   * concentration when it incapacitates.
    */
-  const toggleCondition = defineCommand<{ id: ConditionId }>('toggleCondition', 'condition', (c, { id }): string => {
+  const toggleCondition = defineCommand<{ id: ConditionId }>('toggleCondition', 'condition', (c, { id }): string | CommandOutcome => {
     const rule = CONDITION_RULES[id];
     if (!rule) refuse(`No such condition: ${String(id)}.`);
     const list = c.combat.conditions;
@@ -52,24 +54,26 @@ export function stateCommands(rulings: Rulings) {
       c.movement.speedOverride = '';
       return `${conditionLabel(id)}: off`;
     }
+    const warnings: RuleWarning[] = [];
     if (id === 'surprised') {
       const alert = ownersWithSpecial(c, 'alert')[0];
       if (alert) {
-        const level = c.features.find((f) => f.id === alert.id)?.source.level;
-        refuse(`Alert Feat${level ? ` (Lv ${level}+)` : ''}: You CANNOT be Surprised while conscious!`);
+        const feature = c.features.find((f) => f.id === alert.id);
+        warnings.push({ code: 'condition-immune', text: `${feature?.name ?? 'Alert'}: he cannot be surprised while he is conscious.`, source: 'PHB p. 165', recordId: alert.id });
       }
     }
     if (rule.oilNegates && rulings.oilNegatesParalyzedAndRestrained && c.combat.selfStates.includes('oil-fom')) {
-      refuse(`Oil of Slipperiness (8-hr FoM): You are IMMUNE to ${id}!`);
+      warnings.push({ code: 'condition-immune', text: `Oil of Slipperiness (freedom of movement, 8 hours): he cannot be ${conditionLabel(id).toLowerCase()}.`, source: 'DMG p. 184', recordId: 'oil-fom' });
     }
     list.push(id);
     if (rule.suppressesCloak && !(id === 'grappled' && !rulings.grappledSuppressesCloak)) c.combat.cloakOn = false;
     c.movement.speedOverride = '';
+    const out = (text: string): string | CommandOutcome => (warnings.length ? { text, warnings } : text);
     if (rule.incapacitates && c.combat.concentration) {
       endConcentration(c);
-      return `${id.toUpperCase()}: Concentration automatically dropped (PHB p. 203)!`;
+      return out(`${id.toUpperCase()}: Concentration automatically dropped (PHB p. 203)!`);
     }
-    return `${conditionLabel(id)}: on`;
+    return out(`${conditionLabel(id)}: on`);
   });
 
   /** An "Env/Self" chip (legacy 2941-2953). Steady Aim marks the bonus action, Dodging the action; Mounted follows the mount. */

@@ -6,15 +6,31 @@ import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { PANELS } from '../play/panels';
 import { PIN_MIN_WIDTH, usePins } from '../play/pins';
-import { ClassicPanel } from './ClassicPanel';
-import { InventoryPanel } from './InventoryPanel';
 
-/** The body of each panel. A panel that has no body yet shows what it will hold. */
-const BODIES: Partial<Record<PanelId, ComponentType>> = {
-  inventory: InventoryPanel,
-  sheet: ClassicPanel,
+/**
+ * The body of each panel, by the name each panel file exports. Collected with a glob so a panel
+ * another track is still writing can be absent without breaking the build; at integration all six
+ * are present and no panel shows the fallback.
+ */
+const MODULES = import.meta.glob<Record<string, unknown>>(['./InventoryPanel.tsx', './SpellsPanel.tsx', './FeaturesPanel.tsx', './CampaignPanel.tsx', './LevelsPanel.tsx', './ClassicPanel.tsx'], { eager: true });
+const EXPORT: Record<PanelId, string> = {
+  inventory: 'InventoryPanel',
+  spells: 'SpellsPanel',
+  features: 'FeaturesPanel',
+  campaign: 'CampaignPanel',
+  levels: 'LevelsPanel',
+  sheet: 'ClassicPanel',
 };
+const BODIES: Partial<Record<PanelId, ComponentType>> = Object.fromEntries(
+  (Object.entries(EXPORT) as [PanelId, string][]).flatMap(([id, name]) => {
+    const mod = Object.values(MODULES).find((m) => typeof m[name] === 'function');
+    return mod ? [[id, mod[name] as ComponentType]] : [];
+  }),
+);
+/** Ids of the panels whose body is mounted (the check script reads it). */
+export const MOUNTED_PANELS = Object.keys(BODIES) as PanelId[];
 
+/** What a panel holds, said while its body is missing (only before every track has landed). */
 const PENDING: Record<PanelId, string> = {
   inventory: 'Every item, where it is and what it weighs.',
   spells: 'Cantrips, 1st-level spells, the Ring of Spell Storing and scrolls, each with its sources.',
@@ -24,8 +40,8 @@ const PENDING: Record<PanelId, string> = {
   sheet: 'The classic character sheet layout, live, and the page that prints.',
 };
 
-/** Two panels fit beside the sheet from this window width. */
-const TWO_MIN_WIDTH = 2400;
+/** Two panels fit beside the sheet from this window width (each narrower, see panels-jl.css). */
+export const TWO_MIN_WIDTH = PIN_MIN_WIDTH;
 
 function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);

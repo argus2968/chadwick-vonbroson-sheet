@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const url = process.argv[2], outp = process.argv[3], w = +process.argv[4], h = +process.argv[5];
+const b = await chromium.launch({ headless: true });
+const p = await b.newPage({ viewport: { width: w, height: h } });
+await p.goto(url, { waitUntil: 'networkidle' });
+await p.waitForTimeout(800);
+const info = await p.evaluate(() => [...document.querySelectorAll('.sheet__frame > *, .side > *, .stage > *, .combat > *')].map(e => `${e.className.toString().slice(0,40)} y=${Math.round(e.getBoundingClientRect().top)} h=${Math.round(e.getBoundingClientRect().height)}`).join('\n'));
+console.log(info);
+await p.screenshot({ path: outp, fullPage: true, scale: 'css' });
+await b.close();

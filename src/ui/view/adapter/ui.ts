@@ -38,9 +38,13 @@ export interface UiState {
   seq: number;
   warnings: RuleWarningView[];
   refusal: string | null;
+  /** For a weapon with a row per way of attacking (melee, thrown): the row the stage shows, by weapon id. */
+  attackModes: Record<string, string>;
+  /** The exact text that was last put on the clipboard from the caption (a copy, or auto copy). */
+  copiedText: string | null;
 }
 
-const PERSISTED: (keyof UiState)[] = ['theme', 'tab', 'pinned', 'lastRoll', 'lastAttack', 'engineRoll', 'engineSpec', 'engineDamage', 'dmLines', 'autoCopy', 'copiedSeq', 'seq'];
+const PERSISTED: (keyof UiState)[] = ['theme', 'tab', 'pinned', 'lastRoll', 'lastAttack', 'engineRoll', 'engineSpec', 'engineDamage', 'dmLines', 'autoCopy', 'copiedSeq', 'copiedText', 'seq', 'attackModes'];
 
 export function initialUi(): UiState {
   return {
@@ -63,6 +67,8 @@ export function initialUi(): UiState {
     seq: 0,
     warnings: [],
     refusal: null,
+    attackModes: {},
+    copiedText: null,
   };
 }
 
@@ -81,6 +87,7 @@ function load(storage: UiStorage | null): Partial<UiState> {
     const out: Partial<UiState> = {};
     for (const k of PERSISTED) if (v[k] !== undefined) (out as Record<string, unknown>)[k] = v[k];
     if (out.theme && !['paper', 'dark', 'grimoire'].includes(out.theme)) delete out.theme;
+    if (out.attackModes !== undefined && (typeof out.attackModes !== 'object' || out.attackModes === null || Array.isArray(out.attackModes))) delete out.attackModes;
     return out;
   } catch {
     return {};

@@ -559,6 +559,7 @@ export const characterSchema = z.object({
       sneakDiceOverride: z.number().nullable(),
       walkSpeed: z.number().min(0).nullable().optional(),
       speedBonus: z.number().optional(),
+      acModifiers: z.array(z.object({ id: z.string().min(1), label: z.string(), value: z.number() })).optional(),
     }),
     upgrades: z.array(z.string()).optional(),
     rulings: z.record(z.string(), z.boolean()).optional(),

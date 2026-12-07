@@ -7,4 +7,8 @@
 @import "./side.css" layer(components);
 @import "./overlay.css" layer(components);
 @import "./territory.css" layer(components);
+@import "./combat.css" layer(components);
+@import "./panels-jl.css" layer(components);
 @import "./layout.css" layer(components);
+/* the Grimoire theme's own material (vellum, serif, engraved rules); keep it last */
+@import "./theme-grimoire.css" layer(components);

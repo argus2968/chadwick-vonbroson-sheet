@@ -359,6 +359,9 @@ register(
   rules('setSpeed'),
 );
 register('setAcModifier', 'Sets the manual AC correction (added to AC).', z.object({ value: whole }), rules('setAcModifier'));
+register('addAcModifier', 'Adds a named AC modifier (a ruling, a boon, an effect the sheet does not model); it is added to AC and listed in the breakdown.', z.object({ label: z.string(), value: whole }), rules('addAcModifier'));
+register('updateAcModifier', 'Renames a named AC modifier or changes its value.', z.object({ id, label: z.string().optional(), value: whole.optional() }), rules('updateAcModifier'));
+register('removeAcModifier', 'Removes a named AC modifier.', z.object({ id }), rules('removeAcModifier'));
 register('addTool', 'Adds a tool proficiency (rank 1 by default; 2 = Expertise).', z.object({ name: z.string().min(1), rank: profRank.optional() }), rules('addTool'));
 register('removeTool', 'Removes a tool from the proficiency list.', z.object({ toolId: id }), rules('removeTool'));
 register('renameTool', 'Renames a tool on the proficiency list.', z.object({ toolId: id, name: z.string().min(1) }), rules('renameTool'));

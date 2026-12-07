@@ -170,9 +170,44 @@ export function editingCommands(rulings: Rulings) {
     return `AC correction: ${next >= 0 ? '+' : ''}${next}.`;
   });
 
+  /**
+   * Named AC modifiers (settings.manual.acModifiers): a table ruling, a boon, an effect the sheet
+   * does not model. Each is added to AC and shown on its own line of the breakdown.
+   */
+  const addAcModifier = defineCommand<{ label: string; value: number }>('addAcModifier', 'edit', (c, { label, value }) => {
+    const name = label.trim() || 'Modifier';
+    const list = (c.settings.manual.acModifiers ??= []);
+    const base = slugOf(name) || 'modifier';
+    let id = base;
+    let n = 2;
+    while (list.some((m) => m.id === id)) id = `${base}-${n++}`;
+    const next = Math.round(value);
+    list.push({ id, label: name, value: next });
+    return `AC modifier added: ${name} ${next >= 0 ? '+' : ''}${next}.`;
+  });
+
+  const updateAcModifier = defineCommand<{ id: string; label?: string; value?: number }>('updateAcModifier', 'edit', (c, { id, label, value }) => {
+    const mod = (c.settings.manual.acModifiers ?? []).find((m) => m.id === id);
+    if (!mod) refuse(`No AC modifier with id "${id}".`);
+    const before = JSON.stringify(mod);
+    if (label !== undefined) mod.label = label.trim() || 'Modifier';
+    if (value !== undefined) mod.value = Math.round(value);
+    if (JSON.stringify(mod) === before) return;
+    return `AC modifier: ${mod.label} ${mod.value >= 0 ? '+' : ''}${mod.value}.`;
+  });
+
+  const removeAcModifier = defineCommand<{ id: string }>('removeAcModifier', 'edit', (c, { id }) => {
+    const list = c.settings.manual.acModifiers ?? [];
+    const at = list.findIndex((m) => m.id === id);
+    if (at < 0) refuse(`No AC modifier with id "${id}".`);
+    const [gone] = list.splice(at, 1);
+    if (!list.length) delete c.settings.manual.acModifiers;
+    return `AC modifier removed: ${gone!.label}.`;
+  });
+
   // --- proficiencies -------------------------------------------------------------------------------
 
-  const addTool = defineCommand<{ name: string; rank?: 0 | 1 | 2 }>('addTool', 'edit', (c, { name, rank }) => {
+  const addTool =defineCommand<{ name: string; rank?: 0 | 1 | 2 }>('addTool', 'edit', (c, { name, rank }) => {
     const label = name.trim();
     if (!label) refuse('Name the tool.');
     if (c.proficiencies.tools.some((t) => t.name.toLowerCase() === label.toLowerCase())) refuse(`${label} is already on the list.`);
@@ -349,6 +384,9 @@ export function editingCommands(rulings: Rulings) {
     resetRulings,
     setSpeed,
     setAcModifier,
+    addAcModifier,
+    updateAcModifier,
+    removeAcModifier,
     addTool,
     removeTool,
     renameTool,

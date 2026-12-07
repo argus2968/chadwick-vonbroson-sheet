@@ -111,6 +111,9 @@ const SAMPLE: Record<string, unknown> = {
   resetRulings: {},
   setSpeed: { walk: 35, bonus: 10, text: '' },
   setAcModifier: { value: 1 },
+  addAcModifier: { label: 'Bracers (DM ruling)', value: 1 },
+  updateAcModifier: { id: 'bracers-dm-ruling', value: 2 },
+  removeAcModifier: { id: 'bracers-dm-ruling' },
   addTool: { name: "Navigator's Tools" },
   removeTool: { toolId: 'forgery-kit' },
   renameTool: { toolId: 'gaming-set', name: 'Dragonchess Set' },
@@ -163,7 +166,7 @@ describe('the registry lists every command', () => {
   it.each(COMMAND_NAMES)('%s: its sample call runs on the default character', (name) => {
     const res = runOn(seed, name, SAMPLE[name], ctx());
     // Refusals are a legitimate answer to some samples on a fresh sheet (nothing to keep or drop); a throw is not.
-    if (!res.ok) expect(['update:journal', 'remove:journal']).toContain(name);
+    if (!res.ok) expect(['update:journal', 'remove:journal', 'updateAcModifier', 'removeAcModifier']).toContain(name);
     else expect(res.character.schemaVersion).toBe(3);
   });
 });

@@ -1,0 +1,1251 @@
+/* Panels I, S and F (Inventory, Spells, Features & Playbook).
+   Inks come from the semantic tokens and the territory attribute only (docs/design/COLOR.md):
+   a surface sets data-territory and reads var(--t, <plain>), so Paper, Dark and Grimoire need no
+   code here. Shapes follow the play screen: heavy rules, cut label plates, plates on hard edges. */
+
+/* ============================================================== shared */
+
+/* what the last change bent: a cut strip in the danger ink's outline, never a blocking dialog */
+.isf-rules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 6px 8px 6px 10px;
+  background: var(--paper-2);
+  box-shadow: inset 4px 0 0 var(--signal), inset 0 0 0 1.5px var(--ink);
+}
+.isf-rules__row {
+  grid-column: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.isf-rules__tag {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--signal);
+  color: var(--on-signal);
+}
+.isf-rules__row[data-kind='refusal'] .isf-rules__tag {
+  background: var(--offence);
+  color: var(--on-offence);
+}
+.isf-rules__src {
+  margin-left: 6px;
+  font: 500 11px var(--font-m);
+  font-style: normal;
+  color: var(--ink-3);
+}
+.isf-rules__ok {
+  grid-column: 2;
+  grid-row: 1;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.isf-rules__ok:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* a section: heavy rule, cut label plate in the section's ink, count, tools */
+.isf-sec {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.isf-sec__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  border-bottom: 3px solid var(--ink);
+  padding-bottom: 0;
+}
+.isf-sec__title {
+  padding: 4px 18px 3px 8px;
+  background: var(--t, var(--ink));
+  color: var(--on-t, var(--paper));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  font-size: 15px;
+  font-weight: 900;
+  font-stretch: 68%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.isf-sec__count {
+  font: 600 12px var(--font-m);
+  color: var(--ink-2);
+}
+.isf-sec__grow {
+  flex: 1;
+}
+
+/* filter chips: a row of cut tabs; the chosen one is a solid plate */
+.isf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.isf-chip {
+  --e: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 900;
+  font-stretch: 80%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--e), 0 3px 0 var(--e);
+  transform: translateY(-1px);
+  transition: transform 80ms var(--ease);
+}
+.isf-chip:hover {
+  transform: translateY(-3px);
+  box-shadow: inset 0 0 0 2px var(--e), 0 5px 0 var(--e);
+}
+.isf-chip[aria-checked='true'] {
+  background: var(--t, var(--ink));
+  color: var(--on-t, var(--paper));
+  transform: translateY(2px);
+  box-shadow: inset 0 0 0 2px var(--e);
+}
+.isf-chip:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--e), var(--focus);
+}
+.isf-chip__n {
+  font: 700 11px var(--font-m);
+  opacity: 0.8;
+}
+
+/* forms set in a panel get the full width of the panel */
+.isf-form {
+  width: 100%;
+}
+.isf-pic {
+  cursor: pointer;
+}
+
+/* ============================================================== inventory */
+
+.inv__cols {
+  min-height: 260px;
+}
+.inv__over {
+  color: var(--offence-ink);
+  font-weight: 800;
+}
+.zone__head .mono[data-over='true'] {
+  color: var(--offence-ink);
+}
+
+/* attunement: gems in the arcane ink, the count beside them, a fourth gem hatched in danger */
+.inv__attune-n {
+  font: 700 12px var(--font-m);
+  letter-spacing: 0;
+  color: var(--ink);
+}
+.inv__attune[data-over='true'] .inv__attune-n {
+  color: var(--offence-ink);
+}
+.inv__gems {
+  display: flex;
+  gap: 4px;
+}
+.inv__gem {
+  width: 18px;
+  height: 18px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: var(--paper-3);
+  box-shadow: inset 0 0 0 2px var(--t, var(--ink));
+}
+.inv__gem[data-on='true'] {
+  background: var(--t, var(--ink));
+}
+.inv__gem[data-over='true'] {
+  background: repeating-linear-gradient(-45deg, var(--offence) 0 2px, transparent 2px 5px), var(--paper);
+  box-shadow: inset 0 0 0 2px var(--offence);
+}
+
+/* the bar under the load: + Add item, then the purse */
+.inv-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.inv-bar__add {
+  flex: none;
+}
+.inv-purse {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.inv-purse__coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.inv-purse__coin .ek-shell {
+  gap: 0;
+}
+.inv-purse__die {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font: 800 11px var(--font-m);
+  text-transform: uppercase;
+  background: var(--plate);
+  color: var(--on-plate);
+  box-shadow: inset 0 0 0 2px var(--on-plate), 0 0 0 1.5px var(--plate);
+}
+.inv-purse__coin[data-coin='gp'] .inv-purse__die {
+  background: var(--signal);
+  color: var(--on-signal);
+  box-shadow: inset 0 0 0 2px var(--on-signal), 0 0 0 1.5px var(--signal);
+}
+.inv-purse__total {
+  display: inline-grid;
+  gap: 1px;
+  padding-left: 10px;
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+.inv-purse__total b {
+  font: 700 13px var(--font-m);
+}
+.inv-add {
+  padding: 10px 12px 12px;
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 2px var(--ink), 6px 6px 0 var(--plate-1);
+}
+.inv-tombs {
+  display: grid;
+  gap: 6px;
+}
+
+/* an item card takes its territory on its mark tile: potions read as an emerald block */
+.item[data-territory] .item__icon {
+  background: var(--t);
+  color: var(--on-t);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 4px 100%, 0 calc(100% - 4px));
+}
+.item[data-selected='true'][data-territory] .item__icon {
+  background: var(--t-lit, var(--t));
+}
+.item__attune {
+  color: var(--arcane-ink);
+}
+.item[data-selected='true'] .item__attune {
+  color: var(--arcane-hot);
+}
+/* on the figure a row is a fixed height (the leader lines are drawn to it): room for a name on two
+   lines and the sub line; the attuned word gives way to its gem */
+.figure__rows .item {
+  padding-block: 1px;
+}
+.figure__rows .item__attune-word {
+  display: none;
+}
+.item__wt {
+  margin-left: 2px;
+}
+
+/* the item's sheet */
+.detail[data-territory] .detail__icon {
+  background: var(--t);
+  color: var(--on-t);
+}
+.detail__head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.detail__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail__facts {
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px 22px;
+}
+.detail__facts dt small {
+  font: 500 11px var(--font-m);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.detail__qtyfield dd {
+  display: block;
+}
+.detail__actions {
+  flex-wrap: wrap;
+}
+.detail__use {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.detail__move {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding-top: 8px;
+  border-top: 1.5px solid var(--ink);
+}
+.detail__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail__of {
+  font: 600 11px var(--font-m);
+  color: var(--ink-2);
+}
+.detail--editing {
+  max-height: min(78vh, 760px);
+}
+
+@container insert (max-width: 520px) {
+  .detail__head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .detail__tools {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .detail__name {
+    font-size: 22px;
+  }
+}
+
+/* number steppers set inline: as wide as their numbers, not the row */
+.isf-inline-num,
+.inv-purse .ek-shell,
+.detail__facts .ek-shell,
+.detail__count .ek-shell {
+  width: auto;
+  flex: none;
+}
+.inv-purse .ek-num {
+  width: 104px;
+  min-width: 0;
+}
+.detail__facts .ek-num {
+  width: 128px;
+  min-width: 0;
+}
+.detail__count .ek-num {
+  width: 108px;
+  min-width: 0;
+}
+/* the middle column of places scrolls as one when the panel is short */
+.inv__col--mid {
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.inv__col--mid > .zone {
+  min-height: auto;
+}
+
+/* ============================================================== spells */
+
+.spl {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+/* keys to the parts of the panel, on the slab above the head */
+.spl-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -10px -28px -14px -14px;
+  padding: 8px 28px 0 14px;
+  background: var(--slab);
+}
+.spl-jump__key {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream-2);
+  box-shadow: inset 0 0 0 1.5px var(--slab-3);
+}
+.spl-jump__key:hover,
+.spl-jump__key:focus-visible {
+  color: var(--slab);
+  background: var(--cream);
+  outline: none;
+}
+.spl-jump + .isf-rules + .spl-head,
+.spl-jump + .spl-head {
+  margin-top: 0;
+}
+/* the head: a slab across the panel, the two casting numbers at poster size, slots and concentration */
+.spl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0;
+  margin: -10px -28px 0 -14px;
+  padding: 10px 28px 12px 14px;
+  background: var(--slab);
+  color: var(--cream);
+}
+.spl-head > * {
+  padding: 2px 16px;
+  box-shadow: inset -1.5px 0 0 var(--slab-3);
+}
+.spl-head > :first-child {
+  padding-left: 0;
+}
+.spl-head__stat {
+  display: grid;
+  align-content: start;
+}
+.spl-head__label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cream-2);
+}
+.spl-head__big {
+  font: 900 52px/0.86 var(--font-d);
+  font-stretch: 72%;
+  letter-spacing: -0.03em;
+  color: var(--cream);
+}
+.spl-head__slots,
+.spl-head__conc {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.spl-head__slots .pip {
+  width: 22px;
+  height: 22px;
+}
+.spl-head__note {
+  font: 500 11px var(--font-m);
+  color: var(--cream-2);
+}
+.spl-head__conc {
+  flex: 1 1 200px;
+  box-shadow: none;
+}
+.spl-head__concname {
+  font: 900 26px/1 var(--font-d);
+  font-stretch: 68%;
+  text-transform: uppercase;
+  color: var(--cream-3);
+}
+.spl-head__conc[data-on='true'] .spl-head__concname {
+  display: inline-block;
+  justify-self: start;
+  padding: 2px 10px 1px;
+  background: var(--t-lit);
+  color: var(--on-t);
+}
+.spl-head .btn {
+  justify-self: start;
+}
+
+.spl__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.spl__list,
+.spl__side {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.spl__cards {
+  display: grid;
+  gap: 8px;
+}
+
+/* a spell: a boon card. School mark on a tile in the spell's ink, name, facts, plain words, sources */
+.spl-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 10px 10px 8px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--ink), 5px 5px 0 var(--t, var(--ink));
+}
+.spl-card[data-held='true'] {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 3px var(--t, var(--ink)), 5px 5px 0 var(--t, var(--ink));
+}
+.spl-card__mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--t, var(--plate));
+  color: var(--on-t, var(--on-plate));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+  font: 900 22px var(--font-d);
+}
+.spl-card__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.spl-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.spl-card__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 22px;
+  font-weight: 900;
+  font-stretch: 66%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.spl-card__conc {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--arcane-ink);
+  box-shadow: inset 0 0 0 1.5px var(--arcane-ink);
+}
+.spl-card__conc[data-on='true'] {
+  background: var(--arcane);
+  color: var(--on-arcane);
+  box-shadow: none;
+}
+.spl-card__tag {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.spl-card__grow {
+  flex: 1;
+}
+.spl-card__tools {
+  display: inline-flex;
+  gap: 4px;
+}
+.spl-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.spl-card__comp {
+  font-family: var(--font-m);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.spl-card__brief {
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.spl-card__cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.spl-card__none {
+  align-self: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* a Cast key: a plate that says what it spends. Spell sources are arcane wherever they are */
+.spl-cast {
+  --e: var(--ink);
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  min-height: 40px;
+  min-width: 96px;
+  padding: 4px 12px 5px 10px;
+  text-align: left;
+  background: var(--arcane);
+  color: var(--on-arcane);
+  box-shadow: 0 3px 0 var(--e), inset 0 0 0 1.5px var(--e);
+  transform: translateY(-1px);
+  transition: transform 80ms var(--ease);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+.spl-cast[data-kind='scroll'],
+.spl-cast[data-kind='item'] {
+  background: var(--paper-2);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--e), inset 0 0 0 2px var(--arcane-ink);
+}
+.spl-cast[data-kind='attack'] {
+  background: var(--t, var(--offence));
+  color: var(--on-t, var(--on-offence));
+}
+.spl-cast:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.spl-cast:active:not(:disabled),
+.spl-cast[aria-pressed='true'] {
+  transform: translateY(2px);
+  box-shadow: inset 0 0 0 1.5px var(--e);
+}
+.spl-cast:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 var(--e), inset 0 0 0 1.5px var(--e), var(--focus);
+}
+.spl-cast:disabled {
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--arcane-ink) 30%, var(--paper-2)) 0 1.5px, transparent 1.5px 6px), var(--paper-2);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  transform: translateY(2px);
+}
+.spl-cast[data-blocked='true'] {
+  background-image: repeating-linear-gradient(-45deg, var(--signal) 0 2px, transparent 2px 7px);
+  background-size: 8px 100%;
+  background-repeat: no-repeat;
+}
+.spl-cast__what {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 900;
+  font-stretch: 76%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+.spl-cast__n {
+  font: 700 13px var(--font-m);
+}
+.spl-cast__cost,
+.spl-cast__caveat {
+  font: 500 11px/1.2 var(--font-m);
+}
+.spl-cast__caveat {
+  max-width: 220px;
+  opacity: 0.85;
+}
+
+/* the spell-storing item: a ring of level segments beside what it holds */
+.spl-ring__body {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.spl-ring__svg {
+  width: 128px;
+  height: 128px;
+}
+.spl-ring__band {
+  fill: none;
+  stroke: var(--paper-3);
+  stroke-width: 20;
+}
+.spl-ring__seg {
+  fill: var(--paper);
+  stroke: var(--t, var(--ink));
+  stroke-width: 2;
+}
+.spl-ring__seg[data-on='true'] {
+  fill: var(--t, var(--ink));
+}
+.spl-ring__seg[data-over='true'] {
+  stroke: var(--offence);
+  fill: var(--offence);
+}
+.spl-ring__letter {
+  fill: var(--on-t, var(--paper));
+  font: 800 11px var(--font-m);
+  text-anchor: middle;
+}
+.spl-ring__num {
+  fill: var(--ink);
+  font: 900 30px var(--font-d);
+  text-anchor: middle;
+}
+.spl-ring__sub {
+  fill: var(--ink-2);
+  font: 800 11px var(--font-d);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-anchor: middle;
+}
+.spl-ring__held {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.spl-ring__list {
+  display: grid;
+  gap: 3px;
+}
+.spl-ring__row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+}
+.spl-ring__lvl {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: var(--t, var(--ink));
+  color: var(--on-t, var(--paper));
+  font: 700 11px var(--font-m);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.spl-ring__name {
+  font-size: 13px;
+  font-weight: 800;
+}
+.spl-ring__empty,
+.spl-ring__rule,
+.spl-ring__note,
+.spl-scribe__rule {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.spl-ring__note {
+  font-family: var(--font-m);
+  color: var(--ink-3);
+}
+.spl-ring__load,
+.spl-scribe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 10px;
+  padding-top: 8px;
+  border-top: 1.5px solid var(--ink);
+}
+.spl-ring__load > .caps,
+.spl-scribe > .caps {
+  align-self: center;
+}
+.spl-ring__picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.spl-pick {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.spl-pick:hover {
+  background: var(--paper-2);
+}
+.spl-pick[aria-checked='true'] {
+  background: var(--arcane);
+  color: var(--on-arcane);
+  box-shadow: inset 0 0 0 1.5px var(--arcane);
+}
+.spl-ring__lvlfield .ek-shell {
+  width: auto;
+}
+.spl-ring__lvlfield .ek-num {
+  width: 104px;
+  min-width: 0;
+}
+
+/* scrolls */
+.spl-scrolls__list {
+  display: grid;
+  gap: 2px;
+}
+.spl-scroll {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+}
+.spl-scroll__qty {
+  font: 900 24px/1 var(--font-d);
+  font-stretch: 70%;
+  text-align: right;
+}
+.spl-scroll__name {
+  display: grid;
+  font-size: 13px;
+  font-weight: 800;
+}
+.spl-scroll__name small {
+  font: 500 11px var(--font-m);
+  color: var(--ink-3);
+}
+
+/* components with both hands full: a small ruled table */
+.spl-comp__silence {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--signal);
+  color: var(--on-signal);
+}
+.spl-comp__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.spl-comp__table th,
+.spl-comp__table td {
+  padding: 3px 6px 3px 0;
+  text-align: left;
+  vertical-align: top;
+  box-shadow: inset 0 -1px 0 var(--paper-3);
+}
+.spl-comp__table thead th {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.spl-comp__table td[data-on] {
+  width: 18px;
+  text-align: center;
+  color: var(--arcane-ink);
+}
+.spl-comp__table tbody th {
+  font-weight: 800;
+  white-space: nowrap;
+}
+.spl-comp__notes {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+@container insert (max-width: 860px) {
+  .spl__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container insert (max-width: 520px) {
+  .spl-head {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 10px;
+  }
+  .spl-head__big {
+    font-size: 40px;
+  }
+  .spl-head > * {
+    padding: 2px 10px 2px 0;
+    box-shadow: none;
+  }
+  .spl-head__slots,
+  .spl-head__conc {
+    padding-top: 8px;
+    box-shadow: inset 0 1.5px 0 var(--slab-3);
+  }
+  .spl-head__concname {
+    font-size: 20px;
+  }
+  .spl-card {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .spl-card__mark {
+    width: 30px;
+    height: 30px;
+  }
+  .spl-card__mark svg {
+    width: 20px;
+    height: 20px;
+  }
+  .spl-ring__body {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .spl-ring__svg {
+    width: 96px;
+    height: 96px;
+  }
+  .spl-cast {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+}
+
+/* ============================================================== features and the play guide */
+
+.fts {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.fts__tabs {
+  display: flex;
+  gap: 0;
+  margin: -10px -28px 0 -14px;
+  padding: 0 28px 0 14px;
+  background: var(--slab);
+}
+.fts__tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 18px 8px;
+  font-size: 18px;
+  font-weight: 900;
+  font-stretch: 66%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream-2);
+}
+.fts__tab b {
+  font: 700 12px var(--font-m);
+}
+.fts__tab:hover {
+  color: var(--cream);
+}
+.fts__tab[aria-selected='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+}
+.fts__tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.ft,
+.pb {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.ft__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 8px;
+}
+.ft__form {
+  grid-column: 1 / -1;
+}
+.ft__empty {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* a feature: a record card. Its ink only when its effects say what it does */
+.ft-card {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 8px 10px 9px 12px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--ink), inset 6px 0 0 var(--t, var(--ink)), 4px 4px 0 var(--paper-3);
+}
+.ft-card__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name tools' 'src tools';
+  align-items: start;
+  gap: 0 8px;
+}
+.ft-card__name {
+  grid-area: name;
+  font-size: 17px;
+  font-weight: 900;
+  font-stretch: 68%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+.ft-card__src {
+  grid-area: src;
+  font: 500 11px var(--font-m);
+  color: var(--ink-3);
+}
+.ft-card__tools {
+  grid-area: tools;
+  display: inline-flex;
+  gap: 4px;
+}
+.ft-card__brief {
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.ft-card__use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 5px;
+  border-top: 1px solid var(--paper-3);
+}
+.ft-card__pool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ft-card__pool small {
+  font: 500 11px var(--font-m);
+  color: var(--ink-2);
+}
+.ft-card__opts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.ft-card__cost {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/* the play guide: cards worth reading. A cut head in the category's ink, a poster name, numbered steps */
+.pb__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.pb-card {
+  display: grid;
+  gap: 7px;
+  padding: 0 12px 12px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--ink), 6px 6px 0 var(--t, var(--plate-1));
+}
+.pb-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 -12px;
+  padding: 5px 12px 5px 0;
+  background: var(--slab);
+  color: var(--cream);
+}
+.pb-card__no {
+  padding: 2px 10px 1px 12px;
+  margin: -5px 0;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  background: var(--t, var(--ink));
+  color: var(--on-t, var(--paper));
+  font: 900 20px/1 var(--font-d);
+  font-stretch: 70%;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.pb-card__cat {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--t-hot, var(--cream-2));
+}
+.pb-card__badge {
+  margin-left: auto;
+  font: 500 11px var(--font-m);
+  color: var(--cream-2);
+  text-align: right;
+}
+.pb-card__name {
+  margin-top: 4px;
+  font-size: 26px;
+  font-weight: 900;
+  font-stretch: 64%;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  line-height: 0.95;
+}
+.pb-card__when {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.pb-card__when b {
+  margin-right: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--ink);
+  color: var(--paper);
+}
+.pb-card__steps {
+  display: grid;
+  gap: 6px;
+  counter-reset: step;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pb-card__steps li {
+  position: relative;
+  padding-left: 30px;
+  counter-increment: step;
+}
+.pb-card__steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--t, var(--ink));
+  color: var(--on-t, var(--paper));
+  font: 800 12px var(--font-m);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 5px 100%, 0 calc(100% - 5px));
+}
+.pb-card__payoff {
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  background: var(--paper-2);
+  box-shadow: inset 4px 0 0 var(--t, var(--ink));
+}
+.pb-card__raw {
+  font: 500 11px/1.35 var(--font-m);
+  color: var(--ink-3);
+}
+
+/* labels of the kit's fields where a panel sets them inline read at the panel's smallest size */
+.spl-ring__load .ek-label,
+.detail .ek-label,
+.inv-purse .ek-label {
+  font-size: 11px;
+}
+.isf-sec .ek-add[data-size='sm'] .ek-add__text {
+  font-size: 11px;
+}
+
+/* ============================================================== touch: every control 44 px */
+@media (max-width: 820px) {
+  .insert .btn,
+  .insert .ek-add,
+  .insert .isf-chip,
+  .insert .fts__tab,
+  .insert .spl-pick,
+  .insert .spl-cast,
+  .insert .isf-rules__ok,
+  .insert .detail__close,
+  .insert .spl-jump__key,
+  .insert .ek-toggle,
+  .insert label.btn {
+    min-height: 44px;
+  }
+  .insert .ek-icon,
+  .insert .detail__close,
+  .insert .isf-rules__ok {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .insert .btn {
+    min-width: 44px;
+  }
+  .insert .btn[data-size='sm'] {
+    height: 44px;
+  }
+  .insert .ek-num {
+    --h: 44px;
+  }
+  .insert .ek-num__input {
+    min-height: 44px;
+  }
+  .insert .item {
+    min-height: 44px;
+  }
+  .insert .pips {
+    gap: 2px;
+  }
+  .insert .pip {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+  .insert .ek-shell .ek-num {
+    width: auto;
+    min-width: 148px;
+  }
+  .insert .inv-purse__coin .ek-num {
+    width: 148px;
+  }
+}
+
+/* the sheet's own close: a square plate beside edit and delete */
+.detail .detail__close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.detail .detail__close:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.spl-ring__seg[data-on='true'] {
+  cursor: pointer;
+}
+.spl-ring__seg[data-on='true']:hover {
+  fill: var(--t-ink, var(--ink));
+}
+.spl-ring__letter {
+  pointer-events: none;
+}
