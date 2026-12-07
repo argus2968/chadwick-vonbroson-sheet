@@ -1,25 +1,24 @@
 /**
- * DuelArena: Full-viewport (100dvh) AAA D&D 5e Tabletop Arena.
- * - Left Flank: Living HeroStandee (universal 5e visual tells + posture + Boon coin rack)
- * - Center Duel Mat: Synchronized Event resolution, Result Medallion (zero desync),
- *   Card Hover Tactical Preview, non-blocking 420ms Critical Hit Finishing Splash
+ * DuelArena: Full-viewport (100dvh) Milestone 5 D&D 5e Tabletop Arena.
+ * - Left Flank: Living HeroStandee (bespoke Chadwick portrait / universal monogram crest,
+ *   1-Click 6-Save Strip, live 5e state tells, posture toggles, Fate & Reserve Boon rack)
+ * - Center Duel Mat: Faceted beveled polyhedral dice + centered gravity-well VerdictCrest
+ *   (single authoritative roll readout), Head-to-Head VS IncomingClash, non-blocking 420ms
+ *   Crit Finishing Splash, live Card Hover Tactical Preview, Grimoire corner filigree
  * - Scene-Adaptive Right Flank:
- *     * Combat  -> Encounter Target Standee (drag-drop target, AC bracket, Strike Stamps,
- *                  target fiction switches, Rider trigger, bold "⚔ STRIKE ME [D]" button!)
- *     * Explore -> Senses & Travel Horizon (giant Passive Perception/Insight/Investigation,
- *                  Blindsight/Darkvision arcs, quick Movement/Mount switcher, Exploration Kit)
- *     * Social  -> Persona & Disguise Dossier (Shiftweave 5-outfit switcher, Disguise Kit,
- *                  Standing/Role, Languages, Traits)
- * - Anchored Stage Footer: Scene Tabs (1/2/3), compact FOR THE DM receipt tape,
- *   Quick Dice Popover (🎲 [P]), and bold END TURN [N] lever.
- * - Bottom Dock: Full-size fanned CardHand.
+ *     * Combat  -> Multi-Enemy EncounterRoster (active foe card, + Foe, inline rename,
+ *                  cumulative damage tally, drag-to-foe snapping, fiction switches, STRIKE ME [D])
+ *     * Explore -> Senses & Travel Horizon
+ *     * Social  -> Persona & Shiftweave Disguise Dossier
+ * - Anchored Stage Footer: Scene Tabs (1/2/3), TurnChronicle AI-DM Dispatch Bridge,
+ *   Quick Dice Popover ([P]), and END TURN ([N]) lever.
+ * - Bottom Dock: Collectible-grade fanned CardHand.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSheet } from '../../store/store';
 import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { Mark } from '../seams/marks';
-import { fx } from '../seams/fx';
 import { sfx, resetCombo } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
 import { onPlayEvent } from '../view/feedback';
@@ -33,30 +32,21 @@ import { AttacksEdit } from '../play/editing/AttacksEdit';
 import { useEditing } from '../play/editing/editMode';
 import { Event, settleOf } from '../table/Event';
 import { useStageFeedback } from '../table/feedback';
-import { buildHand, type TableCard } from '../table/hand';
+import { buildHand } from '../table/hand';
 import { useTableKeys } from '../table/keys';
 import { FLIGHT_MS } from '../table/play';
 import { EndTurn } from '../table/Rail';
 import { Slip } from '../table/Slip';
-import { pressThing, useTable } from '../table/store';
-import { TurnLine } from '../table/TurnLine';
-import { attackOf, boostsFor, isConcentrationSave, isDeathSave, passed, stampOf } from '../table/verdict';
+import { useTable } from '../table/store';
+import { boostsFor, isConcentrationSave, passed } from '../table/verdict';
 import { reducedMotion } from '../fx';
 import { territoryOfRoll } from '../theme/territory';
 import { CardHand } from './CardHand';
+import { EncounterRoster } from './EncounterRoster';
 import { HeroStandee } from './HeroStandee';
-import {
-  KIND,
-  SceneTabs,
-  consequence,
-  stampsOf,
-  targetWords,
-  useDismissable,
-  useFocus,
-  useMoments,
-  useRollDc,
-} from './primitives';
-import { TargetRibbon, useCardDrag } from './TargetRibbon';
+import { SceneTabs, useDismissable, useMoments, useRollDc } from './primitives';
+import { TargetRibbon } from './TargetRibbon';
+import { TurnChronicle } from './TurnChronicle';
 
 function HandEdits() {
   const attacks = useEditing('attacks');
@@ -70,146 +60,18 @@ function HandEdits() {
   );
 }
 
-/** Combat Right Flank: Encounter Target Standee + Fiction Toggles + Rider + Crimson "STRIKE ME [D]" */
-function TargetStandee({ cards }: { cards: TableCard[] }) {
-  const c = usePlay();
-  const { live, view, act } = c;
-  const slipOn = useTable((s) => s.slip?.kind === 'target');
-  const rider = useTable((s) => s.rider);
-  const setRider = useTable((s) => s.setRider);
-  const setAsk = useTable((s) => s.setAsk);
-  const struck = useTable((s) => s.struck);
-  const rolling = useTable((s) => s.rolling);
-  const dragOver = useCardDrag((s) => s.active && s.overZone === 'target');
-  const dragActive = useCardDrag((s) => s.active && s.isAttack);
-  const focus = useFocus(cards);
-
-  const facts = focus?.attack ? c.facts(focus.attack.id) : [];
-  const stamps = stampsOf(view.states.target, live.targetStates, facts, 'targetStates');
-  const afterRoll =
-    live.lastRoll?.kind === 'd20' &&
-    live.lastRoll.spec.kind === 'attack' &&
-    !!focus?.attack &&
-    attackOf(c, live.lastRoll)?.id === focus.attack.id;
-  const ac = targetWords(live.target);
-  const hit = struck && !rolling ? struck : null;
-
-  const triggerIncoming = () => {
-    sfx('click');
-    setAsk({ kind: 'incoming' });
-    window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-hotkey="d"]')?.focus(), 20);
-  };
-
+/** Illuminated manuscript corner flourishes (displayed strictly in Grimoire skin). */
+function MatFiligree() {
+  const corner = 'M2 24 V6 Q2 2 6 2 H24 M6 18 V8 Q6 6 8 6 H18 M11 11 L15 15 M15 11 L11 15';
   return (
-    <aside
-      className="tflank"
-      aria-label="Encounter target"
-      data-target-drop
-      data-drop-armed={dragActive || undefined}
-      data-drop-over={dragOver || undefined}
-      data-struck={hit?.kind}
-    >
-      <button
-        type="button"
-        className="tstand"
-        data-thing="target"
-        data-known={live.target.ac !== null || undefined}
-        data-open={slipOn || undefined}
-        aria-expanded={slipOn}
-        aria-label={`Encounter target. Armor class ${ac}. Click to set AC or switch target`}
-        onClick={(e) => pressThing('target', 'target', e.currentTarget)}
-      >
-        <i className="tstand__bg" aria-hidden="true" />
-        <i className="tstand__crosshair" aria-hidden="true" />
-        <span className="tstand__cap">Encounter Target</span>
-        <span className="tstand__fig" aria-hidden="true">
-          <Mark group="situation" id="target" size={56} tone="spot" />
-        </span>
-        <span className="tstand__ac">
-          <small>AC</small>
-          <b key={ac} data-long={ac.length > 3 || undefined}>
-            {ac}
-          </b>
-        </span>
-        <span className="tstand__hint">{dragOver ? 'RELEASE TO STRIKE!' : 'Click AC · Drop attacks here'}</span>
-        {hit && (
-          <em key={hit.n} className="tstand__struck" data-kind={hit.kind} aria-hidden="true">
-            {hit.text}
-          </em>
-        )}
-      </button>
-
-      {/* Target Fiction Switches */}
-      <div className="tflank__stamps">
-        {stamps.map((f) => {
-          const then = f.on ? null : afterRoll && f.roll ? null : consequence(afterRoll ? { ...f, roll: null } : f);
-          return (
-            <button
-              key={f.id}
-              type="button"
-              className="hpost hpost--tgt"
-              data-valence={f.valence ?? 'none'}
-              data-state-id={f.id}
-              aria-pressed={f.on}
-              onClick={(e) => {
-                sfx('click');
-                fx.play(f.on ? 'disarm' : 'arm', {
-                  at: e.currentTarget,
-                  valence: f.valence === 'harm' ? 'harm' : 'favour',
-                });
-                act.toggleState(f.group, f.id);
-              }}
-            >
-              <span className="hpost__mark" aria-hidden="true">
-                <Mark group="situation" id={f.tag} size={17} />
-              </span>
-              <span className="hpost__txt">
-                <b>{f.short}</b>
-                <small>{f.on ? 'Active' : (then ?? 'Off')}</small>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Active Follow-Up Rider (Booming Blade / Green-Flame) */}
-      {rider && (
-        <button
-          type="button"
-          className="tflank__rider"
-          aria-keyshortcuts="R"
-          onClick={() => {
-            act.rollRider(rider.attackId, rider.riderId);
-            setRider(null);
-          }}
-        >
-          <small>{view.attacks.find((a) => a.id === rider.attackId)?.name ?? 'Rider'}</small>
-          <b>
-            {/move/i.test(rider.label) ? 'Target Moved!' : rider.label} · {rider.dice}
-          </b>
-          <Key>R</Key>
-        </button>
-      )}
-
-      {/* Unmistakable Crimson Enemy Attack Trigger */}
-      <button
-        type="button"
-        className="strike-me"
-        disabled={live.atZero}
-        aria-keyshortcuts="D"
-        aria-label="Enemy attacks you: enter their attack roll and damage"
-        onClick={triggerIncoming}
-      >
-        <span className="strike-me__ico" aria-hidden="true">
-          ⚔
-        </span>
-        <span className="strike-me__txt">
-          <b>STRIKE ME</b>
-          <small>Enemy attack roll</small>
-        </span>
-        <Key>D</Key>
-      </button>
-    </aside>
+    <div className="duel-mat__filigree" aria-hidden="true">
+      {(['tl', 'tr', 'bl', 'br'] as const).map((pos) => (
+        <svg key={pos} className={`duel-mat__corner duel-mat__corner--${pos}`} viewBox="0 0 28 28">
+          <path d={corner} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="8" cy="8" r="1.6" fill="currentColor" />
+        </svg>
+      ))}
+    </div>
   );
 }
 
@@ -472,7 +334,7 @@ export function DuelArena() {
   const anyMoment = useMoments(c);
   const moment = live.atZero ? null : anyMoment;
 
-  // Track performed vs still roll timing (same contract as TableStage)
+  // Track performed vs still roll timing
   const seen = useRef(r?.seq ?? -1);
   const flewAt = useRef(0);
   const playedN = useRef(played?.n ?? 0);
@@ -521,7 +383,7 @@ export function DuelArena() {
     return () => window.clearTimeout(id);
   }, [r, crit, still, rolling]);
 
-  // Subscribe to play events for undo/redo barks & target impact stamps
+  // Subscribe to play events for undo/redo barks, multi-foe damage tally, round tracking & strike bursts
   useEffect(
     () =>
       onPlayEvent((e) => {
@@ -537,10 +399,16 @@ export function DuelArena() {
         } else if (e.kind === 'attack-miss') {
           table.strike('miss', 'MISS');
         } else if (e.kind === 'damage-dealt' && e.sourceId) {
+          if (typeof e.amount === 'number' && e.amount > 0) {
+            table.damageFoe(e.amount);
+          }
           table.strike(e.tags.crit ? 'crit' : 'damage', `${e.tags.crit ? 'CRIT ' : ''}−${e.amount ?? ''}`);
         } else if (e.kind === 'new-turn') {
           resetCombo();
+          table.nextRound();
           sfx('turn-bell', 0, 0.7);
+        } else if (e.kind === 'rest') {
+          table.resetRound();
         }
       }),
     [],
@@ -601,16 +469,14 @@ export function DuelArena() {
 
   const ask = useTable((s) => s.ask);
   const banner = useTable((s) => s.banner);
-  const stamp = moment ? null : stampOf(c, r, dc);
   const loose = !!r && r.kind === 'damage' && r.type === 'dice';
   const territory = moment ? moment.territory : r && !loose ? territoryOfRoll(r, view.attacks) : null;
-  const deathRollOn = r?.kind === 'd20' && isDeathSave(c, r);
-  const showMedallion = !ask && (!!r || !!moment) && (!live.atZero || deathRollOn);
-  const kind = moment ? 'moment' : r ? (r.kind === 'd20' ? r.spec.kind : loose ? 'dice' : r.kind) : 'rest';
+  // Result totals live strictly in the centered VerdictCrest — rmedal only fires for non-roll milestone moments!
+  const showMoment = !ask && !!moment && !live.atZero;
 
   return (
     <main
-      className="arena-main stage"
+      className="arena-main"
       aria-label="The Arena"
       data-scene={live.tab}
       data-phase={live.turn.phase}
@@ -643,42 +509,22 @@ export function DuelArena() {
 
         {/* Center Duel Mat */}
         <div className="duel-mat" data-territory={territory ?? undefined} data-rolling={rolling || undefined}>
-          {/* Synchronized Result Total Medallion (single source of truth with Event.tsx `rolling`!) */}
-          {showMedallion && (
-            <div
-              className="rmedal"
-              data-territory={territory ?? undefined}
-              data-crit={crit && !moment ? 'true' : undefined}
-              data-rolling={rolling || undefined}
-              data-verdict={!rolling && !moment && stamp ? (stamp.good ? 'good' : 'bad') : undefined}
-            >
-              {moment ? (
-                <div className="rmedal__moment">
-                  <b>{moment.title}</b>
-                  <small>{moment.sub}</small>
-                </div>
-              ) : r ? (
-                <>
-                  <span className="rmedal__num" aria-live="polite">
-                    {rolling ? '···' : r.total}
-                  </span>
-                  <span className="rmedal__meta">
-                    <small>{KIND[kind] ?? 'Roll'}</small>
-                    {!rolling && stamp && (
-                      <em className="rmedal__stamp" data-good={stamp.good} data-crit={crit || undefined}>
-                        {stamp.text}
-                      </em>
-                    )}
-                  </span>
-                </>
-              ) : null}
+          <MatFiligree />
+
+          {/* Non-Roll Milestone Splash (Shield AC boost, Short Rest, Level-Up) */}
+          {showMoment && moment && (
+            <div className="rmedal" data-territory={moment.territory ?? undefined}>
+              <div className="rmedal__moment">
+                <b>{moment.title}</b>
+                <small>{moment.sub}</small>
+              </div>
             </div>
           )}
 
-          {/* Core Rules Resolution Stage (Event.tsx) */}
+          {/* Core Rules Resolution Stage (Event.tsx -> faceted dice + VerdictCrest + IncomingClash) */}
           <Event cards={cards} still={still} t0={t0} dc={dc} />
 
-          {/* Live Card Hover Tactical Preview Strip (visible when hovering a card while inspecting) */}
+          {/* Live Card Hover Tactical Preview Strip */}
           {liftedCard && (
             <div className="hover-preview" data-territory={liftedCard.territory ?? undefined} aria-hidden="true">
               <span className="hover-preview__name">{liftedCard.name}</span>
@@ -696,7 +542,7 @@ export function DuelArena() {
 
         {/* Scene-Adaptive Right Flank */}
         {live.tab === 'combat' ? (
-          <TargetStandee cards={cards} />
+          <EncounterRoster cards={cards} />
         ) : live.tab === 'explore' ? (
           <ExploreFlank />
         ) : (
@@ -704,10 +550,10 @@ export function DuelArena() {
         )}
       </div>
 
-      {/* Anchored Stage Footer: Scene Tabs | Compact FOR THE DM Tape | Quick Dice | END TURN */}
+      {/* Anchored Stage Footer: Scene Tabs | AI-DM TurnChronicle Bridge | Quick Dice | END TURN */}
       <div className="stage-foot">
         <SceneTabs />
-        <TurnLine />
+        <TurnChronicle />
         <div className="stage-foot__act">
           <QuickDicePopover />
           <EndTurn />

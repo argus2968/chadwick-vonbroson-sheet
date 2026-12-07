@@ -41,6 +41,21 @@ export function Sheet() {
     return () => window.clearTimeout(id);
   }, [live.cloakOn]);
 
+  const setWorkspace = usePrefs((s) => s.setWorkspace);
+
+  // Dismiss slide-over Reference Sheet drawer with Escape when viewport < 1550px
+  useEffect(() => {
+    if (workspace !== 'split') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (window.innerWidth >= 1550 || window.innerWidth <= 820) return;
+      if (live.searchOpen || live.pickerOpen || live.panel) return;
+      setWorkspace('arena');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [workspace, live.searchOpen, live.pickerOpen, live.panel, setWorkspace]);
+
   return (
     <div className="desk" data-beside={beside}>
       <div
@@ -63,9 +78,33 @@ export function Sheet() {
               <div className="sheet__main arena-primary">
                 <DuelArena />
               </div>
-              <div className="sheet__side arena-ref">
+              {workspace === 'split' && (
+                <div
+                  className="arena-ref__scrim"
+                  aria-hidden="true"
+                  onClick={() => {
+                    sfx('click');
+                    setWorkspace('arena');
+                  }}
+                />
+              )}
+              <aside className="sheet__side arena-ref" aria-label="Reference sheet">
+                <header className="arena-ref__head">
+                  <span>Reference Sheet</span>
+                  <button
+                    type="button"
+                    className="arena-ref__close"
+                    aria-label="Close reference sheet"
+                    onClick={() => {
+                      sfx('click');
+                      setWorkspace('arena');
+                    }}
+                  >
+                    ×
+                  </button>
+                </header>
                 <Reference foot />
-              </div>
+              </aside>
             </div>
             <nav className="phone-nav" aria-label="Mobile view switcher">
               <button

@@ -80,6 +80,30 @@ function CardDamage({ spec, sneak }: { spec: DamageSpec; sneak: { dice: number; 
   );
 }
 
+type CardArch = 'weapon' | 'spell' | 'reaction' | 'feature' | 'item' | 'check';
+
+function cardArchetype(card: TableCard): CardArch {
+  if (card.group === 'check') return 'check';
+  if (card.lane === 'reaction') return 'reaction';
+  if (card.level !== null) return 'spell';
+  if (card.group === 'attack') return 'weapon';
+  if (card.group === 'use') return 'item';
+  return 'feature';
+}
+
+/** Ensures ZERO cards ever have blank white bodies: crisp 1-2 line tactical summary for non-attack cards. */
+function cardRuleSummary(card: TableCard): string | null {
+  if (card.attack || card.group === 'check') return null;
+  if (card.options.length > 0) return null;
+  const line = card.lines.find((l) => l.text.trim().length > 0)?.text;
+  if (line) {
+    return line.replace(/\.$/, '').trim();
+  }
+  if (card.aside && card.stat) return card.aside;
+  if (card.kicker) return card.kicker;
+  return null;
+}
+
 interface SurgeInfo {
   label: string;
   tone: 'good' | 'warn';
@@ -165,6 +189,7 @@ function ArenaCard({
     dragRef.current = d;
     justDragged.current = false;
 
+    let foeRects: { id: string; name: string; rect: DOMRect }[] = [];
     let tgtRect: DOMRect | null = null;
     let stgRect: DOMRect | null = null;
 
@@ -194,6 +219,11 @@ function ArenaCard({
         document.body.dataset.cardDrag = card.playable || !!surge ? 'true' : 'dim';
         sfx('card-lift', 0, 0.55);
         // Cache drop rects once at drag activation (layout is 100dvh locked during drag)
+        foeRects = [...document.querySelectorAll<HTMLElement>('[data-foe-drop]')].map((el) => ({
+          id: el.dataset.foeDrop ?? '',
+          name: el.dataset.foeName ?? 'Target',
+          rect: el.getBoundingClientRect(),
+        }));
         tgtRect = document.querySelector<HTMLElement>('[data-target-drop]')?.getBoundingClientRect() ?? null;
         stgRect = document.querySelector<HTMLElement>('[data-stage-drop]')?.getBoundingClientRect() ?? null;
         dragStore.getState().start({
@@ -210,8 +240,29 @@ function ArenaCard({
       let overZone: 'target' | 'stage' | null = null;
       let snapX: number | null = null;
       let snapY: number | null = null;
+      let overFoeId: string | null = null;
+      let overFoeName: string | null = null;
 
-      if (tgtRect) {
+      // Priority 1: Snap directly onto any individual foe card in the Encounter Roster
+      for (const foe of foeRects) {
+        const fr = foe.rect;
+        if (
+          ev.clientX >= fr.left - 8 &&
+          ev.clientX <= fr.right + 8 &&
+          ev.clientY >= fr.top - 4 &&
+          ev.clientY <= fr.bottom + 4
+        ) {
+          overZone = 'target';
+          overFoeId = foe.id;
+          overFoeName = foe.name;
+          snapX = fr.left + fr.width / 2;
+          snapY = fr.top + fr.height / 2;
+          break;
+        }
+      }
+
+      // Priority 2: General Encounter Target Flank drop zone
+      if (!overZone && tgtRect) {
         if (
           ev.clientX >= tgtRect.left - 18 &&
           ev.clientX <= tgtRect.right + 18 &&
@@ -220,9 +271,11 @@ function ArenaCard({
         ) {
           overZone = 'target';
           snapX = tgtRect.left + tgtRect.width / 2;
-          snapY = tgtRect.top + Math.min(tgtRect.height * 0.45, 110);
+          snapY = tgtRect.top + Math.min(tgtRect.height * 0.35, 92);
         }
       }
+
+      // Priority 3: Center Duel Mat drop zone
       if (!overZone && stgRect) {
         if (
           ev.clientX >= stgRect.left - 12 &&
@@ -237,17 +290,22 @@ function ArenaCard({
       }
 
       document.body.dataset.cardOver = overZone ?? 'false';
-      dragStore.getState().move(ev.clientX, ev.clientY, overZone, snapX, snapY);
+      dragStore.getState().move(ev.clientX, ev.clientY, overZone, snapX, snapY, overFoeId, overFoeName);
     };
 
     const onWinUp = (ev: PointerEvent) => {
       if (ev.pointerId !== d.id) return;
       const wasActive = d.active;
-      const overZone = wasActive ? dragStore.getState().overZone : null;
+      const st = dragStore.getState();
+      const overZone = wasActive ? st.overZone : null;
+      const overFoeId = wasActive ? st.overFoeId : null;
       detach(true);
       if (!wasActive) return;
 
       if (overZone) {
+        if (overFoeId) {
+          useTable.getState().selectFoe(overFoeId);
+        }
         if (surge) {
           sfx('deflect', 0, 0.9);
           surge.onResolve();
@@ -266,6 +324,8 @@ function ArenaCard({
   const o = card.roll?.outlook;
   const mode = o ? (o.flat10 ? 'flat' : o.canceled ? 'cancel' : o.mode) : 'none';
   const isCheck = card.group === 'check';
+  const arch = cardArchetype(card);
+  const ruleText = cardRuleSummary(card);
   const hero: ArtSpec = card.art.second ? { mark: { group: 'damage', id: card.art.second } } : card.art;
   const corner = card.art.second ? (card.art.mark?.id ?? null) : null;
   const availableSources = openSources(card);
@@ -297,7 +357,7 @@ function ArenaCard({
         lift(null);
       }}
     >
-      {/* Inline 1-Click Quick-Choice Bar (Dash/Disengage/Hide, Slot/Ring, Melee/Thrown) */}
+      {/* Inline 1-Click Quick-Choice Bar (anchored flush over lifted card header — zero deck-tab collision) */}
       {showQuickBar && (
         <div className="acard__quick" role="group" aria-label={`Quick choices for ${card.name}`}>
           {card.options.map((opt) => (
@@ -358,6 +418,7 @@ function ArenaCard({
         type="button"
         className="acard tcard"
         data-card={card.id}
+        data-arch={arch}
         data-territory={card.territory ?? (isCheck ? 'tempo' : undefined)}
         data-lane={card.lane}
         data-group={card.group}
@@ -398,10 +459,11 @@ function ArenaCard({
       >
         <i className="acard__under" aria-hidden="true" />
         <span className="acard__shell">
-          {/* Layer 1 & 2: Procedural Poster Art Window */}
+          {/* Layer 1 & 2: Procedural Poster Art Window with archetype foil/sigil trim */}
           <span className="acard__art" aria-hidden="true">
             <i className="acard__cut" />
             <i className="acard__dots" />
+            <i className="acard__foil" />
             <i className="acard__sheen" />
             {isCheck ? (
               <span className="acard__skill-crest">
@@ -409,7 +471,7 @@ function ArenaCard({
                 <small>{card.kicker}</small>
               </span>
             ) : (
-              <Art art={hero} size={78} tone="spot" className="acard__sigil" />
+              <Art art={hero} size={74} tone="spot" className="acard__sigil" />
             )}
             {corner && (
               <span className="acard__corner-dmg">
@@ -448,7 +510,7 @@ function ArenaCard({
             </b>
           </span>
 
-          {/* Bottom Stats / Dice / Resources */}
+          {/* Bottom Stats / Dice / Rules Summary / Resources (ZERO blank bodies!) */}
           <span className="acard__body">
             {card.options.length > 0 && (
               <span className="acard__opts" aria-hidden="true">
@@ -458,26 +520,37 @@ function ArenaCard({
               </span>
             )}
 
-            <span className="acard__stats">
-              {card.stat && (
-                <span className="acard__stat">
-                  <b>{card.stat.value}</b>
-                  <small>{card.stat.label}</small>
-                </span>
-              )}
-              {card.attack ? (
-                <CardDamage
-                  spec={card.attack.damage}
-                  sneak={
-                    card.attack.sneak
-                      ? { dice: card.attack.sneak.dice, applies: card.sneak?.applies === true }
-                      : null
-                  }
-                />
-              ) : card.aside && !card.stat ? (
-                <span className="acard__aside">{card.aside}</span>
-              ) : null}
-            </span>
+            {(card.stat || card.attack || (card.aside && !card.stat)) && (
+              <span className="acard__stats">
+                {card.stat && (
+                  <span className="acard__stat">
+                    <b>{card.stat.value}</b>
+                    <small>{card.stat.label}</small>
+                  </span>
+                )}
+                {card.attack ? (
+                  <CardDamage
+                    spec={card.attack.damage}
+                    sneak={
+                      card.attack.sneak
+                        ? { dice: card.attack.sneak.dice, applies: card.sneak?.applies === true }
+                        : null
+                    }
+                  />
+                ) : card.aside && !card.stat ? (
+                  <span className="acard__aside">{card.aside}</span>
+                ) : null}
+              </span>
+            )}
+
+            {ruleText && (
+              <span
+                className="acard__rule"
+                data-compact={(!!card.stat && (card.sources.length > 0 || !!card.uses)) || undefined}
+              >
+                {ruleText}
+              </span>
+            )}
 
             {(card.sources.length > 0 || card.uses || card.qty !== null) && (
               <span className="acard__res">

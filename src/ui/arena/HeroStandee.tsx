@@ -9,19 +9,22 @@
  */
 import { useEffect, useState } from 'react';
 import { sheetStore, useSheet } from '../../store/store';
-import { Key } from '../primitives/kit';
+import { Key, useRoll } from '../primitives/kit';
 import { useTip } from '../primitives/Tooltip';
 import { PlateSplit, fx } from '../seams/fx';
-import { Mark } from '../seams/marks';
+import { Mark, PoolMark } from '../seams/marks';
 import { sfx } from '../seams/sound';
+import { signed } from '../view/format';
 import { usePlay } from '../view/PlayContext';
 import type { FactView } from '../view/controller';
 import { shrink, useImages } from '../view/images';
 import { useRollBarPress, useSneakCycle } from '../play/combat/RollBar';
+import { outlookWords } from '../play/combat/words';
 import { useEditing } from '../play/editing/editMode';
 import type { TableCard } from '../table/hand';
 import { Boons } from '../table/Rail';
 import { pressThing, useTable } from '../table/store';
+import { defaultPortraitFor } from './defaultPortraits';
 import { consequence, stampsOf, useFocus } from './primitives';
 
 function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: string | null }) {
@@ -47,7 +50,7 @@ function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: st
       {...(t ? { onPointerEnter: t.onPointerEnter, onPointerMove: t.onPointerMove, onPointerLeave: t.onPointerLeave } : {})}
     >
       <span className="hpost__mark" aria-hidden="true">
-        <Mark group="situation" id={f.tag} size={17} />
+        <Mark group="situation" id={f.tag} size={16} />
       </span>
       <span className="hpost__txt">
         <b>{f.short}</b>
@@ -57,11 +60,54 @@ function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: st
   );
 }
 
+/** 1-Click 6-Save Strip: solves solo 5e's #1 friction ("Roll a WIS save!") right on the Arena! */
+function SaveStrip() {
+  const { view, outlook } = usePlay();
+  const roll = useRoll();
+  const tip = useTip();
+
+  return (
+    <div className="hsaves" role="group" aria-label="1-click saving throws">
+      <span className="hflank__cap">Saving Throws</span>
+      <div className="hsaves__grid">
+        {view.saves.map((s) => {
+          const o = outlook(s.roll);
+          const mode = o.flat10 ? 'flat' : o.canceled ? 'cancel' : o.mode;
+          return (
+            <button
+              key={s.key}
+              type="button"
+              className="hsave"
+              data-prof={s.proficient || undefined}
+              data-mode={mode !== 'normal' ? mode : undefined}
+              data-roll={s.roll.id}
+              aria-label={`Roll ${s.name} saving throw, ${signed(s.roll.bonus)}${s.proficient ? ', proficient' : ''}${mode !== 'normal' ? `, ${outlookWords(o)}` : ''}`}
+              onClick={(e) => roll(s.roll, e)}
+              {...tip(s.term ?? `roll:${s.roll.id}`)}
+            >
+              <span className="hsave__top">
+                <i className="hsave__dot" aria-hidden="true" />
+                <span className="hsave__key">{s.key}</span>
+                {mode !== 'normal' && mode !== 'cancel' && (
+                  <span className="hsave__adv" aria-hidden="true">
+                    {o.flat10 ? '10' : <PoolMark pool={o.pool} mode={o.mode} size={10} />}
+                  </span>
+                )}
+              </span>
+              <b className="hsave__val">{signed(s.roll.bonus)}</b>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | null }) {
   const c = usePlay();
   const { view, live, act, speed, cloakSuppressedBy } = c;
   const kept = useSheet((s) => s.character.identity.portrait ?? null);
-  const portrait = kept && kept.startsWith('data:image/') ? kept : null;
+  const portrait = kept && kept.startsWith('data:image/') ? kept : defaultPortraitFor(view.identity.name);
   const editingName = useEditing('name');
   const pressBar = useRollBarPress();
   const cycleSneak = useSneakCycle();
@@ -150,6 +196,11 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
           <span>{portrait ? 'Change Portrait' : '+ Portrait'}</span>
         </label>
       )}
+      {unseen && !down && (
+        <span className="hstand__unseen-tag" aria-hidden="true">
+          UNSEEN · ADV
+        </span>
+      )}
       {down && (
         <span className="hstand__banner" data-tone="bad">
           {live.fate?.kind === 'dead' ? 'DEAD' : live.fate?.kind === 'stable' ? 'STABLE · 0 HP' : 'DOWN · 0 HP'}
@@ -223,6 +274,9 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
           )}
         </div>
       </div>
+
+      {/* 1-Click 6-Save Strip */}
+      <SaveStrip />
 
       {/* Posture & Conditions (Combat) OR Scene Buffs (Explore / Social) */}
       {live.tab === 'combat' ? (

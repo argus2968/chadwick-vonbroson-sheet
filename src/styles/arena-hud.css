@@ -7,10 +7,10 @@
   width: 100%;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(195px, 1.1fr) minmax(238px, 1fr) auto auto;
+  grid-template-columns: minmax(404px, 1.55fr) minmax(234px, 0.96fr) auto auto;
   align-items: center;
-  gap: 6px 10px;
-  padding: 6px 12px 8px;
+  gap: 6px 9px;
+  padding: 6px 11px 7px;
   background: var(--slab);
   color: var(--cream);
   border-bottom: 3px solid var(--plate-1);
@@ -117,13 +117,13 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   height: 22px;
-  padding: 0 7px;
+  padding: 0 5px;
   border: 1.5px solid var(--slab-3);
   background: var(--slab-2);
   color: var(--cream);
-  font: 700 10px/1 var(--font-d);
+  font: 700 9.5px/1 var(--font-d);
   letter-spacing: 0.02em;
   cursor: pointer;
   white-space: nowrap;
@@ -373,8 +373,18 @@
 
 .hud-hp__form .btn {
   height: 23px;
-  padding: 0 7px;
+  padding: 0 8px;
   font-size: 10px;
+  box-shadow: 0 2px 0 var(--edge), inset 0 0 0 1px var(--edge);
+}
+
+.ahud .hud-hp__form .btn:disabled {
+  background: var(--slab);
+  background-image: none;
+  color: var(--cream-3);
+  box-shadow: inset 0 0 0 1.5px var(--slab-3);
+  transform: none;
+  opacity: 0.72;
 }
 
 .hud-hp__in {
@@ -802,10 +812,17 @@
 }
 
 .hud-btn[aria-pressed='true'],
-.ahud .tool--edit[aria-pressed='true'] {
+.hud-btn[aria-pressed='true']:hover:not(:disabled),
+.ahud .tool--edit[aria-pressed='true'],
+.ahud .tool--edit[aria-pressed='true']:hover {
   background: var(--signal);
   color: var(--on-signal);
   border-color: var(--signal);
+}
+
+.hud-btn[aria-pressed='true']:hover:not(:disabled),
+.ahud .tool--edit[aria-pressed='true']:hover {
+  filter: brightness(1.08);
 }
 
 .hud-btn__ico {
@@ -881,6 +898,114 @@
 
 .hud-theme__dot[data-theme='grimoire'] {
   background: linear-gradient(135deg, var(--paper) 50%, var(--ochre) 50%);
+}
+
+.hud-btn--icon {
+  padding: 0 6px;
+}
+
+.hud-btn--sys {
+  border-color: var(--cream-4);
+}
+
+/* ---- SYSTEM DECK POPOVER (Skins, Search, Edit Mode, Auto-Copy, Warnings) ---- */
+.sysmenu {
+  position: relative;
+}
+
+.sysmenu__pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--heal-hot);
+  flex: none;
+}
+
+.sysmenu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 266px;
+  background: var(--slab);
+  color: var(--cream);
+  border: 2px solid var(--signal-hot);
+  box-shadow: 5px 5px 0 var(--edge), 0 16px 34px rgba(0, 0, 0, 0.52);
+  padding: 11px 12px;
+  z-index: 98;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sysmenu__sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sysmenu__cap {
+  font: 800 9.5px/1 var(--font-m);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--signal-hot);
+}
+
+.sysmenu__themes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.sysmenu__themes .hud-theme {
+  justify-content: center;
+  height: 28px;
+  border: 1.5px solid var(--slab-3);
+  background: var(--slab-2);
+}
+
+.sysmenu__themes .hud-theme[aria-pressed='true'] {
+  border-color: var(--signal-hot);
+  background: var(--cream);
+  color: var(--slab);
+}
+
+.sysmenu__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sysmenu__grid .hud-btn,
+.sysmenu__grid .tool--edit {
+  width: 100%;
+  height: 29px;
+  justify-content: space-between;
+  padding: 0 9px;
+}
+
+.sysmenu__grid .hud-btn em {
+  font: 800 9.5px/1 var(--font-m);
+  font-style: normal;
+  padding: 2px 5px;
+  background: var(--slab);
+  color: var(--cream-2);
+}
+
+.sysmenu__grid .hud-btn[aria-pressed='true'] em {
+  background: var(--slab);
+  color: var(--signal-hot);
+}
+
+.sysmenu__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid var(--slab-3);
+}
+
+.sysmenu__foot:empty {
+  display: none;
 }
 
 /* ---- AUDIO POPOVER ---- */

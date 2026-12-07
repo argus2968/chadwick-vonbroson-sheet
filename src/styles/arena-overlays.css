@@ -460,17 +460,20 @@
 }
 
 /* ============================================================================
-   7. RESPONSIVE BREAKPOINTS (1280px, Split Sheet & Phone <= 820px)
+   7. RESPONSIVE BREAKPOINTS (1280px, Slide-Over Sheet < 1550px & Phone <= 820px)
    ============================================================================ */
 @media (max-width: 1380px) {
   .ahud {
-    grid-template-columns: minmax(190px, 1fr) minmax(225px, 0.95fr) auto auto;
-    gap: 5px 8px;
-    padding: 6px 10px 7px;
+    grid-template-columns: minmax(404px, 1.55fr) minmax(226px, 0.92fr) auto auto;
+    gap: 5px 7px;
+    padding: 6px 9px 7px;
+  }
+  .hud-def {
+    gap: 6px;
   }
   .hud-btn,
   .ahud .tool--edit {
-    padding: 0 5px;
+    padding: 0 6px;
     font-size: 9.5px;
     gap: 3px;
   }
@@ -478,30 +481,35 @@
   .ahud .tool--edit .key {
     display: none;
   }
-  .hud-theme {
-    padding: 0 5px;
-    font-size: 9px;
-  }
 }
 
-@media (max-width: 1550px) {
+/* Below 1550px, Reference Sheet opens as a clean 420px slide-over drawer (zero Arena squashing!) */
+@media (max-width: 1549px) and (min-width: 821px) {
+  .sheet[data-workspace='split'] .arena-ref__scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 10, 14, 0.42);
+    z-index: 38;
+  }
   .sheet[data-workspace='split'] .arena-ref {
-    width: 315px;
-    padding: 10px 10px 24px;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(420px, 86vw);
+    z-index: 42;
+    box-shadow: -8px 0 30px rgba(0, 0, 0, 0.38);
+    padding: 12px 14px 28px;
   }
-  .sheet[data-workspace='split'] .duel-stage {
-    grid-template-columns: 186px minmax(0, 1fr) 186px;
-    gap: 8px;
-    padding: 8px 10px 6px;
-  }
-  .sheet[data-workspace='split'] .ahand__tokens {
-    display: none;
+  .sheet[data-workspace='split'] .arena-ref__head {
+    display: flex;
   }
 }
 
 @media (max-width: 1120px) {
   .ahud {
-    grid-template-columns: minmax(190px, 1.1fr) minmax(225px, 1fr) auto;
+    grid-template-columns: minmax(220px, 1.15fr) minmax(220px, 1fr) auto;
   }
   .hud-tools {
     grid-column: 1 / -1;
@@ -512,7 +520,7 @@
     border-top: 1px solid var(--slab-3);
   }
   .duel-stage {
-    grid-template-columns: 192px minmax(0, 1fr) 192px;
+    grid-template-columns: 196px minmax(0, 1fr) 196px;
     gap: 8px;
     padding: 8px 10px 6px;
   }
@@ -532,27 +540,76 @@
     display: none;
   }
 
+  /* Compact 2-Row Mobile Command Bar (Zero horizontal clipping or overlap!) */
   .ahud {
-    grid-template-columns: 1fr;
-    gap: 5px;
+    grid-template-columns: 1fr auto;
+    gap: 5px 8px;
     padding: 6px 8px 6px;
   }
 
+  .ahud .pencil {
+    display: none;
+  }
+
+  .ahud__id {
+    grid-column: 1 / 2;
+    gap: 2px;
+    padding-left: 2px;
+  }
+
   .ahud__name {
-    font-size: 16px;
+    font-size: 15px;
+  }
+
+  .ahud__ident .ident {
+    font-size: 9.5px;
+  }
+
+  .hud-gear {
+    display: none;
+  }
+
+  .hud-tools {
+    grid-column: 2 / 3;
+    grid-row: 1 / 2;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .hud-tools__row {
+    gap: 4px;
+  }
+
+  .hud-pair,
+  .hud-btn--sheet,
+  .hud-btn--icon,
+  .hud-btn--audio span {
+    display: none;
   }
 
   .hud-hp {
-    padding: 4px 7px;
-    gap: 3px;
+    grid-column: 1 / 2;
+    grid-row: 2 / 3;
+    padding: 5px 7px;
+    gap: 4px;
   }
 
   .hud-hp__now {
     font-size: 18px;
   }
 
+  /* On phone, tapping HP readout opens the full HP Damage/Heal/Temp Slip (and bar drags!) */
+  .hud-hp__form,
+  .hud-hp__sub {
+    display: none;
+  }
+
   .hud-def {
-    justify-content: space-between;
+    grid-column: 2 / 3;
+    grid-row: 2 / 3;
     gap: 6px;
   }
 
@@ -566,35 +623,28 @@
     font-size: 17px;
   }
 
+  .hud-ac__meta {
+    display: none;
+  }
+
   .hud-tempo {
-    flex-direction: row;
-    align-items: center;
-    gap: 5px;
+    gap: 3px;
   }
 
-  .hud-tools {
-    grid-column: auto;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    justify-content: flex-start;
-    gap: 4px;
-    border-top: 1px solid var(--slab-3);
-    padding-top: 4px;
-    scrollbar-width: none;
+  .hud-init {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 9.5px;
   }
 
-  .hud-tools::-webkit-scrollbar {
-    display: none;
+  .hud-init__val {
+    font-size: 12.5px;
   }
 
-  .hud-tools__row {
-    flex-wrap: nowrap;
-    flex: none;
-  }
-
-  .hud-btn--sheet {
-    display: none;
+  .hud-move__btn {
+    height: 20px;
+    padding: 0 6px;
+    font-size: 9.5px;
   }
 
   .arena-body {
@@ -631,7 +681,11 @@
   }
 
   .hstand__inner {
-    height: 108px;
+    height: 158px;
+  }
+
+  .hstand__img {
+    object-position: center 22%;
   }
 
   .duel-mat {

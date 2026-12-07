@@ -171,8 +171,8 @@
   z-index: 6;
   overflow-x: auto;
   overflow-y: visible;
-  padding: 34px 16px 14px;
-  margin-top: -22px; /* generous lift room for hovered cards & surging reaction banners */
+  padding: 28px 16px 12px;
+  margin-top: 0; /* zero negative overlap into deck-tabs bar */
   scrollbar-width: thin;
 }
 
@@ -192,7 +192,7 @@
   position: relative;
   flex: none;
   width: clamp(144px, 11.4vw, 174px);
-  height: clamp(194px, 15.5vw, 222px);
+  height: clamp(192px, 15.2vw, 218px);
   perspective: 750px;
   transform: rotate(calc(var(--fan-rot, 0deg) * 0.65)) translateY(calc(var(--fan-drop, 0px) * 0.55));
   transition: transform 150ms cubic-bezier(0.2, 0.9, 0.25, 1.15);
@@ -200,17 +200,17 @@
 }
 
 .acard-slot[data-hovered='true'] {
-  transform: rotate(0deg) translateY(-20px) scale(1.05);
+  transform: rotate(0deg) translateY(-14px) scale(1.045);
   z-index: 30;
 }
 
 .acard-slot[data-surge='true'] {
-  transform: rotate(0deg) translateY(-10px) scale(1.03);
+  transform: rotate(0deg) translateY(-8px) scale(1.03);
   z-index: 20;
 }
 
 .acard-slot[data-surge='true'][data-hovered='true'] {
-  transform: rotate(0deg) translateY(-22px) scale(1.07);
+  transform: rotate(0deg) translateY(-16px) scale(1.06);
   z-index: 35;
 }
 
@@ -247,7 +247,7 @@
 }
 
 .acard-slot[data-hovered='true'] .acard__under {
-  transform: translate(7px, 8px);
+  transform: translate(7px, 7px);
 }
 
 .acard__shell {
@@ -262,10 +262,33 @@
   overflow: hidden;
 }
 
+/* Distinct Collectible Frame Archetypes (Weapons · Spells · Reactions · Features · Items) */
+.acard[data-arch='weapon'] .acard__shell {
+  box-shadow: inset 0 3px 0 var(--offence);
+}
+
+.acard[data-arch='spell'] .acard__shell {
+  border-color: var(--arcane);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--arcane-hot) 45%, transparent);
+}
+
+.acard[data-arch='reaction'] .acard__shell {
+  border-color: var(--defence);
+  box-shadow: inset 0 3px 0 var(--defence-hot);
+}
+
+.acard[data-arch='feature'] .acard__shell {
+  box-shadow: inset 0 3px 0 var(--signal);
+}
+
+.acard[data-arch='item'] .acard__shell {
+  box-shadow: inset 0 3px 0 var(--heal);
+}
+
 /* Layer 1 & 2: Procedural Poster Art Window */
 .acard__art {
   position: relative;
-  height: 84px;
+  height: 70px;
   flex: none;
   background: var(--t, var(--plate));
   color: var(--on-t, var(--on-plate));
@@ -287,6 +310,14 @@
   pointer-events: none;
 }
 
+.acard[data-arch='weapon'] .acard__cut {
+  background: linear-gradient(114deg, rgba(255, 255, 255, 0.24) 0 30%, transparent 30.5%, rgba(0, 0, 0, 0.24) 72% 100%);
+}
+
+.acard[data-arch='reaction'] .acard__cut {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, transparent 55%, rgba(0, 0, 0, 0.25) 100%);
+}
+
 .acard__dots {
   position: absolute;
   inset: 0;
@@ -294,6 +325,30 @@
   background-size: 6px 6px;
   opacity: 0.55;
   pointer-events: none;
+}
+
+/* Subtle iridescent foil sweep for Spells & Magical cards */
+.acard__foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    130deg,
+    transparent 20%,
+    color-mix(in srgb, var(--arcane-hot) 42%, transparent) 44%,
+    color-mix(in srgb, var(--signal-hot) 34%, transparent) 56%,
+    transparent 80%
+  );
+  transition: opacity 160ms ease;
+}
+
+.acard[data-arch='spell'] .acard__foil {
+  opacity: 0.42;
+}
+
+.acard-slot[data-hovered='true'] .acard[data-arch='spell'] .acard__foil {
+  opacity: 0.78;
 }
 
 /* Layer 3: 160Hz Pointer-Reactive Specular Sheen */
@@ -461,7 +516,7 @@
   font-size: 11px;
 }
 
-/* Lower Body (Stats, Damage Dice, Resource Pips) */
+/* Lower Body (Stats, Damage Dice, Crisp Tactical Rules, Resource Pips — ZERO blank bodies!) */
 .acard__body {
   flex: 1 1 0;
   padding: 6px 8px 6px;
@@ -470,6 +525,20 @@
   justify-content: space-between;
   gap: 4px;
   background: var(--card);
+}
+
+.acard__rule {
+  font: 600 9.5px/1.26 var(--font-m);
+  color: var(--on-card-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding-right: 16px; /* clear footnote dot */
+}
+
+.acard__rule[data-compact='true'] {
+  -webkit-line-clamp: 1;
 }
 
 .acard__opts {
@@ -628,16 +697,16 @@
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
 }
 
-/* ---- INLINE 1-CLICK QUICK-CHOICE BAR ON CARD HOVER ---- */
+/* ---- INLINE 1-CLICK QUICK-CHOICE BAR (Anchored cleanly below deck-tabs — ZERO collision!) ---- */
 .acard__quick {
   position: absolute;
-  left: -6px;
-  right: -6px;
-  top: -16px;
-  z-index: 45;
+  left: -4px;
+  right: -4px;
+  top: -10px;
+  z-index: 60;
   display: flex;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: nowrap;
 }
 
@@ -664,12 +733,12 @@
   color: var(--cream);
 }
 
-/* ---- INCOMING REACTION SURGE BANNER (Unclipped, straddling top rim) ---- */
+/* ---- INCOMING REACTION SURGE BANNER (Unclipped, clear below deck-tabs & above hotkey) ---- */
 .acard__surge {
   position: absolute;
   left: -4px;
   right: -4px;
-  top: -11px;
+  top: -15px;
   z-index: 30;
   padding: 4px 6px;
   background: var(--heal);

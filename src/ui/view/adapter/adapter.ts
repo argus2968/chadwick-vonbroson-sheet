@@ -9,15 +9,11 @@
  */
 import type { StoreApi } from 'zustand/vanilla';
 import { derive } from '../../../engine/derive';
-import { buildFacts } from '../../../engine/derive/facts';
 import { run as runCommand, runOn } from '../../../engine/registry';
 import { actionReceipt, applyFavored, applyLucky, planDamage, planRoll, receiptBody, rollAttackRider, rollD20, rollDamage, rollFollowUp, rollQuickDie, turnReceipt } from '../../../engine/rolls';
 import type { SimpleRoll } from '../../../engine/rolls';
-import { evaluateRoll, sneakAttackVerdict } from '../../../engine/rollmods';
 import { rulingsOf } from '../../../engine/rulings';
 import type { Rulings } from '../../../engine/rulings';
-import { rollBarValue } from '../../../engine/commands';
-import { CONDITION_RULES, TIMED_EFFECT_RULES } from '../../../engine/derive/registry';
 import { FOLLOW_UPS } from '../../../engine/rolls';
 import type { FollowUpKey, RollResult as EngineRoll } from '../../../engine/types';
 import { CommandError } from '../../../store/commands';
@@ -33,31 +29,42 @@ import type {
   D20Result,
   Defense,
   DefenseOption,
-  FactView,
   LiveState,
-  LoadSummary,
   LogLine,
   PlayActions,
   PlayController,
-  PreviewEffects,
   RollBarOption,
-  RollBarOptionView,
-  RollOutlook,
   SneakMode,
-  SneakOutlook,
-  SpeedNow,
   StagePlan,
   StateGroup,
-  VerdictView,
 } from '../controller';
-import type { AttackView, PlayView, RollSpec, StateDef } from '../types';
+import type { AttackView, PlayView, RollSpec } from '../types';
 import { fairRandom } from '../format';
 import { buildView, locOf } from './buildView';
 import { contextOf } from './context';
 import { eventsBetween, playStateOf } from './events';
+import { previewOf } from './preview';
+import {
+  SCRATCH,
+  cloakSuppressedBy,
+  effectsOfSpell,
+  endTurnIsNext,
+  factsOf,
+  loadOf,
+  outlookFor,
+  rollBarOf,
+  rollForDamage,
+  shownNames,
+  sneakFor,
+  speedOf,
+  stagePlanOf,
+  verdictOf,
+} from './projections';
 import { d20View, damageView, receiptOf, simpleView } from './results';
 import { NO_TARGET, createUiStore, outcomeOf } from './ui';
 import type { OutcomeSnapshot, TargetMemory, UiState, UiStorage } from './ui';
+
+export { shownNames };
 
 export interface PlayAdapterOptions {
   /** The sheet store. Default: the app's store (sheetStore()). */
@@ -772,97 +779,8 @@ export function createPlayAdapter(options: PlayAdapterOptions = {}): PlayAdapter
 
 // ---- building the controller ---------------------------------------------------------------------
 
-function cloakSuppressedBy(c: Character, view: PlayView, rulings: Rulings): string | null {
-  const f = buildFacts(c, rulings);
-  const id = f.cloakSuppressors[0];
-  if (id) return view.states.conditions.find((x) => x.id === id)?.name ?? id;
-  return null;
-}
-
-function speedOf(c: Character, d: ReturnType<typeof derive>, view: PlayView): SpeedNow {
-  const m = d.movement;
-  if (m.immobilized) {
-    const cond = c.combat.conditions.find((id) => CONDITION_RULES[id]?.stopsMovement);
-    const reason = cond
-      ? (view.states.conditions.find((x) => x.id === cond)?.name ?? cond)
-      : c.combat.selfStates.includes('steady-aim')
-        ? (view.states.self.find((x) => x.id === 'steady-aim')?.name ?? 'Steady Aim')
-        : c.vitals.exhaustion >= 5
-          ? `Exhaustion ${c.vitals.exhaustion}`
-          : 'Immobilized';
-    return { value: 0, unit: 'ft', zero: true, reason };
-  }
-  const halvedReason = m.halved ? `Exhaustion ${c.vitals.exhaustion}: halved` : undefined;
-  if (m.mode === 'mount') return { value: m.mountFly, unit: 'ft fly, mounted', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
-  if (m.mode === 'boots') {
-    if (m.fly > 0) return { value: m.fly, unit: m.hover ? 'ft fly, hover' : 'ft fly', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
-    return { value: m.walk, unit: 'ft on foot', zero: false, reason: d.load.withinCapacity ? 'No flight now' : 'Load over carrying capacity: no flight.' };
-  }
-  return { value: m.walk, unit: 'ft on foot', zero: false, ...(halvedReason ? { reason: halvedReason } : {}) };
-}
-
-function loadOf(c: Character, d: ReturnType<typeof derive>): LoadSummary {
-  const carried = Math.round(d.load.carried * 100) / 100;
-  if (c.combat.conditions.includes('petrified')) return { carried, capacity: d.load.capacity, canFly: false, reason: 'Petrified: no flight.' };
-  const canFly = d.load.withinCapacity;
-  return { carried, capacity: d.load.capacity, canFly, reason: canFly ? 'Load within carrying capacity: flight available.' : 'Load over carrying capacity: no flight.' };
-}
-
-function outlookFor(c: Character, spec: RollSpec, rulings: Rulings): RollOutlook {
-  const ctx = contextOf(spec.id);
-  if (!ctx) return { pool: 1, mode: 'normal', adv: [], dis: [], canceled: false };
-  try {
-    const v = evaluateRoll(c, ctx, rulings);
-    const flat10 =
-      ctx.kind === 'attack' && c.combat.clockworkArmed && c.resources.some((r) => r.cur > 0 && c.items.some((i) => i.effects.some((e) => e.type === 'resource' && e.pool === r.id) && i.effects.some((e) => e.type === 'special' && e.key === 'clockwork-amulet')));
-    return {
-      pool: flat10 ? 1 : v.dice,
-      mode: v.mode === 'advantage' ? 'adv' : v.mode === 'disadvantage' ? 'dis' : 'normal',
-      adv: [...v.advantageReasons],
-      dis: [...v.disadvantageReasons],
-      canceled: v.canceled,
-      ...(flat10 ? { flat10: true } : {}),
-    };
-  } catch {
-    return { pool: 1, mode: 'normal', adv: [], dis: [], canceled: false };
-  }
-}
-
-function sneakFor(c: Character, attack: AttackView, rulings: Rulings): SneakOutlook | null {
-  if (!attack.sneak) return null;
-  const row = c.attacks.find((a) => a.id === attack.id);
-  if (!row) return null;
-  if (!c.combat.sneakAttackOn) return { applies: false, reason: 'Sneak Attack held for later' };
-  const v = sneakAttackVerdict(c, attack.id, undefined, rulings);
-  if (!v.eligible && c.combat.sneakAttackForce) return { applies: true, reason: `Sneak Attack applied by hand (rules: ${lower(v.reason)})` };
-  return v.eligible ? { applies: true, reason: `Sneak Attack applies: ${lower(v.reason)}` } : { applies: false, reason: `No Sneak Attack: ${lower(v.reason)}` };
-}
-
-function rollBarOf(c: Character, d: ReturnType<typeof derive>, rulings: Rulings): LiveState['rollBar'] {
-  const amulet = c.items.find((i) => i.effects.some((e) => e.type === 'special' && e.key === 'clockwork-amulet'));
-  const amuletPool = amulet ? d.resources.find((r) => amulet.effects.some((e) => e.type === 'resource' && e.pool === r.id)) : undefined;
-  const options: RollBarOptionView[] = [
-    { id: 'dis', label: 'Disadvantage', available: true },
-    { id: 'normal', label: 'Normal', available: true },
-    { id: 'adv', label: 'Advantage', available: true },
-    {
-      id: 'clockwork',
-      label: amulet ? `${amulet.name} (d20 = 10)` : 'Clockwork d20 = 10',
-      available: !!amulet && (amuletPool?.cur ?? 0) > 0,
-      ...(!amulet ? { reason: 'No Clockwork Amulet', absent: true } : (amuletPool?.cur ?? 0) <= 0 ? { reason: 'No charge left: it recharges at dawn' } : {}),
-      note: 'Next attack roll only',
-    },
-    {
-      id: 'inspiration',
-      label: 'Spend Inspiration',
-      available: c.vitals.inspiration,
-      ...(c.vitals.inspiration ? {} : { reason: 'No Inspiration' }),
-      note: rulings.inspirationAppliesAutomatically ? 'Applied to the next attack, check or save automatically' : 'Advantage on the next attack, check or save',
-      ...(rulings.inspirationAppliesAutomatically ? { sticky: true } : {}),
-    },
-  ];
-  return { value: rollBarValue(c, rulings), options };
-}
+/** What `after` worked out for a character already (per command and arguments), so a card that asks on every render costs one run. */
+const considered = new WeakMap<Character, Map<string, { ui: UiState; out: Consideration } | null>>();
 
 function buildController(
   c: Character,
@@ -1074,333 +992,6 @@ function buildController(
       return out;
     },
   };
-}
-
-/**
- * The damage of the attack roll on the stage, planned by the engine for the roll as it was made
- * (its dice decide Sneak Attack, not the situation after it: attacking ends Hidden, the roll keeps
- * its advantage). The facts it lists are the ones that would add Sneak Attack to this very roll.
- */
-function stagePlanOf(c: Character, u: UiState, view: PlayView, rulings: Rulings): StagePlan | null {
-  const r = u.lastRoll;
-  if (!r || r.kind !== 'd20' || r.spec.kind !== 'attack' || !r.spec.attack || !u.engineRoll) return null;
-  const attackId = r.spec.attack.id;
-  const attack = view.attacks.find((a) => a.id === attackId);
-  if (!attack) return null;
-  try {
-    const base = rollForDamage(u, rulings) ?? u.engineRoll;
-    const after = { afterRoll: base };
-    const p = planDamage(c, attackId, after, rulings);
-    const terms = p.terms
-      .filter((t) => t.dice.count > 0)
-      .map((t) => {
-        const doubled = p.crit && !!t.doublesOnCrit;
-        return { count: t.dice.count * (doubled ? 2 : 1), sides: t.dice.sides, label: t.label, type: t.damageType ?? null, sneak: t.sourceId === 'sneak-attack', doubled };
-      });
-    let sneak: StagePlan['sneak'] = null;
-    const asks: FactView[] = [];
-    const denies: FactView[] = [];
-    if (attack.sneak) {
-      const held = !c.combat.sneakAttackOn;
-      const applies = p.sneakAttack.eligible;
-      sneak = {
-        applies,
-        dice: p.sneakAttack.dice || attack.sneak.dice,
-        usedThisTurn: c.combat.economy.sneakAttack,
-        reason: held ? 'Sneak Attack held back by you' : applies ? `Sneak Attack applies: ${lower(p.sneakAttack.reason)}` : `No Sneak Attack: ${lower(p.sneakAttack.reason)}`,
-        boostCost: null,
-      };
-      // the table's ruling drops a roll's advantage for Sneak Attack once Lucky or Favored is spent on
-      // it: said before the press (it would cost the dice) and after it (it did), never silently
-      if (!held && rulings.luckyFavoredForgetAdvantage) {
-        const boosted = (r.boosts?.length ?? 0) > 0;
-        if (applies && base.pairedMode === 'advantage' && !planDamage(c, attackId, { afterRoll: { ...base, pairedMode: 'normal' } }, rulings).sneakAttack.eligible) sneak.boostCost = 'would';
-        else if (!applies && boosted && r.outlook.mode === 'adv' && !r.outlook.canceled && planDamage(c, attackId, { afterRoll: { ...base, pairedMode: 'advantage' } }, rulings).sneakAttack.eligible) sneak.boostCost = 'did';
-      }
-      if (!applies && !held) {
-        const tryFact = (group: 'states' | 'targetStates', def: StateDef, command: string) => {
-          const res = runOn(c, command, { id: def.id }, SCRATCH);
-          if (!res.ok) return;
-          if (planDamage(res.character, attackId, after, rulings).sneakAttack.eligible) asks.push({ group, id: def.id, name: def.name, short: def.short ?? def.name, tag: def.tag, on: false, lead: !!def.lead, ...(def.valence ? { valence: def.valence } : {}), roll: null, sneak: { applies: true, reason: '' } });
-        };
-        for (const def of view.states.target) if (!c.combat.targetStates.includes(def.id as never)) tryFact('targetStates', def, 'toggleTargetState');
-      }
-      // the other way round: a leading fact of the fiction that would take Sneak Attack off this roll
-      // (another creature within 5 ft of him ends Rakish Audacity) is asked too, never assumed
-      if (applies && !held) {
-        for (const def of view.states.target) {
-          if (!def.lead || c.combat.targetStates.includes(def.id as never)) continue;
-          const res = runOn(c, 'toggleTargetState', { id: def.id }, SCRATCH);
-          if (res.ok && !planDamage(res.character, attackId, after, rulings).sneakAttack.eligible) denies.push({ group: 'targetStates', id: def.id, name: def.name, short: def.short ?? def.name, tag: def.tag, on: false, lead: true, ...(def.valence ? { valence: def.valence } : {}), roll: null, sneak: { applies: false, reason: '' } });
-        }
-      }
-    }
-    return { attackId, crit: p.crit, terms, flat: p.flat.total, sneak, asks, denies };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The attack roll a damage roll is planned from. A roll made with advantage keeps that advantage
- * for Sneak Attack when the table's ruling says so, also when the ruling was switched after Lucky
- * or Favored was already spent on the roll (the engine dropped the flag at that moment).
- */
-function rollForDamage(u: UiState, rulings: Rulings): EngineRoll | null {
-  const r = u.engineRoll;
-  const v = u.lastRoll;
-  if (!r) return null;
-  if (!rulings.luckyFavoredForgetAdvantage && r.pairedMode === 'normal' && v?.kind === 'd20' && (v.boosts?.length ?? 0) > 0 && v.outlook.mode === 'adv' && !v.outlook.canceled) return { ...r, pairedMode: 'advantage' };
-  return r;
-}
-
-/** The next Undo takes End turn back (a step of the table, not of the character). */
-function endTurnIsNext(u: UiState, st: SheetState): boolean {
-  return !!u.ended && u.phase === 'theirs' && st.past.length === u.ended.depth;
-}
-
-/** What `after` worked out for a character already (per command and arguments), so a card that asks on every render costs one run. */
-const considered = new WeakMap<Character, Map<string, { ui: UiState; out: Consideration } | null>>();
-
-/** Whether the attack roll on the stage hit: the dice, then his own answer, then what is known of the target's armor class. */
-function verdictOf(u: UiState): VerdictView | null {
-  const r = u.lastRoll;
-  if (!r || r.kind !== 'd20' || r.spec.kind !== 'attack') return null;
-  if (r.nat20) return { result: 'hit', by: 'dice' };
-  if (r.nat1) return { result: 'miss', by: 'dice' };
-  const said = u.verdicts[r.seq];
-  if (said) return { result: said, by: 'answer' };
-  const t = u.target;
-  if (t.ac !== null) return { result: r.total >= t.ac ? 'hit' : 'miss', by: 'ac' };
-  if (t.hitAt !== null && r.total >= t.hitAt) return { result: 'hit', by: 'ac' };
-  if (t.missAt !== null && r.total <= t.missAt) return { result: 'miss', by: 'ac' };
-  return null;
-}
-
-const factsCache = new WeakMap<Character, Map<string, FactView[]>>();
-
-/**
- * The facts of the fiction that matter for one attack: each state of the target or of his own that
- * is on, and each one that would change the attack's dice or its Sneak Attack if it were thrown.
- * Every candidate is tried on a copy with its own toggle command, so the answer is the engine's.
- */
-function factsOf(c: Character, view: PlayView, attackId: string, rulings: Rulings): FactView[] {
-  let byAttack = factsCache.get(c);
-  if (!byAttack) factsCache.set(c, (byAttack = new Map()));
-  const cached = byAttack.get(attackId);
-  if (cached) return cached;
-  const attack = view.attacks.find((a) => a.id === attackId);
-  const out: FactView[] = [];
-  if (attack) {
-    const spec = attack.toHit;
-    const nowRoll = spec ? outlookFor(c, spec, rulings) : null;
-    const nowSneak = sneakFor(c, attack, rulings);
-    const consider = (group: 'states' | 'targetStates', def: StateDef, command: string, on: boolean) => {
-      const res = runOn(c, command, { id: def.id }, SCRATCH);
-      if (!res.ok) return;
-      const thenRoll = spec ? outlookFor(res.character, spec, rulings) : null;
-      const thenSneak = sneakFor(res.character, attack, rulings);
-      const roll = nowRoll && thenRoll && (nowRoll.mode !== thenRoll.mode || nowRoll.pool !== thenRoll.pool || !!nowRoll.flat10 !== !!thenRoll.flat10) ? thenRoll : null;
-      const sneak = thenSneak && nowSneak?.applies !== thenSneak.applies ? thenSneak : null;
-      if (!on && !roll && !sneak) return;
-      out.push({ group, id: def.id, name: def.name, short: def.short ?? def.name, tag: def.tag, on, lead: !!def.lead, ...(def.valence ? { valence: def.valence } : {}), roll, sneak });
-    };
-    for (const def of view.states.target) consider('targetStates', def, 'toggleTargetState', c.combat.targetStates.includes(def.id as never));
-    for (const def of view.states.self) consider('states', def, 'toggleSelfState', c.combat.selfStates.includes(def.id as never));
-  }
-  byAttack.set(attackId, out);
-  return out;
-}
-
-// ---- names on screen: the name each row prints, never the old sheet's record name -----------------
-
-interface ShownNames {
-  text(s: string): string;
-  lines(lines: string[]): string[];
-  roll<T extends { title: string } | null>(r: T): T;
-}
-
-const shownCache = new WeakMap<PlayView, ShownNames>();
-const linesCache = new WeakMap<string[], { names: ShownNames; out: string[] }>();
-const rollCache = new WeakMap<object, { names: ShownNames; out: object }>();
-
-/**
- * The engine's roll titles, receipts and log lines carry the stored record names, which the parity
- * tests check against the old sheet ('+1 Rapier + Boom. Blade'). What he reads uses the name the
- * row prints ('Booming Blade'): one name per attack on the disc, the DM line, the log and the editor.
- */
-export function shownNames(c: Character, view: PlayView): ShownNames {
-  const hit = shownCache.get(view);
-  if (hit) return hit;
-  const pairs: [string, string][] = [];
-  for (const a of view.attacks) {
-    const stored = c.attacks.find((x) => x.id === a.recordId)?.name;
-    if (stored && stored !== a.name && !pairs.some(([s]) => s === stored)) pairs.push([stored, a.name]);
-  }
-  pairs.sort((x, y) => y[0].length - x[0].length);
-  const text = (s: string): string => {
-    if (!pairs.length || !s) return s;
-    let out = s;
-    for (const [from, to] of pairs) if (out.includes(from)) out = out.split(from).join(to);
-    return out;
-  };
-  const names: ShownNames = {
-    text,
-    lines(lines) {
-      const cached = linesCache.get(lines);
-      if (cached && cached.names === names) return cached.out;
-      const out = pairs.length ? lines.map(text) : lines;
-      linesCache.set(lines, { names, out });
-      return out;
-    },
-    roll(r) {
-      if (!r || !pairs.length) return r;
-      const cached = rollCache.get(r);
-      if (cached && cached.names === names) return cached.out as typeof r;
-      const title = text(r.title);
-      const out = title === r.title ? r : { ...r, title };
-      rollCache.set(r, { names, out });
-      return out;
-    },
-  };
-  shownCache.set(view, names);
-  return names;
-}
-
-/** A spell whose timed effect raises AC (the Shield spell), by the derive registry. */
-function effectsOfSpell(spellId: string): boolean {
-  return Object.values(TIMED_EFFECT_RULES).some((r) => r.spell === spellId && !!r.acBonus);
-}
-/** The timed effect keys that raise AC and are this spell. */
-function acEffectKeys(spellId: string): string[] {
-  return (Object.keys(TIMED_EFFECT_RULES) as (keyof typeof TIMED_EFFECT_RULES)[]).filter((k) => TIMED_EFFECT_RULES[k].spell === spellId && !!TIMED_EFFECT_RULES[k].acBonus);
-}
-
-// ---- previews: run the command on a scratch copy and compare ---------------------------------------
-
-const SCRATCH = { now: 0, rng: () => 0.5 };
-
-function previewOf(
-  c: Character,
-  u: UiState,
-  rulings: Rulings,
-  cur: { d: ReturnType<typeof derive>; view: PlayView; speed: SpeedNow; load: LoadSummary; ac: number },
-): PreviewEffects {
-  const nothing: PreviewEffects = {
-    active: false,
-    outlook: () => null,
-    sneak: () => null,
-    ac: null,
-    cloakOn: null,
-    cloakSuppressedBy: null,
-    speed: null,
-    load: null,
-    containerLoad: () => null,
-    hp: null,
-    heal: null,
-    spend: null,
-  };
-  const p = u.preview;
-  if (!p) return nothing;
-  const scratch = (name: string, args: unknown): Character | null => {
-    const res = runOn(c, name, args, SCRATCH);
-    return res.ok ? res.character : null;
-  };
-  const same = (a: RollOutlook, b: RollOutlook) => a.pool === b.pool && a.mode === b.mode && !!a.flat10 === !!b.flat10;
-
-  if (p.kind === 'state') {
-    const name = p.group === 'conditions' ? 'toggleCondition' : p.group === 'states' ? 'toggleSelfState' : 'toggleTargetState';
-    const after = scratch(name, { id: p.id });
-    if (!after) return { ...nothing, active: true };
-    const d2 = derive(after, rulings);
-    const speedAfter = speedOf(after, d2, cur.view);
-    return {
-      ...nothing,
-      active: true,
-      outlook: (spec) => {
-        const now = outlookFor(c, spec, rulings);
-        const then = outlookFor(after, spec, rulings);
-        return same(now, then) ? null : then;
-      },
-      sneak: (attack) => {
-        const now = sneakFor(c, attack, rulings);
-        const then = sneakFor(after, attack, rulings);
-        return now?.applies === then?.applies ? null : then;
-      },
-      ac: d2.ac.total.total === cur.ac ? null : d2.ac.total.total,
-      cloakOn: d2.cloak.on === cur.d.cloak.on ? null : d2.cloak.on,
-      cloakSuppressedBy: cloakSuppressedBy(after, cur.view, rulings),
-      speed: speedAfter.value === cur.speed.value ? null : speedAfter,
-    };
-  }
-  if (p.kind === 'reaction') {
-    const r = cur.view.reactions.find((x) => x.id === p.reactionId);
-    const src = r?.sources?.find((x) => x.id === p.sourceId);
-    let spend: PreviewEffects['spend'] = null;
-    if (src?.kind === 'slot' && src.poolId) spend = { poolId: src.poolId, index: Math.max(0, (cur.d.resources.find((x) => x.id === src.poolId)?.cur ?? 1) - 1) };
-    if (src?.kind === 'ring' && src.poolId) {
-      let at = 0;
-      const stored = c.items.find((i) => i.id === src.poolId)?.storage?.stored ?? [];
-      for (const s of stored) {
-        if (s.spell === p.reactionId) {
-          spend = { poolId: src.poolId, index: at + s.level - 1 };
-          break;
-        }
-        at += s.level;
-      }
-    }
-    const keys = acEffectKeys(p.reactionId);
-    const shieldAc = keys.length && !c.combat.effects.some((e) => keys.includes(e.key)) ? cur.d.ac.total.total + (cur.d.ac.withShieldSpell - cur.d.ac.base.total) : null;
-    return { ...nothing, active: true, ac: shieldAc, spend };
-  }
-  if (p.kind === 'heal') return { ...nothing, active: true, heal: { min: p.min, max: p.max } };
-  if (p.kind === 'hp') {
-    const total = c.vitals.hp + c.vitals.temp;
-    if (p.value < total) {
-      const amount = total - p.value;
-      const after = scratch('applyDamage', { amount });
-      if (!after) return nothing;
-      const check = after.combat.concentrationCheck;
-      return {
-        ...nothing,
-        active: true,
-        hp: {
-          hp: after.vitals.hp,
-          tempHp: after.vitals.temp,
-          delta: -amount,
-          concentrationDc: check && !check.dismissed && after.combat.concentration ? check.dc : null,
-          cloakOff: c.combat.cloakOn && !after.combat.cloakOn,
-          wardSpent: c.combat.effects.some((e) => e.key === 'death-ward') && !after.combat.effects.some((e) => e.key === 'death-ward'),
-        },
-        cloakOn: c.combat.cloakOn && !after.combat.cloakOn ? false : null,
-      };
-    }
-    if (p.value > total) {
-      const amount = Math.min(p.value - total, cur.d.hp.effectiveMax - c.vitals.hp);
-      return amount > 0 ? { ...nothing, active: true, hp: { hp: c.vitals.hp + amount, tempHp: c.vitals.temp, delta: amount, concentrationDc: null, cloakOff: false, wardSpent: false } } : nothing;
-    }
-    return nothing;
-  }
-  if (p.kind === 'move') {
-    const item = c.items.find((i) => i.id === p.itemId);
-    if (!item) return nothing;
-    const after = scratch('moveItem', { id: p.itemId, to: locOf(c, p.where, item) });
-    if (!after) return { ...nothing, active: true };
-    const d2 = derive(after, rulings);
-    const loadAfter = loadOf(after, d2);
-    return {
-      ...nothing,
-      active: true,
-      load: loadAfter.carried === cur.load.carried ? null : loadAfter,
-      containerLoad: (id) => {
-        const then = d2.load.containers.find((x) => x.id === id)?.contents ?? 0;
-        const now = cur.d.load.containers.find((x) => x.id === id)?.contents ?? 0;
-        return then === now ? null : then;
-      },
-      speed: loadAfter.canFly === cur.load.canFly ? null : speedOf(after, d2, cur.view),
-    };
-  }
-  return nothing;
 }
 
 export type { AmountResult, D20Result };

@@ -139,10 +139,11 @@ function QuickLoadout() {
             className="gchip gchip--ring"
             data-thing="gear"
             data-open={openSlipId === ringRec.id || undefined}
+            title={bare(ringItem.name)}
             onClick={(e) => pressThing('gear', ringRec.id, e.currentTarget)}
           >
             <Art art={{ glyph: 'ring' }} size={13} tone="key" />
-            <b>{bare(ringItem.name).replace(/^Ring of /i, '')}</b>
+            <b>{bare(ringItem.name).replace(/^Ring of /i, '').replace(/Spell Storing/i, 'Spell Ring')}</b>
             <em>{gearStatus(c, ringItem, ringRec).text.replace(/\s*stored/i, '')}</em>
           </button>
         )}
@@ -631,7 +632,106 @@ function HudDefenseMove() {
   );
 }
 
-/** Utility buttons, Split Sheet toggle, Audio Popover, Rule Warnings, and 3-Skin Switcher. */
+/** Low-frequency controls (Skins, Auto-Copy, Search, F2 Edit Mode, Rule Warnings) inside a crisp System Deck Popover. */
+function SystemMenu() {
+  const { live, act } = usePlay();
+  const [open, setOpen] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useDismissable(hostRef, open, () => setOpen(false), {
+    ignoreClosest: '.tip',
+  });
+
+  const activeTheme = THEMES.find((t) => t.id === live.theme) ?? THEMES[0]!;
+
+  return (
+    <div className="sysmenu" ref={hostRef}>
+      <button
+        type="button"
+        className="hud-btn hud-btn--sys"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={`System deck (${activeTheme.name} skin, settings, edit mode)`}
+        onClick={() => {
+          sfx('click');
+          setOpen((v) => !v);
+        }}
+      >
+        <i className="hud-theme__dot" data-theme={live.theme} aria-hidden="true" />
+        <span>Deck</span>
+        {live.autoCopy && <i className="sysmenu__pip" title="Auto-copy active" aria-hidden="true" />}
+        <Icon name="chevron-down" size={9} />
+      </button>
+
+      {open && (
+        <div className="sysmenu__panel" role="dialog" aria-label="System deck, skins, and tools">
+          <div className="sysmenu__sec">
+            <span className="sysmenu__cap">Visual Skin</span>
+            <div className="sysmenu__themes" role="group" aria-label="Visual skin">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="hud-theme"
+                  aria-pressed={live.theme === t.id}
+                  aria-label={`${t.name} skin`}
+                  onClick={() => {
+                    sfx('click');
+                    act.setTheme(t.id);
+                  }}
+                >
+                  <i className="hud-theme__dot" data-theme={t.id} aria-hidden="true" />
+                  <span>{t.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="sysmenu__sec">
+            <span className="sysmenu__cap">Play &amp; Authoring</span>
+            <div className="sysmenu__grid">
+              <button
+                type="button"
+                className="hud-btn"
+                onClick={() => {
+                  sfx('click');
+                  setOpen(false);
+                  act.setSearchOpen(true);
+                }}
+              >
+                <Icon name="search" size={11} />
+                <span>Search Sheet</span>
+                <Key>/</Key>
+              </button>
+
+              <EditTool />
+
+              <button
+                type="button"
+                className="hud-btn"
+                aria-pressed={live.autoCopy}
+                onClick={() => {
+                  sfx('click');
+                  act.toggleAutoCopy();
+                }}
+                title="Automatically copy each roll to your clipboard for the AI DM"
+              >
+                <span>Auto-Copy</span>
+                <em>{live.autoCopy ? 'ON' : 'OFF'}</em>
+              </button>
+            </div>
+          </div>
+
+          <div className="sysmenu__foot">
+            <WarnCount />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** High-frequency combat utility controls + Audio Mixer + System Deck Popover. */
 function HudTools() {
   const { live, act } = usePlay();
   const workspace = usePrefs((s) => s.workspace);
@@ -646,12 +746,6 @@ function HudTools() {
   return (
     <div className="hud-tools">
       <div className="hud-tools__row">
-        <button type="button" className="hud-btn" onClick={() => act.setSearchOpen(true)} aria-label="Search sheet">
-          <Icon name="search" size={11} />
-          <span>Search</span>
-          <Key>/</Key>
-        </button>
-
         <span className="hud-pair" role="group" aria-label="Undo and redo">
           <button
             type="button"
@@ -683,56 +777,39 @@ function HudTools() {
           Rest
         </button>
 
-        <EditTool />
-
         <button
           type="button"
           className="hud-btn hud-btn--sheet"
           aria-pressed={workspace === 'split'}
-          aria-label={workspace === 'split' ? 'Hide Reference Sheet (Arena Focus)' : 'Show Reference Sheet beside Arena'}
+          aria-label={workspace === 'split' ? 'Hide Reference Sheet (Arena Focus)' : 'Show Reference Sheet'}
           onClick={() => {
             sfx('click');
             toggleWorkspace();
           }}
         >
-          <span>{workspace === 'split' ? 'Sheet On' : 'Sheet'}</span>
+          <span>Sheet</span>
           <Key>`</Key>
         </button>
       </div>
 
       <div className="hud-tools__row">
-        <AudioPopover />
-
         <button
           type="button"
-          className="hud-btn"
-          aria-pressed={live.autoCopy}
-          onClick={act.toggleAutoCopy}
-          title="Automatically copy each roll to your clipboard for the AI DM"
+          className="hud-btn hud-btn--icon"
+          onClick={() => {
+            sfx('click');
+            act.setSearchOpen(true);
+          }}
+          aria-label="Search sheet (/)"
+          title="Search sheet (/)"
         >
-          Auto-copy
+          <Icon name="search" size={11} />
+          <Key>/</Key>
         </button>
 
-        <WarnCount />
+        <AudioPopover />
 
-        <div className="hud-themes" role="group" aria-label="Visual skin">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className="hud-theme"
-              aria-pressed={live.theme === t.id}
-              aria-label={`${t.name} skin`}
-              onClick={() => {
-                sfx('click');
-                act.setTheme(t.id);
-              }}
-            >
-              <i className="hud-theme__dot" data-theme={t.id} aria-hidden="true" />
-              <span>{t.name}</span>
-            </button>
-          ))}
-        </div>
+        <SystemMenu />
       </div>
     </div>
   );

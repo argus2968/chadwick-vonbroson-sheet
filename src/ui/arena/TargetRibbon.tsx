@@ -18,6 +18,8 @@ export interface CardDragState {
   curX: number;
   curY: number;
   overZone: 'target' | 'stage' | null;
+  overFoeId: string | null;
+  overFoeName: string | null;
   snapX: number | null;
   snapY: number | null;
 
@@ -30,7 +32,15 @@ export interface CardDragState {
     startX: number;
     startY: number;
   }): void;
-  move(curX: number, curY: number, overZone: 'target' | 'stage' | null, snapX?: number | null, snapY?: number | null): void;
+  move(
+    curX: number,
+    curY: number,
+    overZone: 'target' | 'stage' | null,
+    snapX?: number | null,
+    snapY?: number | null,
+    overFoeId?: string | null,
+    overFoeName?: string | null,
+  ): void;
   end(): void;
 }
 
@@ -46,6 +56,8 @@ export const useCardDrag = create<CardDragState>()((set) => ({
   curX: 0,
   curY: 0,
   overZone: null,
+  overFoeId: null,
+  overFoeName: null,
   snapX: null,
   snapY: null,
 
@@ -62,15 +74,19 @@ export const useCardDrag = create<CardDragState>()((set) => ({
       curX: opts.startX,
       curY: opts.startY,
       overZone: null,
+      overFoeId: null,
+      overFoeName: null,
       snapX: null,
       snapY: null,
     }),
 
-  move: (curX, curY, overZone, snapX = null, snapY = null) =>
+  move: (curX, curY, overZone, snapX = null, snapY = null, overFoeId = null, overFoeName = null) =>
     set({
       curX,
       curY,
       overZone,
+      overFoeId,
+      overFoeName,
       snapX,
       snapY,
     }),
@@ -80,6 +96,8 @@ export const useCardDrag = create<CardDragState>()((set) => ({
       active: false,
       cardId: null,
       overZone: null,
+      overFoeId: null,
+      overFoeName: null,
       snapX: null,
       snapY: null,
     }),
@@ -155,7 +173,9 @@ export function TargetRibbon() {
         >
           {drag.playable
             ? drag.overZone === 'target'
-              ? `Strike: ${drag.label}`
+              ? drag.overFoeName
+                ? `${drag.label} → ${drag.overFoeName}`
+                : `Strike: ${drag.label}`
               : `Play: ${drag.label}`
             : `Inspect: ${drag.label}`}
         </span>

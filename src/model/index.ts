@@ -1,6 +1,7 @@
 export * from './types';
 export * from './inventory';
 export * from './catalog/rules';
+export * from './catalog/srd5e';
 export * from './catalog/weights';
 export * from './catalog/roadmap';
 export { makeDefaultCharacter, DEFAULT_RULINGS, clone } from './seed';

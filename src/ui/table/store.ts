@@ -56,6 +56,14 @@ export interface SlipTarget {
  */
 export type CloakWhy = { by: 'hand' } | { by: 'damage' } | { by: 'condition'; name: string; ended: boolean } | null;
 
+/** A tracked combatant on the right-flank Encounter Roster (supports single-target default + multi-foe battles). */
+export interface EncounterFoe {
+  id: string;
+  name: string;
+  damageDealt: number;
+  defeated: boolean;
+}
+
 interface TableState {
   /** The card that was played last and is on the stage (its id, and the roll it made, if it made one). */
   played: { cardId: string; n: number; seq: number } | null;
@@ -87,18 +95,32 @@ interface TableState {
   hide: { total: number } | null;
   /** The banner that crosses the table when the turn changes hands. */
   banner: { n: number; text: string; phase: 'mine' | 'theirs' } | null;
-  /** What just struck the target: stamped on its plate for a beat. */
-  struck: { n: number; kind: 'hit' | 'miss' | 'crit' | 'damage'; text: string } | null;
+  /** What just struck the target: stamped on its plate for a brief beat. */
+  struck: { n: number; kind: 'hit' | 'miss' | 'crit' | 'damage'; text: string; foeId?: string } | null;
   /** Selected look/form index per multi-outfit garment item id (persisted across scene switches). */
   activeOutfits: Record<string, number>;
+  /** Current combat round counter (increments on New Turn, resets on Rest or Reset Encounter). */
+  round: number;
+  /** Tracked foes in the current encounter (starts with 1 default target for zero friction). */
+  foes: EncounterFoe[];
+  activeFoeId: string;
 
   setCloakWhy(why: CloakWhy): void;
   setActiveOutfit(itemId: string, index: number): void;
+  nextRound(): void;
+  resetRound(): void;
+  addFoe(name?: string): void;
+  selectFoe(id: string): void;
+  renameFoe(id: string, name: string): void;
+  damageFoe(amount: number, foeId?: string): void;
+  toggleFoeDefeated(id: string): void;
+  removeFoe(id: string): void;
+  resetFoes(): void;
   answer(id: string): void;
   forgetAnswers(): void;
   setHide(hide: TableState['hide']): void;
   showBanner(text: string, phase: 'mine' | 'theirs'): void;
-  strike(kind: 'hit' | 'miss' | 'crit' | 'damage', text: string): void;
+  strike(kind: 'hit' | 'miss' | 'crit' | 'damage', text: string, foeId?: string): void;
   setRolling(rolling: boolean): void;
   land(landed: Omit<Landed, 'n'>): void;
   end(aftermath: Omit<Aftermath, 'n'> | null): void;
@@ -118,6 +140,9 @@ interface TableState {
 }
 
 let n = 0;
+let foeSeq = 1;
+const INITIAL_FOE: EncounterFoe = { id: 'foe-1', name: 'Primary Foe', damageDealt: 0, defeated: false };
+
 export const useTable = create<TableState>()((set, get) => ({
   played: null,
   lifted: null,
@@ -138,19 +163,56 @@ export const useTable = create<TableState>()((set, get) => ({
   banner: null,
   struck: null,
   activeOutfits: {},
+  round: 1,
+  foes: [INITIAL_FOE],
+  activeFoeId: INITIAL_FOE.id,
   setCloakWhy: (cloakWhy) => set((s) => (JSON.stringify(s.cloakWhy) === JSON.stringify(cloakWhy) ? s : { cloakWhy })),
   setActiveOutfit: (itemId, index) => set((s) => ({ activeOutfits: { ...s.activeOutfits, [itemId]: index } })),
+  nextRound: () => set((s) => ({ round: s.round + 1 })),
+  resetRound: () => set({ round: 1 }),
+  addFoe: (name) =>
+    set((s) => {
+      foeSeq += 1;
+      const id = `foe-${foeSeq}`;
+      const foe: EncounterFoe = { id, name: name?.trim() || `Foe ${s.foes.length + 1}`, damageDealt: 0, defeated: false };
+      return { foes: [...s.foes, foe], activeFoeId: id };
+    }),
+  selectFoe: (id) => set((s) => (s.foes.some((f) => f.id === id) ? { activeFoeId: id } : s)),
+  renameFoe: (id, name) =>
+    set((s) => ({
+      foes: s.foes.map((f) => (f.id === id ? { ...f, name: name.trim() || f.name } : f)),
+    })),
+  damageFoe: (amount, foeId) =>
+    set((s) => {
+      if (!Number.isFinite(amount) || amount <= 0) return s;
+      const tid = foeId ?? s.activeFoeId;
+      return {
+        foes: s.foes.map((f) => (f.id === tid ? { ...f, damageDealt: f.damageDealt + Math.round(amount) } : f)),
+      };
+    }),
+  toggleFoeDefeated: (id) =>
+    set((s) => ({
+      foes: s.foes.map((f) => (f.id === id ? { ...f, defeated: !f.defeated } : f)),
+    })),
+  removeFoe: (id) =>
+    set((s) => {
+      if (s.foes.length <= 1) return { foes: [{ ...INITIAL_FOE, damageDealt: 0, defeated: false }], activeFoeId: INITIAL_FOE.id };
+      const next = s.foes.filter((f) => f.id !== id);
+      return { foes: next, activeFoeId: s.activeFoeId === id ? next[0]!.id : s.activeFoeId };
+    }),
+  resetFoes: () => set({ foes: [{ ...INITIAL_FOE, damageDealt: 0, defeated: false }], activeFoeId: INITIAL_FOE.id, round: 1 }),
   answer: (id) => set((s) => (s.answered.includes(id) ? s : { answered: [...s.answered, id] })),
   forgetAnswers: () => set({ answered: [], hide: null }),
   setHide: (hide) => set({ hide }),
   showBanner: (text, phase) => set({ banner: { n: ++n, text, phase } }),
-  strike: (kind, text) => {
+  strike: (kind, text, foeId) => {
     const mine = ++n;
-    set({ struck: { n: mine, kind, text } });
-    // a beat, not a state: the plate that comes back later (a new turn) must not be stamped again
+    const tid = foeId ?? get().activeFoeId;
+    set({ struck: { n: mine, kind, text, foeId: tid } });
+    // Brief kinetic comic hit burst, then clears cleanly so target plate stays crisp
     setTimeout(() => {
       if (get().struck?.n === mine) set({ struck: null });
-    }, 4000);
+    }, 1800);
   },
   setRolling: (rolling) => set((s) => (s.rolling === rolling ? s : { rolling })),
   land: (landed) => set({ landed: { ...landed, n: ++n }, aftermath: null }),
@@ -159,7 +221,7 @@ export const useTable = create<TableState>()((set, get) => ({
   openBag: (bag) => set({ bag }),
   play: (cardId, seq = 0) => set({ played: { cardId, n: ++n, seq }, refused: null, say: null, landed: null, aftermath: null }),
   lift: (lifted) => set((s) => (s.lifted === lifted ? s : { lifted })),
-  setAsk: (ask) => set({ ask, ...(ask ? { say: null, refused: null, aftermath: null } : {}) }),
+  setAsk: (ask) => set({ ask, ...(ask ? { say: null, refused: null, aftermath: null, ...(ask.kind === 'incoming' ? { struck: null } : {}) } : {}) }),
   openSlip: (slip) => set({ slip }),
   refuse: (cardId, text) => set({ refused: { cardId, n: ++n, text }, say: null }),
   clearRefused: () => set({ refused: null }),
