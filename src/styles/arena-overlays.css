@@ -459,9 +459,86 @@
   z-index: 48;
 }
 
+.aedit-bar .atkedit__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.aedit-bar .atkedit__row .ef {
+  flex: 1 1 220px;
+}
+
 /* ============================================================================
-   7. RESPONSIVE BREAKPOINTS (1280px, Slide-Over Sheet < 1550px & Phone <= 820px)
+   7. RESPONSIVE BREAKPOINTS (Ultrawide >= 1850px, 1280px, Drawer < 1550px, Phone <= 820px)
    ============================================================================ */
+@media (min-width: 1850px) {
+  .duel-stage {
+    grid-template-columns: clamp(256px, 17vw, 316px) minmax(0, 1fr) clamp(256px, 17vw, 316px);
+    gap: 18px;
+    padding: 14px 22px 10px;
+  }
+
+  .rest__crest {
+    max-width: 720px;
+    gap: 18px;
+    padding: 24px 28px;
+  }
+
+  .arena-rest__title {
+    font-size: clamp(46px, 3.2vw, 64px);
+  }
+
+  .rest__sneak {
+    padding: 9px 18px;
+    font-size: 13.5px;
+  }
+
+  .rest__drop {
+    padding: 11px 22px;
+    font-size: 12px;
+  }
+
+  .sdie__shell {
+    width: 124px;
+    height: 124px;
+  }
+
+  .sdie__face {
+    font-size: 44px;
+  }
+
+  .sdie[data-size='md'] .sdie__shell {
+    width: 86px;
+    height: 86px;
+  }
+
+  .sdie[data-size='md'] .sdie__face {
+    font-size: 29px;
+  }
+
+  .vcrest {
+    min-width: 210px;
+    padding: 16px 26px;
+    gap: 16px;
+  }
+
+  .vcrest__num {
+    font-size: 72px;
+  }
+
+  .clash__arena {
+    max-width: 820px;
+    gap: 20px;
+  }
+
+  .acard-slot {
+    width: clamp(168px, 9.2vw, 192px);
+    height: clamp(216px, 12.2vw, 240px);
+  }
+}
+
 @media (max-width: 1380px) {
   .ahud {
     grid-template-columns: minmax(404px, 1.55fr) minmax(226px, 0.92fr) auto auto;

@@ -908,7 +908,39 @@
   border-color: var(--cream-4);
 }
 
-/* ---- SYSTEM DECK POPOVER (Skins, Search, Edit Mode, Auto-Copy, Warnings) ---- */
+/* Quiet HUD Pencils: hidden during normal combat, revealed crisply in F2 Edit Mode */
+.ahud:not([data-edit-mode='true']) .pencil {
+  display: none;
+}
+
+.ahud[data-edit-mode='true'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 10px;
+  border-bottom-color: var(--signal-hot);
+}
+
+.ahud[data-edit-mode='true'] .ahud__id {
+  flex: 1 1 320px;
+}
+
+.ahud[data-edit-mode='true'] .hud-hp {
+  flex: 1 1 250px;
+}
+
+.ahud[data-edit-mode='true'] .hud-def {
+  flex-wrap: wrap;
+}
+
+.ahud[data-edit-mode='true'] .hud-tools {
+  margin-left: auto;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---- SYSTEM DECK POPOVER (Characters, Skins, Search, Edit Mode, Auto-Copy, Warnings) ---- */
 .sysmenu {
   position: relative;
 }
@@ -925,7 +957,9 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: 266px;
+  width: 292px;
+  max-height: min(82vh, 660px);
+  overflow-y: auto;
   background: var(--slab);
   color: var(--cream);
   border: 2px solid var(--signal-hot);
@@ -941,6 +975,194 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.sysmenu__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sysmenu__mini {
+  height: 21px;
+  padding: 0 7px;
+  border: 1.5px solid var(--signal-hot);
+  background: var(--slab-2);
+  color: var(--signal-hot);
+  font: 800 9.5px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.sysmenu__mini:hover,
+.sysmenu__mini[aria-expanded='true'] {
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
+/* Multi-Character Roster & Universal 5e Character Forge */
+.roster__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roster__item {
+  display: flex;
+  align-items: stretch;
+  border: 1.5px solid var(--slab-3);
+  background: var(--slab-2);
+}
+
+.roster__item[data-active='true'] {
+  border-color: var(--signal-hot);
+  background: color-mix(in srgb, var(--signal) 18%, var(--slab-2));
+}
+
+.roster__pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  text-align: left;
+  cursor: pointer;
+}
+
+.roster__pick b {
+  font: 800 11px/1.1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster__pick small {
+  font: 600 9.5px/1.1 var(--font-m);
+  color: var(--cream-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster__item[data-active='true'] .roster__pick b {
+  color: var(--signal-hot);
+}
+
+.roster__rm {
+  width: 24px;
+  border: 0;
+  border-left: 1px solid var(--slab-3);
+  background: transparent;
+  color: var(--cream-3);
+  font: 700 13px/1 var(--font-m);
+  cursor: pointer;
+}
+
+.roster__rm:hover {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.forge {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 1.5px solid var(--slab-3);
+  background: var(--table-2);
+}
+
+.forge__presets {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.forge__preset {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--slab-3);
+  background: var(--slab-2);
+  color: var(--cream);
+  cursor: pointer;
+  text-align: left;
+}
+
+.forge__preset:hover {
+  border-color: var(--arcane-hot);
+  background: color-mix(in srgb, var(--arcane) 28%, var(--slab-2));
+}
+
+.forge__preset b {
+  font: 800 10.5px/1.1 var(--font-d);
+  text-transform: uppercase;
+}
+
+.forge__preset small {
+  font: 700 9.5px/1 var(--font-m);
+  color: var(--signal-hot);
+}
+
+.forge__form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--slab-3);
+}
+
+.forge__pair {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  gap: 5px;
+}
+
+.forge__in,
+.forge__sel,
+.forge__lv {
+  height: 26px;
+  padding: 0 7px;
+  border: 1.5px solid var(--slab-3);
+  background: var(--slab);
+  color: var(--cream);
+  font: 600 10.5px/1 var(--font-m);
+  min-width: 0;
+}
+
+.forge__in:focus,
+.forge__sel:focus,
+.forge__lv:focus {
+  outline: 1.5px solid var(--signal-hot);
+  border-color: var(--signal-hot);
+}
+
+.forge__go {
+  height: 26px;
+  border: 1.5px solid var(--signal);
+  background: var(--signal);
+  color: var(--on-signal);
+  font: 900 10.5px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.forge__go:hover {
+  filter: brightness(1.08);
 }
 
 .sysmenu__cap {

@@ -105,6 +105,14 @@ export function IdentEdit() {
               <AddButton size="sm" label="Add a class" onClick={() => act.command('addClass', { name: 'New class', level: 1 })}>
                 Add class
               </AddButton>
+              <button
+                type="button"
+                className="eslip__link"
+                onClick={() => act.command('syncSpellSlots')}
+                title="Recompute Lv 1–9 PHB multiclass & Warlock Pact Magic spell slots from current classes"
+              >
+                Sync PHB Slots
+              </button>
               <p className="cls__sum" data-off={total !== id.level}>
                 Class levels: {total}. Character level: {id.level}.
               </p>

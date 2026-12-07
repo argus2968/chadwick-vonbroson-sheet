@@ -136,9 +136,15 @@ export function Head({
   );
 }
 
+export interface CountStep {
+  at: number;
+  value: number;
+}
+
 /**
  * Single authoritative Monumental Verdict Crest inside the centered gravity well.
- * Eliminates the triple-total redundancy while synchronizing tightly with `rolling`.
+ * Supports live BG3-style step-counting synced to each landing die and flying modifier
+ * chip, jumping instantaneously to final total on `still`, `reducedMotion()`, or skip.
  */
 export function VerdictCrest({
   total,
@@ -148,6 +154,8 @@ export function VerdictCrest({
   crit,
   rolling,
   sub,
+  steps,
+  rollKey,
 }: {
   total: number;
   label: string;
@@ -156,16 +164,45 @@ export function VerdictCrest({
   crit?: boolean;
   rolling: boolean;
   sub?: string | null;
+  steps?: CountStep[];
+  rollKey?: number;
 }) {
+  const [step, setStep] = useState<{ val: number | null; bump: number }>({ val: null, bump: 0 });
+
+  useEffect(() => {
+    if (!rolling || !steps || steps.length === 0 || reducedMotion()) {
+      setStep({ val: null, bump: 0 });
+      return;
+    }
+    setStep({ val: null, bump: 0 });
+    const timers = steps.map((st, idx) =>
+      window.setTimeout(
+        () => setStep({ val: st.value, bump: idx + 1 }),
+        Math.max(0, st.at),
+      ),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rollKey, rolling]);
+
+  const liveVal = rolling ? (step.val ?? '···') : total;
+  const stepping = rolling && step.val !== null;
+
   return (
     <div
       className="vcrest"
       data-rolling={rolling || undefined}
+      data-stepping={stepping || undefined}
       data-crit={crit || undefined}
       data-tone={tone ?? undefined}
     >
-      <span className="vcrest__num" aria-live="polite">
-        {rolling ? '···' : total}
+      <span
+        key={rolling ? `s-${step.bump}` : `f-${rollKey ?? total}`}
+        className="vcrest__num"
+        data-step={stepping || undefined}
+        aria-live="polite"
+      >
+        {liveVal}
       </span>
       <span className="vcrest__meta">
         <span className="vcrest__lab">{label}</span>

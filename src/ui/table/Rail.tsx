@@ -140,7 +140,7 @@ export function Boons({ cards, dc }: { cards: TableCard[]; dc: number | null }) 
 }
 
 /** Ends or starts the turn: the stage is cleared, and what was left on the target goes with a new turn. */
-export function pressTurn(theirs: boolean, act: { startTurn(): void; endTurn(): Promise<boolean> }): void {
+export function pressTurn(theirs: boolean, act: { startTurn(): void; endTurn(flavor?: string): Promise<boolean> }): void {
   const table = useTable.getState();
   table.clearStage();
   table.setIncoming({ roll: '', damage: '' });
@@ -149,10 +149,13 @@ export function pressTurn(theirs: boolean, act: { startTurn(): void; endTurn(): 
   if (theirs) {
     table.setRider(null);
     table.setCloakByHand(false);
+    table.setTurnFlavor('');
     act.startTurn();
   } else {
+    const flavor = table.turnFlavor.trim();
+    if (flavor) table.setTurnFlavor('');
     // the turn's one line is shown on the stage as it goes to the clipboard, before their turn begins
-    void act.endTurn().then((copied) => {
+    void act.endTurn(flavor || undefined).then((copied) => {
       const text = playAdapter().getController().dmText;
       if (text) useTable.getState().end({ stamp: copied ? 'Copied for the DM' : 'For the DM', tone: 'good', text });
     });

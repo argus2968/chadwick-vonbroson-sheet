@@ -391,8 +391,10 @@ export interface PlayActions {
   setTargetAc(ac: number | null): void;
   /** A new target: its armor class and every fact about the old one are forgotten. */
   newTarget(): void;
+  /** Restores a specific foe's remembered armor class bounds and target fiction states when switching foes. */
+  restoreTarget(target: TargetView, targetStates: string[]): void;
   /** Ends his turn: the turn's one line is written for the DM and copied. Resolves to whether it reached the clipboard. */
-  endTurn(): Promise<boolean>;
+  endTurn(flavor?: string): Promise<boolean>;
   /** Starts his turn: tokens back, one-turn effects over. What happened off his turn is written as one line for the DM and copied. */
   startTurn(): void;
   /** A line of the table's own for the DM (what the DM rolled against him, a reaction named): joins the turn's entries. No character data changes. */

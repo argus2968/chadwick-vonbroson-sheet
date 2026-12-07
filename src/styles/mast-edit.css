@@ -59,6 +59,9 @@
   color: var(--on-signal);
   box-shadow: inset 0 -3px 0 var(--lip);
 }
+.ahud:not([data-edit-mode='true']) .pencil {
+  display: none;
+}
 .pencil:focus-visible,
 .eslip :is(button):focus-visible,
 .chips :is(button):focus-visible,

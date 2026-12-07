@@ -264,25 +264,60 @@
 
 /* Distinct Collectible Frame Archetypes (Weapons · Spells · Reactions · Features · Items) */
 .acard[data-arch='weapon'] .acard__shell {
-  box-shadow: inset 0 3px 0 var(--offence);
+  border-color: var(--ink);
+  box-shadow:
+    inset 0 4px 0 var(--offence),
+    inset 0 -3px 0 color-mix(in srgb, var(--offence) 55%, transparent);
+}
+
+.acard[data-arch='weapon'] .acard__plaque {
+  border-left: 4px solid var(--offence);
 }
 
 .acard[data-arch='spell'] .acard__shell {
   border-color: var(--arcane);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--arcane-hot) 45%, transparent);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--arcane-hot) 62%, transparent),
+    inset 0 -4px 0 var(--arcane);
+}
+
+.acard[data-arch='spell'] .acard__plaque {
+  background: color-mix(in srgb, var(--arcane) 28%, var(--slab));
+  border-bottom-color: var(--arcane-hot);
 }
 
 .acard[data-arch='reaction'] .acard__shell {
   border-color: var(--defence);
-  box-shadow: inset 0 3px 0 var(--defence-hot);
+  box-shadow:
+    inset 0 4px 0 var(--defence-hot),
+    inset 0 0 0 2px color-mix(in srgb, var(--defence) 48%, transparent);
+}
+
+.acard[data-arch='reaction'] .acard__plaque {
+  background: color-mix(in srgb, var(--defence) 26%, var(--slab));
+  border-left: 4px solid var(--defence-hot);
 }
 
 .acard[data-arch='feature'] .acard__shell {
-  box-shadow: inset 0 3px 0 var(--signal);
+  border-color: var(--ink);
+  box-shadow:
+    inset 0 4px 0 var(--signal),
+    inset 0 -3px 0 color-mix(in srgb, var(--signal) 65%, transparent);
+}
+
+.acard[data-arch='feature'] .acard__plaque {
+  border-left: 4px solid var(--signal);
 }
 
 .acard[data-arch='item'] .acard__shell {
-  box-shadow: inset 0 3px 0 var(--heal);
+  border-color: var(--heal);
+  box-shadow:
+    inset 0 4px 0 var(--heal-hot),
+    inset 0 -3px 0 var(--heal);
+}
+
+.acard[data-arch='item'] .acard__plaque {
+  border-left: 4px solid var(--heal-hot);
 }
 
 /* Layer 1 & 2: Procedural Poster Art Window */
@@ -513,7 +548,9 @@
 }
 
 .acard__name[data-long='true'] {
-  font-size: 11px;
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 /* Lower Body (Stats, Damage Dice, Crisp Tactical Rules, Resource Pips — ZERO blank bodies!) */
@@ -541,20 +578,37 @@
   -webkit-line-clamp: 1;
 }
 
-.acard__opts {
+.acard__opt-rows {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 3px;
+  flex: 1 1 0;
+  justify-content: center;
+  padding-right: 16px;
 }
 
-.acard__opts i {
-  font: 800 9px/1 var(--font-m);
-  font-style: normal;
-  text-transform: uppercase;
-  padding: 2px 4px;
+.acard__opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 6px;
   background: var(--card-2);
-  border: 1px solid var(--ink-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 26%, transparent);
+  border-left: 3px solid var(--signal);
+}
+
+.acard__opt-row b {
+  font: 800 9.5px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: var(--on-card);
+}
+
+.acard__opt-row small {
+  font: 700 8px/1 var(--font-m);
+  color: var(--on-card-2);
+  white-space: nowrap;
 }
 
 .acard__stats {

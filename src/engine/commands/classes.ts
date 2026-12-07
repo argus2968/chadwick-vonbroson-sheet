@@ -8,11 +8,14 @@
  */
 import type { Draft } from 'immer';
 import { classRecord } from '../../model/catalog/classes';
-import type { Character, CharacterClass } from '../../model/types';
+import { computeSpellSlots } from '../../model/catalog/srd5e';
+import type { Character, CharacterClass, ResourcePool } from '../../model/types';
 import { CommandError, defineCommand } from '../../store/commands';
 import { classListOf } from '../derive/facts';
 
 type Sheet = Draft<Character>;
+
+const SLOT_ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 function listOf(c: Sheet): Draft<CharacterClass>[] {
   if (c.classes === undefined) {
@@ -71,4 +74,68 @@ export const removeClass = defineCommand<{ id: string }>('removeClass', 'level',
   const k = need(c, id);
   c.classes = listOf(c).filter((x) => x.id !== id);
   return `Class removed: ${k.name}.${levelFollows(c)}`;
+});
+
+/** Synchronizes Lv 1–9 multiclass spell slot pools & Warlock Pact Magic pools per 2014 PHB pp. 164–165. */
+export const syncSpellSlots = defineCommand<void>('syncSpellSlots', 'level', (c) => {
+  const classes = listOf(c);
+  const { slots, pact } = computeSpellSlots(classes);
+  const ownerId = classes.find((k) => k.spellcasting)?.id ?? classes[0]?.id ?? 'spellcasting';
+  const kept: Draft<ResourcePool>[] = c.resources.filter((p) => p.slotLevel == null);
+
+  for (const [lvStr, count] of Object.entries(slots)) {
+    const lv = Number(lvStr);
+    const existing = c.resources.find((p) => p.slotLevel === lv && p.id !== 'pact-slots');
+    if (existing) {
+      const prevMax = typeof existing.max === 'number' ? existing.max : existing.cur;
+      const delta = count - prevMax;
+      existing.max = count;
+      existing.cur = Math.max(0, Math.min(count, existing.cur + Math.max(0, delta)));
+      kept.push(existing);
+    } else {
+      kept.push({
+        id: `slots-${lv}`,
+        name: `${SLOT_ORDINAL[lv] ?? `${lv}th`}-level Slots`,
+        owner: { kind: 'feature', id: ownerId },
+        max: count,
+        cur: count,
+        recharge: 'long',
+        legacyRest: 'long',
+        legacyKey: '',
+        ck: null,
+        slotLevel: lv,
+      });
+    }
+  }
+
+  if (pact && pact.slots > 0) {
+    const existing = c.resources.find((p) => p.id === 'pact-slots');
+    if (existing) {
+      const prevMax = typeof existing.max === 'number' ? existing.max : existing.cur;
+      const delta = pact.slots - prevMax;
+      existing.name = `Pact Slots (${SLOT_ORDINAL[pact.level] ?? `${pact.level}th`})`;
+      existing.max = pact.slots;
+      existing.cur = Math.max(0, Math.min(pact.slots, existing.cur + Math.max(0, delta)));
+      existing.slotLevel = pact.level;
+      kept.push(existing);
+    } else {
+      kept.push({
+        id: 'pact-slots',
+        name: `Pact Slots (${SLOT_ORDINAL[pact.level] ?? `${pact.level}th`})`,
+        owner: { kind: 'feature', id: ownerId },
+        max: pact.slots,
+        cur: pact.slots,
+        recharge: 'short',
+        legacyRest: 'short',
+        legacyKey: '',
+        ck: null,
+        slotLevel: pact.level,
+      });
+    }
+  }
+
+  c.resources = kept;
+  const parts = Object.entries(slots).map(([lv, n]) => `Lv${lv}: ${n}`);
+  if (pact) parts.push(`Pact Lv${pact.level}: ${pact.slots}`);
+  return parts.length > 0 ? `Synced PHB spell slots (${parts.join(' · ')}).` : 'Synced spell slots (none).';
 });

@@ -210,6 +210,7 @@ register(
 register('updateClass', 'Changes fields of one class (name, subclass, level, hit die, spellcasting ability, saves).', z.object({ id, patch: classSchema.omit({ id: true }).partial() }), classCommands.updateClass);
 register('setClassLevel', 'Sets the level of one class (0 to 20); the character level follows the sum.', z.object({ id, level: whole.min(0).max(20) }), classCommands.setClassLevel);
 register('removeClass', 'Removes a class from the list; the character level follows the sum.', z.object({ id }), classCommands.removeClass);
+register('syncSpellSlots', 'Recomputes Lv 1–9 multiclass spell slots and Warlock Pact Magic slots from current classes (2014 PHB pp. 164–165).', none, () => classCommands.syncSpellSlots());
 
 // --- hit points ---------------------------------------------------------------------------------
 

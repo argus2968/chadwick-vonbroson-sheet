@@ -454,6 +454,24 @@ export function DuelArena() {
     if (!was) table.setCloakWhy(cloakByHand ? { by: 'hand' } : { by: 'damage' });
   }, [live.cloakOn, suppressedBy, cloakByHand]);
 
+  // Continuously mirror live AC/bounds & targetStates onto the active foe (guarded on foe switches)
+  const activeFoeId = useTable((s) => s.activeFoeId);
+  const syncedFoeRef = useRef(activeFoeId);
+  const targetStatesKey = live.targetStates.join(',');
+  useEffect(() => {
+    if (syncedFoeRef.current !== activeFoeId) {
+      syncedFoeRef.current = activeFoeId;
+      return;
+    }
+    useTable.getState().syncActiveFoe({
+      ac: live.target.ac,
+      hitAt: live.target.hitAt,
+      missAt: live.target.missAt,
+      targetStates: [...live.targetStates],
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFoeId, live.target.ac, live.target.hitAt, live.target.missAt, targetStatesKey]);
+
   // Reset per-target fiction answers on New Target
   const targetKey = `${live.target.ac}|${live.target.hitAt}|${live.target.missAt}|${live.targetStates.length}`;
   useEffect(() => {

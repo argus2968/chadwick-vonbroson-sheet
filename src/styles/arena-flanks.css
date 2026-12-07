@@ -967,6 +967,28 @@
   text-overflow: ellipsis;
 }
 
+.foe-row__rider {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--signal-hot);
+}
+
+.foe-row__ac {
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: color-mix(in srgb, var(--slab) 12%, transparent);
+  font: 800 8.5px/1.1 var(--font-m);
+  letter-spacing: 0.02em;
+}
+
+.foe-row[data-active='true'] .foe-row__ac {
+  border-color: var(--signal-hot);
+  background: var(--slab-2);
+  color: var(--signal-hot);
+}
+
 .foe-row__dmg {
   flex: none;
   font: 700 9.5px/1 var(--font-m);

@@ -1,9 +1,11 @@
 /**
  * TurnChronicle: First-Class AI-DM Turn Bridge replacing the truncated 1-line receipt tape.
- * - Compact footer pill shows live action chips (or "Ready · Round N") with zero awkward clipping.
- * - Clicking opens the AI-DM Dispatch Popover with the full untruncated turn transcript,
- *   optional 1-line flavor/narration note, 1-click Copy Turn [M], and 1-click Copy Full
- *   AI-DM State Snapshot (HP, Temp, AC, Conc, Spell Slots, Conditions, Active Riders, Foe Tally).
+ * - Compact footer chips format verbose receipts into crisp scannable badges
+ *   ("WIS Save · 16", "+1 Rapier · 13 → 20 dmg") while preserving the full untruncated
+ *   transcript inside the Dispatch Popover.
+ * - Optional 1-line flavor/narration note lives in `useTable.turnFlavor`, so it carries
+ *   seamlessly into BOTH Copy Turn [M] AND End Turn [N], then clears on the next turn.
+ * - 1-click Copy Full AI-DM State Snapshot includes per-foe AC, damage, conditions & pools.
  */
 import { useRef, useState } from 'react';
 import { Icon } from '../icons';
@@ -11,7 +13,7 @@ import { Key } from '../primitives/kit';
 import { sfx } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
 import { RuleNote } from '../play/combat/RuleNote';
-import { useTable } from '../table/store';
+import { useTable, type EncounterFoe } from '../table/store';
 import { useDismissable } from './primitives';
 
 async function copyClipboard(text: string): Promise<boolean> {
@@ -23,15 +25,66 @@ async function copyClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** Distills a verbose DM receipt line into a crisp, high-signal footer pill without mid-word clipping. */
+export function compactBeat(raw: string): string {
+  const s = raw
+    .replace(/^\[(ROLL|ACTION|TURN|THEIR TURN)\]\s*/i, '')
+    .replace(/\s*\[HP[^\]]*\]\s*$/i, '')
+    .trim();
+
+  // Attack + damage chained: "Booming Blade: 14 to hit (1d20 [6] +8) -> 26 dmg (...)"
+  const atkDmg = /^([^:]+):\s*(\d+)\s*(?:to hit\s*)?\([^)]*\)\s*->\s*(\d+)\s*(?:[a-z]+\s+)?dmg/i.exec(s);
+  if (atkDmg) {
+    const label = atkDmg[1]!.replace(/\s*\([^)]*\)/g, '').trim();
+    return `${label} · ${atkDmg[2]} → ${atkDmg[3]} dmg`;
+  }
+
+  // Attack + miss: "Booming Blade: 11 to hit (...) -> MISS"
+  const atkMiss = /^([^:]+):\s*(\d+)\s*(?:to hit\s*)?\([^)]*\)\s*->\s*MISS/i.exec(s);
+  if (atkMiss) {
+    const label = atkMiss[1]!.replace(/\s*\([^)]*\)/g, '').trim();
+    return `${label} · ${atkMiss[2]} (Miss)`;
+  }
+
+  // Standard roll: "Wisdom Save (WIS): 16 (1d20[11]+5)" or "Booming Blade: 14 to hit (1d20[6]+8)"
+  const roll = /^([^:]+):\s*(\d+)\s*(?:to hit\s*)?\(/i.exec(s);
+  if (roll) {
+    const label = roll[1]!
+      .replace(/\s*\((STR|DEX|CON|INT|WIS|CHA)\)/i, '')
+      .replace(/\bSaving Throw\b/i, 'Save')
+      .trim();
+    return `${label} · ${roll[2]}`;
+  }
+
+  // Outfit switch: "Shiftweave: switched outfit to Outfit 2."
+  const outfit = /^([^:]+):\s*switched outfit to\s+([^.]+)\.?$/i.exec(s);
+  if (outfit) return `${outfit[1]!.trim()} · ${outfit[2]!.trim()}`;
+
+  // Damage or healing standalone
+  const dmgOnly = /^([^:]+):\s*(\d+)\s*(dmg|HP)/i.exec(s);
+  if (dmgOnly) return `${dmgOnly[1]!.trim()} · ${dmgOnly[2]} ${dmgOnly[3]}`;
+
+  return s.length > 34 ? `${s.slice(0, 33).trimEnd()}…` : s;
+}
+
+function foeAcTag(f: EncounterFoe): string {
+  if (f.ac !== null) return ` (AC ${f.ac})`;
+  if (f.missAt !== null && f.hitAt !== null) return ` (AC ${f.missAt + 1}–${f.hitAt})`;
+  if (f.hitAt !== null) return ` (AC ≤${f.hitAt})`;
+  if (f.missAt !== null) return ` (AC >${f.missAt})`;
+  return '';
+}
+
 export function TurnChronicle() {
   const { view, live, act, ac, dmText, cloakSuppressedBy } = usePlay();
   const rolling = useTable((s) => s.rolling);
   const round = useTable((s) => s.round);
   const foes = useTable((s) => s.foes);
   const rider = useTable((s) => s.rider);
+  const flavor = useTable((s) => s.turnFlavor);
+  const setFlavor = useTable((s) => s.setTurnFlavor);
 
   const [open, setOpen] = useState(false);
-  const [flavor, setFlavor] = useState('');
   const [snapCopied, setSnapCopied] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -74,8 +127,8 @@ export function TurnChronicle() {
     ];
 
     const foeSummary = foes
-      .filter((f) => f.damageDealt > 0 || f.defeated || foes.length > 1)
-      .map((f) => `${f.name}: ${f.defeated ? 'DOWN' : `${f.damageDealt} dmg`}`)
+      .filter((f) => f.damageDealt > 0 || f.defeated || f.ac !== null || foes.length > 1)
+      .map((f) => `${f.name}${foeAcTag(f)}: ${f.defeated ? 'DOWN' : `${f.damageDealt} dmg`}`)
       .join(', ');
 
     const meta: string[] = [
@@ -131,21 +184,31 @@ export function TurnChronicle() {
         <div className="tchron__chips">
           {hasTurn ? (
             lines.slice(-3).map((l, i) => (
-              <span key={i} className="tchron__chip" data-last={i === Math.min(lines.length, 3) - 1 || undefined}>
-                {l}
+              <span
+                key={i}
+                className="tchron__chip"
+                title={l}
+                data-last={i === Math.min(lines.length, 3) - 1 || undefined}
+              >
+                {l === 'Rolling…' ? l : compactBeat(l)}
               </span>
             ))
           ) : rolling ? (
             <span className="tchron__placeholder">Rolling…</span>
           ) : dmText ? (
-            <span className="tchron__chip" data-last="true">
-              {dmText}
+            <span className="tchron__chip" title={dmText} data-last="true">
+              {compactBeat(dmText)}
             </span>
           ) : (
             <span className="tchron__placeholder">
               {live.tab === 'combat'
                 ? `Round ${round} · Ready for AI-DM dispatch (click for state snapshot)`
                 : 'Rolls appear here — click to expand AI-DM dispatch'}
+            </span>
+          )}
+          {flavor.trim() && (
+            <span className="tchron__chip tchron__chip--note" title={`Flavor note attached: ${flavor.trim()}`}>
+              ✎ Note
             </span>
           )}
         </div>
@@ -164,10 +227,10 @@ export function TurnChronicle() {
         type="button"
         className="tline__copy"
         data-done={copied || snapCopied}
-        disabled={dmText === '' && !hasTurn}
+        disabled={dmText === '' && !hasTurn && flavor.trim() === ''}
         aria-keyshortcuts="M"
         aria-label={copied ? 'Copied for the DM. Copy again' : 'Copy latest roll or turn for the DM'}
-        onClick={() => void act.copyLastRoll()}
+        onClick={() => void handleCopyTurn()}
       >
         <Icon name={copied ? 'check' : 'copy'} size={12} />
         {copied ? 'Copied' : 'Copy'}
@@ -188,7 +251,7 @@ export function TurnChronicle() {
           <pre className="tchron__preview">{buildFullSnapshot()}</pre>
 
           <label className="tchron__note">
-            <span>Optional flavor / narration line</span>
+            <span>Optional flavor / narration line (also sent on End Turn [N])</span>
             <input
               type="text"
               placeholder="e.g. Vaults behind the pillar and lunges for the flank…"

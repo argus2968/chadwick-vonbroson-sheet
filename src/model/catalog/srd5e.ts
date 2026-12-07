@@ -226,9 +226,373 @@ export interface BlankCharacterOptions {
   abilities?: Partial<Record<AbilityKey, number>>;
   skillProficiencies?: SkillKey[];
   walkSpeed?: number;
+  /** Populate class-appropriate PHB starter weapon, armor, attacks, spells, and features (default true). */
+  starterKit?: boolean;
 }
 
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+
+function makeStarterKit(
+  classId: string,
+  level: number,
+  spellStat: AbilityKey | null,
+): {
+  items: Character['items'];
+  attacks: Character['attacks'];
+  spells: Character['spells'];
+  features: Character['features'];
+  extraResources: ResourcePool[];
+} {
+  const items: Character['items'] = [];
+  const attacks: Character['attacks'] = [];
+  const spells: Character['spells'] = [];
+  const features: Character['features'] = [];
+  const extraResources: ResourcePool[] = [];
+  const cantripDice = level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
+
+  const baseItem = {
+    qty: 1,
+    weightSource: 'phb' as const,
+    rarity: 'mundane' as const,
+    attunement: null,
+    ck: null,
+    source: 'PHB',
+    origin: 'official' as const,
+  };
+
+  const addWeapon = (
+    id: string,
+    name: string,
+    ability: AbilityKey | 'finesse',
+    sides: number,
+    damageType: 'slashing' | 'piercing' | 'bludgeoning',
+    range: { kind: 'melee'; reach: number } | { kind: 'ranged'; normal: number; long: number },
+    slot: 'main-hand' | 'off-hand' | 'carried',
+    properties: string[],
+    sneak = false,
+  ) => {
+    items.push({
+      ...baseItem,
+      id,
+      name,
+      kind: 'weapon',
+      weight: 3,
+      note: properties.join(', '),
+      loc: slot === 'carried' ? { carried: true } : { slot },
+      effects: [
+        {
+          type: 'attack',
+          profile: {
+            ability,
+            magicBonus: 0,
+            damage: [{ count: 1, sides }],
+            damageType,
+            range,
+            properties,
+            silvered: false,
+            ammunition: null,
+          },
+        },
+      ],
+    });
+    attacks.push({
+      id: `atk-${id}`,
+      name,
+      kind: range.kind === 'ranged' ? 'ranged' : 'melee',
+      weapon: id,
+      spell: null,
+      cost: 'action',
+      builtin: null,
+      sneak,
+      elven: false,
+      ck: null,
+      note: properties.join(' · '),
+      custom: null,
+      origin: 'official',
+    });
+  };
+
+  const addArmor = (id: string, name: string, base: number, dexCap: number | null, weight: number) => {
+    items.push({
+      ...baseItem,
+      id,
+      name,
+      kind: 'armor',
+      weight,
+      note: `AC ${base}${dexCap === null ? ' + DEX' : dexCap > 0 ? ` + DEX (max ${dexCap})` : ''}`,
+      loc: { slot: 'armor' },
+      effects: [{ type: 'ac.base', base, dexCap }],
+    });
+  };
+
+  const addShield = () => {
+    items.push({
+      ...baseItem,
+      id: 'starter-shield',
+      name: 'Shield',
+      kind: 'shield',
+      weight: 6,
+      note: '+2 AC while wielded',
+      loc: { slot: 'off-hand' },
+      effects: [{ type: 'ac.bonus', value: 2, when: ['held'] }],
+    });
+  };
+
+  const addSpell = (
+    id: string,
+    name: string,
+    lv: number,
+    school: NonNullable<Character['spells'][number]['school']>,
+    castingTime: 'action' | 'bonus' | 'reaction',
+    concentration: boolean,
+    brief: string,
+    via: string,
+  ) => {
+    spells.push({
+      id,
+      name,
+      level: lv,
+      school,
+      known: true,
+      knownVia: via,
+      castingTime,
+      concentration,
+      components: { v: true, s: true, m: false, material: null },
+      meta: `${lv === 0 ? 'Cantrip' : `Level ${lv}`} ${school}`,
+      ck: null,
+      brief,
+      detail: brief,
+      origin: 'official',
+    });
+  };
+
+  if (classId === 'wizard' || classId === 'sorcerer') {
+    const via = classId === 'wizard' ? 'Wizard' : 'Sorcerer';
+    addWeapon('quarterstaff', 'Quarterstaff', 'STR', 6, 'bludgeoning', { kind: 'melee', reach: 5 }, 'main-hand', ['Versatile (1d8)']);
+    addSpell('fire-bolt', 'Fire Bolt', 0, 'evocation', 'action', false, `Ranged spell attack (120 ft) dealing ${cantripDice}d10 fire damage.`, via);
+    addSpell('shield', 'Shield', 1, 'abjuration', 'reaction', false, '+5 AC until start of your next turn and blocks Magic Missile.', via);
+    addSpell('magic-missile', 'Magic Missile', 1, 'evocation', 'action', false, '3 darts dealing 1d4+1 force damage each (auto-hit).', via);
+    if (level >= 3) addSpell('misty-step', 'Misty Step', 2, 'conjuration', 'bonus', false, 'Teleport up to 30 ft to an unoccupied space you can see.', via);
+    if (level >= 5) addSpell('fireball', 'Fireball', 3, 'evocation', 'action', false, '20 ft sphere, DEX save or 8d6 fire damage (half on save).', via);
+    attacks.push({
+      id: 'atk-fire-bolt',
+      name: 'Fire Bolt',
+      kind: 'ranged',
+      weapon: null,
+      spell: 'fire-bolt',
+      cost: 'action',
+      builtin: null,
+      sneak: false,
+      elven: false,
+      ck: null,
+      note: '120 ft · Evocation cantrip',
+      custom: {
+        stat: spellStat ?? 'INT',
+        bonus: 0,
+        damage: `${cantripDice}d10`,
+        proficient: true,
+        damageTypes: ['fire'],
+        range: '120 ft',
+      },
+      origin: 'official',
+    });
+    features.push({
+      id: 'arcane-recovery',
+      name: classId === 'wizard' ? 'Arcane Recovery' : 'Font of Magic',
+      source: { kind: 'class', label: via, level: 1 },
+      ck: null,
+      brief:
+        classId === 'wizard'
+          ? `Once per day on a short rest, recover spell slots totaling up to ${Math.ceil(level / 2)} levels.`
+          : 'Channel sorcery points to shape metamagic or create spell slots.',
+      detail: null,
+      effects: [],
+      origin: 'official',
+    });
+  } else if (classId === 'warlock') {
+    addArmor('studded-leather', 'Studded Leather', 12, null, 13);
+    addWeapon('dagger', 'Dagger', 'finesse', 4, 'piercing', { kind: 'melee', reach: 5 }, 'main-hand', ['Finesse', 'Light', 'Thrown (20/60)']);
+    addSpell('eldritch-blast', 'Eldritch Blast', 0, 'evocation', 'action', false, `${cantripDice} beam(s) at 120 ft, 1d10 force damage each.`, 'Warlock');
+    addSpell('hex', 'Hex', 1, 'enchantment', 'bonus', true, '+1d6 necrotic on hits against cursed target + disadvantage on one ability check.', 'Warlock');
+    addSpell('armor-of-agathys', 'Armor of Agathys', 1, 'abjuration', 'action', false, 'Gain 5 temp HP per slot level; melee attackers take matching cold damage.', 'Warlock');
+    attacks.push({
+      id: 'atk-eldritch-blast',
+      name: 'Eldritch Blast',
+      kind: 'ranged',
+      weapon: null,
+      spell: 'eldritch-blast',
+      cost: 'action',
+      builtin: null,
+      sneak: false,
+      elven: false,
+      ck: null,
+      note: `120 ft · ${cantripDice} beam(s)`,
+      custom: {
+        stat: 'CHA',
+        bonus: 0,
+        damage: `${cantripDice}d10`,
+        proficient: true,
+        damageTypes: ['force'],
+        range: '120 ft',
+      },
+      origin: 'official',
+    });
+  } else if (classId === 'paladin' || classId === 'cleric') {
+    const via = classId === 'paladin' ? 'Paladin' : 'Cleric';
+    addArmor('chain-mail', 'Chain Mail', 16, 0, 55);
+    addShield();
+    addWeapon('longsword', classId === 'paladin' ? 'Longsword' : 'Warhammer', 'STR', 8, classId === 'paladin' ? 'slashing' : 'bludgeoning', { kind: 'melee', reach: 5 }, 'main-hand', ['Versatile (1d10)']);
+    addSpell('bless', 'Bless', 1, 'enchantment', 'action', true, 'Up to 3 allies add 1d4 to attack rolls and saving throws.', via);
+    addSpell('cure-wounds', 'Cure Wounds', 1, 'evocation', 'action', false, 'Touch ally to restore 1d8 + spellcasting modifier HP.', via);
+    if (classId === 'paladin') {
+      extraResources.push({
+        id: 'lay-on-hands',
+        name: 'Lay on Hands',
+        owner: { kind: 'feature', id: 'paladin-loh' },
+        max: level * 5,
+        cur: level * 5,
+        recharge: 'long',
+        legacyRest: 'long',
+        legacyKey: '',
+        ck: null,
+        territory: 'heal',
+      });
+      features.push({
+        id: 'paladin-loh',
+        name: 'Lay on Hands',
+        source: { kind: 'class', label: 'Paladin', level: 1 },
+        ck: null,
+        brief: `Restore up to ${level * 5} HP from your healing pool as an action.`,
+        detail: null,
+        effects: [],
+        activation: { cost: 'action', pool: 'lay-on-hands' },
+        territory: 'heal',
+        origin: 'official',
+      });
+      if (level >= 2) {
+        features.push({
+          id: 'divine-smite',
+          name: 'Divine Smite',
+          source: { kind: 'class', label: 'Paladin', level: 2 },
+          ck: null,
+          brief: 'On a melee hit, expend a spell slot for +2d8 radiant (+1d8/slot above 1st; +1d8 vs undead/fiend).',
+          detail: null,
+          effects: [],
+          territory: 'offence',
+          origin: 'official',
+        });
+      }
+    } else {
+      addSpell('sacred-flame', 'Sacred Flame', 0, 'evocation', 'action', false, `60 ft, DEX save or ${cantripDice}d8 radiant damage (ignores cover).`, 'Cleric');
+      addSpell('healing-word', 'Healing Word', 1, 'evocation', 'bonus', false, '60 ft bonus action heal: 1d4 + WIS modifier.', 'Cleric');
+    }
+  } else if (classId === 'rogue') {
+    addArmor('studded-leather', 'Studded Leather', 12, null, 13);
+    addWeapon('rapier', 'Rapier', 'finesse', 8, 'piercing', { kind: 'melee', reach: 5 }, 'main-hand', ['Finesse'], true);
+    addWeapon('shortbow', 'Shortbow', 'DEX', 6, 'piercing', { kind: 'ranged', normal: 80, long: 320 }, 'carried', ['Ammunition', 'Two-handed'], true);
+    features.push({
+      id: 'sneak-attack',
+      name: 'Sneak Attack',
+      source: { kind: 'class', label: 'Rogue', level: 1 },
+      ck: null,
+      brief: `Once per turn, add +${Math.ceil(level / 2)}d6 damage with finesse/ranged weapon when you have Advantage or an ally within 5 ft.`,
+      detail: null,
+      effects: [{ type: 'special', key: 'sneak-attack' }],
+      origin: 'official',
+    });
+    if (level >= 2) {
+      features.push({
+        id: 'cunning-action',
+        name: 'Cunning Action',
+        source: { kind: 'class', label: 'Rogue', level: 2 },
+        ck: null,
+        brief: 'Bonus action: Dash, Disengage, or Hide.',
+        detail: null,
+        effects: [{ type: 'special', key: 'cunning-action' }],
+        activation: { cost: 'bonus', options: ['Dash', 'Disengage', 'Hide'] },
+        origin: 'official',
+      });
+    }
+  } else {
+    // Fighter, Barbarian, Ranger, Monk, Bard, Druid, Artificer clean default martial/hybrid kit
+    if (classId !== 'barbarian' && classId !== 'monk') {
+      addArmor('scale-mail', 'Scale Mail', 14, 2, 45);
+    }
+    addWeapon(
+      'starter-main',
+      classId === 'barbarian' ? 'Greataxe' : classId === 'ranger' ? 'Longbow' : 'Longsword',
+      classId === 'ranger' ? 'DEX' : 'STR',
+      classId === 'barbarian' ? 12 : 8,
+      classId === 'ranger' ? 'piercing' : 'slashing',
+      classId === 'ranger' ? { kind: 'ranged', normal: 150, long: 600 } : { kind: 'melee', reach: 5 },
+      'main-hand',
+      classId === 'barbarian' ? ['Heavy', 'Two-handed'] : classId === 'ranger' ? ['Ammunition', 'Heavy', 'Two-handed'] : ['Versatile (1d10)'],
+    );
+    if (classId === 'fighter') {
+      addShield();
+      extraResources.push({
+        id: 'second-wind',
+        name: 'Second Wind',
+        owner: { kind: 'feature', id: 'feat-second-wind' },
+        max: 1,
+        cur: 1,
+        recharge: 'short',
+        legacyRest: 'short',
+        legacyKey: '',
+        ck: null,
+        territory: 'heal',
+      });
+      features.push({
+        id: 'feat-second-wind',
+        name: 'Second Wind',
+        source: { kind: 'class', label: 'Fighter', level: 1 },
+        ck: null,
+        brief: `Bonus action: regain 1d10 + ${level} HP once per short rest.`,
+        detail: null,
+        effects: [{ type: 'special', key: 'second-wind' }],
+        activation: { cost: 'bonus', pool: 'second-wind', heal: `1d10+${level}` },
+        territory: 'heal',
+        origin: 'official',
+      });
+    }
+  }
+
+  return { items, attacks, spells, features, extraResources };
+}
+
+/** Ready-to-play Lv 5 universal 5e presets for testing and instant multi-character campaigns. */
+export const UNIVERSAL_PRESETS: readonly BlankCharacterOptions[] = [
+  {
+    name: 'Lyra Vance',
+    className: 'Wizard',
+    subclass: 'Evocation',
+    level: 5,
+    race: 'High Elf',
+    background: 'Sage',
+    abilities: { STR: 8, DEX: 14, CON: 14, INT: 18, WIS: 12, CHA: 10 },
+    skillProficiencies: ['arcana', 'history', 'investigation', 'perception'],
+  },
+  {
+    name: 'Ser Roland',
+    className: 'Paladin',
+    subclass: 'Vengeance',
+    level: 5,
+    race: 'Human',
+    background: 'Noble',
+    abilities: { STR: 18, DEX: 10, CON: 14, INT: 10, WIS: 12, CHA: 16 },
+    skillProficiencies: ['athletics', 'insight', 'intimidation', 'persuasion'],
+  },
+  {
+    name: 'Vexis',
+    className: 'Warlock',
+    subclass: 'Fiend',
+    level: 5,
+    race: 'Tiefling',
+    background: 'Charlatan',
+    abilities: { STR: 8, DEX: 14, CON: 14, INT: 12, WIS: 10, CHA: 18 },
+    skillProficiencies: ['arcana', 'deception', 'intimidation', 'stealth'],
+  },
+];
 
 /**
  * Instantiates a clean, Zod-valid Lv 1–20 5e character for ANY class in CLASS_CATALOG
@@ -294,6 +658,12 @@ export function createBlankCharacter(opts: BlankCharacterOptions): Character {
     });
   }
 
+  const kit =
+    opts.starterKit === false
+      ? { items: [], attacks: [], spells: [], features: [], extraResources: [] }
+      : makeStarterKit(cls.id, level, cls.spellcasting ?? null);
+  resources.push(...kit.extraResources);
+
   return {
     schemaVersion: SCHEMA_VERSION,
     updatedAt: 0,
@@ -345,11 +715,11 @@ export function createBlankCharacter(opts: BlankCharacterOptions): Character {
       critNext: false,
       clockworkArmed: false,
     },
-    features: [],
-    attacks: [],
-    spells: [],
+    features: kit.features,
+    attacks: kit.attacks,
+    spells: kit.spells,
     resources,
-    items: [],
+    items: kit.items,
     places: [],
     mount: null,
     campaign: {

@@ -15,10 +15,25 @@ import { Mark } from '../seams/marks';
 import { sfx } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
 import type { TableCard } from '../table/hand';
-import { pressThing, useTable } from '../table/store';
+import {
+  addEncounterFoe,
+  pressThing,
+  removeEncounterFoe,
+  switchEncounterFoe,
+  useTable,
+  type EncounterFoe,
+} from '../table/store';
 import { attackOf } from '../table/verdict';
 import { consequence, stampsOf, targetWords, useFocus } from './primitives';
 import { useCardDrag } from './TargetRibbon';
+
+function foeAcBadge(foe: EncounterFoe): string | null {
+  if (foe.ac !== null) return `AC ${foe.ac}`;
+  if (foe.missAt !== null && foe.hitAt !== null) return `${foe.missAt + 1}–${foe.hitAt}`;
+  if (foe.hitAt !== null) return `≤${foe.hitAt}`;
+  if (foe.missAt !== null) return `>${foe.missAt}`;
+  return null;
+}
 
 export function EncounterRoster({ cards }: { cards: TableCard[] }) {
   const c = usePlay();
@@ -32,11 +47,8 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
 
   const foes = useTable((s) => s.foes);
   const activeFoeId = useTable((s) => s.activeFoeId);
-  const addFoe = useTable((s) => s.addFoe);
-  const selectFoe = useTable((s) => s.selectFoe);
   const renameFoe = useTable((s) => s.renameFoe);
   const toggleFoeDefeated = useTable((s) => s.toggleFoeDefeated);
-  const removeFoe = useTable((s) => s.removeFoe);
   const resetFoes = useTable((s) => s.resetFoes);
 
   const dragActive = useCardDrag((s) => s.active && s.isAttack);
@@ -76,8 +88,10 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
     !!focus?.attack &&
     attackOf(c, live.lastRoll)?.id === focus.attack.id;
   const ac = targetWords(live.target);
-  const hit = struck && !rolling ? struck : null;
-  const hasEncounterProgress = foes.length > 1 || foes.some((f) => f.damageDealt > 0 || f.defeated);
+  const hit = struck && !rolling && (!struck.foeId || struck.foeId === activeFoe.id) ? struck : null;
+  const hasEncounterProgress =
+    foes.length > 1 ||
+    foes.some((f) => f.damageDealt > 0 || f.defeated || f.ac !== null || f.targetStates.length > 0);
 
   const triggerIncoming = () => {
     sfx('click');
@@ -201,7 +215,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
               aria-label="Add another foe to the encounter"
               onClick={() => {
                 sfx('click');
-                addFoe();
+                addEncounterFoe(undefined, act, live);
               }}
             >
               + Foe
@@ -213,6 +227,8 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           {foes.map((foe) => {
             const active = foe.id === activeFoe.id;
             const dropHit = dragFoeId === foe.id;
+            const acBadge = active ? foeAcBadge({ ...foe, ...live.target }) : foeAcBadge(foe);
+            const hasRider = active ? !!rider : !!foe.rider;
             return (
               <li
                 key={foe.id}
@@ -229,11 +245,17 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
                   aria-pressed={active}
                   onClick={() => {
                     sfx('click');
-                    selectFoe(foe.id);
+                    switchEncounterFoe(foe.id, act, live);
                   }}
                 >
                   <i className="foe-row__dot" aria-hidden="true" />
                   <span className="foe-row__name">{foe.name}</span>
+                  {hasRider && (
+                    <span className="foe-row__rider" title={`Armed rider on ${foe.name}`}>
+                      ⚡
+                    </span>
+                  )}
+                  {acBadge && <span className="foe-row__ac">{acBadge}</span>}
                   <em className="foe-row__dmg">
                     {foe.defeated ? 'DOWN' : foe.damageDealt > 0 ? `${foe.damageDealt} dmg` : active ? 'Target' : '—'}
                   </em>
@@ -258,7 +280,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
                     title="Remove foe"
                     onClick={() => {
                       sfx('click');
-                      removeFoe(foe.id);
+                      removeEncounterFoe(foe.id, act);
                     }}
                   >
                     −

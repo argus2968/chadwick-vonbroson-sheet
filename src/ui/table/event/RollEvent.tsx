@@ -33,6 +33,7 @@ import {
   VerdictCrest,
   partName,
   useReveal,
+  type CountStep,
 } from './shared';
 
 export function D20Event({
@@ -273,15 +274,36 @@ export function D20Event({
               </span>
             </div>
 
-            <VerdictCrest
-              total={r.total}
-              label={KIND[r.spec.kind] ?? 'Total'}
-              verdict={stamp?.text ?? (r.nat20 ? 'NAT 20' : r.nat1 ? 'NAT 1' : null)}
-              tone={stamp ? (stamp.good ? 'good' : 'bad') : r.nat20 ? 'good' : r.nat1 ? 'bad' : 'plain'}
-              crit={r.nat20 && isAttack}
-              rolling={!shown}
-              sub={dc !== null ? `vs DC ${dc}` : known ? `vs ${known}` : null}
-            />
+            {(() => {
+              const d20Steps: CountStep[] = [];
+              if (boosted) {
+                d20Steps.push({ at: 150, value: firstTotal }, { at: 300, value: r.total });
+              } else {
+                let acc = r.kept;
+                d20Steps.push({ at: Math.max(40, diceDone - 15), value: acc });
+                parts.forEach((p, i) => {
+                  acc += p.value;
+                  d20Steps.push({ at: joinAt(i), value: acc });
+                });
+                extras.forEach((e, i) => {
+                  acc += e.dice.reduce((a, d) => a + d, 0);
+                  d20Steps.push({ at: joinAt(parts.length + i), value: acc });
+                });
+              }
+              return (
+                <VerdictCrest
+                  total={r.total}
+                  label={KIND[r.spec.kind] ?? 'Total'}
+                  verdict={stamp?.text ?? (r.nat20 ? 'NAT 20' : r.nat1 ? 'NAT 1' : null)}
+                  tone={stamp ? (stamp.good ? 'good' : 'bad') : r.nat20 ? 'good' : r.nat1 ? 'bad' : 'plain'}
+                  crit={r.nat20 && isAttack}
+                  rolling={!shown}
+                  sub={dc !== null ? `vs DC ${dc}` : isAttack && known ? `vs ${known}` : death ? 'vs DC 10' : null}
+                  steps={d20Steps}
+                  rollKey={r.seq}
+                />
+              );
+            })()}
           </div>
 
           {shown && why.length > 0 && <p className="ev__why">{why}</p>}
@@ -626,15 +648,34 @@ export function AmountEvent({
               </div>
             </div>
 
-            <VerdictCrest
-              total={r.total}
-              label={crestLabel}
-              verdict={r.crit ? 'CRITICAL!' : r.kind === 'healing' ? 'HEALED' : null}
-              tone={r.kind === 'healing' ? 'good' : r.crit ? 'good' : 'plain'}
-              crit={r.crit}
-              rolling={!shown}
-              sub={splitSub}
-            />
+            {(() => {
+              const amountSteps: CountStep[] = [];
+              let acc = 0;
+              let idx = 0;
+              for (const g of r.groups) {
+                for (const d of g.dice) {
+                  acc += d;
+                  amountSteps.push({ at: t0 + Math.min(idx++, 7) * 58 + 58, value: acc });
+                }
+              }
+              if (r.flat !== 0) {
+                acc += r.flat;
+                amountSteps.push({ at: doneAt, value: acc });
+              }
+              return (
+                <VerdictCrest
+                  total={r.total}
+                  label={crestLabel}
+                  verdict={r.crit ? 'CRITICAL!' : r.kind === 'healing' ? 'HEALED' : null}
+                  tone={r.kind === 'healing' ? 'good' : r.crit ? 'good' : 'plain'}
+                  crit={r.crit}
+                  rolling={!shown}
+                  sub={splitSub}
+                  steps={amountSteps}
+                  rollKey={r.seq}
+                />
+              );
+            })()}
           </div>
 
           {shown && r.crit && (

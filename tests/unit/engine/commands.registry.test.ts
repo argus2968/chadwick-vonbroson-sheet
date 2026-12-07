@@ -99,6 +99,7 @@ const SAMPLE: Record<string, unknown> = {
   updateClass: { id: 'rogue', patch: { subclass: 'Thief' } },
   setClassLevel: { id: 'rogue', level: 6 },
   removeClass: { id: 'fighter' },
+  syncSpellSlots: undefined,
   ravenQueenStep: undefined,
   uncannyDodge: undefined,
   reactionAttack: { attackId: 'atk-oa' },

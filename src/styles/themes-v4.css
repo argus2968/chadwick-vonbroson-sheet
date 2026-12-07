@@ -42,6 +42,29 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+:root[data-theme='dark'] .acard[data-arch='weapon'] .acard__shell {
+  box-shadow: inset 0 3px 0 var(--offence), inset 0 -2px 0 color-mix(in srgb, var(--offence) 50%, transparent);
+}
+
+:root[data-theme='dark'] .acard[data-arch='spell'] .acard__shell {
+  border-color: var(--arcane-hot);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--arcane-hot) 55%, transparent), inset 0 -3px 0 var(--arcane);
+}
+
+:root[data-theme='dark'] .acard[data-arch='reaction'] .acard__shell {
+  border-color: var(--defence-hot);
+  box-shadow: inset 0 3px 0 var(--defence-hot), inset 0 0 0 1.5px color-mix(in srgb, var(--defence) 45%, transparent);
+}
+
+:root[data-theme='dark'] .acard[data-arch='feature'] .acard__shell {
+  box-shadow: inset 0 3px 0 var(--signal), inset 0 -2px 0 color-mix(in srgb, var(--signal) 45%, transparent);
+}
+
+:root[data-theme='dark'] .acard[data-arch='item'] .acard__shell {
+  border-color: var(--heal-hot);
+  box-shadow: inset 0 3px 0 var(--heal-hot), inset 0 -2px 0 var(--heal);
+}
+
 :root[data-theme='dark'] .acard__body {
   background: var(--arena-card);
 }
