@@ -14,7 +14,7 @@ import { PlayProvider } from './ui/view/PlayContext';
 import type { PlayController } from './ui/view/controller';
 import { usePrefs } from './ui/prefs';
 import { FxLayer } from './ui/seams/fx';
-import { setSound } from './ui/seams/sound';
+import { setBusLevels, setSound, sfx } from './ui/seams/sound';
 import { ClassicPrintPortal } from './ui/classic/PrintPortal';
 import { connectAudio } from './ui/audio/bridge';
 
@@ -121,6 +121,12 @@ function useHotkeys(c: PlayController) {
         if (attack && rider) return act.rollRider(attack.id, rider.id);
         return;
       }
+      if (key === '`') {
+        e.preventDefault();
+        sfx('click');
+        usePrefs.getState().toggleWorkspace();
+        return;
+      }
       const boost = last?.kind === 'd20' ? view.rollBoosts.find((b) => b.hotkey?.toLowerCase() === key) : undefined;
       if (boost) return act.boostRoll(boost.id);
       const panel = PANELS.find((p) => p.hotkey.toLowerCase() === key);
@@ -153,7 +159,9 @@ export function App() {
   useHotkeys(controller);
 
   useEffect(() => {
-    setSound(usePrefs.getState().sound);
+    const prefs = usePrefs.getState();
+    setSound(prefs.sound);
+    setBusLevels(prefs.masterVol, prefs.sfxVol, prefs.ambientVol);
     const stopAudio = connectAudio();
     const onHash = () => setMarks(window.location.hash === '#marks');
     window.addEventListener('hashchange', onHash);

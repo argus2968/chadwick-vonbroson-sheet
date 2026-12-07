@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { reducedMotion } from '../fx';
+import { sfx } from '../seams/sound';
 
 interface DieProps {
   value: number;
@@ -51,6 +52,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
         landed.current = true;
         setShown(value);
         setSet(true);
+        sfx('flap', 0, 0.5);
       }, delay),
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
@@ -65,10 +67,17 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
   );
 }
 
-/** A number or a few words that join the sum, one beat after the last. */
-export function Joins({ children, delay, still, tone }: { children: React.ReactNode; delay: number; still: boolean; tone?: 'flat' | 'add' | 'sum' }) {
+/** A number or a few words that join the sum, one beat after the last, with BG3-style ascending chime. */
+export function Joins({ children, delay, still, tone, step }: { children: React.ReactNode; delay: number; still: boolean; tone?: 'flat' | 'add' | 'sum'; step?: number }) {
+  const quiet = still || reducedMotion();
+  useEffect(() => {
+    if (quiet) return;
+    if (tone === 'sum') sfx('thud', delay, 0.55);
+    else sfx('mod-tick', delay, 0.55, step ?? 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [delay, quiet, tone, step]);
   return (
-    <span className="join" data-tone={tone ?? 'flat'} data-still={still || reducedMotion() || undefined} style={{ ['--d' as string]: `${delay}ms` } as CSSProperties}>
+    <span className="join" data-tone={tone ?? 'flat'} data-still={quiet || undefined} style={{ ['--d' as string]: `${delay}ms` } as CSSProperties}>
       {children}
     </span>
   );

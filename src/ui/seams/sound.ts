@@ -1,7 +1,16 @@
 /**
- * SEAM: the sheet's sounds. It is the audio library (src/ui/audio, built separately): a small Web
- * Audio synth, off by default and silent before the first gesture. `sfx(cue, delayMs)` plays one
- * cue; `setSound(on)` is the switch (the sheet keeps its own copy of it in prefs.ts). Effect
- * sequences fired through seams/fx.ts play their own cues, so those call sites do not call sfx.
+ * SEAM: the sheet's sounds. Connects UI components to the 3-bus reactive Web Audio engine.
  */
-export { sfx, setSound, type Cue } from '../audio';
+export {
+  SAMPLE_SLOTS,
+  bumpCombo,
+  clearCustomSample,
+  getLoadedSamples,
+  loadCustomSample,
+  resetCombo,
+  setBusLevels,
+  setSound,
+  sfx,
+  subscribeSound,
+  type Cue,
+} from '../audio';

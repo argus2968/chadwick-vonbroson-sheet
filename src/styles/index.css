@@ -2,23 +2,14 @@
 @import "./fonts.css";
 @import "./tokens.css";
 @import "./base.css" layer(components);
-@import "./mast.css" layer(components);
-@import "./stage.css" layer(components);
 @import "./side.css" layer(components);
 @import "./overlay.css" layer(components);
 @import "./territory.css" layer(components);
-@import "./combat.css" layer(components);
 @import "./panels-jl.css" layer(components);
-@import "./layout.css" layer(components);
-/* the table (the stage, the rail, the hand, slips, gear): after the layout it re-sets in places */
-@import "./table.css" layer(components);
-/* the Grimoire theme's own material (vellum, serif, engraved rules); keep it last */
-@import "./theme-grimoire.css" layer(components);
-/* the table after the first review round: its own layer, after `components`, so it restates the
-   first pass (table.css) without weighing rules against each other */
-@import "./table-r1.css" layer(table2);
-/* the table after the second review round (one stage height, the laid-out rest state, the rack,
-   fans that fit, the slip beside the thing): after round one, so it restates it the same way */
-@import "./table-r2.css" layer(table3);
-/* the Grimoire theme on the surfaces whose stylesheets are unlayered (panels, widgets, slips) */
+/* Milestone 4: Clean consolidated Arena, Poster Card Hand, and 3-Skin visual layers
+   replacing the 340KB stacked override pileup (mast/stage/combat/layout/table/r1/r2). */
+@import "./arena.css" layer(components);
+@import "./cards.css" layer(components);
+@import "./themes-v4.css" layer(components);
+/* Unlayered Grimoire styling for component-imported panels, widgets, and edit slips */
 @import "./theme-grimoire-panels.css";

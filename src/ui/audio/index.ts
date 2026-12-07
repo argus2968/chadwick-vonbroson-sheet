@@ -1,18 +1,58 @@
 import { useSyncExternalStore } from 'react';
-import { isSoundOn, playCue, setSoundOn, subscribeSound, type Cue } from './synth';
+import {
+  clearCustomSample,
+  getLoadedSamples,
+  isSoundOn,
+  loadCustomSample,
+  playCue,
+  setSoundOn,
+  subscribeSound,
+  type Cue,
+} from './synth';
 
-export { CUES, isSoundOn, playCue, setMasterCutoff, setSoundOn, type Cue } from './synth';
+export {
+  CUES,
+  SAMPLE_SLOTS,
+  bumpCombo,
+  clearCustomSample,
+  duckAmbient,
+  getLoadedSamples,
+  isSoundOn,
+  loadCustomSample,
+  playCue,
+  resetCombo,
+  setBusLevels,
+  setMasterCutoff,
+  setSoundOn,
+  subscribeSound,
+  type Cue,
+} from './synth';
 export { connectAudio, cuesFor, cutoffFor } from './bridge';
 
 /**
- * One global sound switch (off by default, remembered in localStorage) and the cue player.
- *   const sound = useSound();  sound.play('click');  sound.toggle();
+ * One global sound hook backed by the 3-bus audio engine.
  */
-export function useSound(): { on: boolean; toggle(): void; set(on: boolean): void; play(cue: Cue, delayMs?: number, level?: number): void } {
+export function useSound(): {
+  on: boolean;
+  toggle(): void;
+  set(on: boolean): void;
+  play(cue: Cue, delayMs?: number, level?: number, pitchStep?: number): void;
+  samples: Partial<Record<Cue, string>>;
+  loadSample(cue: Cue, file: File): Promise<boolean>;
+  clearSample(cue: Cue): void;
+} {
   const on = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
-  return { on, toggle: () => setSoundOn(!isSoundOn()), set: setSoundOn, play: playCue };
+  const samples = useSyncExternalStore(subscribeSound, getLoadedSamples, () => ({}));
+  return {
+    on,
+    toggle: () => setSoundOn(!isSoundOn()),
+    set: setSoundOn,
+    play: playCue,
+    samples,
+    loadSample: loadCustomSample,
+    clearSample: clearCustomSample,
+  };
 }
 
-/** The names the sheet's sound seam uses: `export { sfx, setSound, type Cue } from '../audio'`. */
 export const sfx = playCue;
 export const setSound = setSoundOn;

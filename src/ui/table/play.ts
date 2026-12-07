@@ -7,6 +7,7 @@
  * here touches the character.
  */
 import { punch, reducedMotion } from '../fx';
+import { bumpCombo, sfx } from '../seams/sound';
 import { playAdapter } from '../view/adapter';
 import { usePlay } from '../view/PlayContext';
 import { useMoment } from '../play/combat/moment';
@@ -136,6 +137,7 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
     if (!card.playable && !opts.force) {
       table.openSlip(null);
       table.setAsk({ kind: 'blocked', cardId: card.id });
+      sfx('thud', 0, 0.45);
       punch(el, 'shake');
       bringStageOnScreen();
       return;
@@ -147,19 +149,26 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
     if (card.options.length > 0 && !opts.option) {
       table.play(card.id, seq);
       table.setAsk({ kind: 'option', cardId: card.id });
+      sfx('card-play', 0, 0.7, bumpCombo());
       flyToStage(el);
       return;
     }
     if (open.length > 1 && !opts.sourceId) {
       table.play(card.id, seq);
       table.setAsk({ kind: 'source', cardId: card.id });
+      sfx('card-play', 0, 0.7, bumpCombo());
       flyToStage(el);
       return;
     }
     const sourceId = opts.sourceId ?? open[0]?.id ?? card.sources.find((s) => s.left > 0)?.id;
     const asked = table.ask && 'cardId' in table.ask && table.ask.cardId === card.id;
     // the card leaves the hand in the frame of the press; the roll follows it
-    if (!asked) flyToStage(el);
+    if (!asked) {
+      sfx('card-play', 0, 0.75, bumpCombo());
+      flyToStage(el);
+    } else {
+      sfx('click', 0, 0.7);
+    }
     punch(el, 'press');
     afterPaint(() => resolve(card, opts, sourceId, seq));
   };

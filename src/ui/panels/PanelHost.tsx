@@ -166,21 +166,20 @@ function useInsertPlace(active: boolean) {
     const place = () => {
       raf = 0;
       const w = window.innerWidth;
-      const deck = document.querySelector<HTMLElement>('.deck');
-      const bottom = deck ? deck.getBoundingClientRect().bottom + 6 : 0;
+      const hud = document.querySelector<HTMLElement>('.ahud');
+      const bottom = hud ? hud.getBoundingClientRect().bottom + 2 : 0;
       const top = w <= 820 || window.innerHeight - bottom < 420 ? 0 : Math.max(0, bottom);
       root.setProperty('--insert-top', `${Math.round(top)}px`);
       const sheet = document.querySelector<HTMLElement>('.sheet')?.getBoundingClientRect();
-      const main = document.querySelector<HTMLElement>('.sheet__main')?.getBoundingClientRect();
-      if (w <= 820 || !sheet || !main) {
+      if (w <= 820 || !sheet) {
         root.setProperty('--insert-right', '0px');
         root.setProperty('--insert-w', `${w}px`);
         return;
       }
       const right = Math.max(0, Math.round(w - sheet.right));
-      const width = Math.max(420, Math.round(sheet.right - main.right - 10));
+      const desired = Math.min(540, Math.max(430, Math.round(sheet.width * 0.4)));
       root.setProperty('--insert-right', `${right}px`);
-      root.setProperty('--insert-w', `${Math.min(width, w - right)}px`);
+      root.setProperty('--insert-w', `${Math.min(desired, w - right)}px`);
     };
     const queue = () => {
       if (!raf) raf = requestAnimationFrame(place);

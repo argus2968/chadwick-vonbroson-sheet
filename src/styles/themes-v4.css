@@ -1,0 +1,217 @@
+/* ============================================================================
+   MILESTONE 4 — THREE TRUE VISUAL SKINS (Paper · Dark · Grimoire)
+   Not mere palette swaps: distinct materials, lighting, borders, seals & type.
+   ============================================================================ */
+
+/* ---- 1. DARK SKIN (Nocturne Ink × Hades II) ---- */
+/* Fixes flat muddiness: crisp obsidian depth layers, luminous hairlines,
+   high-chroma territory accents that pop cleanly against obsidian mats. */
+:root[data-theme='dark'] .duel-mat {
+  background: #171513;
+  border-color: rgba(243, 234, 214, 0.24);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:root[data-theme='dark'] .hstand__inner,
+:root[data-theme='dark'] .tstand,
+:root[data-theme='dark'] .sflank__card {
+  border-color: rgba(243, 234, 214, 0.24);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .hpost,
+:root[data-theme='dark'] .boon,
+:root[data-theme='dark'] .ttoken,
+:root[data-theme='dark'] .tline,
+:root[data-theme='dark'] .inc,
+:root[data-theme='dark'] .answer {
+  border-color: rgba(243, 234, 214, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme='dark'] .acard__shell {
+  background: #23201c;
+  border-color: rgba(243, 234, 214, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme='dark'] .acard__body {
+  background: #23201c;
+}
+
+:root[data-theme='dark'] .acard__plaque {
+  background: #12100e;
+  border-bottom-color: rgba(243, 234, 214, 0.18);
+}
+
+:root[data-theme='dark'] .acard__under {
+  border-color: rgba(0, 0, 0, 0.8);
+  opacity: 0.85;
+}
+
+:root[data-theme='dark'] .acard-slot[data-hovered='true'] .acard__shell {
+  border-color: var(--t-hot, var(--signal-hot));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--t-hot, var(--signal-hot)) 35%, transparent);
+}
+
+:root[data-theme='dark'] .rmedal {
+  border-color: rgba(243, 234, 214, 0.4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='dark'] .stage-foot {
+  background: #141210;
+  border-top-color: rgba(243, 234, 214, 0.2);
+}
+
+:root[data-theme='dark'] .ahand {
+  background: #0c0b0a;
+  border-top-color: rgba(243, 234, 214, 0.24);
+}
+
+:root[data-theme='dark'] .ahand__bar {
+  background: #151311;
+  border-bottom-color: rgba(243, 234, 214, 0.14);
+}
+
+:root[data-theme='dark'] .strike-me {
+  border-color: var(--verm-hot);
+  box-shadow: 0 4px 16px rgba(198, 57, 22, 0.35);
+}
+
+/* ---- 2. GRIMOIRE SKIN (Illuminated Rulebook × Baldur's Gate 3) ---- */
+/* Aged vellum paper, dark leather book-cloth HUD & table, burnished brass
+   double borders, serif display headings, ornate corner lozenges & wax seals! */
+:root[data-theme='grimoire'] .sheet,
+:root[data-theme='grimoire'] .arena-main,
+:root[data-theme='grimoire'] .arena-ref {
+  background: var(--g-stock);
+}
+
+:root[data-theme='grimoire'] .ahud {
+  background: var(--slab);
+  background-image: var(--g-cloth);
+  border-bottom: 3px solid var(--gilt-hot);
+  box-shadow: inset 0 -1px 0 var(--gilt-deep);
+}
+
+:root[data-theme='grimoire'] .ahud__trim {
+  background: linear-gradient(180deg, var(--gilt-hot), var(--gilt-deep));
+}
+
+:root[data-theme='grimoire'] .ahud__name,
+:root[data-theme='grimoire'] .ev__title b,
+:root[data-theme='grimoire'] .rest__turn b,
+:root[data-theme='grimoire'] .rest__title,
+:root[data-theme='grimoire'] .acard__name,
+:root[data-theme='grimoire'] .hstand__mono,
+:root[data-theme='grimoire'] .abanner b,
+:root[data-theme='grimoire'] .crit-beat__slash span {
+  font-family: var(--font-b);
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme='grimoire'] .duel-mat::before {
+  border-color: color-mix(in srgb, var(--gilt) 40%, transparent);
+}
+
+:root[data-theme='grimoire'] .ahud__name {
+  text-shadow: 0 2px 0 var(--edge), 0 0 12px rgba(210, 168, 72, 0.25);
+}
+
+/* Illuminated Manuscript Double Brass Borders & Corner Lozenges */
+:root[data-theme='grimoire'] .duel-mat {
+  background: var(--g-field);
+  border: 2px solid var(--ink);
+  box-shadow: var(--g-card), 4px 5px 14px rgba(18, 10, 7, 0.28);
+}
+
+:root[data-theme='grimoire'] .hstand__inner,
+:root[data-theme='grimoire'] .tstand,
+:root[data-theme='grimoire'] .sflank__card {
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--gilt), 3px 4px 10px rgba(18, 10, 7, 0.25);
+}
+
+:root[data-theme='grimoire'] .hstand__bg {
+  background: linear-gradient(140deg, var(--vermilion) 0%, #3a1214 54%, var(--slab) 100%);
+}
+
+:root[data-theme='grimoire'] .hstand__inner {
+  border-color: var(--gilt-hot);
+  box-shadow: inset 0 0 0 3px var(--slab), inset 0 0 0 4.5px var(--gilt-hot), 3px 4px 12px rgba(18, 10, 7, 0.35);
+}
+
+:root[data-theme='grimoire'] .ahand {
+  background: var(--slab);
+  background-image: var(--g-cloth);
+  border-top: 3px solid var(--gilt-hot);
+}
+
+:root[data-theme='grimoire'] .ahand__bar {
+  background: color-mix(in srgb, var(--slab-2) 85%, transparent);
+  border-bottom: 1px solid var(--gilt-deep);
+}
+
+/* Grimoire Collectible Illuminated Cards + Wax-Seal Cost Medallions */
+:root[data-theme='grimoire'] .acard__under {
+  background: var(--gilt-deep);
+  border-color: var(--edge);
+}
+
+:root[data-theme='grimoire'] .acard__shell {
+  background: var(--g-stock);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--card), inset 0 0 0 4.5px var(--gilt);
+}
+
+:root[data-theme='grimoire'] .acard__art {
+  background-image: var(--t-hatch, none);
+  border-bottom: 2px solid var(--gilt);
+}
+
+:root[data-theme='grimoire'] .acard__sheen {
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(242, 206, 114, 0.44) 0%, transparent 58%);
+}
+
+:root[data-theme='grimoire'] .acard__plaque {
+  background: var(--slab);
+  border-top: 1px solid var(--gilt);
+  border-bottom: 1.5px solid var(--gilt);
+}
+
+:root[data-theme='grimoire'] .acard__seal {
+  border-radius: 50%;
+  border: 2px solid var(--gilt-hot);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+
+:root[data-theme='grimoire'] .acard__body {
+  background: transparent;
+}
+
+:root[data-theme='grimoire'] .rmedal {
+  border-color: var(--gilt-hot);
+  box-shadow: inset 0 0 0 2px var(--slab), inset 0 0 0 3.5px var(--gilt-hot), 3px 4px 12px rgba(18, 10, 7, 0.4);
+}
+
+:root[data-theme='grimoire'] .stage-foot {
+  background: var(--g-field);
+  border-top: 2px solid var(--gilt);
+}
+
+:root[data-theme='grimoire'] .strike-me {
+  border-color: var(--gilt-hot);
+  box-shadow: inset 0 0 0 2px rgba(244, 232, 201, 0.22), 3px 4px 10px rgba(18, 10, 7, 0.35);
+}
+
+:root[data-theme='grimoire'] .slip,
+:root[data-theme='grimoire'] .picker {
+  background: var(--g-stock);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--gilt), 6px 8px 24px rgba(18, 10, 7, 0.45);
+}
+
+:root[data-theme='grimoire'] .sheet[data-unseen='true'] .stage__night {
+  background: radial-gradient(circle at 50% 45%, transparent 25%, rgba(22, 14, 34, 0.42) 100%);
+}

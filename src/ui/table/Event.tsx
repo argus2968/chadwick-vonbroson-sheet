@@ -35,6 +35,7 @@ import type { AmountResult, D20Result, DefenseOption, PlayController, StagePlan 
 import type { AttackView } from '../view/types';
 import { Btn, Key } from '../primitives/kit';
 import { Mark } from '../seams/marks';
+import { sfx } from '../seams/sound';
 import { signed } from '../view/format';
 import { territoryOf } from '../theme/territory';
 import { Fn } from '../play/combat/parts';
@@ -388,13 +389,13 @@ function D20Event({ r, still, t0, dc, card, attack }: { r: D20Result; still: boo
           </div>
           <span className="ev__sum">
             {parts.map((p, i) => (
-              <Joins key={p.label} delay={joinAt(i)} still={quiet}>
+              <Joins key={p.label} delay={joinAt(i)} still={quiet} step={i}>
                 <b>{signed(p.value)}</b>
                 <small>{partName(p.label)}</small>
               </Joins>
             ))}
             {extras.map((e, i) => (
-              <Joins key={e.label} delay={joinAt(parts.length + i)} still={quiet} tone="add">
+              <Joins key={e.label} delay={joinAt(parts.length + i)} still={quiet} tone="add" step={parts.length + i}>
                 <b>+{e.dice.reduce((a, d) => a + d, 0)}</b>
                 <small>
                   {e.label} {e.dice.length}d{e.sides}
@@ -402,7 +403,7 @@ function D20Event({ r, still, t0, dc, card, attack }: { r: D20Result; still: boo
               </Joins>
             ))}
             {added.map((b, i) => (
-              <Joins key={b.name} delay={still ? 0 : 200 + i * JOIN_GAP} still={still} tone="add">
+              <Joins key={b.name} delay={still ? 0 : 200 + i * JOIN_GAP} still={still} tone="add" step={parts.length + extras.length + i}>
                 <b>+{b.dice.reduce((a, d) => a + d, 0)}</b>
                 <small>
                   {b.name} ({b.dice.join(' + ')})
@@ -1036,8 +1037,13 @@ export function useIncoming(): { defense: ReturnType<PlayController['defense']>;
       // a ward that turns it into a miss ends the attack; one that does not leaves the damage to take
       if (o.outcome.kind === 'hit') return;
       // what the DM rolled stays printed on the stage under the stamp of how it ended
-      if (o.outcome.kind === 'miss') end({ stamp: 'Miss', tone: 'good', text: `${rolled} against ${o.note} (${o.name}).`, roll: rolled, damage });
-      else end({ stamp: `Took ${o.outcome.amount}`, tone: 'bad', text: o.usesReaction ? `${o.name}: ${damage} becomes ${o.outcome.amount}.` : `${rolled !== null ? `${rolled} hit AC ${ac}. ` : ''}${o.note}.`, roll: rolled, damage });
+      if (o.outcome.kind === 'miss') {
+        sfx('deflect', 0, 0.9);
+        end({ stamp: 'Miss', tone: 'good', text: `${rolled} against ${o.note} (${o.name}).`, roll: rolled, damage });
+      } else {
+        if (o.usesReaction) sfx('deflect', 0, 0.7);
+        end({ stamp: `Took ${o.outcome.amount}`, tone: 'bad', text: o.usesReaction ? `${o.name}: ${damage} becomes ${o.outcome.amount}.` : `${rolled !== null ? `${rolled} hit AC ${ac}. ` : ''}${o.note}.`, roll: rolled, damage });
+      }
       clear();
     },
   };
@@ -1337,7 +1343,7 @@ function BackUp() {
   );
 }
 
-/** At rest the stage is the table laid out: where a card lands, whose turn it is, the three tokens that pay for it. */
+/** At rest the stage is the table laid out: centered tactical Arena Crest, live Sneak Attack readout, and economy coins. */
 function Rest({ cards }: { cards: TableCard[] }) {
   const c = usePlay();
   const { live } = c;
@@ -1347,31 +1353,43 @@ function Rest({ cards }: { cards: TableCard[] }) {
   const dealt = !!sa && live.economy.sneak && live.turn.phase === 'mine';
   return (
     <div className="ev__main arena arena--rest" data-arena="rest">
-      <div className="arena__top">
-        <Dock card={undefined} />
-        <div className="arena__lead">
-          <h3 className="rest__turn" data-scene={scene || undefined}>
-            <span className="ev__kind">{scene ? (live.tab === 'explore' ? 'Explore' : 'Social') : 'The table'}</span>
-            <b>{scene ? 'What do you try?' : 'Your turn'}</b>
-          </h3>
-          {/* the rogue's signature, as a stamp of the stage: ready, not now, or dealt */}
-          {sa && focus && (
-            <p className="rest__sneak" data-applies={sa.applies && !dealt} data-dealt={dealt || undefined}>
-              <b>Sneak Attack</b>
-              <em>{dealt ? 'dealt' : sa.applies ? 'ready' : 'not now'}</em>
-              <small>{focus.name}</small>
-            </p>
-          )}
+      <div className="rest__crest">
+        <span className="rest__eyebrow">
+          {scene ? (live.tab === 'explore' ? 'FIELD & SENSES' : 'INTRIGUE & PARLEY') : 'COMBAT ARENA'}
+        </span>
+        <h3 className="rest__title">
+          {scene ? (live.tab === 'explore' ? 'SURVEY THE SCENE' : 'WORK THE ROOM') : 'YOUR TURN'}
+        </h3>
+        {!scene && sa && focus && (
+          <p className="rest__sneak" data-applies={sa.applies && !dealt} data-dealt={dealt || undefined}>
+            <b>Sneak Attack</b>
+            <em>
+              {dealt
+                ? 'DEALT'
+                : sa.applies
+                  ? focus.attack?.sneak?.dice
+                    ? `READY · +${focus.attack.sneak.dice}D6`
+                    : 'READY'
+                  : 'NOT ARMED'}
+            </em>
+            <small>{focus.name}{focus.stat ? ` (${focus.stat.value})` : ''}</small>
+          </p>
+        )}
+        {!scene && (
+          <div className="rest__coins" role="group" aria-label="What pays for this turn">
+            <TurnToken id="action" />
+            <TurnToken id="bonus" />
+            <TurnToken id="reaction" />
+          </div>
+        )}
+        <div className="rest__drop" data-stage-dock aria-hidden="true">
+          <span>
+            {scene
+              ? 'Click any skill card below, drag it onto the mat, or press its hotkey'
+              : 'Click a card, drag it onto Target, or press STRIKE ME [D] when attacked'}
+          </span>
         </div>
       </div>
-      {!scene && (
-        <div className="rest__coins" role="group" aria-label="What pays for this turn">
-          <TurnToken id="action" />
-          <TurnToken id="bonus" />
-          <TurnToken id="reaction" />
-        </div>
-      )}
-      <i className="rest__field" aria-hidden="true" />
     </div>
   );
 }
