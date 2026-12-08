@@ -158,15 +158,16 @@ export function hpCommands(rulings: Rulings) {
   const spendHitDie = defineCommand<{ die: HitDieSize; fallback?: boolean; rolled?: number }>('spendHitDie', 'hp', (c, { die, fallback, rolled }, ctx): CommandOutcome => {
     const d = viewOf(c, rulings);
     let use: HitDieSize = die;
-    if (!c.vitals.hitDice[use] || c.vitals.hitDice[use].cur <= 0) {
+    const initialPool = c.vitals.hitDice[use];
+    if (!initialPool || initialPool.cur <= 0) {
       if (!fallback) refuse(`No ${die} Hit Dice left!`);
       // The old dice pad tried d8, d10, d6: the same order as the pools are listed (largest pool first).
       const other = d.hitDice.pools.find((p) => p.cur > 0);
       if (!other) refuse(`All Hit Dice spent (${ownersWithSpecial(c, 'trance').length ? '4-hr Trance' : 'Long Rest'} restores half total HD)!`);
       use = other.die;
     }
-    const pool = c.vitals.hitDice[use];
-    const sides = sidesOf(use);
+    const pool = c.vitals.hitDice[use]!;
+    const sides = Number(use.slice(1));
     pool.cur -= 1;
     const r = rolled != null ? clamp(wholeNumber(rolled, 1), 1, sides) : rollDie(ctx.rng, sides);
     const con = d.abilities.CON.mod;

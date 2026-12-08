@@ -87,12 +87,43 @@ function saveBonusParts(f: Facts, ability: AbilityKey | 'death'): Part[] {
 
 function deriveAc(f: Facts): Derived['ac'] {
   const c = f.character;
+  const shieldItem = c.items.find((i) => i.kind === 'shield' && isHeld(i)) ?? c.items.find((i) => i.kind === 'shield') ?? null;
+  const shieldHeld = !!shieldItem && isHeld(shieldItem) && itemIsActive(shieldItem);
+
   const armorEffect = f.armorItem?.effects.find((e) => e.type === 'ac.base');
-  const featureBase = effectsOf(f, 'ac.base').find((e) => e.owner.kind === 'feature');
-  const base = armorEffect && armorEffect.type === 'ac.base' ? armorEffect : (featureBase?.effect ?? null);
-  const baseOwner = armorEffect ? f.armorItem : (featureBase?.owner.feature ?? null);
+  let base: Extract<import('../model/types').Effect, { type: 'ac.base' }> | null = null;
+  let baseOwner: { id: string; name: string } | null = null;
+  let baseFromItem = false;
+
+  if (armorEffect && armorEffect.type === 'ac.base') {
+    base = armorEffect;
+    baseOwner = f.armorItem;
+    baseFromItem = true;
+  } else {
+    // PHB p. 14: when unarmored, choose the highest eligible AC calculation (Unarmored Defense, Draconic Resilience, Natural Armor, etc.)
+    const candidates = effectsOf(f, 'ac.base').filter(
+      (e) => e.owner.kind === 'feature' && (e.effect.allowsShield !== false || !shieldHeld),
+    );
+    let bestScore = 10 + f.mods.DEX;
+    for (const cand of candidates) {
+      const eff = cand.effect;
+      const dexPart = eff.dexCap != null ? Math.min(f.mods.DEX, eff.dexCap) : f.mods.DEX;
+      const extraPart = eff.ability ? f.mods[eff.ability] : 0;
+      const score = eff.base + dexPart + extraPart;
+      if (score >= bestScore) {
+        bestScore = score;
+        base = eff;
+        baseOwner = cand.owner.feature ?? null;
+      }
+    }
+  }
+
   const armorBase = base ? base.base : 10;
-  const armorDex = base && base.dexCap != null ? Math.min(f.mods.DEX, base.dexCap) : f.mods.DEX;
+  const effectiveDexCap =
+    base && base.dexCap === 2 && baseFromItem && has(f, 'medium-armor-master') ? 3 : (base?.dexCap ?? null);
+  const armorDex = effectiveDexCap != null ? Math.min(f.mods.DEX, effectiveDexCap) : f.mods.DEX;
+  const extraAbility = base?.ability ?? null;
+  const extraAbilityVal = extraAbility ? f.mods[extraAbility] : 0;
 
   const shield: Part[] = [];
   const gift: Part[] = [];
@@ -118,9 +149,10 @@ function deriveAc(f: Facts): Derived['ac'] {
       label: baseOwner?.name ?? 'Unarmored',
       value: armorBase,
       key: 'armor',
-      ...(baseOwner ? { sourceId: baseOwner.id, sourceKind: armorEffect ? ('item' as const) : ('feature' as const) } : { sourceKind: 'rule' as const }),
+      ...(baseOwner ? { sourceId: baseOwner.id, sourceKind: baseFromItem ? ('item' as const) : ('feature' as const) } : { sourceKind: 'rule' as const }),
     },
     { ...abilityPart(f, 'DEX'), value: armorDex },
+    ...(extraAbility ? [{ ...abilityPart(f, extraAbility), value: extraAbilityVal }] : []),
     ...shield,
     ...gift,
     ...style,
@@ -142,6 +174,7 @@ function deriveAc(f: Facts): Derived['ac'] {
   // The old sheet's formula text (legacy 1600-1609).
   const of = (parts: Part[]) => parts.reduce((n, p) => n + p.value, 0);
   const text = [`${armorBase}+${armorDex}`];
+  if (extraAbility && extraAbilityVal) text.push(`${signed(extraAbilityVal)} ${extraAbility}`);
   if (of(shield)) text.push(`+${of(shield)} Shld`);
   if (of(gift)) text.push(`+${of(gift)} Gift`);
   if (of(style)) text.push(`+${of(style)} Def`);
@@ -151,7 +184,6 @@ function deriveAc(f: Facts): Derived['ac'] {
   if (misc) text.push(signed(misc));
   for (const p of named) text.push(`${signed(p.value)} ${p.label}`);
 
-  const shieldItem = c.items.find((i) => i.kind === 'shield' && isHeld(i)) ?? c.items.find((i) => i.kind === 'shield') ?? null;
   return {
     base: baseTotal,
     total: sum([...baseParts, ...spellParts]),
@@ -159,7 +191,7 @@ function deriveAc(f: Facts): Derived['ac'] {
     formula: `${text.join(' ')} = ${baseTotal.total}`,
     armorItemId: f.armorItem?.id ?? null,
     shieldItemId: shieldItem?.id ?? null,
-    shieldHeld: !!shieldItem && isHeld(shieldItem) && itemIsActive(shieldItem),
+    shieldHeld,
     cover,
   };
 }
@@ -202,7 +234,11 @@ function deriveHp(f: Facts): Derived['hp'] {
 
 function deriveHitDice(c: Character): Derived['hitDice'] {
   const pools = (Object.keys(c.vitals.hitDice) as HitDieSize[])
-    .map((die) => ({ die, sides: Number(die.slice(1)), cur: c.vitals.hitDice[die].cur, max: c.vitals.hitDice[die].max }))
+    .filter((die) => c.vitals.hitDice[die] != null)
+    .map((die) => {
+      const p = c.vitals.hitDice[die]!;
+      return { die, sides: Number(die.slice(1)), cur: p.cur, max: p.max };
+    })
     // Largest pool first, then the bigger die: "5d8+1d10+1d6", the old sheet's order.
     .sort((a, b) => b.max - a.max || b.sides - a.sides);
   // legacy formatHdPool (1561-1567)
@@ -412,11 +448,16 @@ function passive(f: Facts, skill: SkillKey, roll: RollVerdict): Total {
       : mode === 'disadvantage'
         ? [{ label: 'Disadvantage', value: -5, sourceKind: 'rule', key: 'disadvantage' }]
         : [];
+  const observant: Part[] =
+    has(f, 'observant') && (skill === 'perception' || skill === 'investigation')
+      ? [{ label: 'Observant', value: 5, sourceKind: 'feature', key: 'observant' }]
+      : [];
   return sum([
     { label: 'Base', value: 10, sourceKind: 'rule', key: 'base' },
     abilityPart(f, info.ability),
     ...proficiencyPart(f, rank),
     ...checkBonusParts(f),
+    ...observant,
     ...swing,
   ]);
 }

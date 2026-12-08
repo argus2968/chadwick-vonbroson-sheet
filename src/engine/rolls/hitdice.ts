@@ -48,7 +48,7 @@ export function rollHitDie(
   const heal = Math.max(rulings.hitDieHealsAtLeastOne ? 1 : 0, r + con);
   const max = d.hp.effectiveMax;
   const hpAfter = Math.min(max, c.vitals.hp + heal);
-  const left = c.vitals.hitDice[use].cur - 1;
+  const left = (c.vitals.hitDice[use]?.cur ?? 1) - 1;
   return {
     kind: 'hit-die',
     die: use,

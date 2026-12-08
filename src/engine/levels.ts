@@ -87,7 +87,7 @@ export function previewLevel(character: Character, level: number): LevelPreview 
   const after = derive(next, rulings);
 
   const hitDice = (Object.keys(character.vitals.hitDice) as HitDieSize[])
-    .map((die) => ({ die, from: character.vitals.hitDice[die].max, to: next.vitals.hitDice[die]?.max ?? 0 }))
+    .map((die) => ({ die, from: character.vitals.hitDice[die]?.max ?? 0, to: next.vitals.hitDice[die]?.max ?? 0 }))
     .filter((h) => h.from !== h.to || h.to > 0);
   const abilities = ABILITY_KEYS.filter((k) => character.abilities[k] !== next.abilities[k]).map((ability) => ({
     ability,
@@ -155,7 +155,7 @@ export interface LevelRow {
   /** Max HP the plan gives at this level for his CON now (what Apply would set). */
   maxHp: number;
   sneakDice: number;
-  hitDice: Record<HitDieSize, number>;
+  hitDice: { d6: number; d8: number; d10: number; d12?: number };
   description: string;
   /** He is at this level now. */
   current: boolean;

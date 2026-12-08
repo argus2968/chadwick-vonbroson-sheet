@@ -195,11 +195,19 @@ export type SpecialKey =
   | 'reliable-talent'
   | 'tough'
   | 'elegant-maneuver'
-  | 'find-greater-steed';
+  | 'find-greater-steed'
+  | 'archery-style'
+  | 'dueling-style'
+  | 'thrown-weapon-style'
+  | 'unarmed-fighting'
+  | 'agonizing-blast'
+  | 'observant'
+  | 'medium-armor-master'
+  | 'heavy-armor-master';
 
 export type Effect =
-  /** Armor: AC = base + DEX (capped by dexCap when it is a number). */
-  | { type: 'ac.base'; base: number; dexCap: number | null }
+  /** Armor / Unarmored / Natural AC: AC = base + DEX (capped by dexCap) + optional extra ability mod (e.g. CON/WIS). */
+  | { type: 'ac.base'; base: number; dexCap: number | null; ability?: AbilityKey; allowsShield?: boolean }
   | { type: 'ac.bonus'; value: number; when?: EffectWhen[] }
   /** `saves` omitted = all six. `deathSaves` says whether death saves get it too. */
   | { type: 'save.bonus'; value: number; saves?: AbilityKey[]; deathSaves: boolean }
@@ -552,13 +560,18 @@ export interface ResourcePool {
 // Live state
 // ---------------------------------------------------------------------------------------------
 
-export type HitDieSize = 'd6' | 'd8' | 'd10';
+export type HitDieSize = 'd6' | 'd8' | 'd10' | 'd12';
 
 export interface Vitals {
   hp: number;
   maxHp: number;
   temp: number;
-  hitDice: Record<HitDieSize, { cur: number; max: number }>;
+  hitDice: {
+    d6: { cur: number; max: number };
+    d8: { cur: number; max: number };
+    d10: { cur: number; max: number };
+    d12?: { cur: number; max: number };
+  };
   deathSaves: { successes: number; failures: number };
   exhaustion: number;
   inspiration: boolean;
@@ -749,7 +762,7 @@ export interface RoadmapLevel {
   classes: Record<string, number>;
   /** Max HP at CON 14 under the max-HP-per-level house rule, as the old sheet tabulates it. */
   hp: number;
-  hitDice: Record<HitDieSize, number>;
+  hitDice: { d6: number; d8: number; d10: number; d12?: number };
   sneakDice: number;
   dex: number;
   /** Thieves' Tools and Deception become Expertise (Rogue 6). */

@@ -176,7 +176,7 @@ function computeWarnings(c: Character, rulings: Readonly<Rulings>): RuleWarningE
   }
   for (const die of Object.keys(c.vitals.hitDice) as HitDieSize[]) {
     const pool = c.vitals.hitDice[die];
-    if (pool.cur > pool.max) {
+    if (pool && pool.cur > pool.max) {
       out.push(entry('hit-dice-above-max', `${pool.cur} ${die} Hit Dice left; the character has ${pool.max} in all.`, { recordId: `hit-dice:${die}`, source: 'PHB p. 186' }));
     }
   }

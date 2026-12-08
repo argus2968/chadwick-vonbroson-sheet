@@ -50,7 +50,7 @@ export function isShippedPlanRow(row: Pick<RoadmapLevel, 'level' | 'classLabel'>
   return ROADMAP.some((r) => r.level === row.level && r.classLabel === row.classLabel);
 }
 
-const DIE_SIDES: Record<HitDieSize, number> = { d6: 6, d8: 8, d10: 10 };
+const DIE_SIDES: Record<HitDieSize, number> = { d6: 6, d8: 8, d10: 10, d12: 12 };
 
 export interface PlanRowArgs {
   level: number;
@@ -110,7 +110,7 @@ export function levelCommands(rulings: Rulings, plan: LevelPlan = DEFAULT_LEVEL_
       // A level outside the plan: with one kind of hit die in use (or the die named), the hit dice
       // and max HP move with it as the class tables give (PHB p. 15: the die's maximum under the
       // max-HP house rule, else its fixed average, plus the CON modifier per level).
-      const inUse = (Object.keys(c.vitals.hitDice) as HitDieSize[]).filter((k) => c.vitals.hitDice[k].max > 0);
+      const inUse = (Object.keys(c.vitals.hitDice) as HitDieSize[]).filter((k) => (c.vitals.hitDice[k]?.max ?? 0) > 0);
       const die = hitDie ?? (inUse.length === 1 ? inUse[0] : undefined);
       if (die) {
         const steps = lv - c.level;

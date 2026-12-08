@@ -293,7 +293,7 @@ export function PoolsEdit() {
       <h4 className="pooled__sub">Hit dice</h4>
       <ul className="pooled__hd">
         {HIT_DICE.map((die) => {
-          const pool = character.vitals.hitDice[die];
+          const pool = character.vitals.hitDice[die] ?? { cur: 0, max: 0 };
           return (
             <li key={die} className="pooled__die">
               <b>{die}</b>

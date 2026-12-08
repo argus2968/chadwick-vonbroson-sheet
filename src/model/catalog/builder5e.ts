@@ -75,6 +75,7 @@ export function parseXpFromLabel(label: string, fallbackLevel: number): number {
 export interface ClassBuildRule {
   className: string;
   id: string;
+  role: 'martial' | 'arcane' | 'divine' | 'skill';
   primaryStats: AbilityKey[];
   subclassLevel: number;
   subclassTitle: string;
@@ -86,23 +87,35 @@ export interface ClassBuildRule {
   armorProfs: string[];
   weaponProfs: string[];
   toolProfs: string[];
+  /** PHB p. 164 proficiencies gained when multiclassing INTO this class (not starting class). */
+  multiclassArmorProfs: string[];
+  multiclassWeaponProfs: string[];
+  multiclassToolProfs: string[];
+  multiclassSkillCount: number;
   startingGoldFormula: string;
+  startingGoldDice: { count: number; sides: number; mult: number };
   startingGoldAvg: number;
   fightingStyleAt?: number;
   fightingStylePool?: string[];
+  fightingStyleCount?: (lv: number, subclass?: string) => number;
   expertiseAt?: number[];
+  expertiseCount?: (lv: number) => number;
   invocationsAt?: number;
+  invocationCount?: (lv: number) => number;
   pactBoonAt?: number;
   metamagicAt?: number;
+  metamagicCount?: (lv: number) => number;
   infusionsAt?: number;
-  cantripCount?: (lv: number) => number;
-  spellsPreparedGuide?: (lv: number, mod: number) => { label: string; count: number };
+  infusionCount?: (lv: number) => number;
+  cantripCount?: (lv: number, subclass?: string) => number;
+  spellsPreparedGuide?: (lv: number, mod: number, subclass?: string) => { label: string; count: number };
 }
 
 export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Artificer: {
     className: 'Artificer',
     id: 'artificer',
+    role: 'arcane',
     primaryStats: ['INT', 'CON'],
     subclassLevel: 3,
     subclassTitle: 'Artificer Specialist',
@@ -113,15 +126,22 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor', 'Medium armor', 'Shields'],
     weaponProfs: ['Simple weapons'],
     toolProfs: ["Thieves' Tools", "Tinker's Tools"],
+    multiclassArmorProfs: ['Light armor', 'Medium armor', 'Shields'],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: ["Thieves' Tools", "Tinker's Tools"],
+    multiclassSkillCount: 0,
     startingGoldFormula: '5d4 × 10 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 10 },
     startingGoldAvg: 125,
     infusionsAt: 2,
+    infusionCount: (lv) => (lv < 2 ? 0 : lv >= 18 ? 12 : lv >= 14 ? 10 : lv >= 10 ? 8 : lv >= 6 ? 6 : 4),
     cantripCount: (lv) => (lv >= 14 ? 4 : lv >= 10 ? 3 : 2),
     spellsPreparedGuide: (lv, mod) => ({ label: 'Prepared', count: Math.max(1, mod + Math.floor(lv / 2)) }),
   },
   Barbarian: {
     className: 'Barbarian',
     id: 'barbarian',
+    role: 'martial',
     primaryStats: ['STR', 'CON'],
     subclassLevel: 3,
     subclassTitle: 'Primal Path',
@@ -132,12 +152,18 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor', 'Medium armor', 'Shields'],
     weaponProfs: ['Simple weapons', 'Martial weapons'],
     toolProfs: [],
+    multiclassArmorProfs: ['Shields'],
+    multiclassWeaponProfs: ['Simple weapons', 'Martial weapons'],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '2d4 × 10 gp',
+    startingGoldDice: { count: 2, sides: 4, mult: 10 },
     startingGoldAvg: 50,
   },
   Bard: {
     className: 'Bard',
     id: 'bard',
+    role: 'skill',
     primaryStats: ['CHA', 'DEX'],
     subclassLevel: 3,
     subclassTitle: 'Bard College',
@@ -148,9 +174,15 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor'],
     weaponProfs: ['Simple weapons', 'Hand crossbows', 'Longswords', 'Rapiers', 'Shortswords'],
     toolProfs: ['Three Musical Instruments'],
+    multiclassArmorProfs: ['Light armor'],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: ['One Musical Instrument'],
+    multiclassSkillCount: 1,
     startingGoldFormula: '5d4 × 10 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 10 },
     startingGoldAvg: 125,
     expertiseAt: [3, 10],
+    expertiseCount: (lv) => (lv >= 10 ? 4 : lv >= 3 ? 2 : 0),
     cantripCount: (lv) => (lv >= 10 ? 4 : lv >= 4 ? 3 : 2),
     spellsPreparedGuide: (lv) => ({
       label: 'Spells Known',
@@ -160,6 +192,7 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Cleric: {
     className: 'Cleric',
     id: 'cleric',
+    role: 'divine',
     primaryStats: ['WIS', 'CON'],
     subclassLevel: 1,
     subclassTitle: 'Divine Domain',
@@ -170,7 +203,12 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor', 'Medium armor', 'Shields'],
     weaponProfs: ['Simple weapons'],
     toolProfs: [],
+    multiclassArmorProfs: ['Light armor', 'Medium armor', 'Shields'],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '5d4 × 10 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 10 },
     startingGoldAvg: 125,
     cantripCount: (lv) => (lv >= 10 ? 5 : lv >= 4 ? 4 : 3),
     spellsPreparedGuide: (lv, mod) => ({ label: 'Prepared', count: Math.max(1, mod + lv) }),
@@ -178,6 +216,7 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Druid: {
     className: 'Druid',
     id: 'druid',
+    role: 'divine',
     primaryStats: ['WIS', 'CON'],
     subclassLevel: 2,
     subclassTitle: 'Druid Circle',
@@ -188,7 +227,12 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor', 'Medium armor (nonmetal)', 'Shields (nonmetal)'],
     weaponProfs: ['Clubs', 'Daggers', 'Darts', 'Javelins', 'Maces', 'Quarterstaffs', 'Scimitars', 'Sickles', 'Slings', 'Spears'],
     toolProfs: ['Herbalism Kit'],
+    multiclassArmorProfs: ['Light armor', 'Medium armor (nonmetal)', 'Shields (nonmetal)'],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '2d4 × 10 gp',
+    startingGoldDice: { count: 2, sides: 4, mult: 10 },
     startingGoldAvg: 50,
     cantripCount: (lv) => (lv >= 10 ? 4 : lv >= 4 ? 3 : 2),
     spellsPreparedGuide: (lv, mod) => ({ label: 'Prepared', count: Math.max(1, mod + lv) }),
@@ -196,6 +240,7 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Fighter: {
     className: 'Fighter',
     id: 'fighter',
+    role: 'martial',
     primaryStats: ['STR', 'DEX', 'CON'],
     subclassLevel: 3,
     subclassTitle: 'Martial Archetype',
@@ -206,14 +251,26 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['All armor', 'Shields'],
     weaponProfs: ['Simple weapons', 'Martial weapons'],
     toolProfs: [],
+    multiclassArmorProfs: ['Light armor', 'Medium armor', 'Shields'],
+    multiclassWeaponProfs: ['Simple weapons', 'Martial weapons'],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '5d4 × 10 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 10 },
     startingGoldAvg: 125,
     fightingStyleAt: 1,
     fightingStylePool: ['archery', 'blind-fighting', 'defense', 'dueling', 'great-weapon', 'interception', 'protection', 'superior-technique', 'thrown-weapon', 'two-weapon', 'unarmed'],
+    fightingStyleCount: (lv, sub) => (lv >= 10 && /champion/i.test(sub ?? '') ? 2 : 1),
+    cantripCount: (lv, sub) => (/eldritch knight/i.test(sub ?? '') && lv >= 3 ? (lv >= 10 ? 3 : 2) : 0),
+    spellsPreparedGuide: (lv, _mod, sub) =>
+      /eldritch knight/i.test(sub ?? '') && lv >= 3
+        ? { label: 'Spells Known', count: [0, 0, 0, 3, 4, 4, 4, 5, 6, 6, 7, 8, 8, 9, 10, 10, 11, 11, 11, 12, 13][Math.min(20, lv)] ?? 3 }
+        : { label: 'Spells', count: 0 },
   },
   Monk: {
     className: 'Monk',
     id: 'monk',
+    role: 'martial',
     primaryStats: ['DEX', 'WIS'],
     subclassLevel: 3,
     subclassTitle: 'Monastic Tradition',
@@ -224,12 +281,18 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: [],
     weaponProfs: ['Simple weapons', 'Shortswords'],
     toolProfs: ["One Artisan's Tool or Instrument"],
+    multiclassArmorProfs: [],
+    multiclassWeaponProfs: ['Simple weapons', 'Shortswords'],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '5d4 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 1 },
     startingGoldAvg: 12,
   },
   Paladin: {
     className: 'Paladin',
     id: 'paladin',
+    role: 'divine',
     primaryStats: ['STR', 'CHA'],
     subclassLevel: 3,
     subclassTitle: 'Sacred Oath',
@@ -240,15 +303,22 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['All armor', 'Shields'],
     weaponProfs: ['Simple weapons', 'Martial weapons'],
     toolProfs: [],
+    multiclassArmorProfs: ['Light armor', 'Medium armor', 'Shields'],
+    multiclassWeaponProfs: ['Simple weapons', 'Martial weapons'],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '5d4 × 10 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 10 },
     startingGoldAvg: 125,
     fightingStyleAt: 2,
     fightingStylePool: ['blind-fighting', 'defense', 'dueling', 'great-weapon', 'interception', 'protection', 'blessed-warrior'],
+    fightingStyleCount: (lv) => (lv >= 2 ? 1 : 0),
     spellsPreparedGuide: (lv, mod) => ({ label: 'Prepared', count: lv >= 2 ? Math.max(1, mod + Math.floor(lv / 2)) : 0 }),
   },
   Ranger: {
     className: 'Ranger',
     id: 'ranger',
+    role: 'skill',
     primaryStats: ['DEX', 'WIS'],
     subclassLevel: 3,
     subclassTitle: 'Ranger Archetype',
@@ -259,10 +329,18 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor', 'Medium armor', 'Shields'],
     weaponProfs: ['Simple weapons', 'Martial weapons'],
     toolProfs: [],
+    multiclassArmorProfs: ['Light armor', 'Medium armor', 'Shields'],
+    multiclassWeaponProfs: ['Simple weapons', 'Martial weapons'],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 1,
     startingGoldFormula: '5d4 × 10 gp',
+    startingGoldDice: { count: 5, sides: 4, mult: 10 },
     startingGoldAvg: 125,
     fightingStyleAt: 2,
     fightingStylePool: ['archery', 'blind-fighting', 'defense', 'dueling', 'thrown-weapon', 'two-weapon', 'druidic-warrior'],
+    fightingStyleCount: (lv) => (lv >= 2 ? 1 : 0),
+    expertiseAt: [1],
+    expertiseCount: (lv) => (lv >= 1 ? 1 : 0), // TCoE Deft Explorer: Canny
     spellsPreparedGuide: (lv) => ({
       label: 'Spells Known',
       count: lv < 2 ? 0 : Math.min(11, Math.ceil(lv / 2) + 1),
@@ -271,6 +349,7 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Rogue: {
     className: 'Rogue',
     id: 'rogue',
+    role: 'skill',
     primaryStats: ['DEX', 'CHA'],
     subclassLevel: 3,
     subclassTitle: 'Roguish Archetype',
@@ -281,13 +360,25 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor'],
     weaponProfs: ['Simple weapons', 'Hand crossbows', 'Longswords', 'Rapiers', 'Shortswords'],
     toolProfs: ["Thieves' Tools"],
+    multiclassArmorProfs: ['Light armor'],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: ["Thieves' Tools"],
+    multiclassSkillCount: 1,
     startingGoldFormula: '4d4 × 10 gp',
+    startingGoldDice: { count: 4, sides: 4, mult: 10 },
     startingGoldAvg: 100,
     expertiseAt: [1, 6],
+    expertiseCount: (lv) => (lv >= 6 ? 4 : 2),
+    cantripCount: (lv, sub) => (/arcane trickster/i.test(sub ?? '') && lv >= 3 ? (lv >= 10 ? 4 : 3) : 0),
+    spellsPreparedGuide: (lv, _mod, sub) =>
+      /arcane trickster/i.test(sub ?? '') && lv >= 3
+        ? { label: 'Spells Known', count: [0, 0, 0, 3, 4, 4, 4, 5, 6, 6, 7, 8, 8, 9, 10, 10, 11, 11, 11, 12, 13][Math.min(20, lv)] ?? 3 }
+        : { label: 'Spells', count: 0 },
   },
   Sorcerer: {
     className: 'Sorcerer',
     id: 'sorcerer',
+    role: 'arcane',
     primaryStats: ['CHA', 'CON'],
     subclassLevel: 1,
     subclassTitle: 'Sorcerous Origin',
@@ -298,9 +389,15 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: [],
     weaponProfs: ['Daggers', 'Darts', 'Slings', 'Quarterstaffs', 'Light crossbows'],
     toolProfs: [],
+    multiclassArmorProfs: [],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '3d4 × 10 gp',
+    startingGoldDice: { count: 3, sides: 4, mult: 10 },
     startingGoldAvg: 75,
     metamagicAt: 3,
+    metamagicCount: (lv) => (lv >= 17 ? 4 : lv >= 10 ? 3 : lv >= 3 ? 2 : 0),
     cantripCount: (lv) => (lv >= 10 ? 6 : lv >= 4 ? 5 : 4),
     spellsPreparedGuide: (lv) => ({
       label: 'Spells Known',
@@ -310,6 +407,7 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Warlock: {
     className: 'Warlock',
     id: 'warlock',
+    role: 'arcane',
     primaryStats: ['CHA', 'CON'],
     subclassLevel: 1,
     subclassTitle: 'Otherworldly Patron',
@@ -320,9 +418,15 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: ['Light armor'],
     weaponProfs: ['Simple weapons'],
     toolProfs: [],
+    multiclassArmorProfs: ['Light armor'],
+    multiclassWeaponProfs: ['Simple weapons'],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '4d4 × 10 gp',
+    startingGoldDice: { count: 4, sides: 4, mult: 10 },
     startingGoldAvg: 100,
     invocationsAt: 2,
+    invocationCount: (lv) => (lv < 2 ? 0 : lv >= 18 ? 8 : lv >= 15 ? 7 : lv >= 12 ? 6 : lv >= 9 ? 5 : lv >= 7 ? 4 : lv >= 5 ? 3 : 2),
     pactBoonAt: 3,
     cantripCount: (lv) => (lv >= 10 ? 4 : lv >= 4 ? 3 : 2),
     spellsPreparedGuide: (lv) => ({
@@ -333,6 +437,7 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
   Wizard: {
     className: 'Wizard',
     id: 'wizard',
+    role: 'arcane',
     primaryStats: ['INT', 'CON'],
     subclassLevel: 2,
     subclassTitle: 'Arcane Tradition',
@@ -343,7 +448,12 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
     armorProfs: [],
     weaponProfs: ['Daggers', 'Darts', 'Slings', 'Quarterstaffs', 'Light crossbows'],
     toolProfs: [],
+    multiclassArmorProfs: [],
+    multiclassWeaponProfs: [],
+    multiclassToolProfs: [],
+    multiclassSkillCount: 0,
     startingGoldFormula: '4d4 × 10 gp',
+    startingGoldDice: { count: 4, sides: 4, mult: 10 },
     startingGoldAvg: 100,
     cantripCount: (lv) => (lv >= 10 ? 5 : lv >= 4 ? 4 : 3),
     spellsPreparedGuide: (lv, mod) => ({ label: 'Prepared', count: Math.max(1, mod + lv) }),
@@ -352,6 +462,22 @@ export const CLASS_BUILD_RULES: Record<string, ClassBuildRule> = {
 
 export function classRuleFor(className: string): ClassBuildRule | undefined {
   return CLASS_BUILD_RULES[className] ?? Object.values(CLASS_BUILD_RULES).find((r) => r.id === className.trim().toLowerCase());
+}
+
+/** Exact PHB p. 143 Starting Wealth roll by class with individual die breakdown. */
+export function rollStartingGoldForClass(
+  className: string,
+  rng: () => number = Math.random,
+): { dice: number[]; total: number; formula: string } {
+  const rule = classRuleFor(className);
+  const spec = rule?.startingGoldDice ?? { count: 4, sides: 4, mult: 10 };
+  const dice = Array.from({ length: spec.count }, () => 1 + Math.floor(rng() * spec.sides));
+  const sum = dice.reduce((a, b) => a + b, 0);
+  return {
+    dice,
+    total: sum * spec.mult,
+    formula: rule?.startingGoldFormula ?? `${spec.count}d${spec.sides} × ${spec.mult} gp`,
+  };
 }
 
 /** Checks PHB p.165 Multiclassing Ability Score Prerequisites; warns cleanly without blocking homebrew. */
@@ -397,11 +523,21 @@ export interface ChoiceOption {
   name: string;
   book: BookCode;
   brief: string;
+  /** Optional minimum class level prerequisite (e.g. Thirsting Blade requires Warlock 5). */
+  minLevel?: number;
+  /** Optional Pact Boon prerequisite id (e.g. 'pact-blade', 'pact-tome', 'pact-chain'). */
+  reqPact?: string;
   effects?: Effect[];
 }
 
 export const FIGHTING_STYLES: readonly ChoiceOption[] = [
-  { id: 'archery', name: 'Archery', book: 'PHB', brief: '+2 bonus to attack rolls you make with ranged weapons.' },
+  {
+    id: 'archery',
+    name: 'Archery',
+    book: 'PHB',
+    brief: '+2 bonus to attack rolls you make with ranged weapons.',
+    effects: [{ type: 'special', key: 'archery-style' }],
+  },
   {
     id: 'blind-fighting',
     name: 'Blind Fighting',
@@ -416,14 +552,32 @@ export const FIGHTING_STYLES: readonly ChoiceOption[] = [
     brief: '+1 bonus to AC while wearing armor.',
     effects: [{ type: 'ac.bonus', value: 1, when: ['armored'] }, { type: 'special', key: 'defense-style' }],
   },
-  { id: 'dueling', name: 'Dueling', book: 'PHB', brief: '+2 bonus to damage rolls when wielding a melee weapon in one hand and no other weapons.' },
+  {
+    id: 'dueling',
+    name: 'Dueling',
+    book: 'PHB',
+    brief: '+2 bonus to damage rolls when wielding a melee weapon in one hand and no other weapons.',
+    effects: [{ type: 'special', key: 'dueling-style' }],
+  },
   { id: 'great-weapon', name: 'Great Weapon Fighting', book: 'PHB', brief: 'Reroll 1s and 2s on damage dice for two-handed / versatile melee weapons.' },
   { id: 'interception', name: 'Interception', book: 'TCoE', brief: 'Reaction: reduce damage an ally within 5 ft takes by 1d10 + Proficiency Bonus.' },
   { id: 'protection', name: 'Protection', book: 'PHB', brief: 'Reaction with a shield: impose disadvantage on an attack targeting an ally within 5 ft.' },
   { id: 'superior-technique', name: 'Superior Technique', book: 'TCoE', brief: 'Learn 1 Battle Master maneuver and gain one d6 Superiority Die (short rest).' },
-  { id: 'thrown-weapon', name: 'Thrown Weapon Fighting', book: 'TCoE', brief: 'Draw a thrown weapon as part of the attack and gain +2 damage on ranged thrown hits.' },
+  {
+    id: 'thrown-weapon',
+    name: 'Thrown Weapon Fighting',
+    book: 'TCoE',
+    brief: 'Draw a thrown weapon as part of the attack and gain +2 damage on ranged thrown hits.',
+    effects: [{ type: 'special', key: 'thrown-weapon-style' }],
+  },
   { id: 'two-weapon', name: 'Two-Weapon Fighting', book: 'PHB', brief: 'Add your ability modifier to the damage of your off-hand bonus action attack.' },
-  { id: 'unarmed', name: 'Unarmed Fighting', book: 'TCoE', brief: 'Unarmed strikes deal 1d6 (1d8 with both hands free) + STR bludgeoning and 1d4 on grappled foes.' },
+  {
+    id: 'unarmed',
+    name: 'Unarmed Fighting',
+    book: 'TCoE',
+    brief: 'Unarmed strikes deal 1d6 (1d8 with both hands free) + STR bludgeoning and 1d4 on grappled foes.',
+    effects: [{ type: 'special', key: 'unarmed-fighting' }],
+  },
   { id: 'blessed-warrior', name: 'Blessed Warrior', book: 'TCoE', brief: 'Learn two Cleric cantrips (casting with CHA) that count as Paladin spells.' },
   { id: 'druidic-warrior', name: 'Druidic Warrior', book: 'TCoE', brief: 'Learn two Druid cantrips (casting with WIS) that count as Ranger spells.' },
 ];
@@ -436,18 +590,33 @@ export const PACT_BOONS: readonly ChoiceOption[] = [
 ];
 
 export const ELDRITCH_INVOCATIONS: readonly ChoiceOption[] = [
-  { id: 'agonizing-blast', name: 'Agonizing Blast', book: 'PHB', brief: 'Add your CHA modifier to every beam of Eldritch Blast.' },
+  {
+    id: 'agonizing-blast',
+    name: 'Agonizing Blast',
+    book: 'PHB',
+    brief: 'Add your CHA modifier to every beam of Eldritch Blast.',
+    effects: [{ type: 'special', key: 'agonizing-blast' }],
+  },
   { id: 'devils-sight', name: "Devil's Sight", book: 'PHB', brief: 'See normally in magical and nonmagical darkness out to 120 ft.', effects: [{ type: 'sense', sense: 'darkvision', range: 120 }] },
   { id: 'repelling-blast', name: 'Repelling Blast', book: 'PHB', brief: 'Push Large or smaller creatures up to 10 ft straight away on each Eldritch Blast hit.' },
   { id: 'eldritch-mind', name: 'Eldritch Mind', book: 'TCoE', brief: 'Advantage on Constitution saving throws to maintain concentration.', effects: [{ type: 'advantage', on: ['concentration'] }] },
-  { id: 'armor-of-shadows', name: 'Armor of Shadows', book: 'PHB', brief: 'Cast Mage Armor on yourself at will without expending a spell slot (AC 13 + DEX).' },
+  {
+    id: 'armor-of-shadows',
+    name: 'Armor of Shadows',
+    book: 'PHB',
+    brief: 'Cast Mage Armor on yourself at will without expending a spell slot (AC 13 + DEX).',
+    effects: [{ type: 'ac.base', base: 13, dexCap: null }],
+  },
   { id: 'mask-of-many-faces', name: 'Mask of Many Faces', book: 'PHB', brief: 'Cast Disguise Self at will without expending a spell slot.' },
   { id: 'misty-visions', name: 'Misty Visions', book: 'PHB', brief: 'Cast Silent Image at will without expending a spell slot.' },
-  { id: 'book-of-ancient-secrets', name: 'Book of Ancient Secrets', book: 'PHB', brief: 'Inscribe and cast ritual spells from any class in your Book of Shadows.' },
-  { id: 'improved-pact-weapon', name: 'Improved Pact Weapon', book: 'XGtE', brief: 'Pact weapon becomes +1, acts as spell focus, and can form bows or crossbows.' },
-  { id: 'thirsting-blade', name: 'Thirsting Blade', book: 'PHB', brief: 'Attack twice instead of once with your pact weapon when you take the Attack action (Warlock 5).' },
-  { id: 'voice-of-chain-master', name: 'Voice of the Chain Master', book: 'PHB', brief: 'Telepathically communicate and perceive through your familiar from anywhere on the same plane.' },
+  { id: 'book-of-ancient-secrets', name: 'Book of Ancient Secrets', book: 'PHB', reqPact: 'pact-tome', brief: 'Req: Pact of the Tome. Inscribe and cast ritual spells from any class in your Book of Shadows.' },
+  { id: 'improved-pact-weapon', name: 'Improved Pact Weapon', book: 'XGtE', reqPact: 'pact-blade', brief: 'Req: Pact of the Blade. Pact weapon becomes +1, acts as focus, and can form bows or crossbows.' },
+  { id: 'thirsting-blade', name: 'Thirsting Blade', book: 'PHB', minLevel: 5, reqPact: 'pact-blade', brief: 'Req: Warlock 5, Pact of the Blade. Attack twice with your pact weapon when you take the Attack action.' },
+  { id: 'eldritch-smite', name: 'Eldritch Smite', book: 'XGtE', minLevel: 5, reqPact: 'pact-blade', brief: 'Req: Warlock 5, Pact of the Blade. Expend a Pact Slot on hit for +1d8 (+1d8/slot) force and knock prone.' },
+  { id: 'voice-of-chain-master', name: 'Voice of the Chain Master', book: 'PHB', reqPact: 'pact-chain', brief: 'Req: Pact of the Chain. Communicate and perceive through your familiar across the same plane.' },
+  { id: 'investment-chain-master', name: 'Investment of the Chain Master', book: 'TCoE', reqPact: 'pact-chain', brief: 'Req: Pact of the Chain. Empower familiar with fly/swim 40 ft, bonus attack, and your spell save DC.' },
   { id: 'lance-of-lethargy', name: 'Lance of Lethargy', book: 'XGtE', brief: 'Once per turn on an Eldritch Blast hit, reduce target speed by 10 ft.' },
+  { id: 'lifedrinker', name: 'Lifedrinker', book: 'PHB', minLevel: 12, reqPact: 'pact-blade', brief: 'Req: Warlock 12, Pact of the Blade. Pact weapon hits deal extra necrotic damage equal to CHA mod.' },
 ];
 
 export const METAMAGIC_OPTIONS: readonly ChoiceOption[] = [
@@ -464,13 +633,21 @@ export const METAMAGIC_OPTIONS: readonly ChoiceOption[] = [
 ];
 
 export const ARTIFICER_INFUSIONS: readonly ChoiceOption[] = [
-  { id: 'enhanced-defense', name: 'Enhanced Defense', book: 'TCoE', brief: '+1 AC (+2 at Lv 10) on a suit of armor or a shield.' },
+  {
+    id: 'enhanced-defense',
+    name: 'Enhanced Defense',
+    book: 'TCoE',
+    brief: '+1 AC (+2 at Lv 10) on a suit of armor or a shield.',
+    effects: [{ type: 'ac.bonus', value: 1, when: ['armored'] }],
+  },
   { id: 'enhanced-weapon', name: 'Enhanced Weapon', book: 'TCoE', brief: '+1 (+2 at Lv 10) magic attack & damage bonus on a weapon.' },
   { id: 'repeating-shot', name: 'Repeating Shot', book: 'TCoE', brief: '+1 magic ranged weapon that creates its own ammo and ignores Loading.' },
   { id: 'mind-sharpener', name: 'Mind Sharpener', book: 'TCoE', brief: '4 charges: reaction to automatically succeed on a failed concentration check.' },
   { id: 'replicate-bag-holding', name: 'Replicate: Bag of Holding', book: 'TCoE', brief: 'Create a 500 lb extradimensional Bag of Holding.' },
   { id: 'homunculus-servant', name: 'Homunculus Servant', book: 'TCoE', brief: 'Animate a flying tiny mechanical helper that delivers touch spells and fires force strikes.' },
-  { id: 'radiant-weapon', name: 'Radiant Weapon', book: 'TCoE', brief: '+1 magic weapon shedding bright light with a 4-charge blinding reaction (Lv 6).' },
+  { id: 'radiant-weapon', name: 'Radiant Weapon', book: 'TCoE', minLevel: 6, brief: 'Req: Artificer 6. +1 magic weapon shedding bright light with a 4-charge blinding reaction.' },
+  { id: 'repulsion-shield', name: 'Repulsion Shield', book: 'TCoE', minLevel: 6, brief: 'Req: Artificer 6. +1 AC shield with 4 charges to reaction-push melee attackers 15 ft.' },
+  { id: 'winged-boots-infusion', name: 'Replicate: Winged Boots', book: 'TCoE', minLevel: 10, brief: 'Req: Artificer 10. Replicate Winged Boots (flying speed equal to walk speed).' },
 ];
 
 // =============================================================================

@@ -21,10 +21,13 @@ function initialScreen(): AppScreen {
 interface GameNavState {
   screen: AppScreen;
   builderMode: BuilderMode;
+  editingHeroId: string | null;
   levelUpOpen: boolean;
   goStart(): void;
   goArena(): void;
   goBuilder(mode?: BuilderMode): void;
+  goEditHero(heroId: string, mode?: BuilderMode): void;
+  clearEditingHero(): void;
   setBuilderMode(mode: BuilderMode): void;
   openLevelUp(): void;
   closeLevelUp(): void;
@@ -33,10 +36,14 @@ interface GameNavState {
 export const useGameNav = create<GameNavState>()((set) => ({
   screen: initialScreen(),
   builderMode: 'guided',
+  editingHeroId: null,
   levelUpOpen: false,
-  goStart: () => set({ screen: 'start', levelUpOpen: false }),
-  goArena: () => set({ screen: 'arena' }),
-  goBuilder: (mode = 'guided') => set({ screen: 'builder', builderMode: mode, levelUpOpen: false }),
+  goStart: () => set({ screen: 'start', editingHeroId: null, levelUpOpen: false }),
+  goArena: () => set({ screen: 'arena', editingHeroId: null }),
+  goBuilder: (mode = 'guided') => set({ screen: 'builder', builderMode: mode, editingHeroId: null, levelUpOpen: false }),
+  goEditHero: (heroId, mode = 'freeform') =>
+    set({ screen: 'builder', builderMode: mode, editingHeroId: heroId, levelUpOpen: false }),
+  clearEditingHero: () => set({ editingHeroId: null }),
   setBuilderMode: (builderMode) => set({ builderMode }),
   openLevelUp: () => set({ levelUpOpen: true }),
   closeLevelUp: () => set({ levelUpOpen: false }),

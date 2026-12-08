@@ -194,16 +194,17 @@ function buildSlotResources(classes: CharacterClass[], primaryId: string): Resou
   return out;
 }
 
-function buildHitDice(classes: CharacterClass[]): Record<HitDieSize, { cur: number; max: number }> {
-  const hd: Record<HitDieSize, { cur: number; max: number }> = {
+function buildHitDice(classes: CharacterClass[]): Character['vitals']['hitDice'] {
+  const hd: Character['vitals']['hitDice'] = {
     d6: { cur: 0, max: 0 },
     d8: { cur: 0, max: 0 },
     d10: { cur: 0, max: 0 },
   };
   for (const cls of classes) {
-    const key: HitDieSize = cls.hitDie <= 6 ? 'd6' : cls.hitDie <= 8 ? 'd8' : 'd10';
-    hd[key].cur += cls.level;
-    hd[key].max += cls.level;
+    const key: HitDieSize = cls.hitDie <= 6 ? 'd6' : cls.hitDie <= 8 ? 'd8' : cls.hitDie <= 10 ? 'd10' : 'd12';
+    if (!hd[key]) hd[key] = { cur: 0, max: 0 };
+    hd[key]!.cur += cls.level;
+    hd[key]!.max += cls.level;
   }
   return hd;
 }

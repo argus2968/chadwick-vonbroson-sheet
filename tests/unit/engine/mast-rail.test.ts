@@ -53,7 +53,7 @@ describe('previewRest: what a rest would change, from the real command', () => {
       const after = res.character;
       expect(p.hp.to, kind).toBe(after.vitals.hp);
       expect(p.exhaustion.to, kind).toBe(after.vitals.exhaustion);
-      for (const h of p.hitDice) expect(h.to, `${kind} ${h.die}`).toBe(after.vitals.hitDice[h.die].cur);
+      for (const h of p.hitDice) expect(h.to, `${kind} ${h.die}`).toBe(after.vitals.hitDice[h.die]?.cur);
       for (const pool of hurt.resources) {
         const then = after.resources.find((r) => r.id === pool.id)!;
         const listed = p.pools.find((x) => x.id === pool.id);

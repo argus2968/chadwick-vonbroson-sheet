@@ -136,19 +136,34 @@ export function QuickHeroSwitcher() {
               <span className="qswitch__eyebrow">Quick Switch Roster</span>
               <small>Click any hero to swap instantly · Alt+[ / ] cycles</small>
             </div>
-            <button
-              type="button"
-              className="qswitch__lvup"
-              disabled={view.identity.level >= 20}
-              onClick={() => {
-                sfx('click');
-                setOpen(false);
-                openLevelUp();
-              }}
-            >
-              <Icon name="spark" size={11} />
-              <span>Level Up</span>
-            </button>
+            <div className="qswitch__head-acts">
+              <button
+                type="button"
+                className="qswitch__lvup"
+                title="Edit or Respec active hero in the Character Studio"
+                onClick={() => {
+                  sfx('click');
+                  setOpen(false);
+                  useGameNav.getState().goEditHero(activeId, 'freeform');
+                }}
+              >
+                <Icon name="feather" size={11} />
+                <span>Respec</span>
+              </button>
+              <button
+                type="button"
+                className="qswitch__lvup"
+                disabled={view.identity.level >= 20}
+                onClick={() => {
+                  sfx('click');
+                  setOpen(false);
+                  openLevelUp();
+                }}
+              >
+                <Icon name="spark" size={11} />
+                <span>Level Up</span>
+              </button>
+            </div>
           </header>
 
           <ul className="qswitch__list">

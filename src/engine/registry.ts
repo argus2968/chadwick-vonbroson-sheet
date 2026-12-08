@@ -310,7 +310,7 @@ register(
 register(
   'applyLevel',
   'Applies a level (up or down). A level in the plan applies its row; a level outside it moves the hit dice and max HP by the one kind of hit die in use, or by `hitDie` when given.',
-  z.object({ level: whole.min(1).max(20), hitDie: z.enum(['d6', 'd8', 'd10']).optional() }),
+  z.object({ level: whole.min(1).max(20), hitDie: z.enum(['d6', 'd8', 'd10', 'd12']).optional() }),
   rules('applyLevel'),
 );
 register(
@@ -320,7 +320,7 @@ register(
     level: whole.min(1).max(20),
     classLabel: z.string(),
     hp: whole.min(1),
-    hitDice: z.object({ d6: whole.min(0).optional(), d8: whole.min(0).optional(), d10: whole.min(0).optional() }),
+    hitDice: z.object({ d6: whole.min(0).optional(), d8: whole.min(0).optional(), d10: whole.min(0).optional(), d12: whole.min(0).optional() }),
     sneakDice: whole.min(0).optional(),
     description: z.string().optional(),
   }),

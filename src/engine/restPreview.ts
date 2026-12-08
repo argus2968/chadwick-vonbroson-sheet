@@ -79,8 +79,13 @@ export function previewRest(character: Character, kind: RestKind): RestPreview {
   }
 
   const hitDice = (Object.keys(character.vitals.hitDice) as HitDieSize[])
-    .filter((die) => character.vitals.hitDice[die].max > 0)
-    .map((die) => ({ die, from: character.vitals.hitDice[die].cur, to: after.vitals.hitDice[die].cur, max: after.vitals.hitDice[die].max }));
+    .filter((die) => (character.vitals.hitDice[die]?.max ?? 0) > 0)
+    .map((die) => ({
+      die,
+      from: character.vitals.hitDice[die]?.cur ?? 0,
+      to: after.vitals.hitDice[die]?.cur ?? 0,
+      max: after.vitals.hitDice[die]?.max ?? 0,
+    }));
 
   let storage: RestPreview['storage'] = null;
   for (const item of character.items) {

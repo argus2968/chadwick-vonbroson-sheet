@@ -28,6 +28,7 @@ interface RosterState {
   switchTo(id: string): void;
   createAndSwitch(opts: BlankCharacterOptions): RosterEntry;
   addCharacterAndSwitch(character: Character, opts?: { replaceActive?: boolean; logNote?: string }): RosterEntry;
+  updateCharacterById(id: string, character: Character, logNote?: string): RosterEntry | null;
   duplicateAndSwitch(id: string): RosterEntry | null;
   updatePortrait(id: string, dataUrl: string | null): void;
   exportRosterBundle(): string;
@@ -174,6 +175,25 @@ export const useRoster = create<RosterState>()((set, get) => ({
     set({ entries: next, activeId: entry.id });
     writeSaved(next, entry.id);
     return entry;
+  },
+
+  updateCharacterById: (id, character, logNote) => {
+    const st = get();
+    if (st.entries.length === 0) st.hydrate();
+    const fresh = get();
+    const target = fresh.entries.find((e) => e.id === id);
+    if (!target) return null;
+    const updatedEntry: RosterEntry = {
+      id,
+      name: character.identity.name,
+      summary: summaryOf(character),
+      character,
+    };
+    const next = fresh.entries.map((e) => (e.id === id ? updatedEntry : e));
+    sheetStore().getState().replace(character, logNote ?? `Updated ${character.identity.name} (${updatedEntry.summary}).`);
+    set({ entries: next, activeId: id });
+    writeSaved(next, id);
+    return updatedEntry;
   },
 
   duplicateAndSwitch: (id) => {

@@ -169,7 +169,7 @@ export interface Pool {
 }
 
 export interface HitDie {
-  die: 'd6' | 'd8' | 'd10';
+  die: 'd6' | 'd8' | 'd10' | 'd12';
   max: number;
   source: string;
   term?: string;

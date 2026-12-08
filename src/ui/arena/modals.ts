@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 
 export type ModalKind = 'heroes' | 'settings' | null;
-export type HeroesTab = 'vault' | 'forge' | 'import';
+export type HeroesTab = 'vault' | 'import';
 export type SettingsTab = 'visuals' | 'audio' | 'gameplay' | 'keybinds' | 'data';
 
 interface ModalState {

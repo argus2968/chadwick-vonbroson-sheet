@@ -88,6 +88,7 @@ export function restCommands(rulings: Rulings, casting: ReturnType<typeof castin
     const sizes = (Object.keys(c.vitals.hitDice) as HitDieSize[]).sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
     for (const die of sizes) {
       const pool = c.vitals.hitDice[die];
+      if (!pool) continue;
       while (budget > 0 && pool.cur < pool.max) {
         pool.cur += 1;
         budget -= 1;

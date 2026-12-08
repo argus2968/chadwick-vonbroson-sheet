@@ -184,12 +184,26 @@ const specialKey = z.enum([
   'tough',
   'elegant-maneuver',
   'find-greater-steed',
+  'archery-style',
+  'dueling-style',
+  'thrown-weapon-style',
+  'unarmed-fighting',
+  'agonizing-blast',
+  'observant',
+  'medium-armor-master',
+  'heavy-armor-master',
 ]);
 
 const whenList = z.array(effectWhen).optional();
 
 export const effectSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('ac.base'), base: z.number(), dexCap: z.number().nullable() }),
+  z.object({
+    type: z.literal('ac.base'),
+    base: z.number(),
+    dexCap: z.number().nullable(),
+    ability: abilityKey.optional(),
+    allowsShield: z.boolean().optional(),
+  }),
   z.object({ type: z.literal('ac.bonus'), value: z.number(), when: whenList }),
   z.object({
     type: z.literal('save.bonus'),
@@ -438,7 +452,7 @@ const roadmapLevel = z.object({
   classLabel: z.string(),
   classes: z.record(z.string(), z.number()),
   hp: z.number(),
-  hitDice: z.object({ d6: z.number(), d8: z.number(), d10: z.number() }),
+  hitDice: z.object({ d6: z.number(), d8: z.number(), d10: z.number(), d12: z.number().optional() }),
   sneakDice: z.number(),
   dex: z.number(),
   expertiseUpgrade: z.boolean(),
@@ -508,7 +522,7 @@ export const characterSchema = z.object({
     hp: z.number().min(0),
     maxHp: z.number().min(1),
     temp: z.number().min(0),
-    hitDice: z.object({ d6: hitDie, d8: hitDie, d10: hitDie }),
+    hitDice: z.object({ d6: hitDie, d8: hitDie, d10: hitDie, d12: hitDie.optional() }),
     deathSaves: z.object({ successes: z.number().min(0).max(3), failures: z.number().min(0).max(3) }),
     exhaustion: z.number().int().min(0).max(6),
     inspiration: z.boolean(),

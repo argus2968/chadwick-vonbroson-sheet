@@ -118,6 +118,24 @@ export function deriveAttack(f: Facts, attack: AttackEntry, inputs: AttackInputs
       hitParts.push(magicPart);
       flatParts.push(magicPart);
     }
+    // 5e Fighting Styles (Archery +2 ranged attack, Dueling +2 1H melee dmg, Thrown Weapon +2 thrown dmg)
+    if (!custom && profile) {
+      const isRanged = profile.range.kind === 'ranged';
+      const isThrown = profile.range.kind === 'thrown';
+      const isTwoHanded = profile.properties.includes('two-handed');
+      const offHandWeapon = c.items.some(
+        (i) => i.id !== weapon?.id && i.kind === 'weapon' && 'slot' in i.loc && i.loc.slot === 'off-hand',
+      );
+      if (isRanged && has(f, 'archery-style')) {
+        hitParts.push({ label: 'Archery', value: 2, sourceKind: 'feature', key: 'style' });
+      }
+      if (!isRanged && !isTwoHanded && !offHandWeapon && has(f, 'dueling-style')) {
+        flatParts.push({ label: 'Dueling', value: 2, sourceKind: 'feature', key: 'style' });
+      }
+      if (isThrown && has(f, 'thrown-weapon-style')) {
+        flatParts.push({ label: 'Thrown Weapon', value: 2, sourceKind: 'feature', key: 'style' });
+      }
+    }
   }
   const toHit = saveBased ? null : sum(hitParts);
   const roll = saveBased ? null : evaluateRollWith(f, { kind: 'attack', attackId: attack.id });
@@ -132,10 +150,16 @@ export function deriveAttack(f: Facts, attack: AttackEntry, inputs: AttackInputs
     const parsed = parseDamageFormula(custom.damage, saveBased ? 0 : abilityMod + custom.bonus);
     const types = custom.damageTypes ?? [];
     terms = parsed.dice.map((dice, i) => ({ dice, label: '', damageType: types[i] ?? types[0] ?? null, doublesOnCrit: true }));
-    flat = sum(parsed.flat ? [{ label: 'Formula', value: parsed.flat, sourceKind: 'manual', key: 'manual' }] : []);
-    damageLabel = custom.damage || '1d8';
+    const extraFlat: Part[] = parsed.flat ? [{ label: 'Formula', value: parsed.flat, sourceKind: 'manual', key: 'manual' }] : [];
+    const agonizing = attack.spell === 'eldritch-blast' && has(f, 'agonizing-blast') ? Math.max(0, f.mods.CHA) : 0;
+    if (agonizing > 0) {
+      extraFlat.push({ label: 'Agonizing Blast', value: agonizing, sourceKind: 'feature', key: 'feature' });
+    }
+    flat = sum(extraFlat);
+    damageLabel = agonizing > 0 ? `${custom.damage || '1d10'}+${agonizing}` : (custom.damage || '1d8');
     note = attack.note;
   } else {
+    const flatBonusTotal = flatParts.reduce((n, p) => n + p.value, 0);
     const math: AttackMath = {
       attack,
       tier: f.tier,
@@ -144,7 +168,7 @@ export function deriveAttack(f: Facts, attack: AttackEntry, inputs: AttackInputs
       weaponId: weapon?.id ?? null,
       range: profile?.range ?? null,
       silvered: !!profile?.silvered,
-      flat: abilityMod + magic,
+      flat: flatBonusTotal,
       spellMod: inputs.spellMod,
       spellDc: inputs.spellDc,
       sneakDice: f.sneakDice,

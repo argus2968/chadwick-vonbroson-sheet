@@ -23,5 +23,7 @@
 @import "./aaa-vault-settings.css";
 /* Unified Art Direction Layer — One Artstyle, Four Themes (Spider-Verse × Hades × Arcane × Swiss) */
 @import "./art-direction.css";
-/* Full Game Suite — Start Menu, Dual-Mode Character Creator, Quick Switcher, Level-Up & Management */
+/* Full Game Suite — Start Menu, Quick Switcher, Level-Up & Management */
 @import "./game-suite.css";
+/* Unified Dual-Mode 5e Character Creation Studio */
+@import "./creator-studio.css";

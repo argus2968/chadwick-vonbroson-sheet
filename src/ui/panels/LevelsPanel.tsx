@@ -31,9 +31,9 @@ import { useGameNav } from '../arena/navigation';
 
 const sgn = (n: number) => (n >= 0 ? `+${n}` : String(n));
 const RANK = ['none', 'proficient', 'expertise'];
-const hd = (r: Record<HitDieSize, number>) =>
-  (Object.entries(r) as [HitDieSize, number][])
-    .filter(([, n]) => n > 0)
+const hd = (r: Partial<Record<HitDieSize, number>>) =>
+  (Object.entries(r) as [HitDieSize, number | undefined][])
+    .filter(([, n]) => (n ?? 0) > 0)
     .map(([d, n]) => `${n}${d}`)
     .join(' + ');
 
@@ -234,7 +234,15 @@ const PLAN_FIELDS: FieldSpec[] = [
 /** A draft for planning a level: the plan's row when there is one, else what applying it would give now. */
 function planDraft(character: Character, level: number, p: LevelPreview): PlanDraft {
   const row = character.progression.find((r) => r.level === level);
-  if (row) return { classLabel: row.classLabel, hp: row.hp, hitDice: { ...row.hitDice }, sneakDice: row.sneakDice, description: row.description };
+  if (row) {
+    return {
+      classLabel: row.classLabel,
+      hp: row.hp,
+      hitDice: { d6: row.hitDice.d6, d8: row.hitDice.d8, d10: row.hitDice.d10, d12: row.hitDice.d12 ?? 0 },
+      sneakDice: row.sneakDice,
+      description: row.description,
+    };
+  }
   const lower = [...character.progression].filter((r) => r.level < level).sort((a, b) => b.level - a.level)[0];
   const dice = Object.fromEntries(HIT_DICE.map((d) => [d, p.hitDice.find((h) => h.die === d)?.to ?? character.vitals.hitDice[d]?.max ?? 0])) as Record<HitDieSize, number>;
   return { classLabel: lower?.classLabel ?? character.identity.classLabel, hp: p.maxHp.to, hitDice: dice, sneakDice: p.sneakDice.to, description: '' };

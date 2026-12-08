@@ -351,6 +351,18 @@ export function StartMenu() {
                 <button
                   type="button"
                   className="smenu__mini-btn"
+                  data-menu-action="edit-hero"
+                  onClick={() => {
+                    sfx('click');
+                    useGameNav.getState().goEditHero(activeId, 'freeform');
+                  }}
+                >
+                  <Icon name="feather" size={13} />
+                  <span>Edit / Respec</span>
+                </button>
+                <button
+                  type="button"
+                  className="smenu__mini-btn"
                   onClick={() => {
                     sfx('page-turn', 0, 0.72);
                     goArena();

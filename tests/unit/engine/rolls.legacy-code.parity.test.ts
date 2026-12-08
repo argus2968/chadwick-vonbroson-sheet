@@ -200,7 +200,7 @@ type Click =
   | { t: 'conc'; dc: number | null }
   | { t: 'dockDmg' | 'bbMove' | 'gfbSplash' | 'lucky' | 'favored' | 'charm' | 'poison' | 'thieves' | 'init' | 'spell' | 'death' | 'pegSave' | 'pegHooves' };
 
-const HD_BUTTON: Record<HitDieSize, string> = { d8: 'btnRollHd', d10: 'btnRollHd10', d6: 'btnRollHd6' };
+const HD_BUTTON: Record<HitDieSize, string> = { d8: 'btnRollHd', d10: 'btnRollHd10', d6: 'btnRollHd6', d12: 'btnRollHd12' };
 const BUTTON: Partial<Record<Click['t'], string>> = {
   dockDmg: 'btnDockDmg',
   bbMove: 'btnDockBbMove',

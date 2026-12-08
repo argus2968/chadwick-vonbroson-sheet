@@ -23,10 +23,12 @@ import {
   classRuleFor,
   xpForLevel,
 } from '../model/catalog/builder5e';
+import { CLASS_ROADMAP_FEATURES } from '../model/catalog/classRoadmap5e';
 import type {
   AbilityKey,
   Character,
   CharacterClass,
+  Effect,
   Feature,
   HitDieSize,
   ResourcePool,
@@ -98,7 +100,7 @@ export interface LevelUpInspection {
   pactBefore: { slots: number; level: number } | null;
   pactAfter: { slots: number; level: number } | null;
   maxCastableSpellLevel: number;
-  milestoneFeatures: { name: string; brief: string }[];
+  milestoneFeatures: { name: string; brief: string; effects?: Effect[] }[];
 }
 
 /** Normalized active classes list for any Character (deriving fallback if older save lacked `classes`). */
@@ -123,85 +125,16 @@ export function resolveCharacterClasses(c: Character): CharacterClass[] {
   return [classRecord('Fighter', Math.max(1, Math.min(20, c.level || 1)))];
 }
 
-/** Core 5e milestone features automatically granted when a class reaches a given class level. */
-function milestoneFeaturesFor(classId: string, classLevel: number): { name: string; brief: string }[] {
-  const out: { name: string; brief: string }[] = [];
-  const add = (name: string, brief: string) => out.push({ name, brief });
-
-  switch (classId) {
-    case 'fighter':
-      if (classLevel === 1) add('Second Wind', 'Bonus action (1/short rest): regain 1d10 + Fighter level HP.');
-      if (classLevel === 2) add('Action Surge', 'Take one additional full Action on your turn (1/short rest; 2 at Lv 17).');
-      if (classLevel === 5) add('Extra Attack', 'Attack twice whenever you take the Attack action on your turn.');
-      if (classLevel === 9) add('Indomitable', 'Reroll a failed saving throw (1/long rest; 2 at Lv 13, 3 at Lv 17).');
-      if (classLevel === 11) add('Extra Attack (2)', 'Attack three times whenever you take the Attack action.');
-      break;
-    case 'rogue':
-      if (classLevel === 1) add('Sneak Attack', `Deal +${Math.ceil(classLevel / 2)}d6 extra damage once per turn with finesse/ranged weapons.`);
-      if (classLevel === 2) add('Cunning Action', 'Bonus action to Dash, Disengage, or Hide every turn.');
-      if (classLevel === 5) add('Uncanny Dodge', 'Reaction: halve the damage of an attack that hits you from an attacker you can see.');
-      if (classLevel === 7) add('Evasion', 'Take 0 damage on successful DEX saves for half, and half damage on failed saves.');
-      if (classLevel === 11) add('Reliable Talent', 'Treat any d20 roll of 9 or lower as a 10 on proficient ability checks.');
-      if (classLevel === 15) add('Slippery Mind', 'Gain proficiency in Wisdom saving throws.');
-      break;
-    case 'paladin':
-      if (classLevel === 1) add('Lay on Hands', 'Healing pool equal to 5 × Paladin level HP.');
-      if (classLevel === 2) add('Divine Smite', 'Spend a spell slot on a melee hit for +2d8 radiant (+1d8 per slot above 1st, +1d8 vs undead/fiends).');
-      if (classLevel === 5) add('Extra Attack', 'Attack twice whenever you take the Attack action.');
-      if (classLevel === 6) add('Aura of Protection', 'You and allies within 10 ft add your CHA modifier to all saving throws.');
-      if (classLevel === 10) add('Aura of Courage', 'You and allies within 10 ft cannot be frightened while you are conscious.');
-      if (classLevel === 11) add('Improved Divine Smite', 'All melee weapon strikes deal an extra 1d8 radiant damage.');
-      break;
-    case 'barbarian':
-      if (classLevel === 1) add('Rage', 'Bonus action: resistance to bludgeoning, piercing, slashing damage + bonus Rage melee damage.');
-      if (classLevel === 2) add('Reckless Attack & Danger Sense', 'Gain advantage on STR melee attacks this turn; advantage on DEX saves vs seen effects.');
-      if (classLevel === 5) add('Extra Attack & Fast Movement', 'Attack twice per Attack action; +10 ft walking speed while not in heavy armor.');
-      if (classLevel === 7) add('Feral Instinct', 'Advantage on Initiative rolls; can act normally on first turn if surprised by raging.');
-      if (classLevel === 9) add('Brutal Critical', 'Roll one additional weapon damage die on critical hits.');
-      break;
-    case 'monk':
-      if (classLevel === 2) add('Ki & Unarmored Movement', 'Spend Ki for Flurry of Blows, Patient Defense, or Step of the Wind; +10 ft speed.');
-      if (classLevel === 3) add('Deflect Missiles', 'Reaction: reduce ranged weapon damage by 1d10 + DEX + Monk level.');
-      if (classLevel === 5) add('Extra Attack & Stunning Strike', 'Attack twice; spend 1 Ki on melee hit to force CON save or Stunned.');
-      if (classLevel === 7) add('Evasion & Stillness of Mind', 'Take 0 damage on passed DEX saves; action to end charmed or frightened.');
-      if (classLevel === 14) add('Diamond Soul', 'Gain proficiency in ALL saving throws; spend 1 Ki to reroll a failed save.');
-      break;
-    case 'ranger':
-      if (classLevel === 2) add('Spellcasting', 'Channel primal Ranger spells using Wisdom.');
-      if (classLevel === 5) add('Extra Attack', 'Attack twice whenever you take the Attack action.');
-      break;
-    case 'bard':
-      if (classLevel === 2) add('Jack of All Trades & Song of Rest', 'Add half your Proficiency Bonus to non-proficient ability checks.');
-      if (classLevel === 5) add('Font of Inspiration', 'Bardic Inspiration now recharges on a Short Rest (d8 die).');
-      if (classLevel === 10) add('Magical Secrets', 'Learn two spells of your choice from ANY class spell list.');
-      break;
-    case 'cleric':
-      if (classLevel === 2) add('Channel Divinity', 'Turn Undead or invoke your Divine Domain power (recharges on Short Rest).');
-      if (classLevel === 5) add('Destroy Undead', 'Low-CR undead failing Turn Undead are instantly destroyed.');
-      break;
-    case 'druid':
-      if (classLevel === 2) add('Wild Shape', 'Transform into a beast form you have seen (2/short rest).');
-      break;
-    case 'sorcerer':
-      if (classLevel === 2) add('Font of Magic', 'Sorcery Points pool equal to Sorcerer level; convert between slots and points.');
-      if (classLevel === 3) add('Metamagic', 'Twist your spells with chosen Metamagic techniques.');
-      break;
-    case 'warlock':
-      if (classLevel === 2) add('Eldritch Invocations', 'Channel eldritch lore to permanently enhance your magic and senses.');
-      if (classLevel === 3) add('Pact Boon', 'Receive an otherworldly gift from your patron.');
-      if (classLevel === 11) add('Mystic Arcanum (6th)', 'Cast one chosen 6th-level Warlock spell once per long rest without a slot.');
-      break;
-    case 'wizard':
-      if (classLevel === 1) add('Arcane Recovery', 'Once per day on a short rest, recover spell slots with combined level ≤ ceil(Wizard/2).');
-      if (classLevel === 18) add('Spell Mastery', 'Cast one 1st-level and one 2nd-level Wizard spell at will without slots.');
-      break;
-    case 'artificer':
-      if (classLevel === 2) add('Infuse Item', 'Imbue mundane gear with magical Artificer Infusions after each long rest.');
-      if (classLevel === 6) add('Tool Expertise', 'Double proficiency bonus on all checks made with proficient tools.');
-      if (classLevel === 7) add('Flash of Genius', 'Reaction (INT/long): add INT modifier to an ability check or saving throw within 30 ft.');
-      break;
-  }
-  return out;
+/** Core 5e (PHB + TCoE) milestone features automatically granted when a class reaches a given class level. */
+function milestoneFeaturesFor(classId: string, classLevel: number): { name: string; brief: string; effects?: Effect[] }[] {
+  const list = CLASS_ROADMAP_FEATURES[classId.toLowerCase()] ?? [];
+  return list
+    .filter((m) => m.level === classLevel)
+    .map((m) => ({
+      name: m.name,
+      brief: m.brief,
+      ...(m.effects ? { effects: m.effects } : {}),
+    }));
 }
 
 /** Formats class labels concisely ("Divine Soul 1 / Fighter 1 / Swashbuckler 6"). */
@@ -432,7 +365,7 @@ export function applyGuidedLevelUpDraft(c: Draft<Character>, choice: LevelUpChoi
   // Max HP, Current HP, and Hit Dice
   c.vitals.maxHp = Math.max(1, c.vitals.maxHp + info.hpGainSelected);
   c.vitals.hp = Math.min(c.vitals.maxHp, Math.max(1, c.vitals.hp + info.hpGainSelected));
-  const dieKey: HitDieSize = info.hitDie <= 6 ? 'd6' : info.hitDie <= 8 ? 'd8' : 'd10';
+  const dieKey: HitDieSize = info.hitDie <= 6 ? 'd6' : info.hitDie <= 8 ? 'd8' : info.hitDie <= 10 ? 'd10' : 'd12';
   c.vitals.hitDice[dieKey] = {
     cur: (c.vitals.hitDice[dieKey]?.cur ?? 0) + 1,
     max: (c.vitals.hitDice[dieKey]?.max ?? 0) + 1,
@@ -456,10 +389,40 @@ export function applyGuidedLevelUpDraft(c: Draft<Character>, choice: LevelUpChoi
     }
   }
 
+  // PHB p. 164 Multiclassing proficiencies when entering a new class
+  if (info.isNewClass) {
+    const newRule = classRuleFor(info.className);
+    if (newRule) {
+      for (const a of newRule.multiclassArmorProfs) {
+        if (!c.proficiencies.armor.includes(a)) c.proficiencies.armor.push(a);
+      }
+      for (const w of newRule.multiclassWeaponProfs) {
+        if (!c.proficiencies.weapons.includes(w)) c.proficiencies.weapons.push(w);
+      }
+      for (const t of newRule.multiclassToolProfs) {
+        const tid = t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        if (!c.proficiencies.tools.some((x) => x.id === tid)) {
+          c.proficiencies.tools.push({ id: tid, name: t, rank: 1 });
+        }
+      }
+    }
+  }
+
   // Class milestone features
   for (const mf of info.milestoneFeatures) {
     const fid = `lv-${targetId}-${info.toClassLevel}-${mf.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
     if (!c.features.some((f) => f.id === fid || f.name.toLowerCase() === mf.name.toLowerCase())) {
+      for (const eff of mf.effects ?? []) {
+        if (eff.type === 'proficiency' && eff.category === 'save') {
+          const sv = eff.value as AbilityKey;
+          if (!c.proficiencies.saves.includes(sv)) c.proficiencies.saves.push(sv);
+        }
+      }
+      if (targetId === 'monk' && info.toClassLevel === 14 && /diamond soul/i.test(mf.name)) {
+        (['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as AbilityKey[]).forEach((sv) => {
+          if (!c.proficiencies.saves.includes(sv)) c.proficiencies.saves.push(sv);
+        });
+      }
       c.features.push({
         id: fid,
         name: mf.name,
@@ -467,7 +430,7 @@ export function applyGuidedLevelUpDraft(c: Draft<Character>, choice: LevelUpChoi
         ck: null,
         brief: mf.brief,
         detail: null,
-        effects: [],
+        effects: mf.effects ? JSON.parse(JSON.stringify(mf.effects)) : [],
         origin: 'official',
       } as Draft<Feature>);
     }

@@ -614,12 +614,12 @@ export function createBlankCharacter(opts: BlankCharacterOptions): Character {
   const avgGain = Math.floor(info.hitDie / 2) + 1;
   const maxHp = Math.max(1, info.hitDie + conMod + Math.max(0, level - 1) * Math.max(1, avgGain + conMod));
 
-  const hitDice: Record<HitDieSize, { cur: number; max: number }> = {
+  const hitDice: Character['vitals']['hitDice'] = {
     d6: { cur: 0, max: 0 },
     d8: { cur: 0, max: 0 },
     d10: { cur: 0, max: 0 },
   };
-  const dieKey: HitDieSize = info.hitDie <= 6 ? 'd6' : info.hitDie <= 8 ? 'd8' : 'd10';
+  const dieKey: HitDieSize = info.hitDie <= 6 ? 'd6' : info.hitDie <= 8 ? 'd8' : info.hitDie <= 10 ? 'd10' : 'd12';
   hitDice[dieKey] = { cur: level, max: level };
 
   const skills = Object.fromEntries(
