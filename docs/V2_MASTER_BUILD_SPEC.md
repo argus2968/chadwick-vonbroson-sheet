@@ -4,6 +4,9 @@
 > This is an **ambitious, full-platform, end-to-end build specification** designed to take this project from a strong solo character client (`rebuild` branch, Milestone 6) to its complete North Star: a **\$0-cost, self-hosted & offline-capable, multi-device D&D 5e tabletop game platform** with a unified **Player Client**, a full **Dungeon Master Console**, **Live Multiplayer Sync**, a **Full Personal 5e Compendium**, **Persistent Campaign Memory**, and **First-Class Subscription AI-GM Integration via MCP** (Claude, ChatGPT, Gemini/Antigravity) — built cleanly from the ground up with **zero legacy bloat** and **AAA graphic-novel visual craft**.
 >
 > **Do not build stubs, placeholders, or "MVP skeletons."** Build every subsystem completely, cleanly, and verify every workflow end-to-end with unit tests, live multi-session Playwright + WebGL2 tests, live MCP tool execution tests, and visual screenshot inspection across all 4 themes and mobile.
+>
+> **Mandatory Reading & Visual Gold Standards (Committed in `docs/reference/`):**
+> Before designing or coding the UI/rules, read [`docs/reference/ART_DIRECTION_PLAN.md`](reference/ART_DIRECTION_PLAN.md), [`docs/reference/DESIGN_SPEC.md`](reference/DESIGN_SPEC.md), and [`docs/reference/CHARACTER_CREATOR_AUDIT.md`](reference/CHARACTER_CREATOR_AUDIT.md), and visually inspect the approved reference frames in `docs/reference/screenshots/` (`m6_ad_dark_arena.webp`, `m6_ad_grimoire_arena.webp`, `m6_ad_paper_arena.webp`, `m6_ad_vellum_arena.webp`, `m6_ad_booming_vfx.webp`, `cc2_02_step2_class_roadmap.webp`, `cc2_09_quick_expert_workbench.webp`) via `view_file`. Match or surpass that exact visual bar — never regress to generic web UI.
 
 ---
 
