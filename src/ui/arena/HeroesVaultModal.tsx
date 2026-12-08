@@ -34,6 +34,7 @@ import { NO_TARGET } from '../view/adapter/ui';
 import { useTable } from '../table/store';
 import { ClassCrestSvg } from './ClassCrests';
 import { defaultPortraitFor } from './defaultPortraits';
+import { ModalSculptOverlay } from './SculptedFrames';
 import { useModals, type HeroesTab } from './modals';
 
 const ABILITIES: readonly AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
@@ -1659,6 +1660,7 @@ export function HeroesVaultModal() {
       }}
     >
       <div className="aaa-modal aaa-modal--heroes" role="dialog" aria-modal="true" aria-label="Hero Vault, 5e Character Forge and Importer">
+        <ModalSculptOverlay />
         <header className="aaa-modal__head">
           <div className="aaa-modal__brand">
             <span className="aaa-modal__seal" aria-hidden="true">

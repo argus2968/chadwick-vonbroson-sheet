@@ -5,6 +5,8 @@
  * plus live Shield AC preview on hover and glowing reaction response plates directly underneath.
  */
 import { directImpact } from '../../fx/director';
+import { setRollOriginFromEl } from '../../gpu/rollOrigin';
+import { PlaqueCrestAccent } from '../../arena/SculptedFrames';
 import { Key } from '../../primitives/kit';
 import { sfx } from '../../seams/sound';
 import { usePlay } from '../../view/PlayContext';
@@ -145,6 +147,9 @@ export function IncomingClash({ rest }: { rest?: boolean }) {
   return (
     <div className="ev__main arena arena--in" data-arena="incoming">
       <div className="clash__head">
+        <span className="arena__crest-pin" aria-hidden="true">
+          <PlaqueCrestAccent theme={live.theme} />
+        </span>
         <Head title={rest ? 'Their Turn' : 'Incoming Clash'} kind={rest ? 'Enemy Turn' : 'Defend'} />
         {typing && (
           <button type="button" className="inc__clear" onClick={clear} aria-label="Clear the attack">
@@ -275,7 +280,8 @@ export function IncomingClash({ rest }: { rest?: boolean }) {
                     className="go go--rider"
                     data-territory="offence"
                     aria-keyshortcuts="R"
-                    onClick={() => {
+                    onClick={(e) => {
+                      setRollOriginFromEl(e.currentTarget, rider.riderId);
                       act.rollRider(rider.attackId, rider.riderId);
                       setRider(null);
                     }}

@@ -19,7 +19,7 @@ import { compileProgram, currentSkin, skinIndex, supportsWebGL2, syncCanvasSize,
 
 const MAX_PARTICLES = 768;
 const MAX_RINGS = 20;
-const MAX_RIBBON_VERTS = 2800;
+const MAX_RIBBON_VERTS = 4800;
 
 interface Particle {
   alive: boolean;
@@ -86,72 +86,89 @@ out vec4 outColor;
 
 uniform float uProgress; // 0..1
 uniform vec3 uColor;
-uniform float uStyle;    // 0=shockwave, 1=hex-shield, 2=halftone, 3=runic
+uniform float uStyle;    // 0/2=halftone-ink shockwave, 1=hex-shield, 3=runic-halftone
 
-/** Signed distance to a hexagonal lattice cell edge for Abjuration Shield domes. */
+mat2 rot2(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+/** Hard-edged hexagonal lattice cell outline for Hades/Abjuration Shield domes. */
 float hexEdge(vec2 p) {
-  p *= 5.5;
+  p *= 5.6;
   vec2 r = vec2(1.0, 1.7320508);
   vec2 h = r * 0.5;
   vec2 a = mod(p, r) - h;
   vec2 b = mod(p - h, r) - h;
   vec2 gv = dot(a, a) < dot(b, b) ? a : b;
   float hex = max(abs(gv.x), dot(abs(gv), normalize(r)));
-  return smoothstep(0.41, 0.48, hex);
+  return smoothstep(0.415, 0.465, hex);
 }
 
 void main() {
   float d = length(vLocal);
   if (d > 1.0) discard;
-  float fade = (1.0 - uProgress) * (1.0 - uProgress);
+  float fade = smoothstep(1.0, 0.14, uProgress);
   float alpha = 0.0;
   vec3 col = uColor;
+  vec3 ink = vec3(0.03, 0.03, 0.05);
 
   if (uStyle > 0.5 && uStyle < 1.5) {
-    // Hexagonal Abjuration Shield Ward Dome!
-    float dome = smoothstep(1.0, 0.62, d);
-    float rim = exp(-pow((d - (0.35 + uProgress * 0.62)) * 12.0, 2.0));
-    float hex = hexEdge(vLocal * (1.15 - uProgress * 0.25));
-    float innerRim = exp(-pow((d - 0.88) * 18.0, 2.0)) * dome;
-    alpha = (hex * dome * 0.62 + rim * 0.95 + innerRim * 0.55) * smoothstep(1.0, 0.15, uProgress);
-    col = mix(uColor, vec3(0.82, 0.95, 1.0), rim * 0.72 + hex * 0.25);
-  } else if (uStyle >= 1.5 && uStyle < 2.5) {
-    // Paper Ben-Day Halftone Shockwave Ring
-    float ringR = 0.18 + uProgress * 0.78;
-    float band = exp(-pow((d - ringR) * 11.0, 2.0));
-    vec2 cell = fract(vLocal * 13.0) - 0.5;
-    float dots = smoothstep(0.42 * band, 0.1, length(cell));
-    float outerInk = exp(-pow((d - ringR) * 32.0, 2.0));
-    alpha = (dots * 0.78 + outerInk * 0.65) * fade;
+    // Hard-edged Hades Hexagonal Abjuration Shield Ward Dome (crisp hollow lattice)
+    float dome = smoothstep(0.98, 0.76, d) * smoothstep(0.28, 0.56, d);
+    float ringR = 0.32 + uProgress * 0.64;
+    float hex = hexEdge(vLocal * (1.14 - uProgress * 0.22));
+    float hardRim = smoothstep(0.042, 0.012, abs(d - ringR));
+    float inkRim = smoothstep(0.068, 0.042, abs(d - ringR)) * (1.0 - hardRim);
+    alpha = clamp((hex * dome * 0.52 + hardRim * 0.82 + inkRim * 0.68) * fade, 0.0, 0.82);
+    col = mix(uColor, vec3(0.86, 0.98, 1.0), hardRim * 0.65 + hex * 0.25);
+    col = mix(col, ink, inkRim * 0.85);
   } else if (uStyle >= 2.5) {
-    // Grimoire / Vellum Runic Engraved Ring
-    float ringR = 0.16 + uProgress * 0.80;
-    float main = exp(-pow((d - ringR) * 26.0, 2.0));
-    float sub = exp(-pow((d - ringR * 0.84) * 34.0, 2.0));
-    float ang = atan(vLocal.y, vLocal.x) + uProgress * 1.4;
-    float ticks = step(0.58, fract(ang * 24.0 / 6.28318));
-    alpha = (main * 0.95 + sub * ticks * 0.65) * fade;
-    col = mix(uColor, vec3(1.0, 0.93, 0.72), main * 0.55);
+    // Sculpted Runic + Hollow Rotated Ben-Day Halftone Impact Ring (Crit / Grimoire / Vellum)
+    float ringR = 0.36 + uProgress * 0.58;
+    float band = smoothstep(0.09, 0.0, abs(d - ringR));
+    float dots = 0.0;
+    if (band > 0.03) {
+      vec2 rp = rot2(0.785398) * vLocal;
+      vec2 cell = fract(rp * 13.0) - 0.5;
+      float rDot = band * 0.42;
+      dots = smoothstep(rDot + 0.06, max(0.0, rDot - 0.06), length(cell)) * smoothstep(0.03, 0.16, band);
+    }
+    float main = smoothstep(0.022, 0.008, abs(d - ringR));
+    float inkBorder = smoothstep(0.042, 0.022, abs(d - ringR)) * (1.0 - main);
+    float ang = atan(vLocal.y, vLocal.x) + uProgress * 1.1;
+    float ticks = step(0.66, fract(ang * 16.0 / 6.28318)) * smoothstep(0.030, 0.010, abs(d - ringR * 0.86));
+    alpha = clamp((dots * 0.62 + main * 0.84 + inkBorder * 0.78 + ticks * 0.56) * fade, 0.0, 0.84);
+    col = mix(uColor, vec3(1.0, 0.94, 0.74), main * 0.55);
+    col = mix(col, ink, inkBorder * 0.88);
   } else {
-    // Clean Refractive Energy Shockwave
-    float ringR = 0.15 + uProgress * 0.82;
-    float band = exp(-pow((d - ringR) * 20.0, 2.0));
-    float trail = exp(-pow((d - ringR * 0.88) * 14.0, 2.0)) * 0.45;
-    alpha = (band + trail) * fade;
-    col = mix(uColor, vec3(1.0), band * 0.5);
+    // Spider-Verse Hollow Variable-Radius Ben-Day Halftone + Crisp Inked Ring (strictly hollow!)
+    float ringR = 0.36 + uProgress * 0.58;
+    float band = smoothstep(0.10, 0.0, abs(d - ringR));
+    float dots = 0.0;
+    if (band > 0.03) {
+      vec2 rp = rot2(0.785398) * vLocal;
+      vec2 cell = fract(rp * 13.5) - 0.5;
+      float rDot = band * 0.44;
+      dots = smoothstep(rDot + 0.06, max(0.0, rDot - 0.06), length(cell)) * smoothstep(0.03, 0.16, band);
+    }
+    float crispRim = smoothstep(0.022, 0.008, abs(d - ringR));
+    float inkRim = smoothstep(0.044, 0.022, abs(d - ringR)) * (1.0 - crispRim);
+    alpha = clamp((dots * 0.68 + crispRim * 0.86 + inkRim * 0.80) * fade, 0.0, 0.86);
+    col = mix(uColor, vec3(1.0, 0.98, 0.92), crispRim * 0.58);
+    col = mix(col, ink, inkRim * 0.90);
   }
 
-  alpha = clamp(alpha, 0.0, 0.95);
-  if (alpha < 0.008) discard;
+  if (alpha < 0.01) discard;
   outColor = vec4(col * alpha, alpha);
 }`;
 
-// ---- Pass 2: Tapered Glowing Ribbon / Slash / Lightning Shader ----
+// ---- Pass 2: Hard-Edged 2D Painted/Inked Weapon Slash & Lightning Bolt Shader ----
 const RIBBON_VERT = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aUv;      // x = along stroke 0..1, y = across -1..1
-layout(location = 2) in vec4 aColor;   // rgb + alpha
+layout(location = 2) in vec4 aColor;   // rgb + alpha (negative r flags hard black cast-shadow pass)
 uniform vec2 uRes;
 out vec2 vUv;
 out vec4 vColor;
@@ -169,20 +186,47 @@ in vec2 vUv;
 in vec4 vColor;
 uniform float uLightSkin;
 out vec4 outColor;
+
+float hash11(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  return fract(p * (p + p));
+}
+
 void main() {
-  float across = abs(vUv.y);
-  float core = smoothstep(0.58, 0.0, across);
-  float glow = exp(-across * across * 4.2);
-  float taper = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-  float a = (glow * 0.72 + core * 0.45) * taper * vColor.a;
-  if (a < 0.008) discard;
-  // Light skins (Paper/Vellum): rich saturated pigment calligraphy; Dark skins: hot luminous plasma core
-  vec3 hiCol = mix(vec3(1.0, 0.98, 0.92), vColor.rgb * 0.72, uLightSkin);
-  vec3 col = mix(vColor.rgb, hiCol, core * (0.72 - uLightSkin * 0.25));
+  // Subtle dry-brush feathering at tail, razor-sharp blade taper at tip (Arcane / Hades 2D FX)
+  float taper = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+  float brushEdge = (hash11(floor(vUv.x * 42.0)) - 0.5) * 0.08 * (1.0 - vUv.x);
+  float across = abs(vUv.y) / max(taper, 0.08) + brushEdge;
+
+  if (across > 0.98) discard;
+
+  // Hard offset pitch-black cast-shadow pass (encoded via vColor.r < 0.0)
+  if (vColor.r < -0.1) {
+    float sa = smoothstep(0.96, 0.80, across) * vColor.a * 0.82;
+    if (sa < 0.01) discard;
+    vec3 shCol = vec3(0.025, 0.024, 0.038);
+    outColor = vec4(shCol * sa, sa);
+    return;
+  }
+
+  // 3 hard quantized painted layers: pitch-black outer ink contour -> flat color body -> razor hot highlight core
+  float outerMask = smoothstep(0.96, 0.84, across);
+  float fillMask = smoothstep(0.68, 0.56, across);
+  float coreMask = smoothstep(0.28, 0.18, across);
+
+  vec3 inkCol = vec3(0.03, 0.028, 0.042);
+  vec3 hiCol = mix(vec3(1.0, 0.98, 0.90), vec3(1.0, 0.95, 0.82), uLightSkin);
+
+  vec3 col = mix(inkCol, vColor.rgb, fillMask);
+  col = mix(col, hiCol, coreMask * 0.88);
+
+  float a = outerMask * vColor.a;
+  if (a < 0.01) discard;
   outColor = vec4(col * a, a);
 }`;
 
-// ---- Pass 3: GPU Point-Sprite Physics Particles ----
+// ---- Pass 3: Hard-Edged Graphic Comic / Arcane Particles (Zero soft bokeh!) ----
 const PART_VERT = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aPos;
@@ -213,28 +257,38 @@ void main() {
   vec2 rp = mat2(c, -s, s, c) * p;
   float shape = vMeta.x;
   float alpha = 0.0;
+  float inkMask = 0.0;
   vec3 col = vColor.rgb;
+  vec3 ink = vec3(0.03, 0.028, 0.042);
 
   if (shape > 0.5 && shape < 1.5) {
-    // Diamond / Gold-Leaf Flake
-    float d = abs(rp.x) * 1.15 + abs(rp.y) * 0.82;
-    alpha = smoothstep(0.95, 0.35, d);
-    col = mix(col, vec3(1.0, 0.96, 0.82), smoothstep(0.55, 0.0, d) * 0.65);
+    // Hard-edged Arcane / Hades Faceted Paint Diamond with black ink border
+    float d = abs(rp.x) * 1.18 + abs(rp.y) * 0.84;
+    alpha = smoothstep(0.95, 0.82, d);
+    inkMask = smoothstep(0.66, 0.78, d);
+    col = mix(col, vec3(1.0, 0.97, 0.86), step(0.0, rp.x - rp.y) * 0.42);
   } else if (shape >= 1.5 && shape < 2.5) {
-    // Crisp Ink Splatter / Print Dot
-    float d = length(rp * vec2(1.0, 1.35));
-    alpha = smoothstep(0.88, 0.55, d);
+    // Chunky Spider-Verse Ben-Day Print Dot / Ink Splatter with crisp hard edge
+    float d = length(rp * vec2(1.0, 1.28));
+    alpha = smoothstep(0.90, 0.76, d);
+    inkMask = smoothstep(0.64, 0.76, d);
   } else if (shape >= 2.5) {
-    // Hollow Arcane Rune Mote
-    float d = length(p);
-    alpha = exp(-pow((d - 0.58) * 5.0, 2.0)) + smoothstep(0.28, 0.0, d) * 0.65;
+    // Hollow Angular Hexagonal / Square Arcane Rune Shard
+    float d = max(abs(rp.x), abs(rp.x) * 0.5 + abs(rp.y) * 0.866);
+    float outer = smoothstep(0.92, 0.78, d);
+    float hole = smoothstep(0.44, 0.56, d);
+    alpha = outer * hole;
+    inkMask = smoothstep(0.70, 0.80, d);
   } else {
-    // Soft Luminous Spark / Ember
-    float d = length(p);
-    alpha = exp(-d * d * 4.2);
-    col = mix(col, vec3(1.0, 0.97, 0.9), exp(-d * d * 10.0) * 0.72);
+    // 4-Point Comic / Hades Starburst Spark with heavy black ink rim (ZERO bokeh blur!)
+    vec2 ap = abs(rp);
+    float star = min(ap.x * 2.4 + ap.y * 0.72, ap.y * 2.4 + ap.x * 0.72);
+    alpha = smoothstep(0.96, 0.82, star);
+    inkMask = smoothstep(0.62, 0.76, star);
+    col = mix(col, vec3(1.0, 0.98, 0.90), smoothstep(0.45, 0.18, star) * 0.75);
   }
 
+  col = mix(col, ink, inkMask * 0.88);
   float a = alpha * vColor.a;
   if (a < 0.01) discard;
   outColor = vec4(col * a, a);
@@ -246,49 +300,49 @@ function themePalette(skin: SkinId, kind: GpuFxCommand['kind']): {
   shape: number;
   ringStyle: number;
 } {
-  const ringStyle =
-    kind === 'shield' ? 1 : skin === 'paper' ? 2 : skin === 'grimoire' || skin === 'vellum' ? 3 : 0;
+  // Unified graphic artstyle: all 4 themes use chunky halftone/runic/hex rings (zero soft Gaussian waves)
+  const ringStyle = kind === 'shield' ? 1 : skin === 'grimoire' || skin === 'vellum' ? 3 : 2;
   const shape = skin === 'vellum' ? 1 : skin === 'paper' ? 2 : 0;
 
   switch (kind) {
     case 'thunder':
-      return { primary: [0.30, 0.72, 1.0], secondary: [0.82, 0.95, 1.0], shape: 0, ringStyle: 0 };
+      return { primary: [0.22, 0.82, 1.0], secondary: [1.0, 0.94, 0.34], shape: 0, ringStyle: 2 };
     case 'fire':
-      return { primary: [0.22, 0.94, 0.54], secondary: [0.98, 0.82, 0.28], shape: 0, ringStyle };
+      return { primary: [0.18, 0.96, 0.58], secondary: [1.0, 0.84, 0.24], shape: 0, ringStyle };
     case 'psychic':
-      return { primary: [0.76, 0.40, 1.0], secondary: [0.95, 0.72, 1.0], shape: 3, ringStyle: 0 };
+      return { primary: [0.78, 0.38, 1.0], secondary: [1.0, 0.72, 0.98], shape: 3, ringStyle: 2 };
     case 'shield':
-      return { primary: [0.28, 0.68, 1.0], secondary: [0.96, 0.82, 0.42], shape: 1, ringStyle: 1 };
+      return { primary: [0.24, 0.86, 1.0], secondary: [1.0, 0.84, 0.36], shape: 1, ringStyle: 1 };
     case 'heal':
-      return { primary: [0.24, 0.88, 0.66], secondary: [0.98, 0.86, 0.44], shape: 3, ringStyle };
+      return { primary: [0.20, 0.92, 0.68], secondary: [1.0, 0.88, 0.38], shape: 3, ringStyle };
     case 'crit':
       return skin === 'paper'
-        ? { primary: [0.92, 0.24, 0.16], secondary: [0.96, 0.74, 0.16], shape: 2, ringStyle: 2 }
-        : { primary: [1.0, 0.78, 0.26], secondary: [0.96, 0.30, 0.22], shape: skin === 'vellum' ? 1 : 0, ringStyle };
+        ? { primary: [0.92, 0.20, 0.14], secondary: [0.98, 0.78, 0.14], shape: 0, ringStyle: 2 }
+        : { primary: [1.0, 0.82, 0.22], secondary: [0.98, 0.28, 0.20], shape: 0, ringStyle: 3 };
     case 'cloak-snap':
-      return { primary: [0.44, 0.72, 0.98], secondary: [0.88, 0.86, 0.96], shape: 1, ringStyle: 0 };
+      return { primary: [0.24, 0.86, 1.0], secondary: [0.96, 0.34, 0.32], shape: 1, ringStyle: 2 };
     case 'damage-taken':
-      return { primary: [0.92, 0.22, 0.18], secondary: [0.98, 0.56, 0.24], shape, ringStyle };
+      return { primary: [0.94, 0.18, 0.16], secondary: [1.0, 0.62, 0.20], shape, ringStyle };
     case 'miss':
       return skin === 'paper' || skin === 'vellum'
-        ? { primary: [0.42, 0.38, 0.34], secondary: [0.65, 0.58, 0.50], shape: 2, ringStyle }
-        : { primary: [0.58, 0.62, 0.70], secondary: [0.78, 0.82, 0.90], shape: 0, ringStyle };
+        ? { primary: [0.36, 0.33, 0.30], secondary: [0.62, 0.56, 0.48], shape: 2, ringStyle }
+        : { primary: [0.58, 0.66, 0.78], secondary: [0.84, 0.88, 0.96], shape: 2, ringStyle };
     case 'stealth':
-      return { primary: [0.36, 0.46, 0.64], secondary: [0.72, 0.82, 0.96], shape: 3, ringStyle };
+      return { primary: [0.20, 0.78, 0.96], secondary: [0.10, 0.18, 0.42], shape: 2, ringStyle: 2 };
     case 'arcane':
-      return { primary: [0.70, 0.44, 0.96], secondary: [0.95, 0.76, 0.34], shape: 3, ringStyle };
+      return { primary: [0.74, 0.42, 1.0], secondary: [0.98, 0.80, 0.28], shape: 3, ringStyle };
     case 'mod-spark':
       return skin === 'paper'
-        ? { primary: [0.92, 0.62, 0.14], secondary: [0.90, 0.24, 0.16], shape: 2, ringStyle: 2 }
-        : { primary: [1.0, 0.84, 0.36], secondary: [0.98, 0.94, 0.76], shape: 1, ringStyle: 3 };
+        ? { primary: [0.94, 0.66, 0.12], secondary: [0.90, 0.22, 0.14], shape: 0, ringStyle: 2 }
+        : { primary: [1.0, 0.84, 0.32], secondary: [0.24, 0.90, 0.84], shape: 0, ringStyle: 3 };
     default: // melee
       return skin === 'vellum'
-        ? { primary: [0.88, 0.22, 0.18], secondary: [0.92, 0.74, 0.28], shape: 1, ringStyle: 3 }
+        ? { primary: [0.88, 0.20, 0.16], secondary: [0.94, 0.76, 0.24], shape: 1, ringStyle: 3 }
         : skin === 'grimoire'
-          ? { primary: [0.96, 0.74, 0.30], secondary: [0.94, 0.32, 0.22], shape: 0, ringStyle: 3 }
+          ? { primary: [0.98, 0.76, 0.26], secondary: [0.96, 0.28, 0.20], shape: 0, ringStyle: 3 }
           : skin === 'paper'
-            ? { primary: [0.90, 0.24, 0.16], secondary: [0.16, 0.16, 0.16], shape: 2, ringStyle: 2 }
-            : { primary: [0.96, 0.36, 0.26], secondary: [0.96, 0.84, 0.52], shape: 0, ringStyle: 0 };
+            ? { primary: [0.90, 0.22, 0.14], secondary: [0.96, 0.78, 0.18], shape: 2, ringStyle: 2 }
+            : { primary: [0.98, 0.34, 0.24], secondary: [0.24, 0.92, 0.84], shape: 0, ringStyle: 2 };
   }
 }
 
@@ -523,26 +577,15 @@ export function GpuFxStage() {
       const to = cmd.to ?? { x: vw * 0.5, y: vh * 0.36 };
       const from = cmd.from ?? { x: vw * 0.5, y: vh * 0.78 };
 
-      // Fast subtle golden convergence pop for BG3 modifier additions on VerdictCrest
+      // Fast crisp starburst convergence sparks radiating off the VerdictCrest perimeter (never covers number!)
       if (cmd.kind === 'mod-spark') {
-        pushRing({
-          x: to.x,
-          y: to.y,
-          age: 0,
+        spawnBurst(to.x, to.y, 12, pal.primary, pal.secondary, {
+          speed: 195,
+          size: 9,
           life: 0.34,
-          maxR: 62 * scale,
-          r: pal.primary[0],
-          g: pal.primary[1],
-          b: pal.primary[2],
-          style: pal.ringStyle,
-        });
-        spawnBurst(to.x, to.y, 14, pal.primary, pal.secondary, {
-          speed: 145,
-          size: 8.5,
-          life: 0.36,
-          gravity: -55,
-          shape: pal.shape,
-          spread: 26,
+          gravity: -40,
+          shape: 0,
+          spread: 58,
         });
         wake();
         return;
@@ -957,15 +1000,11 @@ export function GpuFxStage() {
       gl.clear(gl.COLOR_BUFFER_BIT);
 
       const skin = skinIndex();
-      // Light skins (`paper`, `vellum`) use standard premultiplied alpha so dark/vermilion/gold ink pops cleanly;
-      // dark skins (`dark`, `grimoire`) use additive glow!
+      // Unified premultiplied alpha across ALL 4 themes so pitch-black Mignola ink contours
+      // and hard Spider-Punk cast shadows cut cleanly over dark and light themes alike!
       const isLightSkin = skin === 0 || skin === 3;
       gl.enable(gl.BLEND);
-      if (isLightSkin) {
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      } else {
-        gl.blendFunc(gl.ONE, gl.ONE);
-      }
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       let activeCount = 0;
 
@@ -993,7 +1032,7 @@ export function GpuFxStage() {
         }
       }
 
-      // ---- Render Pass 2: Energy Ribbons & Lightning Bolts ----
+      // ---- Render Pass 2: Hard-Edged 2D Painted/Inked Slashes & Jagged Bolts + Cast Shadows ----
       if (ribbons.length > 0) {
         let vIdx = 0;
         const pushVert = (x: number, y: number, u: number, v: number, r: number, g: number, b: number, a: number) => {
@@ -1010,6 +1049,37 @@ export function GpuFxStage() {
           vIdx++;
         };
 
+        const emitStrip = (
+          pts: { x: number; y: number }[],
+          segCount: number,
+          width: number,
+          ox: number,
+          oy: number,
+          r: number,
+          g: number,
+          b: number,
+          alpha: number,
+        ) => {
+          for (let s = 0; s < segCount; s++) {
+            const p0 = pts[s]!;
+            const p1 = pts[s + 1]!;
+            const dx = p1.x - p0.x;
+            const dy = p1.y - p0.y;
+            const len = Math.max(0.001, Math.hypot(dx, dy));
+            const nx = (-dy / len) * width;
+            const ny = (dx / len) * width;
+            const u0 = s / Math.max(1, pts.length - 1);
+            const u1 = (s + 1) / Math.max(1, pts.length - 1);
+
+            pushVert(p0.x + ox - nx, p0.y + oy - ny, u0, -1, r, g, b, alpha);
+            pushVert(p0.x + ox + nx, p0.y + oy + ny, u0, 1, r, g, b, alpha);
+            pushVert(p1.x + ox - nx, p1.y + oy - ny, u1, -1, r, g, b, alpha);
+            pushVert(p1.x + ox - nx, p1.y + oy - ny, u1, -1, r, g, b, alpha);
+            pushVert(p0.x + ox + nx, p0.y + oy + ny, u0, 1, r, g, b, alpha);
+            pushVert(p1.x + ox + nx, p1.y + oy + ny, u1, 1, r, g, b, alpha);
+          }
+        };
+
         for (let i = ribbons.length - 1; i >= 0; i--) {
           const rb = ribbons[i]!;
           rb.age += dt;
@@ -1021,28 +1091,15 @@ export function GpuFxStage() {
           if (rb.age < 0) continue;
           const prog = rb.age / rb.life;
           const head = Math.min(1, prog * rb.headSpeed);
-          const alpha = Math.pow(1 - prog, 1.35);
+          const alpha = Math.pow(1 - prog, 1.28);
           const pts = rb.pts;
           const segCount = Math.max(1, Math.floor((pts.length - 1) * head));
+          const wNow = rb.width * (1 - prog * 0.28);
 
-          for (let s = 0; s < segCount; s++) {
-            const p0 = pts[s]!;
-            const p1 = pts[s + 1]!;
-            const dx = p1.x - p0.x;
-            const dy = p1.y - p0.y;
-            const len = Math.max(0.001, Math.hypot(dx, dy));
-            const nx = (-dy / len) * rb.width * (1 - prog * 0.35);
-            const ny = (dx / len) * rb.width * (1 - prog * 0.35);
-            const u0 = s / Math.max(1, pts.length - 1);
-            const u1 = (s + 1) / Math.max(1, pts.length - 1);
-
-            pushVert(p0.x - nx, p0.y - ny, u0, -1, rb.r, rb.g, rb.b, alpha);
-            pushVert(p0.x + nx, p0.y + ny, u0, 1, rb.r, rb.g, rb.b, alpha);
-            pushVert(p1.x - nx, p1.y - ny, u1, -1, rb.r, rb.g, rb.b, alpha);
-            pushVert(p1.x - nx, p1.y - ny, u1, -1, rb.r, rb.g, rb.b, alpha);
-            pushVert(p0.x + nx, p0.y + ny, u0, 1, rb.r, rb.g, rb.b, alpha);
-            pushVert(p1.x + nx, p1.y + ny, u1, 1, rb.r, rb.g, rb.b, alpha);
-          }
+          // 1) Solid Spider-Punk pitch-black offset cast shadow directly behind the slash/bolt
+          emitStrip(pts, segCount, wNow * 1.08, 5, 6, -1, 0, 0, alpha);
+          // 2) Crisp inked & flat-painted foreground blade/lightning stroke
+          emitStrip(pts, segCount, wNow, 0, 0, rb.r, rb.g, rb.b, alpha);
         }
 
         if (vIdx > 0) {

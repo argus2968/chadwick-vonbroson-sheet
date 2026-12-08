@@ -390,7 +390,8 @@ uniform sampler2D uAtlas;
 uniform float uTheme;     // 0=paper, 1=dark, 2=grimoire, 3=vellum
 uniform float uState;     // 0=kept, 1=dropped, 2=nat20, 3=nat1
 uniform float uMaterial;  // 0=std, 1=sneak(gold), 2=thunder(sapphire), 3=fire(emerald-copper), 4=psychic(amethyst), 5=heal(jade), 6=defence(cobalt), 7=radiant(solar)
-uniform vec2 uLightTilt;  // subtle dynamic pointer specular offset
+uniform vec2 uLightTilt;  // dynamic pointer specular offset
+uniform float uMotion;    // 0..1 mid-flight tumble intensity (2-plate chromatic edge split)
 
 float hash3(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
@@ -398,136 +399,188 @@ float hash3(vec3 p) {
   return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
+mat2 rot2(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+/** Variable-radius 45-degree screen-space Ben-Day dots on shaded 3D die facets. */
+float dieHalftone(vec2 px, float cell, float cov) {
+  if (cov <= 0.03) return 0.0;
+  vec2 rp = rot2(0.785398) * px;
+  vec2 c = fract(rp / cell) - 0.5;
+  float r = clamp(cov, 0.0, 1.0) * 0.46;
+  return smoothstep(r + 0.14, r - 0.14, length(c));
+}
+
+/** Crisp directional ink hatching on the darkest die shadow facets. */
+float dieHatch(vec2 px, float spacing, float cov) {
+  if (cov <= 0.03) return 0.0;
+  vec2 rp = rot2(-0.62) * px;
+  float w = abs(fract(rp.y / spacing) - 0.5);
+  float hw = clamp(cov, 0.0, 1.0) * 0.26;
+  return smoothstep(hw + 0.1, hw - 0.1, w);
+}
+
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(vec3(0.0, 0.0, 4.4) - vWorldPos);
-  vec3 L1 = normalize(vec3(-0.62 + uLightTilt.x * 0.45, 0.84 + uLightTilt.y * 0.45, 1.05));
-  vec3 L2 = normalize(vec3(0.88, -0.52, 0.46));
-  vec3 L3 = normalize(vec3(0.15, 0.95, -0.35)); // overhead catch-light for side bevels
+  vec3 L1 = normalize(vec3(-0.64 + uLightTilt.x * 0.45, 0.82 + uLightTilt.y * 0.45, 1.05));
+  vec3 L2 = normalize(vec3(0.85, -0.50, 0.42));
 
-  float diff1 = max(dot(N, L1), 0.0);
-  float diff2 = max(dot(N, L2), 0.0);
-  float diff3 = max(dot(N, L3), 0.0);
+  float ndl = max(dot(N, L1), 0.0);
+  float ndl2 = max(dot(N, L2), 0.0);
+  float ndv = max(dot(N, V), 0.0);
+  float fresnel = pow(1.0 - ndv, 2.3);
+
+  // ---- 3-Step Quantized Chiaroscuro Cel Bands (NO smooth plastic Blinn-Phong!) ----
+  float bandLit = smoothstep(0.62, 0.68, ndl);
+  float bandMid = smoothstep(0.24, 0.30, ndl);
+  float celTone = 0.28 + bandMid * 0.38 + bandLit * 0.34;
+
+  // Hard painterly specular slash (Arcane hard-edge brush glint instead of blurry Phong orb)
   vec3 H1 = normalize(L1 + V);
-  vec3 H2 = normalize(L2 + V);
-  float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
-  float spec2 = pow(max(dot(N, H2), 0.0), 22.0);
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.7);
+  float hardGlint = smoothstep(0.90, 0.94, max(dot(N, H1), 0.0));
+  // Sharp quantized acidic rim highlight along grazing facets
+  float rimBand = smoothstep(0.50, 0.64, fresnel) * (0.45 + 0.55 * smoothstep(0.05, 0.45, ndl + ndl2));
 
-  // Subtle metallic/mineral crystalline micro-grain across faces
-  float grain = (hash3(floor(vWorldPos * 38.0)) - 0.5) * 0.045;
-  float shimmer = pow(hash3(floor(vWorldPos * 24.0 + N * 4.0)), 6.0) * 0.16;
+  // Painterly Arcane brush micro-tooth
+  float tooth = (hash3(floor(vWorldPos * 26.0)) - 0.5) * 0.055;
 
-  // Dual-step chamfered polyhedral bevel: wide metallic chamfer + razor inner highlight line
-  float outerBevel = smoothstep(0.19, 0.045, vEdge);
-  float ridgeLine = smoothstep(0.068, 0.012, vEdge);
-  float innerGroove = smoothstep(0.17, 0.135, vEdge) * smoothstep(0.10, 0.135, vEdge);
+  // Thick hand-inked facet border + crisp interior bevel ridge (Hades / Spider-Verse ink linework)
+  float inkLine = smoothstep(0.072, 0.022, vEdge);
+  float bevelHi = smoothstep(0.155, 0.088, vEdge) * smoothstep(0.048, 0.088, vEdge);
+  float outerSilhouette = smoothstep(0.32, 0.16, ndv);
 
   vec3 bodyCol;
+  vec3 shadowCol;
   vec3 bevelCol;
   vec3 rimCol;
-  float metallic = 0.52;
+  vec3 inkEdge = vec3(0.03, 0.025, 0.035);
 
   if (uTheme > 1.5 && uTheme < 2.5) {
-    // Grimoire: Smoked Obsidian body + Hammered Antique Brass bevels
-    bodyCol = vec3(0.12, 0.088, 0.072);
-    bevelCol = vec3(0.90, 0.69, 0.30);
-    rimCol = vec3(1.0, 0.82, 0.42);
-    metallic = 0.84;
+    // Grimoire: Forged Charcoal-Iron body + Chased Brass bevels + Acidic Ember Rim
+    bodyCol = vec3(0.16, 0.145, 0.18);
+    shadowCol = vec3(0.04, 0.035, 0.055);
+    bevelCol = vec3(0.92, 0.72, 0.30);
+    rimCol = vec3(0.98, 0.44, 0.24);
   } else if (uTheme >= 2.5) {
-    // Vellum: Carved Antique Alabaster Ivory + 24k Gold-Leaf bevels
-    bodyCol = vec3(0.94, 0.90, 0.82);
-    bevelCol = vec3(0.84, 0.63, 0.22);
-    rimCol = vec3(0.98, 0.82, 0.36);
-    metallic = 0.64;
+    // Vellum: Carved Alabaster Ivory + Burnished Gold bevels + Lapis shadow tint
+    bodyCol = vec3(0.96, 0.92, 0.84);
+    shadowCol = vec3(0.68, 0.62, 0.54);
+    bevelCol = vec3(0.84, 0.62, 0.18);
+    rimCol = vec3(0.16, 0.38, 0.78);
   } else if (uTheme >= 0.5) {
-    // Dark: Brushed Gunmetal Titanium + Electric Alloy bevels
-    bodyCol = vec3(0.13, 0.165, 0.22);
-    bevelCol = vec3(0.80, 0.86, 0.96);
-    rimCol = vec3(0.45, 0.78, 1.0);
-    metallic = 0.78;
+    // Dark: Midnight Indigo-Obsidian body + Pewter-Cyan bevels + Acidic Jade-Cyan Rim
+    bodyCol = vec3(0.14, 0.19, 0.31);
+    shadowCol = vec3(0.035, 0.05, 0.10);
+    bevelCol = vec3(0.76, 0.86, 0.96);
+    rimCol = vec3(0.22, 0.92, 0.84);
   } else {
-    // Paper: Matte Studio Ivory Enamel + Carbon Press-Ink beveled outline
-    bodyCol = vec3(0.97, 0.95, 0.90);
-    bevelCol = vec3(0.13, 0.13, 0.13);
-    rimCol = vec3(0.90, 0.28, 0.16);
-    metallic = 0.32;
+    // Paper: Warm Studio Press Ivory + Heavy Carbon Ink bevels + Vermilion Rim
+    bodyCol = vec3(0.97, 0.94, 0.87);
+    shadowCol = vec3(0.76, 0.71, 0.62);
+    bevelCol = vec3(0.10, 0.095, 0.09);
+    rimCol = vec3(0.88, 0.24, 0.12);
   }
 
-  // Elemental & 5e Damage-Role Gemstone / Metal Material Signatures!
+  // Elemental & 5e Damage-Role Flat-Blocked Color Signatures
   bool isLightSkin = (uTheme < 0.5 || uTheme >= 2.5);
   if (uMaterial > 0.5 && uMaterial < 1.5) {
-    // Sneak Attack: Gleaming Burnished 24k Gold & Honey Amber
-    bodyCol = isLightSkin ? vec3(0.94, 0.76, 0.28) : vec3(0.44, 0.29, 0.075);
-    bevelCol = vec3(1.0, 0.86, 0.42);
-    rimCol = vec3(1.0, 0.92, 0.56);
-    metallic = 0.92;
+    // Sneak Attack: Acid Gold & Ochre Print Block
+    bodyCol = isLightSkin ? vec3(0.96, 0.78, 0.22) : vec3(0.72, 0.50, 0.10);
+    shadowCol = isLightSkin ? vec3(0.62, 0.42, 0.08) : vec3(0.22, 0.14, 0.03);
+    bevelCol = vec3(1.0, 0.90, 0.46);
+    rimCol = vec3(1.0, 0.96, 0.62);
   } else if (uMaterial >= 1.5 && uMaterial < 2.5) {
-    // Thunder / Lightning: Storm-Sapphire Crystal & Electric Silver
-    bodyCol = isLightSkin ? vec3(0.20, 0.36, 0.64) : vec3(0.08, 0.19, 0.38);
-    bevelCol = vec3(0.62, 0.84, 1.0);
-    rimCol = vec3(0.42, 0.82, 1.0);
-    metallic = 0.86;
+    // Thunder / Lightning: Electric Sapphire & Cyan
+    bodyCol = isLightSkin ? vec3(0.18, 0.44, 0.82) : vec3(0.10, 0.30, 0.62);
+    shadowCol = vec3(0.04, 0.10, 0.26);
+    bevelCol = vec3(0.56, 0.90, 1.0);
+    rimCol = vec3(0.32, 0.94, 1.0);
   } else if (uMaterial >= 2.5 && uMaterial < 3.5) {
-    // Fire / Green-Flame: Emerald-Verdigris Jade & Burnished Copper
-    bodyCol = isLightSkin ? vec3(0.16, 0.46, 0.34) : vec3(0.07, 0.27, 0.19);
-    bevelCol = vec3(0.56, 0.94, 0.68);
-    rimCol = vec3(0.96, 0.74, 0.30);
-    metallic = 0.82;
+    // Fire / Green-Flame: Acid Jade Emerald & Molten Gold
+    bodyCol = isLightSkin ? vec3(0.12, 0.58, 0.40) : vec3(0.08, 0.42, 0.28);
+    shadowCol = vec3(0.03, 0.16, 0.10);
+    bevelCol = vec3(0.46, 0.98, 0.68);
+    rimCol = vec3(1.0, 0.78, 0.24);
   } else if (uMaterial >= 3.5 && uMaterial < 4.5) {
-    // Psychic / Arcane: Royal Amethyst Quartz & Violet Silver
-    bodyCol = isLightSkin ? vec3(0.42, 0.22, 0.58) : vec3(0.22, 0.10, 0.36);
-    bevelCol = vec3(0.84, 0.66, 0.98);
-    rimCol = vec3(0.76, 0.46, 1.0);
-    metallic = 0.84;
+    // Psychic / Arcane: Vivid Amethyst & Electric Magenta
+    bodyCol = isLightSkin ? vec3(0.48, 0.22, 0.72) : vec3(0.34, 0.14, 0.56);
+    shadowCol = vec3(0.12, 0.04, 0.24);
+    bevelCol = vec3(0.88, 0.68, 1.0);
+    rimCol = vec3(0.84, 0.44, 1.0);
   } else if (uMaterial >= 4.5 && uMaterial < 5.5) {
-    // Healing: Luminous Jade Emerald & Gold Filigree
-    bodyCol = isLightSkin ? vec3(0.14, 0.52, 0.38) : vec3(0.07, 0.32, 0.22);
-    bevelCol = vec3(0.74, 0.96, 0.82);
-    rimCol = vec3(0.96, 0.84, 0.42);
-    metallic = 0.76;
+    // Healing: Luminous Viridian & Warm Gold
+    bodyCol = isLightSkin ? vec3(0.12, 0.62, 0.44) : vec3(0.08, 0.46, 0.32);
+    shadowCol = vec3(0.03, 0.18, 0.12);
+    bevelCol = vec3(0.72, 0.98, 0.82);
+    rimCol = vec3(1.0, 0.88, 0.40);
   } else if (uMaterial >= 5.5 && uMaterial < 6.5) {
-    // Defence / Abjuration: Tempered Cobalt Aegis
-    bodyCol = isLightSkin ? vec3(0.18, 0.32, 0.68) : vec3(0.09, 0.16, 0.38);
-    bevelCol = vec3(0.72, 0.86, 1.0);
-    rimCol = vec3(0.48, 0.76, 1.0);
-    metallic = 0.80;
+    // Defence / Abjuration: Cobalt Shield Plate
+    bodyCol = isLightSkin ? vec3(0.16, 0.36, 0.78) : vec3(0.10, 0.22, 0.54);
+    shadowCol = vec3(0.04, 0.08, 0.24);
+    bevelCol = vec3(0.72, 0.90, 1.0);
+    rimCol = vec3(0.36, 0.88, 1.0);
   } else if (uMaterial >= 6.5) {
-    // Radiant: Solar Ivory & 24k Sun Gold
-    bodyCol = isLightSkin ? vec3(0.98, 0.92, 0.72) : vec3(0.50, 0.38, 0.14);
-    bevelCol = vec3(1.0, 0.88, 0.44);
-    rimCol = vec3(1.0, 0.95, 0.68);
-    metallic = 0.88;
+    // Radiant: Solar Ochre & Ivory
+    bodyCol = isLightSkin ? vec3(0.98, 0.90, 0.62) : vec3(0.74, 0.54, 0.16);
+    shadowCol = vec3(0.36, 0.24, 0.06);
+    bevelCol = vec3(1.0, 0.92, 0.52);
+    rimCol = vec3(1.0, 0.96, 0.74);
   }
 
-  // Nat 20 golden radiance / Nat 1 crimson edge fracture
+  // Nat 20 solar gold / Nat 1 vermilion-crimson fracture
   if (uState > 1.5 && uState < 2.5) {
-    bevelCol = vec3(1.0, 0.86, 0.34);
-    rimCol = vec3(1.0, 0.92, 0.52);
-    bodyCol = mix(bodyCol, vec3(0.46, 0.32, 0.08), isLightSkin ? 0.22 : 0.48);
+    bevelCol = vec3(1.0, 0.88, 0.28);
+    rimCol = vec3(1.0, 0.96, 0.54);
+    bodyCol = mix(bodyCol, vec3(0.76, 0.54, 0.10), isLightSkin ? 0.32 : 0.56);
   } else if (uState >= 2.5) {
-    bevelCol = vec3(0.96, 0.24, 0.18);
-    rimCol = vec3(1.0, 0.36, 0.24);
-    bodyCol = mix(bodyCol, vec3(0.28, 0.04, 0.04), 0.35);
+    bevelCol = vec3(0.96, 0.20, 0.16);
+    rimCol = vec3(1.0, 0.34, 0.22);
+    bodyCol = mix(bodyCol, vec3(0.42, 0.06, 0.06), 0.45);
   }
 
-  vec3 base = mix(bodyCol + grain, bevelCol, outerBevel * 0.68);
-  base *= 1.0 - innerGroove * 0.22; // recessed engraving shadow just inside the bevel chamfer
-  vec3 lit = base * (0.36 + diff1 * 0.72 + diff2 * 0.24 + diff3 * 0.18);
-  lit += mix(vec3(1.0), bevelCol, metallic) * (spec1 * (0.52 + outerBevel * 0.78) + spec2 * 0.22 + shimmer * diff1);
-  lit += rimCol * fresnel * (0.34 + ridgeLine * 0.55);
-  lit = mix(lit, bevelCol * (0.88 + spec1 * 0.65), ridgeLine * 0.76);
+  // Combine quantized cel surface + screen-space Ben-Day halftone & ink hatching on shaded facets
+  vec3 lit = mix(shadowCol, bodyCol + tooth, celTone);
 
-  // Sample crisp face numeral from offscreen 2D canvas atlas
+  // Mid-shadow facets receive crisp rotated 45-degree Ben-Day halftone dots!
+  float midShade = (1.0 - bandLit) * 0.88;
+  float hDots = dieHalftone(gl_FragCoord.xy, 7.5, midShade * (0.48 + (1.0 - ndl) * 0.42));
+  vec3 dotTint = isLightSkin && uMaterial < 0.5 ? inkEdge : mix(shadowCol * 0.45, rimCol, 0.35);
+  lit = mix(lit, dotTint, hDots * (isLightSkin && uMaterial < 0.5 ? 0.32 : 0.42));
+
+  // Deepest shadow facets receive directional ink hatching!
+  float deepShade = 1.0 - bandMid;
+  float hLines = dieHatch(gl_FragCoord.xy, 6.0, deepShade * 0.82);
+  lit = mix(lit, inkEdge, hLines * 0.55);
+
+  // Hard painterly brush specular + bevel highlight + acidic Fresnel rim
+  lit = mix(lit, mix(vec3(1.0, 0.98, 0.92), bevelCol, 0.4), hardGlint * 0.55);
+  lit = mix(lit, bevelCol, bevelHi * 0.82);
+  lit += rimCol * rimBand * 0.62;
+
+  // Heavy hand-inked facet edges & outer comic silhouette outline
+  float heavyInk = clamp(inkLine * 0.88 + outerSilhouette * 0.72, 0.0, 0.95);
+  lit = mix(lit, inkEdge, heavyInk);
+
+  // Sample bold inked face numeral from offscreen 2D canvas atlas
   vec4 tex = texture(uAtlas, vUv);
-  vec3 inkCol = tex.rgb * (0.88 + diff1 * 0.26) + vec3(1.0, 0.95, 0.78) * spec1 * 0.36;
-  vec3 col = mix(lit, inkCol, tex.a * (1.0 - ridgeLine * 0.72));
+  vec3 numCol = tex.rgb * (0.94 + bandLit * 0.12);
+  vec3 col = mix(lit, numCol, tex.a * (1.0 - inkLine * 0.82));
+
+  // Spider-Verse 2-plate chromatic edge split while tumbling at speed!
+  if (uMotion > 0.04) {
+    float splitBand = (rimBand + bevelHi) * uMotion;
+    col.r += splitBand * 0.26 * step(0.0, N.x);
+    col.b += splitBand * 0.32 * step(N.x, 0.0);
+  }
 
   float alpha = 1.0;
   if (uState > 0.5 && uState < 1.5) {
-    // Dropped advantage/disadvantage die: desaturated translucent ghost
+    // Dropped advantage/disadvantage die: inked halftone ghost
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(lum), col, 0.34) * 0.80;
+    col = mix(vec3(lum), col, 0.32) * 0.78;
     alpha = 0.54;
   }
 
@@ -557,7 +610,7 @@ function materialCode(mat?: DieMaterial): number {
   }
 }
 
-/** Paint a 2x-DPI 5×4 numeral atlas onto an offscreen 2D canvas (zero external assets, 100% file:// safe). */
+/** Paint a 2x-DPI 5×4 high-contrast inked numeral atlas onto an offscreen 2D canvas (100% offline). */
 function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low', material?: DieMaterial): HTMLCanvasElement {
   const cols = 5;
   const rows = 4;
@@ -574,32 +627,33 @@ function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low',
   const darkSneak = material === 'sneak' && (skin === 'paper' || skin === 'vellum');
 
   const inkColor = coloredGem
-    ? '#fffaf0'
+    ? '#fffdf5'
     : darkSneak
-      ? '#1b1106'
+      ? '#140c04'
       : material === 'sneak'
-        ? '#fff2c2'
+        ? '#fff4c4'
         : skin === 'grimoire'
-          ? '#fae296'
+          ? '#fce494'
           : skin === 'vellum'
-            ? '#8f1b1b'
+            ? '#881818'
             : skin === 'dark'
-              ? '#f8fafc'
-              : '#141414';
+              ? '#f4f7fc'
+              : '#101010';
 
-  const shadowColor =
+  const outlineColor =
     coloredGem || skin === 'grimoire' || skin === 'dark' || (material === 'sneak' && !darkSneak)
-      ? 'rgba(0,0,0,0.82)'
-      : 'rgba(255,255,255,0.68)';
+      ? '#06070c'
+      : '#fffaf0';
 
   const fontFam =
     skin === 'grimoire' || skin === 'vellum'
-      ? 'Georgia, "EB Garamond", serif'
+      ? '"EB Garamond", Georgia, serif'
       : '"Archivo", system-ui, sans-serif';
 
   const count = Math.min(20, sides === 100 ? 10 : sides);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
 
   for (let i = 0; i < count; i++) {
     const val = i + 1;
@@ -609,20 +663,24 @@ function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low',
 
     const isCrit20 = sides === 20 && val === 20 && natural === 'high';
     const isNat1 = sides === 20 && val === 1 && natural === 'low';
-    const fontSize = label.length >= 2 ? 50 : 62;
-    ctx.font = `800 ${fontSize}px ${fontFam}`;
+    const fontSize = label.length >= 2 ? 54 : 66;
+    ctx.font = `900 ${fontSize}px ${fontFam}`;
 
-    // Engraved recessed shadow + top-left inner glint
-    ctx.fillStyle = shadowColor;
-    ctx.fillText(label, x + 2.5, y + 3.2);
+    // Hard offset print shadow + crisp inked contour stroke so numerals read instantly
+    ctx.fillStyle = outlineColor;
+    ctx.fillText(label, x + 3, y + 3.5);
+    ctx.strokeStyle = outlineColor;
+    ctx.lineWidth = 7;
+    ctx.strokeText(label, x, y);
 
-    ctx.fillStyle = isCrit20 ? '#ffe066' : isNat1 ? '#ff4a3d' : inkColor;
+    ctx.fillStyle = isCrit20 ? '#ffe052' : isNat1 ? '#ff4436' : inkColor;
     ctx.fillText(label, x, y);
 
     // Traditional tabletop dot underneath 6 and 9 so they are unambiguous
     if (sides >= 10 && (val === 6 || val === 9)) {
       ctx.beginPath();
-      ctx.arc(x, y + 34, 4.2, 0, Math.PI * 2);
+      ctx.arc(x, y + 36, 4.8, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.fill();
     }
   }
@@ -749,15 +807,16 @@ class SharedDiceEngine {
     );
     const qFinal = mulQuat(qRest, qTarget);
 
-    // Deterministic physical tumble decaying smoothly to 0 error at progress = 1
+    // Deterministic physical tumble with subtle Spider-Verse "on-twos" stepped cadence mid-flight
     const u = Math.max(0, Math.min(1, p.progress));
-    const spinRem = Math.pow(1 - u, 2.55);
+    const steppedU = u < 0.64 ? Math.floor(u * 26) / 26 : u;
+    const spinRem = Math.pow(1 - steppedU, 2.55);
     const ax: Vec3 = [
       Math.cos(p.seed * 1.7 + 0.4),
       Math.sin(p.seed * 2.3 + 1.1) * 0.85,
       Math.cos(p.seed * 3.1 + 2.0) * 0.45,
     ];
-    const totalSpin = (2.15 + (p.seed % 1) * 0.9) * Math.PI * 2;
+    const totalSpin = (2.25 + (p.seed % 1) * 0.9) * Math.PI * 2;
     const qSpin = axisAngleQuat(ax, spinRem * totalSpin);
     const qNow = mulQuat(qSpin, qFinal);
 
@@ -792,25 +851,26 @@ class SharedDiceEngine {
     gl.uniform1f(this.prog.u('uState'), stateCode);
     gl.uniform1f(this.prog.u('uMaterial'), materialCode(p.material));
     gl.uniform2f(this.prog.u('uLightTilt'), p.tiltX ?? 0, p.tiltY ?? 0);
+    gl.uniform1f(this.prog.u('uMotion'), u < 0.92 ? Math.min(1, (1 - u) * 1.45) : 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, mesh.vertCount);
     gl.bindVertexArray(null);
 
-    // Blit crisp 3D die + directional tabletop contact shadow onto the local 2D canvas
+    // Blit crisp inked 3D die + hard graphic offset cast shadow onto the local 2D canvas
     const ctx2d = target.getContext('2d');
     if (!ctx2d) return;
     const tw = target.width;
     const th = target.height;
     ctx2d.clearRect(0, 0, tw, th);
 
-    const shScale = 1 - bounceH * 0.45;
-    const shAlpha = (p.state === 'dropped' ? 0.18 : 0.44) * (1 - bounceH * 0.55);
-    const grad = ctx2d.createRadialGradient(tw * 0.54, th * 0.85, tw * 0.04, tw * 0.54, th * 0.85, tw * 0.36 * shScale);
-    grad.addColorStop(0, `rgba(0,0,0,${shAlpha.toFixed(3)})`);
-    grad.addColorStop(0.6, `rgba(0,0,0,${(shAlpha * 0.45).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx2d.fillStyle = grad;
-    ctx2d.fillRect(0, th * 0.54, tw, th * 0.46);
+    const shScale = 1 - bounceH * 0.42;
+    const shAlpha = (p.state === 'dropped' ? 0.24 : 0.62) * (1 - bounceH * 0.48);
+    ctx2d.save();
+    ctx2d.fillStyle = `rgba(6, 7, 12, ${shAlpha.toFixed(3)})`;
+    ctx2d.beginPath();
+    ctx2d.ellipse(tw * 0.54, th * 0.85, tw * 0.30 * shScale, th * 0.085 * shScale, -0.06, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.restore();
 
     ctx2d.drawImage(this.canvas, 0, 0, tw, th);
   }

@@ -16,10 +16,10 @@ import { setBusLevels, setSound } from './seams/sound';
 import type { Theme } from './view/controller';
 
 export const THEMES: readonly { id: Theme; name: string; subtitle: string }[] = [
-  { id: 'grimoire', name: 'Grimoire', subtitle: 'Smoked calfskin, candlelight & chased brass' },
-  { id: 'vellum', name: 'Vellum', subtitle: 'Alabaster folio, lapis lazuli & 24k gold leaf' },
-  { id: 'paper', name: 'Paper', subtitle: 'Swiss press stock, vermilion ink & registration' },
-  { id: 'dark', name: 'Dark', subtitle: 'Anodized obsidian, steel reticles & electric edge' },
+  { id: 'dark', name: 'Dark', subtitle: 'Midnight indigo-obsidian, pewter crescents & acidic cyan dots' },
+  { id: 'grimoire', name: 'Grimoire', subtitle: 'Forged iron, alabaster stone plaques & chased flat brass' },
+  { id: 'paper', name: 'Paper', subtitle: 'Warm cream press stock, charcoal slabs & vermilion halftones' },
+  { id: 'vellum', name: 'Vellum', subtitle: 'Alabaster daylight folio, lapis lazuli & botanical gilt' },
 ];
 
 export type WorkspaceMode = 'arena' | 'split';

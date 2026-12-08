@@ -15,6 +15,7 @@ import { usePlay } from '../../view/PlayContext';
 import type { AmountResult, D20Result, StagePlan } from '../../view/controller';
 import { Fn } from '../../play/combat/parts';
 import { CardArtwork, crestMotifOf } from '../../arena/CardArtwork';
+import { PlaqueCrestAccent } from '../../arena/SculptedFrames';
 import type { TableCard } from '../hand';
 import { useTable } from '../store';
 
@@ -268,9 +269,13 @@ export function Arena({
   shown?: boolean;
   kind?: string;
 }) {
+  const { live } = usePlay();
   return (
     <div className="ev__main arena" data-shown={shown} data-arena={kind}>
       <div className="arena__top">
+        <span className="arena__crest-pin" aria-hidden="true">
+          <PlaqueCrestAccent theme={live.theme} />
+        </span>
         {dock}
         <div className="arena__lead">
           {head}

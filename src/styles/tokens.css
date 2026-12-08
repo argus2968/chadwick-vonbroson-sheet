@@ -126,140 +126,162 @@
   --font-d: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
   --font-m: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  --frame-metal: #141210;
+  --frame-metal-hi: #f0e6d0;
+  --rim-acid: #e63b14;
+  --dot-ink: #191715;
+  --stone-plaque: #f7efdc;
+  --stone-ink: #191715;
   /* a starved roller: sparse streaks where the stock shows through a solid */
   --dry: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='360'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.55' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -22 7.3'/%3E%3C/filter%3E%3Crect width='520' height='360' filter='url(%23f)'/%3E%3C/svg%3E");
   --focus: 0 0 0 2px var(--paper), 0 0 0 5px var(--signal);
 }
 
-/* DARK: a nocturne print. Deep matte charcoal stock, an obsidian slab, graphite plates. Cream is
-   the type; the five inks are lifted until each reads on the dark stock and still carries cream
-   type, so the colour does the work the black masses do on Paper. */
+/* DARK: Nocturne Chiaroscuro (Hades II Hecate x Spider-Noir/Gwen x Arcane Zaun).
+   Pitch-black Mignola shadows + deep midnight indigo-obsidian slabs, forged pewter framing,
+   acidic jade/cyan rim highlights, and tapering cyan-indigo Ben-Day print dots. */
 [data-theme='dark'] {
-  --paper: #1c1a17;
-  --paper-2: #292622;
-  --paper-3: #3b3630;
-  --ink: #f3ead6;
-  --ink-2: #cfc5ad;
-  --ink-3: #a59b86;
-  --slab: #0b0a09;
-  --slab-2: #161412;
-  --slab-3: #2b2722;
-  --plate: #37322c;
-  --on-plate: #f3ead6;
-  --on-plate-2: #cfc5ad;
-  --on-ink-2: #4a443c;
-  --die: #cfc5ad;
-  --on-die: #1c1a17;
-  --shadow: rgba(0, 0, 0, 0.7);
-  --table: #0b0a09;
-  --table-2: #161412;
-  --table-3: #2b2722;
-  --card: #37322c;
-  --card-2: #48423a;
-  --on-card: #f3ead6;
-  --on-card-2: #cfc5ad;
-  --arena-mat: #171513;
-  --arena-card: #23201c;
-  --arena-plaque: #12100e;
-  --arena-foot: #141210;
-  --arena-hand: #0c0b0a;
-  --arena-hand-bar: #151311;
+  --paper: #0c101b;
+  --paper-2: #141b2d;
+  --paper-3: #1e2842;
+  --ink: #f2f4fa;
+  --ink-2: #c4cfe6;
+  --ink-3: #96a5c4;
+  --slab: #060810;
+  --slab-2: #101626;
+  --slab-3: #1c253d;
+  --plate: #1b243b;
+  --on-plate: #f2f4fa;
+  --on-plate-2: #c4cfe6;
+  --on-ink-2: #2e3b59;
+  --die: #d8e3f8;
+  --on-die: #0a0e18;
+  --shadow: rgba(2, 4, 10, 0.85);
+  --table: #05070e;
+  --table-2: #0d1220;
+  --table-3: #1a2338;
+  --card: #12192b;
+  --card-2: #1c2640;
+  --on-card: #f2f4fa;
+  --on-card-2: #c4cfe6;
+  --arena-mat: #0b0f1b;
+  --arena-card: #131b2e;
+  --arena-plaque: #080b14;
+  --arena-foot: #090d17;
+  --arena-hand: #05070e;
+  --arena-hand-bar: #0c111e;
+  --frame-metal: #9eb4d9;
+  --frame-metal-hi: #dce8ff;
+  --rim-acid: #38e8d6;
+  --dot-ink: #29c5f6;
+  --stone-plaque: #101626;
+  --stone-ink: #f2f4fa;
 
-  --vermilion: #c63916;
-  --verm-hot: #f0683f;
-  --verm-ink: #f0683f;
-  --verm-lit: #c63916;
-  --cobalt: #3363d8;
-  --cobalt-hot: #8aa7f7;
-  --cobalt-ink: #8aa7f7;
-  --cobalt-lit: #3363d8;
-  --ochre-ink: #e6a516;
-  --emerald: #117a58;
-  --emerald-hot: #4fcf96;
-  --emerald-ink: #4fcf96;
-  --emerald-lit: #117a58;
-  --amethyst: #9447c8;
-  --amethyst-hot: #c8a4f4;
-  --amethyst-ink: #c8a4f4;
-  --amethyst-lit: #9447c8;
-  --cyan: #38b5df;
-  --violet: #8b6ce2;
-  --magenta: #ec4d9a;
-  --green: #73b84c;
+  --vermilion: #c43018;
+  --verm-hot: #ff6b4a;
+  --verm-ink: #ff6b4a;
+  --verm-lit: #c43018;
+  --cobalt: #285be0;
+  --cobalt-hot: #7eb0ff;
+  --cobalt-ink: #7eb0ff;
+  --cobalt-lit: #285be0;
+  --ochre: #eba918;
+  --ochre-hot: #f5c338;
+  --ochre-ink: #f5c338;
+  --ochre-lit: #eba918;
+  --on-ochre: #080b14;
+  --emerald: #0e7858;
+  --emerald-hot: #3ce6a8;
+  --emerald-ink: #3ce6a8;
+  --emerald-lit: #0e7858;
+  --amethyst: #8e42cf;
+  --amethyst-hot: #cf9eff;
+  --amethyst-ink: #cf9eff;
+  --amethyst-lit: #8e42cf;
+  --cyan: #2fd0f5;
+  --violet: #9575f0;
+  --magenta: #f24b9e;
+  --green: #4ee088;
 
-  --well: rgba(0, 0, 0, 0.3);
-  --veil-1: rgba(0, 0, 0, 0.62);
-  --veil-2: rgba(0, 0, 0, 0.46);
+  --well: rgba(2, 4, 10, 0.45);
+  --veil-1: rgba(3, 5, 12, 0.72);
+  --veil-2: rgba(3, 5, 12, 0.52);
 
-  --night: #0b0a09;
-  --night-2: #1a1816;
-  --night-3: #2f2b26;
-  --night-ink: #f3ead6;
-  --night-ink-2: #cfc5ad;
-  --night-ink-3: #a59b86;
-  --night-plate: #2f2b26;
-  --night-on-plate: #f3ead6;
-  --night-on-plate-2: #cfc5ad;
+  --night: #05070f;
+  --night-2: #0f1526;
+  --night-3: #1b243d;
+  --night-ink: #f2f4fa;
+  --night-ink-2: #c4cfe6;
+  --night-ink-3: #96a5c4;
+  --night-plate: #1b243d;
+  --night-on-plate: #f2f4fa;
+  --night-on-plate-2: #c4cfe6;
 }
 
-/* GRIMOIRE: Dark Burnished Fantasy (Baldur's Gate 3 x Candlelit Arcane Sanctum).
-   Smoked espresso-obsidian leather stock, dark burnished brass inlays, obsidian tarot cards with
-   antique ivory ink, and jewel-enamel territory pigments tuned for rich candlelight depth. */
+/* GRIMOIRE: Forged Iron & Alabaster Stone (Hades I Zagreus x Arcane Piltover Art Deco).
+   Deep forged obsidian-iron outer chrome anchoring warm alabaster-stone verdict & card plaques,
+   heavy hand-inked pitch-black contours, chased flat brass bevels, and dragon crimson ink. */
 [data-theme='grimoire'] {
-  --paper: #16100c;
-  --paper-2: #221913;
-  --paper-3: #30241b;
-  --ink: #f4e7cd;
-  --ink-2: #cbb897;
-  --ink-3: #a89474;
-  --slab: #0c0806;
-  --slab-2: #18110c;
-  --slab-3: #2a1e16;
-  --cream: #f6ead2;
-  --cream-2: #d6c3a1;
-  --cream-3: #b8a381;
-  --cream-4: #9e8a6b;
-  --plate: #2b2017;
-  --on-plate: #f4e7cd;
-  --on-plate-2: #cbb897;
-  --on-ink-2: #4a3a2c;
-  --die: #241912;
-  --on-die: #f2d488;
-  --shadow: rgba(6, 4, 3, 0.76);
-  --table: #0c0806;
-  --table-2: #18110c;
-  --table-3: #2a1e16;
-  --card: #241b14;
-  --card-2: #1a130e;
-  --on-card: #f4e7cd;
-  --on-card-2: #c9b696;
-  --arena-mat: #17110d;
-  --arena-card: #241b14;
-  --arena-plaque: #100b08;
-  --arena-foot: #130d09;
-  --arena-hand: #0d0907;
-  --arena-hand-bar: #17110d;
+  --paper: #121016;
+  --paper-2: #1c1822;
+  --paper-3: #2a2433;
+  --ink: #f4ebd8;
+  --ink-2: #cfc2a8;
+  --ink-3: #a89b82;
+  --slab: #09080c;
+  --slab-2: #14111a;
+  --slab-3: #241f2d;
+  --cream: #f7efe0;
+  --cream-2: #d9ccb2;
+  --cream-3: #bab098;
+  --cream-4: #998e78;
+  --plate: #221d2b;
+  --on-plate: #f4ebd8;
+  --on-plate-2: #cfc2a8;
+  --on-ink-2: #443b52;
+  --die: #1c1824;
+  --on-die: #f2d27a;
+  --shadow: rgba(4, 3, 6, 0.84);
+  --table: #09080c;
+  --table-2: #14111a;
+  --table-3: #241f2d;
+  --card: #1d1924;
+  --card-2: #14111a;
+  --on-card: #f4ebd8;
+  --on-card-2: #cfc2a8;
+  --arena-mat: #131118;
+  --arena-card: #1d1924;
+  --arena-plaque: #0c0a10;
+  --arena-foot: #0e0c12;
+  --arena-hand: #09080c;
+  --arena-hand-bar: #131018;
+  --frame-metal: #d4a135;
+  --frame-metal-hi: #f5d882;
+  --rim-acid: #f05a36;
+  --dot-ink: #d4a135;
+  --stone-plaque: #ede4d0;
+  --stone-ink: #161310;
 
-  --vermilion: #c42d2f;
-  --verm-hot: #f27466;
-  --verm-ink: #f27466;
-  --verm-lit: #c42d2f;
-  --cobalt: #3563c7;
-  --cobalt-hot: #85b0fa;
-  --cobalt-ink: #85b0fa;
-  --cobalt-lit: #3563c7;
+  --vermilion: #c4292b;
+  --verm-hot: #f57364;
+  --verm-ink: #f57364;
+  --verm-lit: #c4292b;
+  --cobalt: #315ec4;
+  --cobalt-hot: #89b3fc;
+  --cobalt-ink: #89b3fc;
+  --cobalt-lit: #315ec4;
   --ochre: #d49f2a;
-  --ochre-hot: #f2cf74;
-  --ochre-ink: #f0c965;
+  --ochre-hot: #f5d276;
+  --ochre-ink: #f2cc66;
   --ochre-lit: #d49f2a;
-  --on-ochre: #16100c;
-  --emerald: #177854;
-  --emerald-hot: #54d49c;
-  --emerald-ink: #54d49c;
-  --emerald-lit: #177854;
+  --on-ochre: #121016;
+  --emerald: #157a55;
+  --emerald-hot: #54d69e;
+  --emerald-ink: #54d69e;
+  --emerald-lit: #157a55;
   --amethyst: #8743bf;
-  --amethyst-hot: #cfa6fa;
-  --amethyst-ink: #cfa6fa;
+  --amethyst-hot: #d0a8fc;
+  --amethyst-ink: #d0a8fc;
   --amethyst-lit: #8743bf;
   --cyan: #3ab3d6;
   --violet: #8b6ce2;
@@ -267,38 +289,38 @@
   --green: #6eb346;
   --yellow: #f0c954;
 
-  --gilt: #c89a42;
-  --gilt-hot: #f2d488;
-  --gilt-deep: #6b4d1a;
-  --engrave: rgba(242, 212, 136, 0.16);
-  --engrave-hot: rgba(244, 231, 205, 0.14);
-  --tone: rgba(0, 0, 0, 0.36);
-  --tone-2: rgba(200, 154, 66, 0.08);
+  --gilt: #d4a135;
+  --gilt-hot: #f5d882;
+  --gilt-deep: #6e4e15;
+  --engrave: rgba(245, 216, 130, 0.18);
+  --engrave-hot: rgba(244, 235, 216, 0.16);
+  --tone: rgba(0, 0, 0, 0.42);
+  --tone-2: rgba(212, 161, 53, 0.09);
 
-  --edge: #050302;
-  --lip: rgba(0, 0, 0, 0.48);
-  --well: rgba(0, 0, 0, 0.36);
-  --cast: rgba(0, 0, 0, 0.52);
-  --hatch-on-signal: rgba(22, 16, 12, 0.24);
-  --rule-on-signal: rgba(22, 16, 12, 0.5);
-  --hatch-on-slab: rgba(242, 212, 136, 0.14);
-  --veil-1: rgba(6, 4, 3, 0.68);
-  --veil-2: rgba(6, 4, 3, 0.48);
+  --edge: #050408;
+  --lip: rgba(0, 0, 0, 0.54);
+  --well: rgba(0, 0, 0, 0.42);
+  --cast: rgba(0, 0, 0, 0.58);
+  --hatch-on-signal: rgba(18, 16, 22, 0.24);
+  --rule-on-signal: rgba(18, 16, 22, 0.52);
+  --hatch-on-slab: rgba(245, 216, 130, 0.16);
+  --veil-1: rgba(5, 4, 8, 0.72);
+  --veil-2: rgba(5, 4, 8, 0.52);
 
-  --night: #0c090a;
-  --night-2: #181317;
-  --night-3: #2a2129;
-  --night-ink: #f4e7cd;
-  --night-ink-2: #cbb897;
-  --night-ink-3: #a89474;
-  --night-plate: #2a2129;
-  --night-on-plate: #f4e7cd;
-  --night-on-plate-2: #cbb897;
+  --night: #09080d;
+  --night-2: #15121e;
+  --night-3: #252034;
+  --night-ink: #f4ebd8;
+  --night-ink-2: #cfc2a8;
+  --night-ink-3: #a89b82;
+  --night-plate: #252034;
+  --night-on-plate: #f4ebd8;
+  --night-on-plate-2: #cfc2a8;
 }
 
-/* VELLUM: Illuminated Cathedral Codex (Pentiment x Museum Gold-Leaf Spellbook).
-   Cool alabaster-ivory vellum folio pages framed in rich oxblood-walnut bookbinding leather,
-   rubricated vermilion, lapis lazuli, verdigris emerald, Tyrian amethyst, and burnished gold leaf. */
+/* VELLUM: Illuminated Daylight Folio (Alphonse Mucha x Pentiment Cathedral Codex).
+   Cool alabaster-ivory vellum folio pages framed in deep oxblood-ink, rubricated crimson,
+   lapis lazuli, verdigris emerald, Tyrian amethyst, and flat burnished gold leaf. */
 [data-theme='vellum'] {
   --paper: #f6f0e4;
   --paper-2: #eae0cc;
@@ -327,6 +349,12 @@
   --card-2: #f0e6d2;
   --on-card: #22140d;
   --on-card-2: #523d2d;
+  --frame-metal: #c89422;
+  --frame-metal-hi: #f2d27a;
+  --rim-acid: #941c1c;
+  --dot-ink: #1b3d82;
+  --stone-plaque: #fcf9f2;
+  --stone-ink: #22140d;
 
   --vermilion: #941c1c;
   --verm-hot: #f27a6c;

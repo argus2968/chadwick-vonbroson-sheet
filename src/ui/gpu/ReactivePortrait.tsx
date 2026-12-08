@@ -27,12 +27,12 @@ uniform vec2 uTexAspect;  // image (w, h)
 uniform vec2 uBoxAspect;  // canvas (w, h)
 uniform float uTime;
 uniform float uTheme;
-uniform float uCloak;      // 0..1 smooth displacement intensity
+uniform float uCloak;      // 0..1 smooth displacement intensity (2-plate ChromaShifter offset)
 uniform float uSnap;       // 0..1 shatter pulse when cloak drops
-uniform float uUnseen;     // 0..1 hidden/invisible shadow veil
-uniform float uConc;       // 0..1 concentration aura
-uniform float uLow;        // 0..1 bloodied (<50% / <25% HP)
-uniform float uDown;       // 0..1 at 0 HP
+uniform float uUnseen;     // 0..1 hidden/invisible (Spider-Noir chiaroscuro + halftone border screen)
+uniform float uConc;       // 0..1 concentration aura (Hades hex border + acidic rim)
+uniform float uLow;        // 0..1 bloodied (<50% / <25% HP) crimson diagonal ink slashes
+uniform float uDown;       // 0..1 at 0 HP woodcut halftone desaturation
 uniform float uWard;       // 0..1 Shield Abjuration hex flash
 uniform float uHit;        // 0..1 incoming damage crimson flash
 
@@ -40,6 +40,19 @@ float hash21(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
   p += dot(p, p + 34.5);
   return fract(p.x * p.y);
+}
+
+mat2 rot2(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+float benDay(vec2 px, float cell, float cov) {
+  if (cov <= 0.02) return 0.0;
+  vec2 rp = rot2(0.785398) * px;
+  vec2 g = fract(rp / cell) - 0.5;
+  float r = clamp(cov, 0.0, 1.0) * 0.47;
+  return smoothstep(r + 0.14, r - 0.14, length(g));
 }
 
 float hexLattice(vec2 p) {
@@ -50,10 +63,10 @@ float hexLattice(vec2 p) {
   vec2 b = mod(p - h, r) - h;
   vec2 gv = dot(a, a) < dot(b, b) ? a : b;
   float hex = max(abs(gv.x), dot(abs(gv), normalize(r)));
-  return smoothstep(0.41, 0.49, hex);
+  return smoothstep(0.41, 0.48, hex);
 }
 
-/** Object-fit: cover with top-weighted framing (object-position 50% 18%) so faces never crop! */
+/** Object-fit: cover with top-weighted framing (object-position 50% 16%) so faces never crop! */
 vec2 coverUv(vec2 uv) {
   float boxR = uBoxAspect.x / max(uBoxAspect.y, 1.0);
   float texR = uTexAspect.x / max(uTexAspect.y, 1.0);
@@ -63,102 +76,96 @@ vec2 coverUv(vec2 uv) {
   } else {
     s.x = boxR / texR;
   }
-  vec2 c = (uv - vec2(0.5, 0.82)) * s + vec2(0.5, 0.82);
+  vec2 c = (uv - vec2(0.5, 0.84)) * s + vec2(0.5, 0.84);
   return clamp(c, 0.002, 0.998);
 }
 
 void main() {
-  // Flip Y so texture is right-side up in WebGL UV space
-  vec2 baseUv = vec2(vUv.x, 1.0 - vUv.y);
-  vec2 uv = coverUv(vec2(vUv.x, vUv.y));
-  // WebGL texture origin (UNPACK_FLIP_Y = true) matches vUv directly
-  vec2 sampleUv = uv;
-
+  vec2 uv = coverUv(vUv);
+  vec2 px = gl_FragCoord.xy;
   float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  float rimMask = smoothstep(0.28, 0.0, edgeDist);
+  float rimMask = smoothstep(0.24, 0.0, edgeDist);
+  float tightRim = smoothstep(0.09, 0.0, edgeDist);
 
-  // ---- 1. Cloak of Displacement: subtle living mirage refraction + twin-echo edges ----
-  vec2 warp = vec2(0.0);
-  if (uCloak > 0.01) {
-    float wave = sin(vUv.y * 18.0 + uTime * 2.4) * 0.0042 + sin(vUv.y * 34.0 - uTime * 3.8) * 0.0018;
-    // Keep face center crisp while edges shimmer unmistakably
-    float faceSafe = 0.25 + 0.75 * smoothstep(0.16, 0.48, length(vUv - vec2(0.5, 0.58)));
-    warp.x += wave * uCloak * faceSafe;
-  }
+  // Crisp stepped horizontal shear only during instant Cloak Snap shatter
+  vec2 sampleUv = uv;
   if (uSnap > 0.01) {
-    float jitter = (hash21(vec2(floor(vUv.y * 28.0), floor(uTime * 30.0))) - 0.5) * 0.055 * uSnap;
-    warp.x += jitter;
+    float band = floor(vUv.y * 14.0);
+    float shift = (hash21(vec2(band, floor(uTime * 18.0))) - 0.5) * 0.08 * uSnap;
+    sampleUv.x = clamp(sampleUv.x + shift, 0.002, 0.998);
   }
 
-  vec3 col = texture(uTex, clamp(sampleUv + warp, 0.002, 0.998)).rgb;
+  vec3 col = texture(uTex, sampleUv).rgb;
 
-  // Prismatic twin-echo ghost for Cloak of Displacement
+  // Subtle cohesive print micro-tooth & Mignola shadow crispness across all states
+  float tooth = (hash21(floor(px * 0.9)) - 0.5) * 0.025;
+  col = clamp((col - 0.5) * 1.06 + 0.5 + tooth, 0.0, 1.0);
+
+  // ---- 1. Cloak of Displacement: Crisp Spider-Verse 2-Plate ChromaShifter Misregistration ----
   if (uCloak > 0.01 || uSnap > 0.01) {
-    float off = (0.014 * uCloak + 0.042 * uSnap) * (0.75 + 0.25 * sin(uTime * 3.1));
-    vec3 echoL = texture(uTex, clamp(sampleUv + vec2(-off, 0.003), 0.002, 0.998)).rgb;
-    vec3 echoR = texture(uTex, clamp(sampleUv + vec2(off, -0.003), 0.002, 0.998)).rgb;
-    vec3 mirage = vec3(echoR.r, col.g, echoL.b);
-    float echoMix = clamp(uCloak * (0.18 + rimMask * 0.34) + uSnap * 0.65, 0.0, 0.78);
-    col = mix(col, mirage, echoMix);
-    // Subtle shimmering displacement veil sheen
-    float shimmer = pow(0.5 + 0.5 * sin(vUv.x * 10.0 - vUv.y * 12.0 + uTime * 2.6), 4.0);
-    col += vec3(0.28, 0.56, 0.95) * shimmer * rimMask * uCloak * 0.24;
+    // Stepped 12fps plate micro-jitter on shoulders/edges while keeping face crystal-clear
+    float stepT = floor(uTime * 12.0) / 12.0;
+    float faceSafe = 0.20 + 0.80 * smoothstep(0.18, 0.44, length(vUv - vec2(0.5, 0.62)));
+    float offX = (0.014 * uCloak + 0.044 * uSnap) * (0.75 + 0.25 * sin(stepT * 5.2)) * faceSafe;
+    vec3 plateC = texture(uTex, clamp(sampleUv + vec2(-offX, 0.003), 0.002, 0.998)).rgb;
+    vec3 plateM = texture(uTex, clamp(sampleUv + vec2(offX, -0.003), 0.002, 0.998)).rgb;
+    vec3 shifted = vec3(plateM.r, col.g, plateC.b);
+    float echoMix = clamp(uCloak * (0.28 + rimMask * 0.46) + uSnap * 0.82, 0.0, 0.88);
+    col = mix(col, shifted, echoMix);
+    // Sharp cyan acidic registration edge kiss
+    col = mix(col, vec3(0.22, 0.92, 0.98), tightRim * uCloak * 0.48);
   }
 
-  // ---- 2. Hidden / Unseen: creeping shadow smoke & cool moonlight grade ----
+  // ---- 2. Hidden / Unseen: Spider-Noir Pitch-Black Chiaroscuro + Visible Tapering Ben-Day Halftone Veil ----
   if (uUnseen > 0.01) {
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    vec3 nightGrade = mix(vec3(lum) * vec3(0.76, 0.85, 1.05), col, 0.55);
-    float smoke = 0.5 + 0.5 * sin(vUv.x * 8.0 + uTime * 1.1) * cos(vUv.y * 9.0 - uTime * 0.9);
-    float shadowVeil = smoothstep(0.45, 0.0, edgeDist + smoke * 0.08);
-    col = mix(col, nightGrade * (1.0 - shadowVeil * 0.55), uUnseen);
+    // Hard Mignola chiaroscuro curve crushing dark shadows to crisp midnight ink while preserving eyes
+    float chiaroscuro = smoothstep(0.14, 0.72, lum);
+    vec3 noir = mix(vec3(0.025, 0.042, 0.095), mix(vec3(0.76, 0.88, 1.0), col, 0.42), chiaroscuro);
+    float hDot = benDay(px, 8.0, clamp(rimMask * 0.95 + (1.0 - chiaroscuro) * 0.42, 0.0, 0.95));
+    noir = mix(noir, vec3(0.18, 0.82, 0.98), hDot * (0.24 + rimMask * 0.44));
+    noir += vec3(0.22, 0.92, 0.96) * tightRim * 0.65;
+    col = mix(col, noir, uUnseen);
   }
 
-  // ---- 3. Concentration: warm gilded / arcane rune halo & subtle rising sparks ----
+  // ---- 3. Concentration: Sharp Hades Hexagonal Rune Border + Acidic Directional Rim ----
   if (uConc > 0.01) {
-    float pulse = 0.65 + 0.35 * sin(uTime * 3.2);
-    vec3 concCol = uTheme > 1.5 ? vec3(0.95, 0.74, 0.32) : vec3(0.66, 0.42, 0.98);
-    col += concCol * rimMask * pulse * uConc * 0.52;
-    // Tiny rising arcane motes near frame sides
-    float mote = 0.0;
-    for (int i = 0; i < 6; i++) {
-      float fi = float(i);
-      float sx = fract(hash21(vec2(fi, 2.3)) * 0.85 + 0.08);
-      float sy = fract(hash21(vec2(fi, 7.1)) + uTime * (0.14 + 0.04 * fi));
-      float d = length(vUv - vec2(sx, sy));
-      mote += smoothstep(0.025, 0.0, d) * smoothstep(0.0, 0.2, sy) * smoothstep(1.0, 0.75, sy);
-    }
-    col += concCol * mote * uConc * 0.75;
+    float hex = hexLattice(vUv);
+    float beat = 0.68 + 0.32 * sin(uTime * 3.4);
+    vec3 concCol = uTheme > 1.5 ? vec3(0.98, 0.76, 0.28) : vec3(0.72, 0.42, 1.0);
+    col = mix(col, concCol, clamp((hex * rimMask * 0.75 + tightRim * 0.85) * beat * uConc, 0.0, 0.82));
   }
 
-  // ---- 4. Bloodied / 0 HP: heartbeat crimson vignette or pale downed desaturation ----
+  // ---- 4. Bloodied / 0 HP: Mignola Contrast + Bold Crimson Diagonal Ink Slashes ----
   if (uLow > 0.01) {
-    float beat = pow(0.5 + 0.5 * sin(uTime * 4.8), 3.0);
-    col = mix(col, col * vec3(1.12, 0.62, 0.60) + vec3(0.42, 0.04, 0.04), rimMask * (0.35 + beat * 0.42) * uLow);
+    vec2 rp = rot2(-0.785398) * px;
+    float slash = smoothstep(0.28, 0.12, abs(fract(rp.y / 9.5) - 0.5));
+    float beat = step(0.55, 0.5 + 0.5 * sin(uTime * 4.8)) * 0.35 + 0.65;
+    col = mix(col, vec3(0.88, 0.10, 0.12), slash * rimMask * 0.78 * beat * uLow);
+    col = mix(col, vec3(0.94, 0.16, 0.14), tightRim * 0.55 * uLow);
   }
   if (uDown > 0.01) {
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(lum * 0.78) * (1.0 - rimMask * 0.45), uDown * 0.85);
+    float woodcut = benDay(px, 6.5, 1.0 - lum);
+    vec3 downed = mix(vec3(0.88, 0.84, 0.78), vec3(0.05, 0.05, 0.07), woodcut);
+    col = mix(col, downed, uDown * 0.86);
   }
 
   // ---- 5. Sweeping Hexagonal Abjuration Ward Flash (Shield +5 AC) ----
   if (uWard > 0.01) {
     float hex = hexLattice(vUv);
-    float sweep = exp(-pow((vUv.y - (1.0 - uWard)) * 6.0, 2.0));
-    vec3 wardCol = vec3(0.32, 0.74, 1.0);
-    col += wardCol * (hex * 0.65 + sweep * 0.55 + rimMask * 0.45) * uWard;
+    float sweep = smoothstep(0.14, 0.0, abs(vUv.y - (1.0 - uWard)));
+    vec3 wardCol = vec3(0.26, 0.88, 1.0);
+    col = mix(col, wardCol, clamp((hex * 0.75 + sweep * 0.85 + tightRim * 0.75) * uWard, 0.0, 0.9));
   }
 
   // ---- 6. Incoming Hit Crimson Recoil Flash ----
   if (uHit > 0.01) {
-    col = mix(col, vec3(0.95, 0.24, 0.18), (0.28 + rimMask * 0.45) * uHit);
+    col = mix(col, vec3(0.96, 0.18, 0.14), (0.32 + rimMask * 0.52) * uHit);
   }
 
-  // Subtle dark rim grounding matching frame depth
-  col *= 1.0 - rimMask * 0.18;
-
-  // Unused helper reference guard
-  col += (baseUv.x - baseUv.x);
+  // Crisp inner ink frame anchor
+  col = mix(col, vec3(0.03, 0.03, 0.05), smoothstep(0.025, 0.0, edgeDist) * 0.72);
 
   outColor = vec4(col, 1.0);
 }`;

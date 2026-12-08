@@ -7,6 +7,7 @@
  * count, a digit sets it, Enter rolls.
  */
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { setRollOriginFromEl } from '../../gpu/rollOrigin';
 import { usePlay } from '../../view/PlayContext';
 import { Key } from '../../primitives/kit';
 
@@ -64,7 +65,8 @@ export function DicePad() {
             tabIndex={i === at ? 0 : -1}
             aria-label={`Roll ${count}d${sides}`}
             onFocus={() => setAt(i)}
-            onClick={() => {
+            onClick={(e) => {
+              setRollOriginFromEl(e.currentTarget, `d${sides}`);
               act.rollDice(sides, count);
               setCount(1);
             }}

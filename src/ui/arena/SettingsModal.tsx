@@ -30,6 +30,7 @@ import {
 import { useEditMode } from '../play/editing/editMode';
 import { WarnCount } from '../play/widgets/RuleWarnings';
 import { usePlay } from '../view/PlayContext';
+import { ModalSculptOverlay } from './SculptedFrames';
 import { useModals, type SettingsTab } from './modals';
 
 const SOUNDBOARD_CUES: readonly { cue: Cue; label: string; group: string }[] = [
@@ -827,6 +828,7 @@ export function SettingsModal() {
       }}
     >
       <div className="aaa-modal aaa-modal--settings" role="dialog" aria-modal="true" aria-label="Settings and game preferences">
+        <ModalSculptOverlay />
         <header className="aaa-modal__head">
           <div className="aaa-modal__brand">
             <span className="aaa-modal__seal" aria-hidden="true">

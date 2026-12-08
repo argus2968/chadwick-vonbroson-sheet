@@ -31,6 +31,7 @@ import { useRoster } from '../../store/roster';
 import { ClassCrestSvg } from './ClassCrests';
 import { defaultPortraitFor } from './defaultPortraits';
 import { consequence, stampsOf, useFocus } from './primitives';
+import { StandeeSculptFrame } from './SculptedFrames';
 
 function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: string | null }) {
   const { act } = usePlay();
@@ -275,17 +276,23 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
       data-low={low || undefined}
       data-down={down || undefined}
     >
-      {/* Living Hero Standee Card */}
+      {/* Living Hero Standee Card — Monumental Sculpted Bust Frame */}
       <div className="hstand">
-        <PlateSplit
-          active={cloakOn}
-          drift={2.2}
-          offset={6}
-          inks={{ stock: 'var(--paper)', spot2: 'var(--defence)', spot: 'var(--offence)' }}
-          ghost={<div className="hstand__ghost" />}
+        <StandeeSculptFrame
+          name={view.identity.name}
+          subtitle={view.identity.classes.map((cl) => `${cl.name} ${cl.level}`).join(' · ')}
+          level={view.identity.level}
         >
-          {standeeFace}
-        </PlateSplit>
+          <PlateSplit
+            active={cloakOn}
+            drift={2.2}
+            offset={6}
+            inks={{ stock: 'var(--paper)', spot2: 'var(--defence)', spot: 'var(--offence)' }}
+            ghost={<div className="hstand__ghost" />}
+          >
+            {standeeFace}
+          </PlateSplit>
+        </StandeeSculptFrame>
 
         {flying && (
           <div className="hstand__hover-lines" aria-hidden="true">

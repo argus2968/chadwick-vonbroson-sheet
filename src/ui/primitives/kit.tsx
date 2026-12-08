@@ -250,6 +250,8 @@ export const rangeOf = (spec: DamageSpec): { min: number; max: number } => ({
   max: spec.terms.reduce((s, t) => s + t.count * t.sides, 0) + spec.flat,
 });
 
+import { setRollOriginFromEl } from '../gpu/rollOrigin';
+
 /**
  * Rolls a d20. After a pointer press the control gives up focus, so the next Enter belongs to the
  * outcome stage (roll damage) and can never roll the same control again.
@@ -257,6 +259,7 @@ export const rangeOf = (spec: DamageSpec): { min: number; max: number } => ({
 export function useRoll(): (spec: RollSpec, e?: { detail: number; currentTarget: EventTarget | null }) => void {
   const { act } = usePlay();
   return (spec, e) => {
+    if (e?.currentTarget instanceof Element) setRollOriginFromEl(e.currentTarget, spec.kind);
     act.roll(spec);
     if (e && e.detail > 0) (e.currentTarget as HTMLElement | null)?.blur();
   };

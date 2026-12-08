@@ -12,6 +12,7 @@
  * side's turn (reactions stay live, an incoming attack is typed on the stage) until his turn starts.
  */
 import { useMemo, type CSSProperties } from 'react';
+import { setRollOriginFromEl } from '../gpu/rollOrigin';
 import { playAdapter } from '../view/adapter';
 import { usePlay } from '../view/PlayContext';
 import type { Pool } from '../view/types';
@@ -84,6 +85,7 @@ export function Boons({ cards, dc }: { cards: TableCard[]; dc: number | null }) 
             aria-label={boost ? `${p.name}: spend one on the roll on the stage. ${left} of ${p.max} left` : `${p.name}: ${left} of ${p.max} left. What it is and what you can do with it`}
             onClick={(e) => {
               if (boost) {
+                setRollOriginFromEl(e.currentTarget, boost.id);
                 punch(e.currentTarget, 'press');
                 openSlip(null);
                 act.boostRoll(boost.id);

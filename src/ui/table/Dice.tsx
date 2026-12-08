@@ -9,9 +9,11 @@
  *
  * Degrades cleanly to crisp faceted SVG geometry under non-WebGL / jsdom test environments.
  */
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { reducedMotion } from '../fx';
 import { getDiceEngine, type DieMaterial } from '../gpu/diceRenderer';
+import { centerOf, gpuBus } from '../gpu/fxBus';
+import { peekRollOrigin } from '../gpu/rollOrigin';
 import { usePrefs } from '../prefs';
 import { sfx } from '../seams/sound';
 
@@ -101,13 +103,94 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
   const engine = diceMode === '3d' ? getDiceEngine() : null;
   const useGpu = diceMode === '3d' && engine !== null;
 
+  const shellRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const seedRef = useRef((value * 1.618 + sides * 0.73 + delay * 0.013) % 10);
+  const launchedRef = useRef(false);
   const [shown, setShown] = useState<number | null>(quiet ? value : null);
   const [set, setSet] = useState(quiet);
   const landed = useRef(quiet);
   const tiltRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const twirlRaf = useRef(0);
+
+  // 0. Origin-Aware Physical Tabletop Launch (dice literally roll OUT of whichever card/save/init/fate button triggered them!)
+  useLayoutEffect(() => {
+    if (quiet || launchedRef.current) return;
+    const el = shellRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    launchedRef.current = true;
+
+    const origin = peekRollOrigin();
+    const rect = el.getBoundingClientRect();
+    const endX = rect.left + rect.width * 0.5;
+    const endY = rect.top + rect.height * 0.5;
+
+    // Subtle deterministic scatter per die so multi-die pools fan out cleanly like a real handful
+    const scatterAngle = seedRef.current * 2.39996;
+    const scatterR = 14 + (seedRef.current % 3) * 8;
+    let dx = origin ? origin.x - endX + Math.cos(scatterAngle) * scatterR : Math.cos(scatterAngle) * 140;
+    let dy = origin ? origin.y - endY + Math.sin(scatterAngle) * scatterR : 180;
+    // Clamp extreme distances so dice stay snappy even on ultrawide screens
+    const dist = Math.hypot(dx, dy);
+    const maxDist = 760;
+    if (dist > maxDist) {
+      dx = (dx / dist) * maxDist;
+      dy = (dy / dist) * maxDist;
+    }
+
+    const speedMul = rollSpeed === 'snappy' ? 0.5 : 1;
+    const totalDur = Math.max(220, Math.round(Math.max(400, Math.min(660, delay + 210)) * speedMul));
+    const startDelay = Math.round(Math.max(0, delay - 240) * speedMul);
+    const arcLift = Math.min(92, 34 + dist * 0.14);
+    const spinDir = dx >= 0 ? -1 : 1;
+
+    const anim = el.animate(
+      [
+        {
+          transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.42) rotate(${spinDir * 44}deg)`,
+          opacity: 0.15,
+          offset: 0,
+        },
+        {
+          transform: `translate3d(${(dx * 0.62).toFixed(1)}px, ${(dy * 0.62 - arcLift).toFixed(1)}px, 0) scale(1.18) rotate(${spinDir * 22}deg)`,
+          opacity: 1,
+          offset: 0.34,
+        },
+        {
+          // First mat impact + crisp squash
+          transform: `translate3d(${(dx * 0.28).toFixed(1)}px, ${(dy * 0.28 + 6).toFixed(1)}px, 0) scale(1.06, 0.92) rotate(${spinDir * -10}deg)`,
+          opacity: 1,
+          offset: 0.56,
+        },
+        {
+          // Second lighter bounce hop
+          transform: `translate3d(${(dx * 0.11).toFixed(1)}px, ${(dy * 0.11 - arcLift * 0.28).toFixed(1)}px, 0) scale(1.05) rotate(${spinDir * 7}deg)`,
+          opacity: 1,
+          offset: 0.74,
+        },
+        {
+          // Final settling skid + micro squash
+          transform: `translate3d(${(dx * 0.025).toFixed(1)}px, 2px, 0) scale(1.03, 0.96) rotate(${spinDir * -3}deg)`,
+          opacity: 1,
+          offset: 0.89,
+        },
+        {
+          transform: 'translate3d(0, 0, 0) scale(1) rotate(0deg)',
+          opacity: 1,
+          offset: 1,
+        },
+      ],
+      {
+        duration: totalDur,
+        delay: startDelay,
+        easing: 'cubic-bezier(0.22, 0.9, 0.28, 1)',
+        fill: 'backwards',
+      },
+    );
+
+    return () => anim.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 1. Physics Tumble & Deterministic Landing Loop (WebGL2 3D mode)
   useEffect(() => {
@@ -144,7 +227,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
     let raf = 0;
     let alive = true;
     const speedMul = rollSpeed === 'snappy' ? 0.5 : 1;
-    const dur = Math.max(180, Math.round(Math.max(360, Math.min(620, delay + 190)) * speedMul));
+    const dur = Math.max(200, Math.round(Math.max(380, Math.min(640, delay + 200)) * speedMul));
     const startAt = performance.now() + Math.round(Math.max(0, delay - 240) * speedMul);
     let bounceStage = 0;
 
@@ -160,13 +243,13 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
       draw(p);
 
       // Bounce-synced physical die clacks on virtual mat contacts!
-      if (bounceStage === 0 && p >= 0.34) {
+      if (bounceStage === 0 && p >= 0.54) {
         bounceStage = 1;
-        sfx('die-bounce', 0, 0.72);
-      } else if (bounceStage === 1 && p >= 0.62) {
+        sfx('die-bounce', 0, 0.78);
+      } else if (bounceStage === 1 && p >= 0.78) {
         bounceStage = 2;
         sfx('die-bounce', 0, 0.48);
-      } else if (bounceStage === 2 && p >= 0.84) {
+      } else if (bounceStage === 2 && p >= 0.92) {
         bounceStage = 3;
         sfx('die-bounce', 0, 0.3);
       }
@@ -177,6 +260,10 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
         landed.current = true;
         setSet(true);
         draw(1);
+        const pt = centerOf(shellRef.current);
+        if (pt && state !== 'dropped') {
+          gpuBus.fireFx({ kind: 'mod-spark', from: pt, to: pt, intensity: natural === 'high' ? 1.15 : 0.55 });
+        }
       }
     };
 
@@ -226,7 +313,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, quiet, useGpu]);
 
-  // Subtle metallic inspection tilt when hovering a settled 3D die
+  // Subtle inspection tilt when hovering a settled 3D die
   const handleMove = (e: RPointerEvent<HTMLSpanElement>) => {
     if (!useGpu || !engine || !landed.current || !canvasRef.current) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -307,7 +394,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
       onClick={handleClick}
     >
       <i className="sdie__halo" aria-hidden="true" />
-      <span className="sdie__shell">
+      <span ref={shellRef} className="sdie__shell">
         {useGpu ? (
           <canvas ref={canvasRef} className="sdie__canvas" width={px} height={px} aria-hidden="true" />
         ) : (

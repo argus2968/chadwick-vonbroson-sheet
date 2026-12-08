@@ -23,6 +23,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useModals } from '../arena/modals';
+import { setRollOriginFromSelector } from '../gpu/rollOrigin';
 import { usePlay } from '../view/PlayContext';
 import type { PlayController } from '../view/controller';
 import { useRollBarPress, useSneakCycle } from '../play/combat/RollBar';
@@ -110,6 +111,7 @@ export function useTableKeys(cards: TableCard[]): void {
         if (onControl && el !== pointerEl && el?.matches(':focus-visible')) return;
         if (ask?.kind === 'save' && askCard?.attack) {
           done();
+          setRollOriginFromSelector('.go--hit, [data-stage-dock]', 'damage');
           table.setAsk(null);
           return act.rollDamage(askCard.attack.id);
         }
@@ -124,6 +126,7 @@ export function useTableKeys(cards: TableCard[]): void {
         if (ask) return;
         if (attackRoll && !attackRoll.nat1 && live.verdict?.result !== 'miss') {
           done();
+          setRollOriginFromSelector('.go--hit, [data-stage-dock]', 'damage');
           if (!live.verdict) act.judge('hit');
           return act.rollDamage(attackRoll.spec.attack!.id);
         }

@@ -4,6 +4,7 @@
  * All render inside the centered gravity-well Arena frame for tight visual composition.
  */
 import { useSheet } from '../../../store/store';
+import { setRollOriginFromEl } from '../../gpu/rollOrigin';
 import { Btn, Key } from '../../primitives/kit';
 import { Mark } from '../../seams/marks';
 import { signed } from '../../view/format';
@@ -127,7 +128,8 @@ export function AskSave({ card, attack }: { card: TableCard; attack: AttackView 
             className="go go--hit"
             data-territory={card.territory ?? 'offence'}
             aria-keyshortcuts="Enter"
-            onClick={() => {
+            onClick={(e) => {
+              setRollOriginFromEl(e.currentTarget, 'save-damage');
               setAsk(null);
               act.rollDamage(attack.id);
             }}
@@ -262,7 +264,17 @@ export function ConcentrationPrompt() {
       }
       foot={
         <div className="ev__next">
-          <button type="button" className="go go--hit" data-territory="arcane" data-concentration-roll aria-keyshortcuts="C" onClick={() => act.roll(spec)}>
+          <button
+            type="button"
+            className="go go--hit"
+            data-territory="arcane"
+            data-concentration-roll
+            aria-keyshortcuts="C"
+            onClick={(e) => {
+              setRollOriginFromEl(e.currentTarget, 'concentration');
+              act.roll(spec);
+            }}
+          >
             <b>Roll the save</b>
             <small>{signed(spec.bonus)}</small>
             <Key>C</Key>
@@ -341,7 +353,16 @@ export function DeathPrompt() {
               </button>
             </>
           ) : fate?.kind === 'stable' ? null : (
-            <button type="button" className="go go--hit" data-territory="offence" aria-keyshortcuts="0" onClick={() => act.rollDeathSave()}>
+            <button
+              type="button"
+              className="go go--hit"
+              data-territory="offence"
+              aria-keyshortcuts="0"
+              onClick={(e) => {
+                setRollOriginFromEl(e.currentTarget, 'death-save');
+                act.rollDeathSave();
+              }}
+            >
               <b>Roll a death save</b>
               <small>10 or more passes</small>
               <Key>0</Key>

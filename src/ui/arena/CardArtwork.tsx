@@ -128,58 +128,80 @@ export function CardArtwork({ card }: { card: TableCard }) {
   const gradId = `ca-g-${uid}`;
   const hiId = `ca-h-${uid}`;
   const metalId = `ca-m-${uid}`;
-  const haloId = `ca-r-${uid}`;
+  const dotsId = `ca-d-${uid}`;
+  const hatchId = `ca-x-${uid}`;
+  const shadowId = `ca-s-${uid}`;
 
   return (
     <svg
       className="acard__crest-svg"
       data-motif={motif}
       viewBox="0 0 160 92"
-      preserveAspectRatio="xMidYMid meet"
+      preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
       focusable="false"
     >
       <defs>
+        {/* High-contrast 2-stop cel print fill (no muddy metallic gradients!) */}
         <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="var(--crest-hi, #f6e7c4)" />
-          <stop offset="52%" stopColor="var(--crest-mid, #d4a44a)" />
-          <stop offset="100%" stopColor="var(--crest-lo, #7c4d1e)" />
+          <stop offset="0%" stopColor="var(--crest-hi, #fff4d4)" />
+          <stop offset="48%" stopColor="var(--crest-mid, #d4a135)" />
+          <stop offset="52%" stopColor="var(--crest-lo, #8f1d1b)" />
+          <stop offset="100%" stopColor="var(--crest-lo, #6c1414)" />
         </linearGradient>
         <linearGradient id={hiId} x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0.32" />
-          <stop offset="55%" stopColor="var(--crest-hi, #fff4d8)" stopOpacity="0.92" />
-          <stop offset="100%" stopColor="var(--crest-hi, #fff4d8)" stopOpacity="0.35" />
+          <stop offset="0%" stopColor="var(--crest-mid, #d4a135)" />
+          <stop offset="55%" stopColor="var(--crest-hi, #fff8e2)" />
+          <stop offset="100%" stopColor="var(--rim-acid, #38e8d6)" />
         </linearGradient>
         <linearGradient id={metalId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fff7e6" />
-          <stop offset="48%" stopColor="#dfba70" />
-          <stop offset="100%" stopColor="#7a5724" />
+          <stop offset="0%" stopColor="#fffbf0" />
+          <stop offset="49%" stopColor="var(--crest-hi, #f2d896)" />
+          <stop offset="51%" stopColor="var(--crest-mid, #c28e2c)" />
+          <stop offset="100%" stopColor="#3a2816" />
         </linearGradient>
-        <radialGradient id={haloId} cx="50%" cy="48%" r="48%">
-          <stop offset="0%" stopColor="var(--crest-mid, #d4a44a)" stopOpacity="0.34" />
-          <stop offset="58%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0" />
-        </radialGradient>
+        {/* Visible rotated 45-degree Ben-Day halftone print dots */}
+        <pattern id={dotsId} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <circle cx="4" cy="4" r="2.1" fill="var(--dot-ink, currentColor)" />
+        </pattern>
+        {/* Directional pen/burin ink hatching for shadow planes */}
+        <pattern id={hatchId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#06070c" strokeWidth="1.6" />
+        </pattern>
+        {/* Hard zero-blur Spider-Punk / Mignola solid offset cast shadow */}
+        <filter id={shadowId} x="-15%" y="-15%" width="135%" height="135%">
+          <feDropShadow dx="3.2" dy="3.6" stdDeviation="0" floodColor="#05060b" floodOpacity="0.92" />
+        </filter>
       </defs>
 
-      {/* Layer 1: Luminous Engraved Tarot / Astrolabe Halo Backdrop */}
-      <ellipse cx="80" cy="46" rx="56" ry="38" fill={`url(#${haloId})`} />
-      <g className="acrest__bg" fill="none" stroke="currentColor">
-        {/* Cathedral/tarot corner inner frame */}
-        <path d="M8 10 H152 V82 H8 Z" strokeWidth="0.6" opacity="0.2" />
-        <path d="M12 14 L24 14 M12 14 L12 26 M148 14 L136 14 M148 14 L148 26 M12 78 L24 78 M12 78 L12 66 M148 78 L136 78 M148 78 L148 66" strokeWidth="1.05" opacity="0.34" />
-        {/* Engraved concentric compass rings & cardinal ticks */}
-        <circle cx="80" cy="46" r="36" strokeWidth="0.9" opacity="0.3" />
-        <circle cx="80" cy="46" r="29" strokeWidth="0.75" strokeDasharray="2 3.5" opacity="0.34" />
-        <path d="M14 46 H40 M120 46 H146 M80 4 V12 M80 80 V88" strokeWidth="0.8" opacity="0.26" />
-        <polygon points="40,46 43,44 46,46 43,48" fill="currentColor" stroke="none" opacity="0.36" />
-        <polygon points="114,46 117,44 120,46 117,48" fill="currentColor" stroke="none" opacity="0.36" />
+      {/* Layer 1: Flat Architectural Diagonal Color-Blocks + Visible Ben-Day Dots + Ink Hatching */}
+      <g className="acrest__plate">
+        {/* Bold oblique light/shadow architectural planes */}
+        <polygon points="0,0 160,0 160,92 0,92" fill="var(--crest-plate-bg, rgba(0,0,0,0.22))" />
+        <polygon points="0,0 118,0 74,92 0,92" fill="var(--crest-lo, #6c1414)" opacity="0.24" />
+        <polygon points="104,0 160,0 160,92 64,92" fill={`url(#${dotsId})`} opacity="0.42" />
+        <polygon points="0,48 54,92 0,92" fill={`url(#${hatchId})`} opacity="0.48" />
+        {/* Sharp diagonal Constructivist / Persona accent slash cutting behind emblem */}
+        <polygon points="122,0 144,0 100,92 78,92" fill="var(--crest-mid, #d4a135)" opacity="0.22" />
+        <line x1="122" y1="0" x2="78" y2="92" stroke="var(--rim-acid, var(--crest-hi))" strokeWidth="1.5" opacity="0.58" />
       </g>
+
+      <g className="acrest__bg" fill="none" stroke="currentColor">
+        {/* Sculpted notched inner print border & registration corner marks */}
+        <path d="M7 14 L14 7 H146 L153 14 V78 L146 85 H14 L7 78 Z" strokeWidth="1.15" opacity="0.42" />
+        <circle cx="80" cy="46" r="32" strokeWidth="1.15" opacity="0.34" />
+        <path d="M12 46 H38 M122 46 H148" strokeWidth="1.1" opacity="0.38" />
+        <polygon points="38,46 42,43 46,46 42,49" fill="currentColor" stroke="none" opacity="0.55" />
+        <polygon points="114,46 118,43 122,46 118,49" fill="currentColor" stroke="none" opacity="0.55" />
+      </g>
+
+      {/* Main focal emblem wrapped in hard Mignola cast-shadow filter */}
+      <g className="acrest__hero" filter={`url(#${shadowId})`}>
 
       {/* MELEE BLADE: Fine engraved swept-hilt dueling rapier */}
       {motif === 'blade' && (
         <g className="acrest__main">
-          <path d="M36 68 Q78 24 126 16" fill="none" stroke={`url(#${hiId})`} strokeWidth="1.9" strokeLinecap="round" opacity="0.6" />
+          <path d="M36 68 Q78 24 126 16" fill="none" stroke={`url(#${hiId})`} strokeWidth="2.4" strokeLinecap="round" opacity="0.82" />
           <g transform="translate(2.5 2.5)" opacity="0.34" fill="#000">
             <path d="M124 14 L56 64 L50 58 Z" />
             <path d="M44 54 L62 72 L58 75 L40 57 Z" />
@@ -520,6 +542,7 @@ export function CardArtwork({ card }: { card: TableCard }) {
           <polygon points="80,10 83,18 91,20 83,22 80,30 77,22 69,20 77,18" fill={`url(#${hiId})`} />
         </g>
       )}
+      </g>
     </svg>
   );
 }

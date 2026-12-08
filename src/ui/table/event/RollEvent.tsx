@@ -5,6 +5,7 @@
  * fiction checks, and chunky thumb-level next-beat action plates.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { setRollOriginFromEl } from '../../gpu/rollOrigin';
 import { Btn, Key } from '../../primitives/kit';
 import { Mark } from '../../seams/marks';
 import { territoryOf } from '../../theme/territory';
@@ -128,8 +129,9 @@ export function D20Event({
   const stealth = r.spec.kind === 'skill' && /stealth/i.test(r.spec.label);
   const theirs = live.tab === 'combat' && live.turn.phase === 'theirs';
 
-  const damage = (hit: boolean) => {
+  const damage = (hit: boolean, el?: Element | null) => {
     if (!attack) return;
+    if (el) setRollOriginFromEl(el, 'damage');
     if (hit && !verdict) act.judge('hit');
     act.rollDamage(attack.id);
   };
@@ -320,7 +322,10 @@ export function D20Event({
                   aria-keyshortcuts={b.hotkey}
                   title={`${b.name}: ${live.pools[b.poolId]} left. ${b.effect}`}
                   aria-label={`${b.name}: ${live.pools[b.poolId]} left. ${b.effect}`}
-                  onClick={() => act.boostRoll(b.id)}
+                  onClick={(e) => {
+                    setRollOriginFromEl(e.currentTarget, b.id);
+                    act.boostRoll(b.id);
+                  }}
                 >
                   <span className="offer__coin" aria-hidden="true">
                     <Art art={b.kind === 'extra-d20' ? { glyph: 'luck' } : { glyph: 'star' }} size={22} tone="key" />
@@ -372,7 +377,7 @@ export function D20Event({
                   <span className="ev__say" data-tone="bad">
                     Miss.
                   </span>
-                  <Btn size="sm" tone="paper" onClick={() => damage(false)}>
+                  <Btn size="sm" tone="paper" onClick={(e) => damage(false, e.currentTarget)}>
                     Roll damage anyway
                   </Btn>
                 </>
@@ -381,13 +386,13 @@ export function D20Event({
                   <span className="ev__say" data-tone="bad">
                     {verdict.by === 'ac' ? `Miss: ${r.total} against ${known}.` : 'Miss.'}
                   </span>
-                  <Btn size="sm" tone="paper" onClick={() => damage(true)} aria-label="It hit after all: roll damage">
+                  <Btn size="sm" tone="paper" onClick={(e) => damage(true, e.currentTarget)} aria-label="It hit after all: roll damage">
                     It hit after all
                   </Btn>
                 </>
               ) : verdict || r.nat20 ? (
                 <>
-                  <button type="button" className="go go--hit" data-territory="offence" data-crit={r.nat20 || undefined} aria-keyshortcuts="Enter" onClick={() => damage(true)}>
+                  <button type="button" className="go go--hit" data-territory="offence" data-crit={r.nat20 || undefined} aria-keyshortcuts="Enter" onClick={(e) => damage(true, e.currentTarget)}>
                     <b>{r.nat20 ? 'Critical damage' : 'Roll damage'}</b>
                     <PlanLine plan={plan} />
                     <Key>Enter</Key>
@@ -405,7 +410,7 @@ export function D20Event({
                   <span className="ev__q">
                     Ask the DM: does <b>{r.total}</b> hit?{known ? ` So far: ${known}.` : ''}
                   </span>
-                  <button type="button" className="go go--hit" data-territory="heal" data-judge="hit" aria-keyshortcuts="Enter" onClick={() => damage(true)}>
+                  <button type="button" className="go go--hit" data-territory="heal" data-judge="hit" aria-keyshortcuts="Enter" onClick={(e) => damage(true, e.currentTarget)}>
                     <b>Hit</b>
                     <PlanLine plan={plan} />
                     <Key>Enter</Key>
@@ -475,7 +480,16 @@ export function D20Event({
                     Three passed: stable. Unconscious until healed, no more saves.
                   </span>
                 ) : live.atZero && !(turned && marked === null) ? (
-                  <button type="button" className="go go--hit go--small" data-territory="offence" aria-keyshortcuts="0" onClick={() => act.rollDeathSave()}>
+                  <button
+                    type="button"
+                    className="go go--hit go--small"
+                    data-territory="offence"
+                    aria-keyshortcuts="0"
+                    onClick={(e) => {
+                      setRollOriginFromEl(e.currentTarget, 'death-save');
+                      act.rollDeathSave();
+                    }}
+                  >
                     <b>Next death save</b>
                     <Key>0</Key>
                   </button>
@@ -712,7 +726,10 @@ export function AmountEvent({
                   data-territory="offence"
                   aria-keyshortcuts={i === 0 ? 'R' : undefined}
                   aria-label={`${rd.label}: roll`}
-                  onClick={() => act.rollRider(attack.id, rd.id)}
+                  onClick={(e) => {
+                    setRollOriginFromEl(e.currentTarget, rd.id);
+                    act.rollRider(attack.id, rd.id);
+                  }}
                 >
                   <b>{riderWait(rd.id, rd.label, attack.name)}</b>
                   <small>{diceText(rd.damage)}</small>

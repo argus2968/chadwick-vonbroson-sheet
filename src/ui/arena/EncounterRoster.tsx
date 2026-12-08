@@ -6,6 +6,7 @@
  * - Crisp bespoke inline SVG icons (zero raw emojis) + Unmistakable Crimson STRIKE ME [D] button
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { setRollOriginFromEl } from '../gpu/rollOrigin';
 import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { fx } from '../seams/fx';
@@ -469,7 +470,8 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           type="button"
           className="tflank__rider"
           aria-keyshortcuts="R"
-          onClick={() => {
+          onClick={(e) => {
+            setRollOriginFromEl(e.currentTarget, rider.riderId);
             act.rollRider(rider.attackId, rider.riderId);
             setRider(null);
           }}

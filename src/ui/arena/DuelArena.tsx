@@ -47,6 +47,7 @@ import { CardHand } from './CardHand';
 import { EncounterRoster } from './EncounterRoster';
 import { HeroStandee } from './HeroStandee';
 import { SceneTabs, useDismissable, useMoments, useRollDc } from './primitives';
+import { StageSculptFrame } from './SculptedFrames';
 import { TargetRibbon } from './TargetRibbon';
 import { TurnChronicle } from './TurnChronicle';
 
@@ -59,21 +60,6 @@ function HandEdits() {
       {attacks && <AttacksEdit />}
       {pools && <Pools />}
     </section>
-  );
-}
-
-/** Crisp Corner Arabesques framing the live WebGL2 Duel Mat shader. */
-function MatCorners() {
-  const corner = 'M3 43 V11 Q3 3 11 3 H43 M9 33 V12 Q9 9 12 9 H33 M16 16 L24 24 M15 23 L23 15';
-  return (
-    <div className="duel-mat__filigree" aria-hidden="true">
-      {(['tl', 'tr', 'bl', 'br'] as const).map((pos) => (
-        <svg key={pos} className={`duel-mat__corner duel-mat__corner--${pos}`} viewBox="0 0 48 48">
-          <path d={corner} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          <polygon points="11,11 15,8 18,12 14,15" fill="currentColor" />
-        </svg>
-      ))}
-    </div>
   );
 }
 
@@ -537,19 +523,20 @@ export function DuelArena() {
           data-rolling={rolling || undefined}
           data-impact={impactBeat && !reducedMotion() ? impactBeat.kind : undefined}
         >
-          <ArenaMatCanvas
-            accent={liftedCard ? spellSignatureOf(liftedCard) : territory}
-            active={!!liftedCard || !!rolling || !!impactBeat}
-            unseen={hiddenOn}
-            concentrating={!!live.concentration}
-            danger={live.atZero || live.hp <= view.vitals.hpMax / 4}
-          />
-          <MatCorners />
-
-          {/* Kinetic Impact Shockwave Ring (Crit Gold Burst · Hit Slash · Shield Hex Ward · Arcane Sigil) */}
-          {impactBeat && !reducedMotion() && (
-            <i key={impactBeat.n} className="duel-mat__shockwave" data-kind={impactBeat.kind} aria-hidden="true" />
-          )}
+          <div className="duel-mat__clip" aria-hidden="true">
+            <ArenaMatCanvas
+              accent={liftedCard ? spellSignatureOf(liftedCard) : territory}
+              active={!!liftedCard || !!rolling || !!impactBeat}
+              unseen={hiddenOn}
+              concentrating={!!live.concentration}
+              danger={live.atZero || live.hp <= view.vitals.hpMax / 4}
+            />
+            {/* Kinetic Impact Shockwave Ring (Crit Gold Burst · Hit Slash · Shield Hex Ward · Arcane Sigil) */}
+            {impactBeat && !reducedMotion() && (
+              <i key={impactBeat.n} className="duel-mat__shockwave" data-kind={impactBeat.kind} aria-hidden="true" />
+            )}
+          </div>
+          <StageSculptFrame />
 
           {/* Non-Roll Milestone Splash (Shield AC boost, Short Rest, Level-Up) */}
           {showMoment && moment && (

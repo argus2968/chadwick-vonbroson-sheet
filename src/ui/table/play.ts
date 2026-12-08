@@ -8,6 +8,7 @@
  */
 import { punch, reducedMotion } from '../fx';
 import { directCardCast } from '../fx/director';
+import { setRollOriginFromEl } from '../gpu/rollOrigin';
 import { bumpCombo, sfx } from '../seams/sound';
 import { playAdapter } from '../view/adapter';
 import { usePlay } from '../view/PlayContext';
@@ -157,6 +158,7 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
     }
     const sourceId = opts.sourceId ?? open[0]?.id ?? card.sources.find((s) => s.left > 0)?.id;
     const asked = table.ask && 'cardId' in table.ask && table.ask.cardId === card.id;
+    if (el) setRollOriginFromEl(el, card.id);
     // the card leaves the hand in the frame of the press; the roll follows it
     if (!asked) {
       sfx('card-play', 0, 0.75, bumpCombo());
