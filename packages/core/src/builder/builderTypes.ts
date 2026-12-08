@@ -1449,8 +1449,12 @@ export function characterToBuilderDraft(
 }
 
 function defaultDraftStorage(): StorageLike | null {
-  const ls = (globalThis as { localStorage?: StorageLike }).localStorage;
-  return ls ?? null;
+  try {
+    const ls = (globalThis as { localStorage?: StorageLike }).localStorage;
+    return ls ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Resilient autosave accepting an optional injected `StorageLike` (defaults to `globalThis.localStorage` when available). */

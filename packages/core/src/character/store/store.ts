@@ -83,7 +83,7 @@ export function createCharacterStore(options: SheetStoreOptions = {}): SheetStor
     const prev = state;
     state = { ...state, ...nextPatch };
     for (const listener of [...listeners]) {
-      listener(state, prev);
+      if (listeners.has(listener)) listener(state, prev);
     }
   };
 

@@ -160,6 +160,29 @@ describe('commands, log and undo', () => {
     expect(get().dispatch(roll({ sides: 20 }))).toEqual({ ok: true, text: 'Rolled 11 at 2000.' });
     expect(get().character.updatedAt).toBe(2000);
   });
+
+  it('skips a listener unsubscribed mid-notification during dispatch', () => {
+    const { store, get } = fresh();
+    let aCalls = 0;
+    let bCalls = 0;
+    let unsubB: () => void = () => {};
+    const unsubA = store.subscribe(() => {
+      aCalls += 1;
+      unsubB();
+    });
+    unsubB = store.subscribe(() => {
+      bCalls += 1;
+    });
+
+    get().dispatch(spendResource({ id: 'lucky' }));
+    expect(aCalls).toBe(1);
+    expect(bCalls).toBe(0);
+
+    unsubA();
+    get().dispatch(spendResource({ id: 'lucky' }));
+    expect(aCalls).toBe(1);
+    expect(bCalls).toBe(0);
+  });
 });
 
 describe('moving items', () => {

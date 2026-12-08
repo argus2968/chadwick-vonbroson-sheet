@@ -30,17 +30,21 @@ import {
   autoOptimizeDraft,
   buildRandomHeroDraft,
   characterToBuilderDraft,
+  clearSavedDraft,
   computeFinalAbilities,
   computeOriginBonuses,
   computeSkillState,
   createInitialDraft,
   draftToForgeSpec,
+  loadSavedDraft,
   pointBuySpent,
   presetToBuilderDraft,
   pruneDraftForClasses,
+  saveDraft,
   validateBuilderDraft,
 } from '../src/builder/builderTypes';
 import { guidedLevelUp, inspectLevelUp } from '../src/character/engine/levelUp';
+import { memoryStorage } from '../src/character/store/persistence';
 import { createSheetStore } from '../src/character/store/store';
 
 describe('Full Game Suite: 5e Builder, Shop, XP & Universal Level-Up Engine', () => {
@@ -432,5 +436,43 @@ describe('Full Game Suite: 5e Builder, Shop, XP & Universal Level-Up Engine', ()
       .getState()
       .character.resources.filter((r) => r.slotLevel === 1 || /-slots-1$/i.test(r.id));
     expect(slot1Pools).toHaveLength(1);
+  });
+
+  it('saves, loads, and clears drafts with injected storage and survives hostile localStorage getters', () => {
+    const storage = memoryStorage();
+    const draft = createInitialDraft();
+    draft.name = 'Lyra Solvane';
+    draft.classes = [{ className: 'Wizard', subclass: 'Bladesinging', level: 3 }];
+
+    saveDraft(draft, storage);
+    const loaded = loadSavedDraft(storage);
+    expect(loaded?.name).toBe('Lyra Solvane');
+    expect(loaded?.classes[0]?.className).toBe('Wizard');
+
+    clearSavedDraft(storage);
+    expect(loadSavedDraft(storage)).toBeNull();
+
+    const hadOwn = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage');
+    const originalDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    try {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() {
+          const err = new Error('The operation is insecure.');
+          err.name = 'SecurityError';
+          throw err;
+        },
+      });
+      expect(() => saveDraft(draft)).not.toThrow();
+      expect(() => loadSavedDraft()).not.toThrow();
+      expect(loadSavedDraft()).toBeNull();
+      expect(() => clearSavedDraft()).not.toThrow();
+    } finally {
+      if (hadOwn && originalDesc) {
+        Object.defineProperty(globalThis, 'localStorage', originalDesc);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
   });
 });
