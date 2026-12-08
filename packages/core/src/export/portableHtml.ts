@@ -77,14 +77,19 @@ export function buildPortableHtml(sourceHtml: string, character: Character): str
 }
 
 function defaultDoc(): EmbeddedDocLike | undefined {
-  return (globalThis as { document?: EmbeddedDocLike }).document;
+  try {
+    return (globalThis as { document?: EmbeddedDocLike }).document;
+  } catch {
+    return undefined;
+  }
 }
 
 export function readEmbeddedCharacter(doc: EmbeddedDocLike | undefined = defaultDoc()): Character | null {
-  const el = doc?.getElementById(EMBED_ID);
-  if (!el?.textContent?.trim()) return null;
   try {
-    const parsed = parseCharacter(JSON.parse(el.textContent));
+    const el = doc?.getElementById?.(EMBED_ID);
+    const raw = el?.textContent?.trim();
+    if (!raw) return null;
+    const parsed = parseCharacter(JSON.parse(raw));
     return parsed.ok ? parsed.character : null;
   } catch {
     return null;

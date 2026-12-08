@@ -74,6 +74,8 @@ export function createCharacterStore(options: SheetStoreOptions = {}): SheetStor
 
   const listeners = new Set<SheetStoreListener>();
   let state!: SheetState;
+  let notifying = false;
+  const pending: Array<{ next: SheetState; prev: SheetState }> = [];
 
   const getState = (): SheetState => state;
 
@@ -81,15 +83,27 @@ export function createCharacterStore(options: SheetStoreOptions = {}): SheetStor
     const nextPatch = typeof partial === 'function' ? partial(state) : partial;
     if (!nextPatch || Object.is(nextPatch, state)) return;
     const prev = state;
-    state = { ...state, ...nextPatch };
-    for (const listener of [...listeners]) {
-      if (listeners.has(listener)) listener(state, prev);
+    const next = { ...state, ...nextPatch };
+    state = next;
+    pending.push({ next, prev });
+    if (notifying) return;
+    notifying = true;
+    try {
+      while (pending.length > 0) {
+        const event = pending.shift()!;
+        for (const listener of [...listeners]) {
+          if (listeners.has(listener)) listener(event.next, event.prev);
+        }
+      }
+    } finally {
+      pending.length = 0;
+      notifying = false;
     }
   };
 
   const commit = (character: Character, extra: Partial<SheetState>) => {
-    setState({ character, ...extra });
     saveCharacter(storage, character);
+    setState({ character, ...extra });
   };
 
   const initialState: SheetState = {

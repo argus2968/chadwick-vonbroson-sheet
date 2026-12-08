@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildPortableHtml, embedJson, isSelfContained, primeStorageFromEmbedded } from '../../src/export/portableHtml';
+import { buildPortableHtml, embedJson, isSelfContained, primeStorageFromEmbedded, readEmbeddedCharacter } from '../../src/export/portableHtml';
 import type { CharacterFileLike, EmbeddedDocLike } from '../../src/export/portableHtml';
 import { embeddedJsonFromHtml, fileStem, readCharacterFile } from '../../src/export';
 import { importJson, exportJson, memoryStorage, STORAGE_KEY } from '../../src/character/store/persistence';
@@ -61,6 +61,54 @@ describe('portable single file', () => {
     const s = memoryStorage({ [STORAGE_KEY]: '{broken' });
     expect(primeStorageFromEmbedded(s, docWith(JSON.stringify(c)))).toBe('used');
     expect(s.data['chadwick_vonbroson_v3_rejected']).toBe('{broken');
+  });
+
+  test('survives hostile globalThis.document getters and throwing EmbeddedDocLike objects', () => {
+    const throwingGetElementById: EmbeddedDocLike = {
+      getElementById() {
+        const err = new Error('The operation is insecure.');
+        err.name = 'SecurityError';
+        throw err;
+      },
+    };
+    const throwingTextContent: EmbeddedDocLike = {
+      getElementById() {
+        return {
+          get textContent(): string | null {
+            const err = new Error('DOM denied');
+            err.name = 'SecurityError';
+            throw err;
+          },
+        };
+      },
+    };
+
+    expect(readEmbeddedCharacter(throwingGetElementById)).toBeNull();
+    expect(primeStorageFromEmbedded(memoryStorage(), throwingGetElementById)).toBe('none');
+    expect(readEmbeddedCharacter(throwingTextContent)).toBeNull();
+    expect(primeStorageFromEmbedded(memoryStorage(), throwingTextContent)).toBe('none');
+
+    const hadOwn = Object.prototype.hasOwnProperty.call(globalThis, 'document');
+    const originalDesc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    try {
+      Object.defineProperty(globalThis, 'document', {
+        configurable: true,
+        get() {
+          const err = new Error('The operation is insecure.');
+          err.name = 'SecurityError';
+          throw err;
+        },
+      });
+      expect(readEmbeddedCharacter()).toBeNull();
+      expect(primeStorageFromEmbedded(memoryStorage())).toBe('none');
+      expect(primeStorageFromEmbedded(undefined)).toBe('none');
+    } finally {
+      if (hadOwn && originalDesc) {
+        Object.defineProperty(globalThis, 'document', originalDesc);
+      } else {
+        delete (globalThis as { document?: unknown }).document;
+      }
+    }
   });
 });
 

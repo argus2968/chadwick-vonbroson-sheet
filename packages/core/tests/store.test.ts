@@ -183,6 +183,82 @@ describe('commands, log and undo', () => {
     expect(aCalls).toBe(1);
     expect(bCalls).toBe(0);
   });
+
+  it('persists final state and delivers causal transitions on re-entrant dispatch, self-unsubscribe, and mid-batch subscribe', () => {
+    const luckyOf = (c: { resources: Array<{ id: string; cur: number }> }) =>
+      c.resources.find((r) => r.id === 'lucky')!.cur;
+
+    const { store, get, storage } = fresh();
+    const bTransitions: Array<{ next: number; prev: number }> = [];
+    const cTransitions: Array<{ next: number; prev: number }> = [];
+    let aCalls = 0;
+
+    let unsubA: () => void = () => {};
+    unsubA = store.subscribe(() => {
+      aCalls += 1;
+      unsubA();
+      store.subscribe((next, prev) => {
+        cTransitions.push({ next: luckyOf(next.character), prev: luckyOf(prev.character) });
+      });
+      get().dispatch(spendResource({ id: 'lucky' }));
+    });
+    store.subscribe((next, prev) => {
+      bTransitions.push({ next: luckyOf(next.character), prev: luckyOf(prev.character) });
+    });
+
+    get().dispatch(spendResource({ id: 'lucky' }));
+
+    expect(aCalls).toBe(1);
+    expect(luckyOf(get().character)).toBe(1);
+    expect(luckyOf(JSON.parse(storage.data[STORAGE_KEY]!))).toBe(1);
+    expect(bTransitions).toEqual([
+      { next: 2, prev: 3 },
+      { next: 1, prev: 2 },
+    ]);
+    expect(cTransitions).toEqual([{ next: 1, prev: 2 }]);
+
+    const second = fresh();
+    let lateCalls = 0;
+    let unsubD: () => void = () => {};
+    unsubD = second.store.subscribe(() => {
+      unsubD();
+      second.store.subscribe(() => {
+        lateCalls += 1;
+      });
+    });
+    second.get().dispatch(spendResource({ id: 'lucky' }));
+    expect(lateCalls).toBe(0);
+    second.get().dispatch(spendResource({ id: 'lucky' }));
+    expect(lateCalls).toBe(1);
+  });
+
+  it('persists committed state and recovers notification flow when a listener throws', () => {
+    const luckyOf = (c: { resources: Array<{ id: string; cur: number }> }) =>
+      c.resources.find((r) => r.id === 'lucky')!.cur;
+
+    const { store, get, storage } = fresh();
+    let shouldThrow = true;
+    const healthyEvents: Array<{ next: number; prev: number }> = [];
+
+    store.subscribe(() => {
+      if (shouldThrow) {
+        shouldThrow = false;
+        throw new Error('subscriber failure');
+      }
+    });
+    store.subscribe((next, prev) => {
+      healthyEvents.push({ next: luckyOf(next.character), prev: luckyOf(prev.character) });
+    });
+
+    expect(() => get().dispatch(spendResource({ id: 'lucky' }))).toThrow('subscriber failure');
+    expect(luckyOf(get().character)).toBe(2);
+    expect(luckyOf(JSON.parse(storage.data[STORAGE_KEY]!))).toBe(2);
+
+    get().dispatch(spendResource({ id: 'lucky' }));
+    expect(luckyOf(get().character)).toBe(1);
+    expect(luckyOf(JSON.parse(storage.data[STORAGE_KEY]!))).toBe(1);
+    expect(healthyEvents).toEqual([{ next: 1, prev: 2 }]);
+  });
 });
 
 describe('moving items', () => {
