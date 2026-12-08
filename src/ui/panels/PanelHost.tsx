@@ -106,7 +106,12 @@ function Insert({ id, beside }: { id: PanelId; beside: boolean }) {
     if (beside) return;
     const before = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
-    return () => before?.focus?.({ preventScroll: true });
+    return () => {
+      // Only restore focus if returning to Arena (never yank focus onto a stale CodexNav tab when switching panels)
+      if (before && !before.closest('.codex-nav')) {
+        before.focus?.({ preventScroll: true });
+      }
+    };
   }, [beside]);
 
   const close = () => {

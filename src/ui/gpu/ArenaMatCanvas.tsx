@@ -268,9 +268,9 @@ void main() {
     vec2 hGrid = fract(gl_FragCoord.xy / 7.0) - 0.5;
     float hDot = smoothstep(0.36, 0.14, length(hGrid));
     if (uTheme < 0.5) {
-      // Paper: true Spider-Verse Ben-Day indigo night screen
-      vec3 nightCol = mix(vec3(0.11, 0.13, 0.22), vec3(0.18, 0.22, 0.36), hDot * 0.65);
-      col = mix(col, nightCol, uUnseen * 0.78);
+      // Paper: crisp Spider-Verse Ben-Day indigo night screen with luminous cream text contrast
+      vec3 nightCol = mix(vec3(0.085, 0.105, 0.21), vec3(0.16, 0.21, 0.38), hDot * 0.72);
+      col = mix(col, nightCol, uUnseen * 0.88);
     } else if (uTheme >= 2.5) {
       // Vellum: cool lapis moonlit manuscript wash
       col = mix(col, col * vec3(0.68, 0.74, 0.90) - vec3(0.06, 0.04, 0.0), uUnseen * 0.65);
@@ -349,6 +349,8 @@ export function ArenaMatCanvas({
     let pulseY = 0.5;
     let pulseStart = -10;
     let pulseAmp = 0;
+    let lastMoveAt = -10;
+    let lastDrawTs = 0;
 
     let raf = 0;
     let disposed = false;
@@ -361,10 +363,12 @@ export function ArenaMatCanvas({
       if (r.width < 1 || r.height < 1) return;
       mouseX = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
       mouseY = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      lastMoveAt = (performance.now() - t0) / 1000;
     };
     const onLeave = () => {
       mouseX = 0.5;
       mouseY = 0.5;
+      lastMoveAt = (performance.now() - t0) / 1000;
     };
     parent?.addEventListener('pointermove', onMove, { passive: true });
     parent?.addEventListener('pointerleave', onLeave, { passive: true });
@@ -380,24 +384,27 @@ export function ArenaMatCanvas({
         smoothG = rgb[1];
         smoothB = rgb[2];
       }
-      if (quiet) renderFrame();
+      renderFrame();
     });
 
     const renderFrame = () => {
       if (disposed) return;
-      const { w, h } = syncCanvasSize(canvas, 1.75);
+      const { w, h } = syncCanvasSize(canvas, 1.25);
       gl.viewport(0, 0, w, h);
 
       const now = (performance.now() - t0) / 1000;
-      smoothX += (mouseX - smoothX) * 0.08;
-      smoothY += (mouseY - smoothY) * 0.08;
-      smoothEnergy += (energyTargetRef.current - smoothEnergy) * 0.09;
-      smoothR += (accentRef.current[0] - smoothR) * 0.09;
-      smoothG += (accentRef.current[1] - smoothG) * 0.09;
-      smoothB += (accentRef.current[2] - smoothB) * 0.09;
-      smoothUnseen += ((stateRef.current.unseen ? 1 : 0) - smoothUnseen) * 0.08;
-      smoothConc += ((stateRef.current.concentrating ? 1 : 0) - smoothConc) * 0.08;
-      smoothDanger += ((stateRef.current.danger ? 1 : 0) - smoothDanger) * 0.08;
+      smoothX += (mouseX - smoothX) * 0.11;
+      smoothY += (mouseY - smoothY) * 0.11;
+      smoothEnergy += (energyTargetRef.current - smoothEnergy) * 0.12;
+      smoothR += (accentRef.current[0] - smoothR) * 0.12;
+      smoothG += (accentRef.current[1] - smoothG) * 0.12;
+      smoothB += (accentRef.current[2] - smoothB) * 0.12;
+      smoothUnseen += ((stateRef.current.unseen ? 1 : 0) - smoothUnseen) * 0.48;
+      smoothConc += ((stateRef.current.concentrating ? 1 : 0) - smoothConc) * 0.42;
+      smoothDanger += ((stateRef.current.danger ? 1 : 0) - smoothDanger) * 0.42;
+      if (Math.abs((stateRef.current.unseen ? 1 : 0) - smoothUnseen) < 0.01) smoothUnseen = stateRef.current.unseen ? 1 : 0;
+      if (Math.abs((stateRef.current.concentrating ? 1 : 0) - smoothConc) < 0.01) smoothConc = stateRef.current.concentrating ? 1 : 0;
+      if (Math.abs((stateRef.current.danger ? 1 : 0) - smoothDanger) < 0.01) smoothDanger = stateRef.current.danger ? 1 : 0;
 
       gl.useProgram(prog.program);
       gl.uniform2f(prog.u('uRes'), w, h);
@@ -415,14 +422,28 @@ export function ArenaMatCanvas({
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
-    const tick = () => {
+    const tick = (ts: number) => {
       if (disposed) return;
-      if (!document.hidden) renderFrame();
+      if (!document.hidden) {
+        const now = (ts - t0) / 1000;
+        const hot =
+          energyTargetRef.current > 0.25 ||
+          now - pulseStart < 1.5 ||
+          now - lastMoveAt < 0.35 ||
+          Math.abs((stateRef.current.unseen ? 1 : 0) - smoothUnseen) > 0.005 ||
+          Math.abs((stateRef.current.concentrating ? 1 : 0) - smoothConc) > 0.005 ||
+          Math.abs((stateRef.current.danger ? 1 : 0) - smoothDanger) > 0.005;
+        const minGap = hot ? 14 : 42;
+        if (ts - lastDrawTs >= minGap) {
+          lastDrawTs = ts;
+          renderFrame();
+        }
+      }
       if (!quiet) raf = window.requestAnimationFrame(tick);
     };
 
     const themeObs = new MutationObserver(() => {
-      if (quiet) renderFrame();
+      renderFrame();
     });
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 

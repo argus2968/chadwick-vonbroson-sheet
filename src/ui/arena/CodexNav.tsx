@@ -4,7 +4,6 @@
  *   Arena · Sheet [C] · Inventory [I] · Spellbook [S] · Features [F] · Journal [J] · Levels [L]
  * plus a live Pinned status badge and 1-click 4-Skin Switcher pills (Paper · Dark · Grimoire · Vellum).
  */
-import { motion } from 'motion/react';
 import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { THEMES } from '../prefs';
@@ -44,14 +43,15 @@ export function CodexNav() {
           className="cnav__btn"
           data-active={arenaActive || undefined}
           aria-selected={arenaActive}
-          onClick={() => {
+          onClick={(e) => {
             sfx('click');
             if (live.panel) act.closePanel();
+            if (e.detail > 0) e.currentTarget.blur();
           }}
         >
           <Icon name="sword" size={13} />
           <span>Arena</span>
-          {arenaActive && <motion.i layoutId="codex-nav-glow" className="cnav__bar" aria-hidden="true" />}
+          {arenaActive && <i className="cnav__bar" aria-hidden="true" />}
         </button>
 
         {ordered.map((p) => {
@@ -69,8 +69,9 @@ export function CodexNav() {
               data-pinned={isPinned || undefined}
               aria-selected={active}
               aria-label={`${p.name} (${p.hotkey})${isPinned ? ', pinned open beside Arena' : ''}`}
-              onClick={() => {
+              onClick={(e) => {
                 sfx('page-turn', 0, 0.72);
+                if (e.detail > 0) e.currentTarget.blur();
                 if (isPinned && !isOpen) {
                   // Clicking an already-pinned tab focuses/unpins cleanly or opens it
                   unpin();
@@ -87,7 +88,7 @@ export function CodexNav() {
                 </span>
               )}
               <Key>{p.hotkey}</Key>
-              {overlayPanel === p.id && <motion.i layoutId="codex-nav-glow" className="cnav__bar" aria-hidden="true" />}
+              {overlayPanel === p.id && <i className="cnav__bar" aria-hidden="true" />}
             </button>
           );
         })}

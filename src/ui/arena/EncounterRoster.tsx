@@ -242,7 +242,16 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           onClick={(e) => pressThing('target', 'target', e.currentTarget)}
         >
           <span className="tstand__fig" aria-hidden="true">
-            <Mark group="situation" id="target" size={40} tone="spot" />
+            <svg className="tstand__reticle" viewBox="0 0 48 48" width="42" height="42">
+              <circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.45" />
+              <circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="6 4" opacity="0.82" />
+              <polygon points="24,13 33,24 24,35 15,24" fill="none" stroke="currentColor" strokeWidth="1.35" />
+              <line x1="24" y1="3" x2="24" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <line x1="24" y1="37" x2="24" y2="45" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <line x1="3" y1="24" x2="11" y2="24" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <line x1="37" y1="24" x2="45" y2="24" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <polygon points="24,20 28,24 24,28 20,24" fill="currentColor" />
+            </svg>
           </span>
           <span className="tstand__ac">
             <small>AC</small>

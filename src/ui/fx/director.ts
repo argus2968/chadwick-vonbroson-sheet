@@ -141,7 +141,7 @@ export function directCardCast(card: TableCard, fromEl?: Element | null): void {
  * Tier 2/3/4: Choreograph combat impact verdicts (Hit, Miss, Crit Hit-Stop, Shield Deflect, Damage Taken, Cloak Snap).
  */
 export function directImpact(
-  kind: 'crit' | 'hit' | 'miss' | 'deflect' | 'damage-taken' | 'heal' | 'cloak-snap',
+  kind: 'crit' | 'hit' | 'miss' | 'deflect' | 'damage-taken' | 'drop-to-zero' | 'heal' | 'cloak-snap',
   opts: { damageTypes?: readonly string[]; target?: Element | null } = {},
 ): void {
   const firstType = (opts.damageTypes?.[0] ?? '').toLowerCase();
@@ -198,10 +198,21 @@ export function directImpact(
     const heroEl = heroPortraitEl();
     const pt = centerOf(heroEl) ?? stageCenter();
     gpuBus.pulsePortrait({ kind: 'hit' });
-    gpuBus.pulseMat({ accent: 'offence', strength: 1.15 });
-    gpuBus.fireFx({ kind: 'damage-taken', from: stageCenter(), to: pt, intensity: 1.1 });
-    cameraKick(0.85);
-    recoilElement(heroEl, -1, 1.15);
+    gpuBus.pulseMat({ accent: 'offence', strength: 1.1 });
+    gpuBus.fireFx({ kind: 'damage-taken', from: stageCenter(), to: pt, intensity: 1.05 });
+    cameraKick(0.72);
+    recoilElement(heroEl, -1, 1.1);
+    return;
+  }
+
+  if (kind === 'drop-to-zero') {
+    const heroEl = heroPortraitEl();
+    const pt = centerOf(heroEl) ?? stageCenter();
+    gpuBus.pulsePortrait({ kind: 'hit' });
+    gpuBus.pulseMat({ accent: 'offence', strength: 1.55 });
+    gpuBus.fireFx({ kind: 'damage-taken', from: stageCenter(), to: pt, intensity: 1.45 });
+    cameraKick(1.25, 35);
+    recoilElement(heroEl, -1, 1.45);
     return;
   }
 

@@ -73,6 +73,8 @@ const Cell = memo(function Cell({ ch, ms, delay, fast }: { ch: string; ms: numbe
     shown.current = ch;
     anims.current.forEach((a) => a.cancel());
     anims.current = [];
+    lt.textContent = '';
+    lb.textContent = '';
     const glyph = ch === ' ' ? ' ' : ch;
     if (old === null || old === ch || reducedMotion()) {
       t.textContent = glyph;
@@ -85,7 +87,14 @@ const Cell = memo(function Cell({ ch, ms, delay, fast }: { ch: string; ms: numbe
     if (fast) {
       // keep up: print the new glyph at once and flick the lower flap
       b.textContent = glyph;
-      anims.current.push(lb.animate([{ transform: 'scaleY(0.3)', opacity: 1 }, { transform: 'scaleY(1)', opacity: 1 }], { duration: 60, easing: 'steps(2, end)' }));
+      const flick = lb.animate(
+        [{ transform: 'scaleY(0.3)', opacity: 1 }, { transform: 'scaleY(1)', opacity: 1 }],
+        { duration: 60, easing: 'steps(2, end)' },
+      );
+      flick.onfinish = () => {
+        lb.textContent = '';
+      };
+      anims.current.push(flick);
       return;
     }
     b.textContent = oldGlyph;
@@ -96,6 +105,8 @@ const Cell = memo(function Cell({ ch, ms, delay, fast }: { ch: string; ms: numbe
     const unfold = lb.animate([{ transform: 'scaleY(0)', opacity: 1 }, { transform: 'scaleY(1)', opacity: 1 }], { duration: half, delay: delay + half, easing: 'steps(3, end)', fill: 'both' });
     unfold.onfinish = () => {
       b.textContent = glyph;
+      lt.textContent = '';
+      lb.textContent = '';
       fold.cancel();
       unfold.cancel();
     };

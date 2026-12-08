@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type P
 import { Icon } from '../../icons';
 import { Btn, Key, Scale } from '../../primitives/kit';
 import { Term, useTip } from '../../primitives/Tooltip';
-import { SplitFlap, fx, punch } from '../../seams/fx';
+import { SplitFlap, punch } from '../../seams/fx';
+import { directImpact } from '../../fx/director';
 import { Mark } from '../../seams/marks';
 import { sfx } from '../../seams/sound';
 import { TerritoryMark } from '../../theme/TerritoryMark';
@@ -48,17 +49,20 @@ export function HudVitals() {
     prevHp.current = live.hp;
     if (rose) {
       punch(boxRef.current, 'pop');
+      directImpact('heal');
       return;
     }
     if (lost <= 0) return;
     if (live.hp === 0) {
-      fx.play('drop-to-zero', { at: boxRef.current, valence: 'harm' });
-      punch(boxRef.current, 'slam', { strength: 1.5 });
+      sfx('thud', 0, 0.95);
+      directImpact('drop-to-zero');
+      punch(boxRef.current, 'slam', { strength: 1.35 });
       const at = document.activeElement;
       if (at instanceof HTMLElement && boxRef.current?.contains(at)) at.blur();
     } else {
+      sfx('thud', 0, 0.72);
       punch(nowRef.current, 'shake');
-      fx.play('damage-taken', { at: nowRef.current, valence: 'harm', text: `−${lost}` });
+      directImpact('damage-taken');
     }
   }, [live.hp]);
 
@@ -155,7 +159,11 @@ export function HudVitals() {
         >
           <span className="hud-hp__lab">HP</span>
           <span ref={nowRef} className="hud-hp__now" data-ghost={!!pv || undefined}>
-            <SplitFlap value={hp} onFlip={() => sfx('flap', 0, 0.45)} />
+            {pv ? (
+              <span className="hud-hp__pv-num">{hp}</span>
+            ) : (
+              <SplitFlap value={live.hp} onFlip={() => sfx('flap', 0, 0.45)} />
+            )}
           </span>
           <span className="hud-hp__max">
             {maxTerm ? <Term k={maxTerm} quiet>/{max}</Term> : `/${max}`}

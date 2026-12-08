@@ -564,8 +564,8 @@ export function DuelArena() {
           {/* Core Rules Resolution Stage (Event.tsx -> faceted dice + VerdictCrest + IncomingClash) */}
           <Event cards={cards} still={still} t0={t0} dc={dc} />
 
-          {/* Zero-Shift Floating Card Hover Tactical Telemetry Pill */}
-          {liftedCard && (
+          {/* Zero-Shift Floating Card Hover Tactical Telemetry Pill (only when mat is idle so active roll buttons stay 100% clear) */}
+          {liftedCard && !r && !ask && !live.atZero && (
             <div className="hover-preview" data-territory={liftedCard.territory ?? undefined} aria-hidden="true">
               <span className="hover-preview__name">{liftedCard.name}</span>
               <span className="hover-preview__lines">

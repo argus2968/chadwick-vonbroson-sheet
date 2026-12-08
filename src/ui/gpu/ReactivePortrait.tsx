@@ -310,11 +310,24 @@ export function ReactivePortrait({
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
+    let lastDrawTs = 0;
     const tick = (ts: number) => {
       if (disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
-      lastTs = ts;
-      if (!document.hidden) renderFrame(dt);
+      const st = stateRef.current;
+      const hot =
+        snapRef.current > 0.01 ||
+        wardRef.current > 0.01 ||
+        hitRef.current > 0.01 ||
+        Math.abs((st.cloakOn ? 1 : 0) - sCloak) > 0.02 ||
+        Math.abs((st.unseen ? 1 : 0) - sUnseen) > 0.02 ||
+        Math.abs((st.down ? 1 : 0) - sDown) > 0.02;
+      const minGap = hot ? 14 : 42;
+      if (!document.hidden && ts - lastDrawTs >= minGap) {
+        const dt = Math.min(0.08, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        lastDrawTs = ts;
+        renderFrame(dt);
+      }
       if (!quiet) raf = window.requestAnimationFrame(tick);
     };
 

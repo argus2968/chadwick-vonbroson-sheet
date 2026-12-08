@@ -786,7 +786,6 @@
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 100ms ease, background 100ms ease;
 }
 
 .ahud .tool__pencil {

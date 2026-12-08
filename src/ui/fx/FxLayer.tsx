@@ -12,13 +12,12 @@ import { useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSPropert
 import './fx.css';
 import { playCue, type Cue } from '../audio/synth';
 import { CROSS } from '../marks/glyphs';
-import { INK, inkOf, inkVars, plate, type Ink, type Inks } from '../marks/inks';
+import { inkOf, inkVars, plate, type Ink, type Inks } from '../marks/inks';
 import { Mark } from '../marks/Mark';
 import { markFor } from '../marks/markFor';
-import { Anim, Flipbook } from './Anim';
+import { Anim } from './Anim';
 import { Flash, HalftoneShockwave, ImpactFrame, InkSplatter, Slab, Slash, SpeedLines, Squeegee, StampSlam } from './parts';
-import { poly, type Pt } from './shapes';
-import { TICK, rng, type Pose } from './step';
+import { TICK, type Pose } from './step';
 
 export type FxName = 'crit' | 'hit' | 'miss' | 'damage-taken' | 'heal' | 'condition-on' | 'condition-off' | 'arm' | 'disarm' | 'cloak-snap' | 'drop-to-zero' | 'rest';
 export const FX_NAMES: readonly FxName[] = ['crit', 'hit', 'miss', 'damage-taken', 'heal', 'condition-on', 'condition-off', 'arm', 'disarm', 'cloak-snap', 'drop-to-zero', 'rest'];
@@ -227,7 +226,6 @@ interface Built {
 const t = (n: number) => n * TICK;
 /** Structural parts (focus lines, slabs) print in the structural ink whatever the key plate is. */
 const STRUCT: Inks = { key: plate.shadow() };
-const rad = (d: number) => (d * Math.PI) / 180;
 const cuts = (it: Item, max = 3) =>
   (it.opts.damageTypes ?? [])
     .map((d) => markFor('damage', d))
@@ -237,36 +235,6 @@ const has = (v: string | number | null | undefined): v is string | number => v !
 /** A box big enough to cover the layer when centred on x,y. */
 const cover = (it: Item) => ({ width: 2 * Math.max(it.x, it.vw - it.x) + 40, height: 2 * Math.max(it.y, it.vh - it.y) + 40 });
 const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/** Torn teeth of key ink biting in from the edges of the screen, for three held frames. */
-function EdgeTeeth({ vw, vh, seed, delay = 0 }: { vw: number; vh: number; seed: number; delay?: number }) {
-  const frames = useMemo(() => {
-    const mk = (k: number, s: number): string => {
-      const R = rng(s);
-      let d = '';
-      const edge = (len: number, place: (u: number, depth: number) => Pt) => {
-        const pts: Pt[] = [place(-20, -20)];
-        const step = 44;
-        for (let u = -20; u <= len + 20; u += step) {
-          pts.push(place(u, (12 + R() * 54) * k), place(u + step * (0.35 + R() * 0.3), (2 + R() * 10) * k));
-        }
-        pts.push(place(len + 20, -20));
-        d += poly(pts);
-      };
-      edge(vw, (u, dep) => [u, dep]);
-      edge(vw, (u, dep) => [u, vh - dep]);
-      edge(vh, (u, dep) => [dep, u]);
-      edge(vh, (u, dep) => [vw - dep, u]);
-      return d;
-    };
-    return [mk(1, seed), mk(0.62, seed + 1), mk(0.3, seed + 2)];
-  }, [vw, vh, seed]);
-  return (
-    <svg className="fx" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} style={{ position: 'absolute', inset: 0 }}>
-      <Flipbook delay={delay} holds={[2, 1, 1]} still={false} frames={frames.map((d, i) => <path key={i} d={d} style={{ fill: plate.key('vermilion') }} />)} />
-    </svg>
-  );
-}
 
 /** Four corner brackets round a box, thrown through held offsets (px outward; negative is inward). */
 function Brackets({ box, offsets, holds, thick = 5, len = 16, delay = 0 }: { box: Box; offsets: readonly number[]; holds: readonly number[]; thick?: number; len?: number; delay?: number }) {
@@ -363,28 +331,27 @@ const SEQUENCES: Record<FxName, (it: Item) => Built> = {
     };
   },
 
-  // Harm arriving: the edges of the screen bite, then the cut, the panel with the number, the ink.
+  // Harm arriving: halftone impact ring, damage cut, and ink bursts (no cartoon edge teeth).
   'damage-taken': (it) => {
     const { x, y, s, angle: A, seed } = it;
     const list = cuts(it, 2);
     const text = it.opts.text;
     const lean = [18, -32];
     return {
-      ms: t(14),
+      ms: t(12),
       node: (
         <>
-          <EdgeTeeth vw={it.vw} vh={it.vh} seed={seed} />
-          <HalftoneShockwave x={x} y={y} size={440 * s} pitch={12} bands={6} fps={18} from={0.12} delay={t(1)} />
+          <HalftoneShockwave x={x} y={y} size={360 * s} pitch={12} bands={5} fps={18} from={0.14} delay={t(1)} />
           {(list.length ? list : [markFor('damage', 'bludgeoning')]).map((m, i) => (
-            <Slash key={i} x={x} y={y} motif={m.motif} inks={list.length ? { key: m.ink.key, spot: m.ink.spot } : undefined} length={(330 - i * 50) * s} angle={A + (lean[i] ?? 0)} hold={5} seed={seed + i} delay={t(i)} />
+            <Slash key={i} x={x} y={y} motif={m.motif} inks={list.length ? { key: m.ink.key, spot: m.ink.spot } : undefined} length={(290 - i * 45) * s} angle={A + (lean[i] ?? 0)} hold={4} seed={seed + i} delay={t(i)} />
           ))}
-          <InkSplatter x={x} y={y} radius={180 * s} count={18} seed={seed} delay={t(1)} />
+          <InkSplatter x={x} y={y} radius={160 * s} count={14} seed={seed} delay={t(1)} />
           {has(text) ? (
-            <ImpactFrame x={x} y={y} shape="panel" size={240 * s} hold={7} tilt={A / 2} seed={seed} quick>
+            <ImpactFrame x={x} y={y} shape="panel" size={210 * s} hold={6} tilt={A / 2} seed={seed} quick>
               {text}
             </ImpactFrame>
           ) : (
-            <ImpactFrame x={x} y={y} size={150 * s} hollow hold={5} tilt={A} seed={seed} quick />
+            <ImpactFrame x={x} y={y} size={140 * s} hollow hold={4} tilt={A} seed={seed} quick />
           )}
         </>
       ),
@@ -527,60 +494,29 @@ const SEQUENCES: Record<FxName, (it: Item) => Built> = {
     };
   },
 
-  // The other big one. Paper flash, negative frame, then the black is torn in two along the
-  // system angle and slides away from what it was hiding.
+  // Non-obstructive crimson shockwave & impact stamp on 0 HP (never blacks out viewport).
   'drop-to-zero': (it) => {
     const { x, y, s, angle: A, seed, vw, vh } = it;
     const list = cuts(it, 2);
     const label = it.opts.label === undefined ? 'Down' : it.opts.label;
     const text = has(it.opts.text) ? it.opts.text : 0;
-    const c = Math.cos(rad(A));
-    const sn = Math.sin(rad(A));
-    const R = rng(seed);
-    const tear: Pt[] = [];
-    const span = Math.hypot(vw, vh) + 300;
-    for (let u = -span; u <= span; u += 70) {
-      const j = (R() - 0.5) * 60;
-      tear.push([x + c * u - sn * j, y + sn * u + c * j]);
-    }
-    const px = (pts: Pt[]) => `polygon(${pts.map(([a, b]) => `${a.toFixed(0)}px ${b.toFixed(0)}px`).join(', ')})`;
-    const first = tear[0] as Pt;
-    const lastP = tear[tear.length - 1] as Pt;
-    const upper = px([[first[0], first[1] - span * 2], [lastP[0], lastP[1] - span * 2], ...[...tear].reverse()]);
-    const lower = px([[first[0], first[1] + span * 2], ...tear, [lastP[0], lastP[1] + span * 2]]);
-    const far = Math.max(vw, vh) * 0.9;
-    const slide = (sign: 1 | -1): Pose[] => [
-      { transform: 'none', hold: 2 },
-      { transform: `translate(${-sn * 10 * sign}px, ${c * 10 * sign}px)`, hold: 1 },
-      { transform: `translate(${-sn * 26 * sign}px, ${c * 26 * sign}px)`, hold: 9, tween: 'cubic-bezier(0.55, 0, 0.9, 0.5)' },
-      { transform: `translate(${-sn * far * sign}px, ${c * far * sign}px)`, hold: 0 },
-      { opacity: 0, hold: 0 },
-    ];
-    const halfStyle = (clip: string): CSSProperties => ({ position: 'absolute', inset: 0, background: INK.ink, clipPath: clip });
     return {
-      ms: t(34),
+      ms: t(18),
       node: (
         <>
-          <Slab x={x} y={y} angle={A} height={236 * s} length={Math.hypot(vw, vh) * 2.3} hold={24} seed={seed} delay={t(3)} inks={{ key: 'vermilion', spot: 'ochre' }} />
-          <HalftoneShockwave x={x} y={y} size={Math.min(1100, Math.max(vw, vh) * 1.1) * s} pitch={17} bands={9} fps={14} from={0.14} delay={t(3)} inks={{ key: 'ink' }} />
+          <HalftoneShockwave x={x} y={y} size={Math.min(760, Math.max(vw, vh) * 0.72) * s} pitch={15} bands={6} fps={16} from={0.14} delay={t(1)} inks={{ key: 'vermilion' }} />
           {list.map((m, i) => (
-            <Slash key={i} x={x} y={y} motif={m.motif} inks={{ key: m.ink.key, spot: m.ink.spot }} length={(640 - i * 90) * s} angle={A + (i ? -34 : 26)} hold={14} seed={seed + i} delay={t(4 + i * 2)} />
+            <Slash key={i} x={x} y={y} motif={m.motif} inks={{ key: m.ink.key, spot: m.ink.spot }} length={(460 - i * 70) * s} angle={A + (i ? -34 : 26)} hold={8} seed={seed + i} delay={t(2 + i * 2)} />
           ))}
-          <InkSplatter x={x} y={y} radius={330 * s} count={30} seed={seed} delay={t(4)} inks={{ key: 'ink', spot: 'ochre' }} />
-          <InkSplatter x={x} y={y} radius={210 * s} count={14} seed={seed + 3} delay={t(6)} inks={{ key: 'ink', spot: 'paper' }} />
-          <ImpactFrame x={x} y={y} size={400 * s} hold={22} tilt={A / 2} seed={seed} delay={t(3)} inks={{ key: 'ink', spot: 'ochre', spot2: 'cobalt' }}>
+          <InkSplatter x={x} y={y} radius={220 * s} count={20} seed={seed} delay={t(2)} inks={{ key: 'vermilion', spot: 'ochre' }} />
+          <ImpactFrame x={x} y={y} size={260 * s} hold={10} tilt={A / 2} seed={seed} delay={t(2)} inks={{ key: 'vermilion', spot: 'ochre' }}>
             {text}
           </ImpactFrame>
           {label && (
-            <StampSlam x={clampTo(x + 210 * s, 110, vw - 110)} y={clampTo(y + 128 * s, 50, vh - 50)} size={56 * s} tilt={A - 4} tone="solid" hold={19} seed={seed} delay={t(8)} inks={{ key: 'ink', stock: 'paper' }}>
+            <StampSlam x={clampTo(x + 150 * s, 90, vw - 90)} y={clampTo(y + 92 * s, 40, vh - 40)} size={42 * s} tilt={A - 4} tone="solid" hold={9} seed={seed} delay={t(4)} inks={{ key: 'vermilion', stock: 'paper' }}>
               {label}
             </StampSlam>
           )}
-          <Anim poses={slide(-1)} delay={t(1)} still={false} style={halfStyle(upper)} />
-          <Anim poses={slide(1)} delay={t(1)} still={false} style={halfStyle(lower)} />
-          <SpeedLines x={x} y={y} {...cover(it)} inner={150 * s} count={84} frames={2} hold={1} seed={seed + 5} delay={t(1)} inks={{ key: 'paper' }} />
-          <Flash ink="paper" frames={1} />
-          <SpeedLines x={x} y={y} {...cover(it)} inner={210 * s} count={70} frames={1} hold={1} seed={seed} inks={{ key: 'ink' }} />
         </>
       ),
     };

@@ -53,8 +53,8 @@ export function HudDefenseMove() {
         >
           <PlateSplit
             active={cloakOn}
-            drift={1.6}
-            offset={4.5}
+            drift={1.0}
+            offset={2.0}
             inks={{ stock: 'var(--slab)', spot2: 'var(--cream)', spot: 'var(--plate-1)' }}
             ghost={
               <svg viewBox="-12 -6 124 126" aria-hidden="true">

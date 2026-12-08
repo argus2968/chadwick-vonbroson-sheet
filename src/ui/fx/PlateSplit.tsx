@@ -79,10 +79,10 @@ export function PlateSplit({ children, active = true, offset = 2.5, angle = -24,
     }
     const rest = then === 'split' ? 1 : 0;
     const seq = (sign: 1 | -1): Pose[] => [
-      { transform: at(5.5, sign), hold: 1 },
+      { transform: at(2.2, sign), hold: 1 },
       { transform: 'translate(0, 0)', hold: 3 },
-      { transform: at(-1.8, sign), hold: 1 },
-      { transform: at(1.3, sign), hold: 1 },
+      { transform: at(-1.1, sign), hold: 1 },
+      { transform: at(0.7, sign), hold: 1 },
       { transform: at(rest, sign), hold: 1 },
     ];
     const last: Animation[] = [];

@@ -11,7 +11,7 @@ import { signed } from '../../view/format';
 import { usePlay } from '../../view/PlayContext';
 import type { AmountResult, D20Result, StagePlan } from '../../view/controller';
 import { Fn } from '../../play/combat/parts';
-import { Art } from '../art';
+import { CardArtwork, crestMotifOf } from '../../arena/CardArtwork';
 import type { TableCard } from '../hand';
 import { useTable } from '../store';
 
@@ -87,11 +87,13 @@ export function chainKey(r: D20Result): number {
 
 /** Compact played-card emblem at the top-left of the event header. */
 export function Dock({ card, kind }: { card: TableCard | undefined; kind?: string }) {
+  const motif = card ? crestMotifOf(card) : undefined;
   return (
     <span
       className="dock"
       data-stage-dock
       data-territory={card?.territory ?? undefined}
+      data-motif={motif}
       data-empty={(!card && !kind) || undefined}
       data-loose={(!card && !!kind) || undefined}
       data-kind={kind}
@@ -100,7 +102,13 @@ export function Dock({ card, kind }: { card: TableCard | undefined; kind?: strin
       {card ? (
         <>
           <i className="dock__screen" />
-          <Art art={card.art} size={46} tone="spot" />
+          <span className="dock__crest">
+            {card.group === 'check' ? (
+              <b className="dock__check">{card.art.text}</b>
+            ) : (
+              <CardArtwork card={card} />
+            )}
+          </span>
           <b className="dock__name">{card.name}</b>
         </>
       ) : kind ? (
