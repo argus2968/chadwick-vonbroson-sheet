@@ -1,45 +1,31 @@
 {
   "name": "chadwick-vonbroson-sheet",
   "private": true,
-  "version": "2.0.0-dev",
+  "version": "2.0.0",
   "type": "module",
-  "description": "Chadwick VonBroson: solo 2014 D&D 5e character sheet (interactive, strict 2014 RAW)",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build && vite build --mode single && node scripts/copy-portable.mjs",
-    "build:single": "vite build --mode single",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest"
+  "description": "Chadwick V2: universal 2014 D&D 5e tabletop platform (Player Arena, DM Console, Live Multiplayer, SQLite FTS5 Compendium, Subscription MCP AI-GM)",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=12.0.0"
   },
-  "dependencies": {
-    "@dnd-kit/react": "^0.5.3",
-    "@floating-ui/react": "^0.27.20",
-    "@fontsource-variable/archivo": "^5.3.1",
-    "@fontsource-variable/eb-garamond": "^5.3.1",
-    "@fontsource-variable/fraunces": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
-    "clsx": "^2.1.1",
-    "cmdk": "^1.1.1",
-    "gsap": "^3.15.1",
-    "immer": "^11.2.14",
-    "motion": "^15.0.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+  "scripts": {
+    "dev": "pnpm --parallel --stream --filter @chadwick/server --filter @chadwick/web dev",
+    "start": "tsx packages/server/src/cli.ts",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run --config ./vitest.config.ts",
+    "test:watch": "vitest --config ./vitest.config.ts",
+    "test:e2e": "playwright test",
+    "check:tokens": "node scripts/design/territory-check.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "jsdom": "^31.0.1",
-    "playwright": "^1.64.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.1",
-    "vite-plugin-singlefile": "^2.3.4",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.7",
+    "playwright": "^1.65.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }

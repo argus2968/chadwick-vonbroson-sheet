@@ -14,3 +14,12 @@ docs/design/shots/m2/review/
 # Milestone 3 working frames stay on disk; only the final set is committed
 docs/design/shots/m3/*
 !docs/design/shots/m3/final/
+
+# V2 runtime persistence, build caches & Svelte tooling
+data/*.sqlite
+data/*.sqlite-*
+data/*.db
+data/*.db-*
+.svelte-kit/
+.svelte-check/
+*.tsbuildinfo

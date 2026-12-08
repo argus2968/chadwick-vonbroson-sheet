@@ -1,0 +1,872 @@
+{
+  "_source": "legacy/index.html (Module 1 constants), extracted verbatim",
+  "abilities": [
+    {
+      "key": "STR",
+      "label": "Strength"
+    },
+    {
+      "key": "DEX",
+      "label": "Dexterity"
+    },
+    {
+      "key": "CON",
+      "label": "Constitution"
+    },
+    {
+      "key": "INT",
+      "label": "Intelligence"
+    },
+    {
+      "key": "WIS",
+      "label": "Wisdom"
+    },
+    {
+      "key": "CHA",
+      "label": "Charisma"
+    }
+  ],
+  "skills": [
+    {
+      "name": "Acrobatics",
+      "stat": "DEX",
+      "rank": 1
+    },
+    {
+      "name": "Animal Handling",
+      "stat": "WIS",
+      "rank": 0
+    },
+    {
+      "name": "Arcana",
+      "stat": "INT",
+      "rank": 1
+    },
+    {
+      "name": "Athletics",
+      "stat": "STR",
+      "rank": 0
+    },
+    {
+      "name": "Deception",
+      "stat": "CHA",
+      "rank": 1
+    },
+    {
+      "name": "History",
+      "stat": "INT",
+      "rank": 0
+    },
+    {
+      "name": "Insight",
+      "stat": "WIS",
+      "rank": 1
+    },
+    {
+      "name": "Intimidation",
+      "stat": "CHA",
+      "rank": 0
+    },
+    {
+      "name": "Investigation",
+      "stat": "INT",
+      "rank": 1
+    },
+    {
+      "name": "Medicine",
+      "stat": "WIS",
+      "rank": 0
+    },
+    {
+      "name": "Nature",
+      "stat": "INT",
+      "rank": 0
+    },
+    {
+      "name": "Perception",
+      "stat": "WIS",
+      "rank": 2
+    },
+    {
+      "name": "Performance",
+      "stat": "CHA",
+      "rank": 0
+    },
+    {
+      "name": "Persuasion",
+      "stat": "CHA",
+      "rank": 2
+    },
+    {
+      "name": "Religion",
+      "stat": "INT",
+      "rank": 0
+    },
+    {
+      "name": "Sleight of Hand",
+      "stat": "DEX",
+      "rank": 0
+    },
+    {
+      "name": "Stealth",
+      "stat": "DEX",
+      "rank": 2
+    },
+    {
+      "name": "Survival",
+      "stat": "WIS",
+      "rank": 0
+    }
+  ],
+  "skillGuide": {
+    "Acrobatics": "Balance, aerial stunts, and escaping grapples (contested vs. Athletics).",
+    "Animal Handling": "Calming mounts or guiding mundane beasts.",
+    "Arcana": "Magic lore, planar runes, AND scribing 1st-lv Spell Scrolls (25 gp + 1 day, XGtE p. 133).",
+    "Athletics": "Climbing, swimming, jumping, grappling, or shoving.",
+    "Deception": "Lying, aliases, Forgery/Disguise bluffs, and Acquisitions Inc misdirection.",
+    "History": "Waterdeep nobility, ancient planar empires, and forgotten lore.",
+    "Insight": "Spotting lies, reading NPC motives, and contesting future Panache.",
+    "Intimidation": "Coercion and threats.",
+    "Investigation": "Finding dungeon traps, secret doors, mechanisms, and illusions.",
+    "Medicine": "Diagnosing wounds or stabilizing.",
+    "Nature": "Beasts, terrain, and natural hazards.",
+    "Perception": "Spotting ambushes & hidden threats — Sentinel Shield gives 2d20↑ Advantage (+5 Passive!).",
+    "Performance": "Acting, mimicry, or entertaining.",
+    "Persuasion": "Diplomacy, Waterdeep guild deals, Acq Inc negotiations, and Lv 13 Panache!",
+    "Religion": "Deities, fiends, undead, and planar cults.",
+    "Sleight of Hand": "Pickpocketing, palming keys, and legerdemain.",
+    "Stealth": "Sneaking in Serpent Scale Armor (zero disadvantage!) & hiding in combat.",
+    "Survival": "Tracking, foraging, and overland navigation.",
+    "Thieves' Tools": "Picking locks & disarming dungeon traps (upgrades to Expertise at Lv 8!)."
+  },
+  "selfStates": [
+    {
+      "id": "hidden",
+      "name": "Hidden",
+      "effect": "<strong>Unseen Attacker (PHB p. 194):</strong> Next attack auto-rolls <strong>3d20↑ Elven Accuracy</strong> (+ Sneak Attack), then reveals your position! Unseen foes roll Disadv vs. you."
+    },
+    {
+      "id": "steady-aim",
+      "name": "Steady Aim",
+      "effect": "<strong>Steady Aim (TCoE p. 62):</strong> Bonus Action (0 move before/after) → <strong>Speed 0</strong> this turn + next attack auto-rolls <strong>3d20↑ Advantage</strong>! (Hover prevents falling!)"
+    },
+    {
+      "id": "dodging",
+      "name": "Dodging",
+      "effect": "<strong>Dodge Action (PHB p. 192):</strong> Visible attackers roll <strong>Disadvantage</strong> vs. you + you auto-gain <strong>2d20↑ Advantage on DEX Saves</strong> until your next turn!"
+    },
+    {
+      "id": "lightly-obs",
+      "name": "Light Obsc.",
+      "effect": "<strong>Lightly Obscured (PHB p. 183 — Dim Light &gt;60' / Pitch Dark 15–60' w/ Darkvision / Thin Fog):</strong> Disadv on sight Perception, canceling Sentinel Shield Adv → <strong>flat 1d20 &amp; -5 Passive Perc</strong> beyond 10' Blindsight!"
+    },
+    {
+      "id": "heavy-fog",
+      "name": "Dark/Fog ≤10'",
+      "effect": "<strong>Heavily Obscured ≤10' (PHB p. 183 + TCoE p. 41):</strong> With 10' Blindsight, YOU see foes in 10' while blind foes roll Disadv → auto-<strong>3d20↑ Advantage</strong> on melee attacks + immune to sight-targeted spells/OAs!"
+    },
+    {
+      "id": "heavy-obsc-far",
+      "name": "Dark/Fog &gt;10'",
+      "effect": "<strong>Heavily Obscured &gt;10' (PHB p. 183):</strong> Both sides are unseen past Blindsight — Unseen Adv + Blind Disadv <strong>cancel to flat 1d20</strong> (no Elven Accuracy, solo ranged SA needs Ally in 5')!"
+    },
+    {
+      "id": "mounted",
+      "name": "Mounted",
+      "effect": "<strong>Mounted Combat (PHB p. 198):</strong> Riding your Pegasus (Fly 90', Controlled Mount can Dash/Disengage/Dodge on your turn!) — self-cast <em>Shield</em> &amp; <em>Absorb Elements</em> share onto the mount!"
+    },
+    {
+      "id": "squeezing",
+      "name": "Squeezing",
+      "effect": "<strong>Squeezing (PHB p. 192):</strong> Moving through a Small space costs double movement; auto-<strong>Disadvantage on Attack rolls &amp; DEX Saves</strong>; attacks vs. you have Advantage."
+    },
+    {
+      "id": "silence",
+      "name": "Silence",
+      "effect": "<strong>Silence Zone (PHB p. 275):</strong> Immune to thunder; cannot cast Verbal spells (<em>Mind Sliver</em>, Sorc-slot <em>Shield</em>). <strong>Ring of Spell Storing (0 components!) &amp; Absorb Elements (S-only) STILL WORK!</strong>"
+    },
+    {
+      "id": "underwater",
+      "name": "Underwater",
+      "effect": "<strong>Underwater Combat (PHB p. 198):</strong> Rapier &amp; Longbow auto-roll <strong>Disadvantage</strong> (no swim speed), while your <strong>Silvered Dagger</strong> attacks cleanly! (<em>Oil of Slipperiness</em> negates all underwater weapon penalties!)"
+    },
+    {
+      "id": "oil-fom",
+      "name": "Oil (FoM 8h)",
+      "effect": "<strong>Oil of Slipperiness (DMG p. 184 · 8 hrs, Un-Dispellable Freedom of Movement):</strong> Immune to <strong>Paralyzed</strong> &amp; <strong>Restrained/Webs</strong>, auto-escape nonmagical grapples, &amp; zero Underwater attack penalties!"
+    }
+  ],
+  "targetStates": [
+    {
+      "id": "target-adv",
+      "name": "Target Adv",
+      "effect": "<strong>Target Grants Advantage:</strong> Enemy is Blinded, Restrained, Paralyzed, Stunned, Faerie Fired, Guiding Bolted, or Help-assisted → auto-<strong>3d20↑</strong> on DEX/CHA attacks!"
+    },
+    {
+      "id": "target-prone-near",
+      "name": "Prone ≤5'",
+      "effect": "<strong>Prone Target within 5 ft (PHB p. 292):</strong> Auto-<strong>3d20↑ Advantage</strong> on your melee attacks (Rapier / Booming Blade / Dagger melee)!"
+    },
+    {
+      "id": "target-prone-far",
+      "name": "Prone &gt;5'",
+      "effect": "<strong>Prone Target beyond 5 ft (PHB p. 292):</strong> Auto-<strong>Disadvantage</strong> on your ranged attacks (Longbow / Thrown Dagger)!"
+    },
+    {
+      "id": "ally-5ft",
+      "name": "Ally in 5'",
+      "effect": "<strong>Non-Incapacitated Ally within 5 ft of Target (PHB p. 96):</strong> Enables <strong>Sneak Attack</strong> on ranged &amp; crowded melee attacks (provided you do not have Disadvantage)!"
+    },
+    {
+      "id": "crowded-melee",
+      "name": "2+ Foes 5'",
+      "effect": "<strong>Crowded Melee (XGtE p. 47):</strong> Another creature within 5 ft of you disables solo <em>Rakish Audacity</em> Sneak Attack — you need <strong>Advantage</strong> or an <strong>Ally in 5'</strong> to trigger SA!"
+    },
+    {
+      "id": "long-range",
+      "name": "Long Range",
+      "effect": "<strong>Long Range (PHB p. 147):</strong> Attacking past normal range (Longbow 151–600', Dagger 21–60') imposes auto-<strong>Disadvantage</strong> (cancel with Steady Aim/Hidden, or use Clockwork Amulet flat 10)!"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "surprised",
+      "name": "Surprised",
+      "effect": "<strong>Surprised (PHB p. 189):</strong> Cannot move or take Actions/Reactions on Round 1 until your first turn ends. (<strong>Lv 14 Alert makes you 100% IMMUNE!</strong>)"
+    },
+    {
+      "id": "prone",
+      "name": "Prone",
+      "effect": "Half speed to stand. Auto-Disadv on your attacks; melee ≤5' has Adv vs. you; ranged &gt;5' has Disadv."
+    },
+    {
+      "id": "frightened",
+      "name": "Frightened",
+      "effect": "Auto-Disadv on ability checks &amp; attack rolls while fear source is visible; cannot willingly move closer."
+    },
+    {
+      "id": "poisoned",
+      "name": "Poisoned",
+      "effect": "Auto-Disadv on attack rolls &amp; ability checks (blocks Sneak Attack unless canceled by Adv — drink Antitoxin for 2d20↑ vs. Poison!)."
+    },
+    {
+      "id": "restrained",
+      "name": "Restrained",
+      "effect": "Speed 0; Adv vs. you (<strong>suppresses Cloak!</strong>); auto-Disadv on attacks &amp; DEX saves. Raven Queen BA teleports out; <em>Oil of Slipperiness</em> = IMMUNE!"
+    },
+    {
+      "id": "blinded",
+      "name": "Blinded",
+      "effect": "Within 10' w/ Blind Fighting, Blindsight IGNORES Blinded! Beyond 10' (ranged), auto-Disadv on attacks &amp; Adv vs. you."
+    },
+    {
+      "id": "invisible",
+      "name": "Invisible",
+      "effect": "Unseen: attacks vs. you have Disadv; your attacks auto-gain <strong>3d20↑ Elven Accuracy Advantage</strong>!"
+    },
+    {
+      "id": "grappled",
+      "name": "Grappled",
+      "effect": "Speed 0 (<strong>suppresses Cloak of Displacement per DMG p. 158!</strong>). Escape via Action Acrobatics OR BA Raven Queen 30' teleport!"
+    },
+    {
+      "id": "charmed",
+      "name": "Charmed",
+      "effect": "Cannot attack charmer or target with harmful abilities; charmer has Adv on social checks vs. you. (Fey Ancestry grants 2d20↑ Adv on saves vs. Charmed!)"
+    },
+    {
+      "id": "deafened",
+      "name": "Deafened",
+      "effect": "Cannot hear; auto-fail checks requiring hearing. (10' Blind Fighting &amp; Verbal spells still work cleanly!)"
+    },
+    {
+      "id": "incapacitated",
+      "name": "Incapacitated",
+      "effect": "Cannot take Actions or Reactions — immediately drops Concentration (PHB p. 203) &amp; suppresses Cloak of Displacement (DMG p. 158)!"
+    },
+    {
+      "id": "paralyzed",
+      "name": "Paralyzed",
+      "effect": "Incapacitated, Speed 0, auto-fail STR/DEX saves, Adv vs. you, hits within 5' are AUTO-CRITS! (<em>Oil of Slipperiness</em> = 100% IMMUNE!)"
+    },
+    {
+      "id": "stunned",
+      "name": "Stunned",
+      "effect": "Incapacitated, Speed 0, auto-fail STR/DEX saves, Adv vs. you (Cloak &amp; Concentration drop!)."
+    },
+    {
+      "id": "petrified",
+      "name": "Petrified",
+      "effect": "Turned to stone (<strong>body weight ×10 → Immobilized, Fly 0'!</strong>), Incapacitated, Speed 0, auto-fail STR/DEX saves, Resist all dmg. (<em>Greater Restoration Tattoo</em> cures!)"
+    },
+    {
+      "id": "unconscious",
+      "name": "Unconscious",
+      "effect": "Incapacitated, Prone, Speed 0, drops held items, auto-fail STR/DEX saves, hits within 5' are AUTO-CRITS!"
+    }
+  ],
+  "roadmap": [
+    {
+      "lv": 7,
+      "cls": "Divine Soul 1 / Fighter 1 / Swashbuckler 5",
+      "hp": 70,
+      "hd": "5d8+1d10+1d6",
+      "hdMax": {
+        "d8": 5,
+        "d10": 1,
+        "d6": 1
+      },
+      "sa": 3,
+      "dex": 18,
+      "exp": false,
+      "desc": "<strong>Start:</strong> 3d6 SA, Uncanny Dodge, War Caster, Lucky, 10' Blindsight, Ring (5) + Sorc (2)."
+    },
+    {
+      "lv": 8,
+      "cls": "Divine Soul 1 / Fighter 1 / Swashbuckler 6",
+      "hp": 80,
+      "hd": "6d8+1d10+1d6",
+      "hdMax": {
+        "d8": 6,
+        "d10": 1,
+        "d6": 1
+      },
+      "sa": 3,
+      "dex": 18,
+      "exp": true,
+      "desc": "<strong>Rogue 6 Expertise:</strong> Thieves' Tools (+11) &amp; Deception (+10) upgrade to Expertise!"
+    },
+    {
+      "lv": 9,
+      "cls": "Divine Soul 1 / Fighter 1 / Swashbuckler 7",
+      "hp": 90,
+      "hd": "7d8+1d10+1d6",
+      "hdMax": {
+        "d8": 7,
+        "d10": 1,
+        "d6": 1
+      },
+      "sa": 4,
+      "dex": 18,
+      "exp": true,
+      "desc": "<strong>Rogue 7 · PB +4:</strong> {{evasion|Evasion}} (0 dmg passed DEX save!), 4d6 SA, Raven 4/LR."
+    },
+    {
+      "lv": 10,
+      "cls": "Divine Soul 1 / Fighter 2 / Swashbuckler 7",
+      "hp": 102,
+      "hd": "7d8+2d10+1d6",
+      "hdMax": {
+        "d8": 7,
+        "d10": 2,
+        "d6": 1
+      },
+      "sa": 4,
+      "dex": 18,
+      "exp": true,
+      "desc": "<strong>Fighter 2:</strong> {{action-surge|Action Surge (1/SR)}} — Conc-safe Ready Double-Sneak!"
+    },
+    {
+      "lv": 11,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 7",
+      "hp": 114,
+      "hd": "7d8+3d10+1d6",
+      "hdMax": {
+        "d8": 7,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 4,
+      "dex": 18,
+      "exp": true,
+      "desc": "<strong>Fighter 3 · Tier 3:</strong> {{battle-master|Battle Master (4d8/SR)}} Riposte/Brace/Precision, {{student-of-war|Student of War}}, + 2d8/3d8 BB!"
+    },
+    {
+      "lv": 12,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 8",
+      "hp": 124,
+      "hd": "8d8+3d10+1d6",
+      "hdMax": {
+        "d8": 8,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 4,
+      "dex": 20,
+      "exp": true,
+      "desc": "<strong>Rogue 8 ASI:</strong> <strong>DEX 20 (+5)</strong> → AC 22/27, +10 Rapier, +14 Stealth/Tools, +9 Init!"
+    },
+    {
+      "lv": 13,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 9",
+      "hp": 134,
+      "hd": "9d8+3d10+1d6",
+      "hdMax": {
+        "d8": 9,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 5,
+      "dex": 20,
+      "exp": true,
+      "desc": "<strong>Rogue 9 · PB +5:</strong> {{panache|Panache}} (at-will taunt/charm), 5d6 SA, Pass. Perc 28, Raven 5/LR."
+    },
+    {
+      "lv": 14,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 10",
+      "hp": 144,
+      "hd": "10d8+3d10+1d6",
+      "hdMax": {
+        "d8": 10,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 5,
+      "dex": 20,
+      "exp": true,
+      "desc": "<strong>Rogue 10 Feat:</strong> {{alert-feat|Alert}} (+14 Adv Init, immune Surprise, unseen lose Adv!)."
+    },
+    {
+      "lv": 15,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 11",
+      "hp": 154,
+      "hd": "11d8+3d10+1d6",
+      "hdMax": {
+        "d8": 11,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 6,
+      "dex": 20,
+      "exp": true,
+      "desc": "<strong>Rogue 11:</strong> {{reliable-talent|Reliable Talent}} (d20 &lt; 10 → 10 on prof skills/tools · min 26 Stealth, 24 Deception!) + 6d6 SA."
+    },
+    {
+      "lv": 16,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 12",
+      "hp": 196,
+      "hd": "12d8+3d10+1d6",
+      "hdMax": {
+        "d8": 12,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 6,
+      "dex": 20,
+      "exp": true,
+      "desc": "<strong>Rogue 12 Feat:</strong> {{tough-feat|Tough}} (+32 HP → <strong>196 Max HP</strong>!)."
+    },
+    {
+      "lv": 17,
+      "cls": "Divine Soul 1 / Battle Master 3 / Swash 13",
+      "hp": 208,
+      "hd": "13d8+3d10+1d6",
+      "hdMax": {
+        "d8": 13,
+        "d10": 3,
+        "d6": 1
+      },
+      "sa": 7,
+      "dex": 20,
+      "exp": true,
+      "desc": "<strong>Rogue 13 · PB +6 · Tier 4:</strong> 7d6 SA, <strong>208 Max HP</strong>, 3d8/4d8 BB, {{elegant-maneuver|Elegant Maneuver}}, Raven 6/LR!"
+    }
+  ],
+  "defaults": {
+    "attacks": [
+      {
+        "id": "atk-bb",
+        "name": "+1 Rapier + Boom. Blade",
+        "stat": "DEX",
+        "bonus": 1,
+        "dmg": "1d8+5 + 1d8 Th",
+        "sneak": true,
+        "elven": true,
+        "kind": "melee",
+        "ck": "booming-blade",
+        "note": ""
+      },
+      {
+        "id": "atk-gfb",
+        "name": "+1 Rapier + Green-Flame",
+        "stat": "DEX",
+        "bonus": 1,
+        "dmg": "1d8+5 + 1d8 Fire",
+        "sneak": true,
+        "elven": true,
+        "kind": "melee",
+        "ck": "green-flame-blade",
+        "note": ""
+      },
+      {
+        "id": "atk-oa",
+        "name": "War Caster OA (Boom. Blade)",
+        "stat": "DEX",
+        "bonus": 1,
+        "dmg": "1d8+5 + 3d8 Th",
+        "sneak": true,
+        "elven": true,
+        "kind": "melee",
+        "ck": "opportunity-attack",
+        "note": ""
+      },
+      {
+        "id": "atk-ms",
+        "name": "Mind Sliver (V-only, 60')",
+        "stat": "SAVE",
+        "bonus": 0,
+        "dmg": "2d6 Psychic",
+        "sneak": false,
+        "elven": false,
+        "kind": "save",
+        "ck": "mind-sliver",
+        "note": ""
+      },
+      {
+        "id": "atk-bow",
+        "name": "Longbow (Silvered, 150/600)",
+        "stat": "DEX",
+        "bonus": 0,
+        "dmg": "1d8+4 Piercing",
+        "sneak": true,
+        "elven": true,
+        "kind": "ranged",
+        "ck": "longbow-steady",
+        "note": ""
+      },
+      {
+        "id": "atk-dag",
+        "name": "Silvered Dagger (20/60)",
+        "stat": "DEX",
+        "bonus": 0,
+        "dmg": "1d4+4 Piercing",
+        "sneak": true,
+        "elven": true,
+        "kind": "ranged",
+        "ck": "silvered-dagger",
+        "note": ""
+      }
+    ],
+    "gear": [
+      {
+        "id": "g-cloak",
+        "qty": "1",
+        "ck": "cloak-displacement",
+        "name": "Cloak of Displacement",
+        "wt": 1,
+        "attuned": true,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Rare · Attacks vs. you have Disadv"
+      },
+      {
+        "id": "g-ring",
+        "qty": "1",
+        "ck": "ring-spell-storing",
+        "name": "Ring of Spell Storing",
+        "wt": 0,
+        "attuned": true,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Rare · 5 spell lvls, 0-comp uncounterable!"
+      },
+      {
+        "id": "g-stone",
+        "qty": "1",
+        "ck": "stone-good-luck",
+        "name": "Stone of Good Luck",
+        "wt": 0,
+        "attuned": true,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Uncommon · +1 all checks, saves & Init"
+      },
+      {
+        "id": "g-armor",
+        "qty": "1",
+        "ck": "serpent-scale",
+        "name": "Serpent Scale Armor",
+        "wt": 45,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 14,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Uncommon · AC 14+full DEX, 0 Stealth Disadv"
+      },
+      {
+        "id": "g-shield",
+        "qty": "1",
+        "ck": "sentinel-shield",
+        "name": "Sentinel Shield",
+        "wt": 6,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 2,
+        "note": "Uncommon · +2 AC, 2d20↑ Adv Init & Perc"
+      },
+      {
+        "id": "g-rapier",
+        "qty": "1",
+        "ck": "rapier-plus-1",
+        "name": "+1 Rapier",
+        "wt": 2,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Uncommon · Magical, silent/dark in stealth"
+      },
+      {
+        "id": "g-boots",
+        "qty": "1",
+        "ck": "shadow-step-boots",
+        "name": "Shadow-Step Boots",
+        "wt": 2,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Uncommon · 30' Fly (Hover), 0 attune"
+      },
+      {
+        "id": "g-bag",
+        "qty": "1",
+        "ck": "bag-of-holding",
+        "name": "Bag of Holding (Campaign)",
+        "wt": 15,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Extra · Holds 500 lb at flat 15 lb!"
+      },
+      {
+        "id": "g-comm",
+        "qty": "1",
+        "ck": "clockwork-amulet",
+        "name": "Clockwork Amulet + Masque + Shiftweave",
+        "wt": 3,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "3 Commons · {{clockwork-amulet|Clockwork}} · {{masque-charm|Masque}} · {{shiftweave|Shiftweave}}"
+      },
+      {
+        "id": "g-pouch",
+        "qty": "1",
+        "ck": "pouch-thieves",
+        "name": "Component Pouch + Thieves' Tools",
+        "wt": 2,
+        "attuned": false,
+        "equipped": true,
+        "acBase": 0,
+        "dexCap": null,
+        "acBonus": 0,
+        "note": "Belt · M-components + lockpicks"
+      }
+    ],
+    "feats": [
+      {
+        "id": "ft-ea",
+        "ck": "elven-accuracy",
+        "name": "Elven Accuracy (+1 DEX)",
+        "src": "Free Feat 1",
+        "desc": "3d20↑ on Adv DEX/INT/WIS/CHA attacks ONLY (14.3% crit)"
+      },
+      {
+        "id": "ft-rw",
+        "ck": "resilient-wis",
+        "name": "Resilient: Wisdom (+1 WIS)",
+        "src": "Free Feat 2",
+        "desc": "+1 WIS & Wisdom saving throw proficiency"
+      },
+      {
+        "id": "ft-lck",
+        "ck": "lucky-feat",
+        "name": "Lucky (3 / Long Rest)",
+        "src": "Rewarded BG",
+        "desc": "Reroll any attack, check, save, or enemy attack/crit 3×/LR"
+      },
+      {
+        "id": "ft-wc",
+        "ck": "war-caster",
+        "name": "War Caster",
+        "src": "Rogue 4 ASI",
+        "desc": "Somatic w/ Sword+Shield · 2d20↑ CON Conc · Booming Blade OA!"
+      },
+      {
+        "id": "ft-gift",
+        "ck": "blessing-protection",
+        "name": "Blessing of Protection",
+        "src": "Gift",
+        "desc": "Permanent +1 AC & +1 to all Saving Throws (0 attunement)"
+      }
+    ],
+    "consumables": [
+      {
+        "id": "cs-peg",
+        "ck": "pegasus-steed",
+        "used": false,
+        "name": "Spellwrought Tattoo: Find Greater Steed (Rare)",
+        "note": "Summons Pegasus (59 HP, 90' fly, shares Shield & Absorb Elements!)"
+      },
+      {
+        "id": "cs-wof",
+        "ck": "wall-of-force",
+        "used": false,
+        "name": "Spellwrought Tattoo: Wall of Force (Rare, 5th-lv)",
+        "note": "10-min no-save dome/panels, immune to Dispel Magic"
+      },
+      {
+        "id": "cs-dw1",
+        "ck": "death-ward",
+        "used": false,
+        "name": "Spellwrought Tattoo: Death Ward #1 (Rare)",
+        "note": "8 hrs, no conc — drop to 1 HP instead of 0"
+      },
+      {
+        "id": "cs-dw2",
+        "ck": "death-ward",
+        "used": false,
+        "name": "Spellwrought Tattoo: Death Ward #2 (Rare)",
+        "note": "8 hrs, no conc — backup solo life insurance"
+      },
+      {
+        "id": "cs-gr",
+        "ck": "greater-restoration-tat",
+        "used": false,
+        "name": "Spellwrought Tattoo: Greater Restoration (Rare)",
+        "note": "0-component cure for curses, stat/HP drain, petrification, exhaustion"
+      },
+      {
+        "id": "cs-inv",
+        "ck": "potion-invulnerability",
+        "used": false,
+        "name": "Potion of Invulnerability (Rare)",
+        "note": "1 min non-conc Resist ALL (¼ dmg w/ Uncanny Dodge!)"
+      },
+      {
+        "id": "cs-sup",
+        "ck": "potion-superior-healing",
+        "used": false,
+        "name": "Potion of Superior Healing (Rare)",
+        "note": "Action: heal 8d4 + 8 HP (avg 28)"
+      },
+      {
+        "id": "cs-oil",
+        "ck": "oil-slipperiness",
+        "used": false,
+        "name": "Oil of Slipperiness (Uncommon)",
+        "note": "8-hr un-dispellable Freedom of Movement (immune Paralyzed & Webs!)"
+      }
+    ],
+    "features": [
+      {
+        "id": "f-dss",
+        "name": "Divine Magic (Law) & Favored by Gods",
+        "labelCk": "{{bless|Divine Magic (Law)}} & {{favored-by-gods|Favored by Gods}}",
+        "src": "Divine Soul 1",
+        "ck": "favored-by-gods",
+        "brief": "CON/CHA saves; free Bless; +2d4 to failed save or missed atk (1/SR).",
+        "raw": "<strong>Favored by the Gods (1/SR, XGtE p. 50):</strong> Add +2d4 after seeing roll; no action/reaction."
+      },
+      {
+        "id": "f-ftr",
+        "name": "Blind Fighting (10') & Second Wind",
+        "labelCk": "{{blind-fighting|Blind Fighting (10')}} & {{second-wind|Second Wind}}",
+        "src": "Fighter 1",
+        "ck": "blind-fighting",
+        "brief": "10 ft Blindsight (beats Darkness/Invisibility!); BA 1d10+1 heal (1/SR).",
+        "raw": "<strong>Blind Fighting (TCoE p. 41):</strong> 10 ft Blindsight.<br><strong>Second Wind (1/SR):</strong> BA heal 1d10+Fighter Lv."
+      },
+      {
+        "id": "f-sw",
+        "name": "Swashbuckler 5 (SA 3d6, Footwork, Uncanny)",
+        "labelCk": "{{fancy-footwork|Swashbuckler 5}} ({{sneak-attack|SA 3d6}}, {{steady-aim|Steady Aim}}, {{uncanny-dodge|Uncanny}})",
+        "src": "Rogue 5",
+        "ck": "fancy-footwork",
+        "brief": "No OA from melee target; +CHA Init; solo 5' SA; Cunning/Steady Aim; Uncanny Dodge.",
+        "raw": "<strong>Uncanny Dodge:</strong> Reaction halve visible attack dmg (¼ w/ Resist!). <strong>Rakish Audacity:</strong> +CHA Init &amp; solo melee Sneak Attack."
+      },
+      {
+        "id": "f-sk",
+        "name": "Shadar-kai: Raven Queen & 4-hr Trance",
+        "labelCk": "{{raven-queen|Raven Queen}} & {{trance|4-hr Trance}}",
+        "src": "MPMM p. 31",
+        "ck": "raven-queen",
+        "brief": "BA 30' non-spell teleport + Resist ALL (PB/LR); Necrotic Resist; Adv vs. Charm; 4-hr LR.",
+        "raw": "Conscious 4-hr Long Rest + 2 daily floating PHB tool/weapon proficiencies."
+      }
+    ],
+    "cantrips": [
+      {
+        "id": "c-bb",
+        "name": "Booming Blade",
+        "ck": "booming-blade",
+        "meta": "1 Act · 5 ft · S,M (Rapier)",
+        "raw": "Melee hit deals weapon + SA + scaling thunder (+extra thunder if target willingly moves 5+ ft)."
+      },
+      {
+        "id": "c-gfb",
+        "name": "Green-Flame Blade",
+        "ck": "green-flame-blade",
+        "meta": "1 Act · 5 ft · S,M (Rapier)",
+        "raw": "Melee hit deals weapon + SA + scaling fire, plus CHA-based fire leap to a 2nd creature within 5 ft."
+      },
+      {
+        "id": "c-gu",
+        "name": "Guidance",
+        "ck": "guidance-cantrip",
+        "meta": "1 Act · Touch · V,S · Conc",
+        "raw": "Castable w/ Sword+Shield via War Caster! +1d4 to one ability check within 1 min."
+      },
+      {
+        "id": "c-ms",
+        "name": "Mind Sliver",
+        "ck": "mind-sliver",
+        "meta": "1 Act · 60 ft · V-only",
+        "raw": "60 ft, ignores ½ & ¾ cover, pure Verbal: INT save or scaling d6 psychic + -1d4 to target next saving throw."
+      }
+    ],
+    "spellsLv1": [
+      {
+        "id": "s-sh",
+        "name": "Shield",
+        "ck": "shield-spell",
+        "meta": "1 React · Self · V,S · 1 rd",
+        "brief": "+5 AC until next turn & immune to Magic Missile (shares w/ Pegasus!).",
+        "raw": "Cast from Ring of Spell Storing for uncounterable, Silence-proof protection!"
+      },
+      {
+        "id": "s-ae",
+        "name": "Absorb Elements",
+        "ck": "absorb-elements",
+        "meta": "1 React · Self · S · 1 rd",
+        "brief": "Resist Acid/Cold/Fire/Light/Thunder + +1d6 next melee (shares w/ Pegasus!).",
+        "raw": "Works inside Silence! Covers breath weapons & elemental spells before/after Evasion."
+      },
+      {
+        "id": "s-bl",
+        "name": "Bless (Law Free)",
+        "ck": "bless",
+        "meta": "1 Act · 30 ft · V,S,M · Conc",
+        "brief": "You + Pegasus add +1d4 to all attacks & saving throws (0 comp from Ring!).",
+        "raw": "Cast out of Ring of Spell Storing with full hands (0 components), or w/ belt pouch before drawing Rapier."
+      }
+    ]
+  }
+}
