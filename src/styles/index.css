@@ -17,3 +17,5 @@
 @import "./themes-v4.css" layer(components);
 /* Unlayered fantasy panel styling for Grimoire & Vellum */
 @import "./theme-grimoire-panels.css";
+/* Unlayered AAA Craft elevation across all 4 skins (cards, HUD, RestStage, 6 Codex dossiers) */
+@import "./aaa-craft.css";

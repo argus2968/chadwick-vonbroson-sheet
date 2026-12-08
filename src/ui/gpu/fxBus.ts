@@ -16,7 +16,8 @@ export type GpuSpellSignature =
   | 'cloak-snap'
   | 'arcane'
   | 'stealth'
-  | 'rest';
+  | 'rest'
+  | 'mod-spark';
 
 export interface ScreenPt {
   x: number;

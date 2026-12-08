@@ -26,7 +26,9 @@ export type Cue =
   | 'flame-whoosh'
   | 'psychic-warp'
   | 'heal-chime'
-  | 'page-turn';
+  | 'page-turn'
+  | 'coin'
+  | 'scroll';
 
 export const CUES: readonly Cue[] = [
   'click',
@@ -48,6 +50,8 @@ export const CUES: readonly Cue[] = [
   'psychic-warp',
   'heal-chime',
   'page-turn',
+  'coin',
+  'scroll',
 ];
 
 export const SAMPLE_SLOTS: readonly { cue: Cue; label: string; hint: string }[] = [
@@ -464,6 +468,18 @@ export function playCue(cue: Cue, delayMs = 0, level = 1, pitchStep?: number): v
       // Crisp vellum / folio page turn for Codex navigation
       burst(c, out, t, { dur: 0.095, gain: 0.24, type: 'bandpass', f0: 1600 * v, f1: 3800 * v, q: 1.0 });
       burst(c, out, t, { at: 0.04, dur: 0.045, gain: 0.16, type: 'highpass', f0: 3200 });
+      break;
+    case 'coin':
+      // Minted metallic gold/silver coin clink with shimmering inharmonic ring
+      tone(c, out, t, { dur: 0.16, gain: 0.18, f0: 3120 * v, f1: 3110 * v, type: 'sine' });
+      tone(c, out, t, { at: 0.008, dur: 0.14, gain: 0.13, f0: 4780 * jitter, f1: 4740 * jitter, type: 'sine' });
+      tone(c, out, t, { at: 0.022, dur: 0.11, gain: 0.08, f0: 6820 * jitter, f1: 6780 * jitter, type: 'triangle' });
+      burst(c, out, t, { dur: 0.01, gain: 0.28, type: 'highpass', f0: 5400 });
+      break;
+    case 'scroll':
+      // Soft calfskin/parchment codex unfurl
+      burst(c, out, t, { dur: 0.14, gain: 0.22, type: 'bandpass', f0: 980 * v, f1: 2600 * v, q: 0.9 });
+      burst(c, out, t, { at: 0.055, dur: 0.08, gain: 0.14, type: 'bandpass', f0: 2100 * v, f1: 3600 * v, q: 1.1 });
       break;
     case 'thud':
       tone(c, out, t, { dur: 0.17, gain: 0.82, f0: 138 * v, f1: 42 });

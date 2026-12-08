@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { usePlay } from '../view/PlayContext';
 import type { ItemKind, ItemView, Where } from '../view/types';
 import { Icon } from '../icons';
+import { sfx } from '../seams/sound';
 import { Btn, Num, Pips, Scale, Stamp } from '../primitives/kit';
 import { ItemCard, ItemFace, ItemMark, itemTerritory, lb } from '../primitives/ItemCard';
 import { Rich, Term } from '../primitives/Tooltip';
@@ -470,7 +471,17 @@ function Purse() {
           <span className="inv-purse__die" aria-hidden="true">
             {d}
           </span>
-          <NumberField size="sm" name={`${COIN_WORDS[d]} pieces`} value={totals[d]} min={0} step={1} onCommit={(v) => act.command('setCoins', { denomination: d, qty: v ?? 0 })} />
+          <NumberField
+            size="sm"
+            name={`${COIN_WORDS[d]} pieces`}
+            value={totals[d]}
+            min={0}
+            step={1}
+            onCommit={(v) => {
+              sfx('coin', 0, 0.72);
+              act.command('setCoins', { denomination: d, qty: v ?? 0 });
+            }}
+          />
         </span>
       ))}
       <span className="inv-purse__total">

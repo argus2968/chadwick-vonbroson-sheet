@@ -389,90 +389,176 @@ out vec4 outColor;
 uniform sampler2D uAtlas;
 uniform float uTheme;     // 0=paper, 1=dark, 2=grimoire, 3=vellum
 uniform float uState;     // 0=kept, 1=dropped, 2=nat20, 3=nat1
+uniform float uMaterial;  // 0=std, 1=sneak(gold), 2=thunder(sapphire), 3=fire(emerald-copper), 4=psychic(amethyst), 5=heal(jade), 6=defence(cobalt), 7=radiant(solar)
 uniform vec2 uLightTilt;  // subtle dynamic pointer specular offset
+
+float hash3(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
 
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(vec3(0.0, 0.0, 4.4) - vWorldPos);
-  vec3 L1 = normalize(vec3(-0.55 + uLightTilt.x * 0.45, 0.78 + uLightTilt.y * 0.45, 1.15));
-  vec3 L2 = normalize(vec3(0.82, -0.45, 0.52));
+  vec3 L1 = normalize(vec3(-0.62 + uLightTilt.x * 0.45, 0.84 + uLightTilt.y * 0.45, 1.05));
+  vec3 L2 = normalize(vec3(0.88, -0.52, 0.46));
+  vec3 L3 = normalize(vec3(0.15, 0.95, -0.35)); // overhead catch-light for side bevels
 
   float diff1 = max(dot(N, L1), 0.0);
   float diff2 = max(dot(N, L2), 0.0);
+  float diff3 = max(dot(N, L3), 0.0);
   vec3 H1 = normalize(L1 + V);
-  float spec = pow(max(dot(N, H1), 0.0), 34.0);
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  vec3 H2 = normalize(L2 + V);
+  float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
+  float spec2 = pow(max(dot(N, H2), 0.0), 22.0);
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.7);
 
-  // Crisp beveled polyhedral edge highlight from barycentric perimeter distance
-  float bevel = smoothstep(0.16, 0.045, vEdge);
-  float ridgeLine = smoothstep(0.065, 0.012, vEdge);
+  // Subtle metallic/mineral crystalline micro-grain across faces
+  float grain = (hash3(floor(vWorldPos * 38.0)) - 0.5) * 0.045;
+  float shimmer = pow(hash3(floor(vWorldPos * 24.0 + N * 4.0)), 6.0) * 0.16;
+
+  // Dual-step chamfered polyhedral bevel: wide metallic chamfer + razor inner highlight line
+  float outerBevel = smoothstep(0.19, 0.045, vEdge);
+  float ridgeLine = smoothstep(0.068, 0.012, vEdge);
+  float innerGroove = smoothstep(0.17, 0.135, vEdge) * smoothstep(0.10, 0.135, vEdge);
 
   vec3 bodyCol;
   vec3 bevelCol;
   vec3 rimCol;
-  float metallic = 0.45;
+  float metallic = 0.52;
 
   if (uTheme > 1.5 && uTheme < 2.5) {
     // Grimoire: Smoked Obsidian body + Hammered Antique Brass bevels
-    bodyCol = vec3(0.115, 0.088, 0.072);
-    bevelCol = vec3(0.86, 0.65, 0.28);
-    rimCol = vec3(1.0, 0.78, 0.36);
-    metallic = 0.78;
+    bodyCol = vec3(0.12, 0.088, 0.072);
+    bevelCol = vec3(0.90, 0.69, 0.30);
+    rimCol = vec3(1.0, 0.82, 0.42);
+    metallic = 0.84;
   } else if (uTheme >= 2.5) {
-    // Vellum: Carved Antique Ivory Bone + 24k Gold-Leaf bevels
-    bodyCol = vec3(0.93, 0.89, 0.81);
-    bevelCol = vec3(0.80, 0.60, 0.20);
-    rimCol = vec3(0.96, 0.80, 0.34);
-    metallic = 0.58;
+    // Vellum: Carved Antique Alabaster Ivory + 24k Gold-Leaf bevels
+    bodyCol = vec3(0.94, 0.90, 0.82);
+    bevelCol = vec3(0.84, 0.63, 0.22);
+    rimCol = vec3(0.98, 0.82, 0.36);
+    metallic = 0.64;
   } else if (uTheme >= 0.5) {
-    // Dark: Brushed Gunmetal Titanium + Luminous Alloy Gold bevels
-    bodyCol = vec3(0.13, 0.16, 0.21);
-    bevelCol = vec3(0.76, 0.82, 0.92);
-    rimCol = vec3(0.45, 0.76, 1.0);
-    metallic = 0.72;
+    // Dark: Brushed Gunmetal Titanium + Electric Alloy bevels
+    bodyCol = vec3(0.13, 0.165, 0.22);
+    bevelCol = vec3(0.80, 0.86, 0.96);
+    rimCol = vec3(0.45, 0.78, 1.0);
+    metallic = 0.78;
   } else {
     // Paper: Matte Studio Ivory Enamel + Carbon Press-Ink beveled outline
     bodyCol = vec3(0.97, 0.95, 0.90);
-    bevelCol = vec3(0.14, 0.14, 0.14);
-    rimCol = vec3(0.88, 0.26, 0.16);
-    metallic = 0.28;
+    bevelCol = vec3(0.13, 0.13, 0.13);
+    rimCol = vec3(0.90, 0.28, 0.16);
+    metallic = 0.32;
   }
 
-  // Nat 20 golden radiance / Nat 1 crimson edge fracture / Dropped recessed fade
+  // Elemental & 5e Damage-Role Gemstone / Metal Material Signatures!
+  bool isLightSkin = (uTheme < 0.5 || uTheme >= 2.5);
+  if (uMaterial > 0.5 && uMaterial < 1.5) {
+    // Sneak Attack: Gleaming Burnished 24k Gold & Honey Amber
+    bodyCol = isLightSkin ? vec3(0.94, 0.76, 0.28) : vec3(0.44, 0.29, 0.075);
+    bevelCol = vec3(1.0, 0.86, 0.42);
+    rimCol = vec3(1.0, 0.92, 0.56);
+    metallic = 0.92;
+  } else if (uMaterial >= 1.5 && uMaterial < 2.5) {
+    // Thunder / Lightning: Storm-Sapphire Crystal & Electric Silver
+    bodyCol = isLightSkin ? vec3(0.20, 0.36, 0.64) : vec3(0.08, 0.19, 0.38);
+    bevelCol = vec3(0.62, 0.84, 1.0);
+    rimCol = vec3(0.42, 0.82, 1.0);
+    metallic = 0.86;
+  } else if (uMaterial >= 2.5 && uMaterial < 3.5) {
+    // Fire / Green-Flame: Emerald-Verdigris Jade & Burnished Copper
+    bodyCol = isLightSkin ? vec3(0.16, 0.46, 0.34) : vec3(0.07, 0.27, 0.19);
+    bevelCol = vec3(0.56, 0.94, 0.68);
+    rimCol = vec3(0.96, 0.74, 0.30);
+    metallic = 0.82;
+  } else if (uMaterial >= 3.5 && uMaterial < 4.5) {
+    // Psychic / Arcane: Royal Amethyst Quartz & Violet Silver
+    bodyCol = isLightSkin ? vec3(0.42, 0.22, 0.58) : vec3(0.22, 0.10, 0.36);
+    bevelCol = vec3(0.84, 0.66, 0.98);
+    rimCol = vec3(0.76, 0.46, 1.0);
+    metallic = 0.84;
+  } else if (uMaterial >= 4.5 && uMaterial < 5.5) {
+    // Healing: Luminous Jade Emerald & Gold Filigree
+    bodyCol = isLightSkin ? vec3(0.14, 0.52, 0.38) : vec3(0.07, 0.32, 0.22);
+    bevelCol = vec3(0.74, 0.96, 0.82);
+    rimCol = vec3(0.96, 0.84, 0.42);
+    metallic = 0.76;
+  } else if (uMaterial >= 5.5 && uMaterial < 6.5) {
+    // Defence / Abjuration: Tempered Cobalt Aegis
+    bodyCol = isLightSkin ? vec3(0.18, 0.32, 0.68) : vec3(0.09, 0.16, 0.38);
+    bevelCol = vec3(0.72, 0.86, 1.0);
+    rimCol = vec3(0.48, 0.76, 1.0);
+    metallic = 0.80;
+  } else if (uMaterial >= 6.5) {
+    // Radiant: Solar Ivory & 24k Sun Gold
+    bodyCol = isLightSkin ? vec3(0.98, 0.92, 0.72) : vec3(0.50, 0.38, 0.14);
+    bevelCol = vec3(1.0, 0.88, 0.44);
+    rimCol = vec3(1.0, 0.95, 0.68);
+    metallic = 0.88;
+  }
+
+  // Nat 20 golden radiance / Nat 1 crimson edge fracture
   if (uState > 1.5 && uState < 2.5) {
-    bevelCol = vec3(1.0, 0.82, 0.28);
-    rimCol = vec3(1.0, 0.88, 0.42);
-    bodyCol = mix(bodyCol, vec3(0.38, 0.27, 0.08), uTheme < 0.5 || uTheme >= 2.5 ? 0.18 : 0.42);
+    bevelCol = vec3(1.0, 0.86, 0.34);
+    rimCol = vec3(1.0, 0.92, 0.52);
+    bodyCol = mix(bodyCol, vec3(0.46, 0.32, 0.08), isLightSkin ? 0.22 : 0.48);
   } else if (uState >= 2.5) {
-    bevelCol = vec3(0.92, 0.22, 0.18);
-    rimCol = vec3(0.98, 0.32, 0.24);
+    bevelCol = vec3(0.96, 0.24, 0.18);
+    rimCol = vec3(1.0, 0.36, 0.24);
+    bodyCol = mix(bodyCol, vec3(0.28, 0.04, 0.04), 0.35);
   }
 
-  vec3 base = mix(bodyCol, bevelCol, bevel * 0.72);
-  vec3 lit = base * (0.44 + diff1 * 0.66 + diff2 * 0.22);
-  lit += mix(vec3(1.0), bevelCol, metallic) * spec * (0.42 + bevel * 0.65);
-  lit += rimCol * fresnel * (0.28 + ridgeLine * 0.45);
-  lit = mix(lit, bevelCol * (0.9 + spec * 0.5), ridgeLine * 0.68);
+  vec3 base = mix(bodyCol + grain, bevelCol, outerBevel * 0.68);
+  base *= 1.0 - innerGroove * 0.22; // recessed engraving shadow just inside the bevel chamfer
+  vec3 lit = base * (0.36 + diff1 * 0.72 + diff2 * 0.24 + diff3 * 0.18);
+  lit += mix(vec3(1.0), bevelCol, metallic) * (spec1 * (0.52 + outerBevel * 0.78) + spec2 * 0.22 + shimmer * diff1);
+  lit += rimCol * fresnel * (0.34 + ridgeLine * 0.55);
+  lit = mix(lit, bevelCol * (0.88 + spec1 * 0.65), ridgeLine * 0.76);
 
   // Sample crisp face numeral from offscreen 2D canvas atlas
   vec4 tex = texture(uAtlas, vUv);
-  // Subtle recessed engraving shine on numeral edges
-  vec3 inkCol = tex.rgb * (0.86 + diff1 * 0.24) + vec3(1.0, 0.94, 0.76) * spec * 0.25;
-  vec3 col = mix(lit, inkCol, tex.a * (1.0 - ridgeLine * 0.7));
+  vec3 inkCol = tex.rgb * (0.88 + diff1 * 0.26) + vec3(1.0, 0.95, 0.78) * spec1 * 0.36;
+  vec3 col = mix(lit, inkCol, tex.a * (1.0 - ridgeLine * 0.72));
 
   float alpha = 1.0;
   if (uState > 0.5 && uState < 1.5) {
     // Dropped advantage/disadvantage die: desaturated translucent ghost
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(lum), col, 0.35) * 0.82;
-    alpha = 0.56;
+    col = mix(vec3(lum), col, 0.34) * 0.80;
+    alpha = 0.54;
   }
 
   outColor = vec4(col, alpha);
 }`;
 
+export type DieMaterial =
+  | 'default'
+  | 'sneak'
+  | 'thunder'
+  | 'fire'
+  | 'psychic'
+  | 'heal'
+  | 'defence'
+  | 'radiant';
+
+function materialCode(mat?: DieMaterial): number {
+  switch (mat) {
+    case 'sneak': return 1;
+    case 'thunder': return 2;
+    case 'fire': return 3;
+    case 'psychic': return 4;
+    case 'heal': return 5;
+    case 'defence': return 6;
+    case 'radiant': return 7;
+    default: return 0;
+  }
+}
+
 /** Paint a 2x-DPI 5×4 numeral atlas onto an offscreen 2D canvas (zero external assets, 100% file:// safe). */
-function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low'): HTMLCanvasElement {
+function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low', material?: DieMaterial): HTMLCanvasElement {
   const cols = 5;
   const rows = 4;
   const cw = 128;
@@ -483,17 +569,28 @@ function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low')
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  const inkColor =
-    skin === 'grimoire'
-      ? '#f7dd8b'
-      : skin === 'vellum'
-        ? '#8f1b1b'
-        : skin === 'dark'
-          ? '#f8fafc'
-          : '#141414';
+  const coloredGem =
+    material === 'thunder' || material === 'fire' || material === 'psychic' || material === 'heal' || material === 'defence';
+  const darkSneak = material === 'sneak' && (skin === 'paper' || skin === 'vellum');
+
+  const inkColor = coloredGem
+    ? '#fffaf0'
+    : darkSneak
+      ? '#1b1106'
+      : material === 'sneak'
+        ? '#fff2c2'
+        : skin === 'grimoire'
+          ? '#fae296'
+          : skin === 'vellum'
+            ? '#8f1b1b'
+            : skin === 'dark'
+              ? '#f8fafc'
+              : '#141414';
 
   const shadowColor =
-    skin === 'grimoire' || skin === 'dark' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.6)';
+    coloredGem || skin === 'grimoire' || skin === 'dark' || (material === 'sneak' && !darkSneak)
+      ? 'rgba(0,0,0,0.82)'
+      : 'rgba(255,255,255,0.68)';
 
   const fontFam =
     skin === 'grimoire' || skin === 'vellum'
@@ -512,15 +609,14 @@ function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low')
 
     const isCrit20 = sides === 20 && val === 20 && natural === 'high';
     const isNat1 = sides === 20 && val === 1 && natural === 'low';
-    const fontSize = label.length >= 2 ? 52 : 62;
+    const fontSize = label.length >= 2 ? 50 : 62;
     ctx.font = `800 ${fontSize}px ${fontFam}`;
 
-    // Engraved inset depth shadow
+    // Engraved recessed shadow + top-left inner glint
     ctx.fillStyle = shadowColor;
-    ctx.fillText(label, x + 2, y + 3);
+    ctx.fillText(label, x + 2.5, y + 3.2);
 
-    // Main inked / gilded numeral
-    ctx.fillStyle = isCrit20 ? '#ffd85e' : isNat1 ? '#e6392e' : inkColor;
+    ctx.fillStyle = isCrit20 ? '#ffe066' : isNat1 ? '#ff4a3d' : inkColor;
     ctx.fillText(label, x, y);
 
     // Traditional tabletop dot underneath 6 and 9 so they are unambiguous
@@ -542,6 +638,8 @@ export interface DieRenderParams {
   seed: number;
   state?: 'kept' | 'dropped';
   natural?: 'high' | 'low';
+  /** Elemental / 5e damage role gemstone material override. */
+  material?: DieMaterial;
   /** Optional subtle interactive pointer tilt [-1..1] when hovering a settled die. */
   tiltX?: number;
   tiltY?: number;
@@ -557,8 +655,8 @@ class SharedDiceEngine {
 
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = 220;
-    this.canvas.height = 220;
+    this.canvas.width = 240;
+    this.canvas.height = 240;
     const gl = this.canvas.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: false,
@@ -571,7 +669,7 @@ class SharedDiceEngine {
     const prog = compileProgram(gl, DIE_VERT, DIE_FRAG);
     if (!prog) throw new Error('Die shader failed');
     this.prog = prog;
-    this.proj = perspectiveMat4((34 * Math.PI) / 180, 1, 0.1, 20);
+    this.proj = perspectiveMat4((38 * Math.PI) / 180, 1, 0.1, 20);
   }
 
   private getMesh(rawSides: number): PolyMesh {
@@ -603,12 +701,12 @@ class SharedDiceEngine {
     return mesh;
   }
 
-  private getAtlas(sides: number, skin: SkinId, natural?: 'high' | 'low'): WebGLTexture {
-    const key = `${sides}:${skin}:${natural ?? 'std'}`;
+  private getAtlas(sides: number, skin: SkinId, natural?: 'high' | 'low', material?: DieMaterial): WebGLTexture {
+    const key = `${sides}:${skin}:${natural ?? 'std'}:${material ?? 'default'}`;
     const cached = this.atlases.get(key);
     if (cached) return cached;
 
-    const src = paintAtlasCanvas(sides, skin, natural);
+    const src = paintAtlasCanvas(sides, skin, natural, material);
     const gl = this.gl;
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -627,7 +725,7 @@ class SharedDiceEngine {
     const gl = this.gl;
     const skin = currentSkin();
     const mesh = this.getMesh(p.sides);
-    const atlas = this.getAtlas(p.sides, skin, p.natural);
+    const atlas = this.getAtlas(p.sides, skin, p.natural, p.material);
 
     // Locate the exact face for the 5e rolled value
     const clampedVal =
@@ -639,9 +737,12 @@ class SharedDiceEngine {
     // Target orientation: face normal -> +Z, bitangent -> +Y
     const qTarget = mat3ToQuat(face.tangent, face.bitangent, face.normal);
 
-    // Subtle tabletop viewing angle + hover inspection tilt
-    const restTiltX = (p.tiltY ?? 0) * 0.24 - 0.08;
-    const restTiltY = (p.tiltX ?? 0) * 0.28 + 0.06;
+    // Heroic 3/4 sculptural tabletop viewing angle per polyhedron so side bevels & faces ALWAYS read true 3D!
+    const basePitch = p.sides === 6 ? -0.35 : p.sides === 8 || p.sides === 4 ? -0.25 : -0.17;
+    const baseYaw = p.sides === 6 ? 0.30 : p.sides === 8 || p.sides === 4 ? 0.22 : 0.16;
+    const seedSign = Math.sin(p.seed * 7.3) >= 0 ? 1 : -1;
+    const restTiltX = (p.tiltY ?? 0) * 0.32 + basePitch;
+    const restTiltY = (p.tiltX ?? 0) * 0.34 + baseYaw * (p.sides === 6 ? seedSign : 1);
     const qRest = mulQuat(
       axisAngleQuat([1, 0, 0], restTiltX),
       axisAngleQuat([0, 1, 0], restTiltY),
@@ -666,10 +767,10 @@ class SharedDiceEngine {
       const bt = u / 0.88;
       bounceH = Math.abs(Math.sin(bt * Math.PI * 2.5)) * Math.pow(1 - bt, 1.65) * 0.58;
     }
-    const sc = 0.96 + bounceH * 0.22;
-    const ty = bounceH * 0.45;
+    const sc = (p.sides === 6 ? 1.04 : 0.98) + bounceH * 0.22;
+    const ty = bounceH * 0.44 + 0.04;
     const tx = (1 - u) * Math.sin(p.seed * 5.2) * 0.14;
-    const model = quatToMat4(qNow, tx, ty, -3.55, sc);
+    const model = quatToMat4(qNow, tx, ty, -3.28, sc);
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
@@ -689,26 +790,27 @@ class SharedDiceEngine {
     gl.uniform1f(this.prog.u('uTheme'), skinIndex(skin));
     const stateCode = p.state === 'dropped' ? 1 : p.natural === 'high' ? 2 : p.natural === 'low' ? 3 : 0;
     gl.uniform1f(this.prog.u('uState'), stateCode);
+    gl.uniform1f(this.prog.u('uMaterial'), materialCode(p.material));
     gl.uniform2f(this.prog.u('uLightTilt'), p.tiltX ?? 0, p.tiltY ?? 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, mesh.vertCount);
     gl.bindVertexArray(null);
 
-    // Blit crisp 3D die + soft dynamic cast shadow onto the local 2D canvas
+    // Blit crisp 3D die + directional tabletop contact shadow onto the local 2D canvas
     const ctx2d = target.getContext('2d');
     if (!ctx2d) return;
     const tw = target.width;
     const th = target.height;
     ctx2d.clearRect(0, 0, tw, th);
 
-    // Dynamic elliptical tabletop contact shadow (shrinks & softens as die bounces upward)
     const shScale = 1 - bounceH * 0.45;
-    const shAlpha = (p.state === 'dropped' ? 0.16 : 0.36) * (1 - bounceH * 0.55);
-    const grad = ctx2d.createRadialGradient(tw * 0.5, th * 0.84, tw * 0.04, tw * 0.5, th * 0.84, tw * 0.34 * shScale);
+    const shAlpha = (p.state === 'dropped' ? 0.18 : 0.44) * (1 - bounceH * 0.55);
+    const grad = ctx2d.createRadialGradient(tw * 0.54, th * 0.85, tw * 0.04, tw * 0.54, th * 0.85, tw * 0.36 * shScale);
     grad.addColorStop(0, `rgba(0,0,0,${shAlpha.toFixed(3)})`);
+    grad.addColorStop(0.6, `rgba(0,0,0,${(shAlpha * 0.45).toFixed(3)})`);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx2d.fillStyle = grad;
-    ctx2d.fillRect(0, th * 0.56, tw, th * 0.44);
+    ctx2d.fillRect(0, th * 0.54, tw, th * 0.46);
 
     ctx2d.drawImage(this.canvas, 0, 0, tw, th);
   }

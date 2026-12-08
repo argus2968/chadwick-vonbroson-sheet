@@ -5,7 +5,9 @@
  * ChangePlate, and keyboard focus helpers.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import gsap from 'gsap';
 import { reducedMotion } from '../../fx';
+import { centerOf, gpuBus } from '../../gpu/fxBus';
 import { Key } from '../../primitives/kit';
 import { signed } from '../../view/format';
 import { usePlay } from '../../view/PlayContext';
@@ -103,11 +105,7 @@ export function Dock({ card, kind }: { card: TableCard | undefined; kind?: strin
         <>
           <i className="dock__screen" />
           <span className="dock__crest">
-            {card.group === 'check' ? (
-              <b className="dock__check">{card.art.text}</b>
-            ) : (
-              <CardArtwork card={card} />
-            )}
+            <CardArtwork card={card} />
           </span>
           <b className="dock__name">{card.name}</b>
         </>
@@ -152,7 +150,7 @@ export interface CountStep {
 /**
  * Single authoritative Monumental Verdict Crest inside the centered gravity well.
  * Supports live BG3-style step-counting synced to each landing die and flying modifier
- * chip, jumping instantaneously to final total on `still`, `reducedMotion()`, or skip.
+ * chip, firing crisp GSAP scale-punches + subtle GPU gold sparks as modifiers converge.
  */
 export function VerdictCrest({
   total,
@@ -176,6 +174,7 @@ export function VerdictCrest({
   rollKey?: number;
 }) {
   const [step, setStep] = useState<{ val: number | null; bump: number }>({ val: null, bump: 0 });
+  const numRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!rolling || !steps || steps.length === 0 || reducedMotion()) {
@@ -184,10 +183,21 @@ export function VerdictCrest({
     }
     setStep({ val: null, bump: 0 });
     const timers = steps.map((st, idx) =>
-      window.setTimeout(
-        () => setStep({ val: st.value, bump: idx + 1 }),
-        Math.max(0, st.at),
-      ),
+      window.setTimeout(() => {
+        setStep({ val: st.value, bump: idx + 1 });
+        const el = numRef.current;
+        if (el) {
+          gsap.fromTo(
+            el,
+            { scale: idx === 0 ? 1.24 : 1.18 },
+            { scale: 1, duration: 0.22, ease: 'back.out(2.2)', overwrite: true, clearProps: 'transform' },
+          );
+          if (idx > 0) {
+            const pt = centerOf(el);
+            if (pt) gpuBus.fireFx({ kind: 'mod-spark', from: pt, to: pt, intensity: 0.72 + idx * 0.12 });
+          }
+        }
+      }, Math.max(0, st.at)),
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,6 +215,7 @@ export function VerdictCrest({
       data-tone={tone ?? undefined}
     >
       <span
+        ref={numRef}
         key={rolling ? `s-${step.bump}` : `f-${rollKey ?? total}`}
         className="vcrest__num"
         data-step={stepping || undefined}

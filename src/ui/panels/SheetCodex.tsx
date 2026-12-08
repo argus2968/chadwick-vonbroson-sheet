@@ -25,7 +25,7 @@ export function SheetCodex() {
           className="sheet-codex__tab"
           aria-selected={mode === 'live'}
           onClick={() => {
-            sfx('click');
+            sfx('scroll', 0, 0.72);
             setMode('live');
           }}
         >
@@ -38,7 +38,7 @@ export function SheetCodex() {
           className="sheet-codex__tab"
           aria-selected={mode === 'classic'}
           onClick={() => {
-            sfx('click');
+            sfx('scroll', 0, 0.72);
             setMode('classic');
           }}
         >

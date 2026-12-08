@@ -16,9 +16,9 @@ import { reducedMotion } from '../fx';
 import { gpuBus, type GpuFxCommand } from './fxBus';
 import { compileProgram, currentSkin, skinIndex, supportsWebGL2, syncCanvasSize, type SkinId } from './gl';
 
-const MAX_PARTICLES = 640;
-const MAX_RINGS = 14;
-const MAX_RIBBON_VERTS = 1600;
+const MAX_PARTICLES = 768;
+const MAX_RINGS = 20;
+const MAX_RIBBON_VERTS = 2800;
 
 interface Particle {
   alive: boolean;
@@ -276,6 +276,10 @@ function themePalette(skin: SkinId, kind: GpuFxCommand['kind']): {
       return { primary: [0.36, 0.46, 0.64], secondary: [0.72, 0.82, 0.96], shape: 3, ringStyle };
     case 'arcane':
       return { primary: [0.70, 0.44, 0.96], secondary: [0.95, 0.76, 0.34], shape: 3, ringStyle };
+    case 'mod-spark':
+      return skin === 'paper'
+        ? { primary: [0.92, 0.62, 0.14], secondary: [0.90, 0.24, 0.16], shape: 2, ringStyle: 2 }
+        : { primary: [1.0, 0.84, 0.36], secondary: [0.98, 0.94, 0.76], shape: 1, ringStyle: 3 };
     default: // melee
       return skin === 'vellum'
         ? { primary: [0.88, 0.22, 0.18], secondary: [0.92, 0.74, 0.28], shape: 1, ringStyle: 3 }
@@ -316,6 +320,48 @@ function arcPoints(
       y += ny * j;
     }
     pts.push({ x, y });
+  }
+  return pts;
+}
+
+/** Build an intertwined helical flame/arcane spiral ribbon between two points. */
+function spiralArcPoints(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  lift: number,
+  amp: number,
+  phase: number,
+  turns = 2.2,
+  segs = 22,
+): { x: number; y: number }[] {
+  const mx = (x0 + x1) * 0.5;
+  const my = (y0 + y1) * 0.5 - lift;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / len;
+  const ny = dx / len;
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const inv = 1 - t;
+    const wave = Math.sin(t * Math.PI * 2 * turns + phase) * amp * Math.sin(t * Math.PI);
+    const x = inv * inv * x0 + 2 * inv * t * mx + t * t * x1 + nx * wave;
+    const y = inv * inv * y0 + 2 * inv * t * my + t * t * y1 + ny * wave;
+    pts.push({ x, y });
+  }
+  return pts;
+}
+
+/** Build a Persona/Hades sweeping crescent slash around a center impact point. */
+function crescentSlashPoints(cx: number, cy: number, rx: number, ry: number, startAng: number, sweepAng: number, segs = 14) {
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const a = startAng + sweepAng * t;
+    pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry });
   }
   return pts;
 }
@@ -461,6 +507,10 @@ export function GpuFxStage() {
       raf = window.requestAnimationFrame(loop);
     };
 
+    const pushRing = (r: RingWave) => {
+      if (rings.length < MAX_RINGS) rings.push(r);
+    };
+
     const handleCmd = (cmd: GpuFxCommand) => {
       if (reducedMotion()) return;
       const skin = currentSkin();
@@ -471,192 +521,401 @@ export function GpuFxStage() {
       const to = cmd.to ?? { x: vw * 0.5, y: vh * 0.36 };
       const from = cmd.from ?? { x: vw * 0.5, y: vh * 0.78 };
 
-      // 1. Expanding Ring / Ward Dome
-      if (rings.length < MAX_RINGS) {
-        if (cmd.kind === 'shield') {
-          rings.push({
-            x: to.x,
-            y: to.y,
-            age: 0,
-            life: 0.76,
-            maxR: 122 * scale,
-            r: pal.primary[0],
-            g: pal.primary[1],
-            b: pal.primary[2],
-            style: 1,
-          });
-        } else if (cmd.kind === 'crit') {
-          rings.push({
-            x: to.x,
-            y: to.y,
-            age: 0,
-            life: 0.72,
-            maxR: 230 * scale,
-            r: pal.primary[0],
-            g: pal.primary[1],
-            b: pal.primary[2],
-            style: pal.ringStyle,
-          });
-          rings.push({
-            x: to.x,
-            y: to.y,
-            age: -0.06,
-            life: 0.62,
-            maxR: 155 * scale,
-            r: pal.secondary[0],
-            g: pal.secondary[1],
-            b: pal.secondary[2],
-            style: 0,
-          });
-        } else {
-          rings.push({
-            x: to.x,
-            y: to.y,
-            age: 0,
-            life: cmd.kind === 'miss' ? 0.32 : 0.56,
-            maxR: (cmd.kind === 'miss' ? 78 : 132) * scale,
-            r: pal.primary[0],
-            g: pal.primary[1],
-            b: pal.primary[2],
-            style: pal.ringStyle,
-          });
-        }
-      }
-
-      // 2. Projectile / Slash Ribbons from Card -> Target
-      if (cmd.kind === 'melee' || cmd.kind === 'crit') {
-        // Tapered steel thrust + angled diagonal cross-slash at target
-        ribbons.push({
-          pts: arcPoints(from.x, from.y, to.x, to.y, 44, 16, 0),
+      // Fast subtle golden convergence pop for BG3 modifier additions on VerdictCrest
+      if (cmd.kind === 'mod-spark') {
+        pushRing({
+          x: to.x,
+          y: to.y,
           age: 0,
           life: 0.34,
-          width: cmd.kind === 'crit' ? 14 : 9,
+          maxR: 62 * scale,
           r: pal.primary[0],
           g: pal.primary[1],
           b: pal.primary[2],
-          headSpeed: 4.5,
+          style: pal.ringStyle,
         });
-        ribbons.push({
-          pts: arcPoints(to.x - 56, to.y + 34, to.x + 62, to.y - 38, 18, 12, 0),
+        spawnBurst(to.x, to.y, 14, pal.primary, pal.secondary, {
+          speed: 145,
+          size: 8.5,
+          life: 0.36,
+          gravity: -55,
+          shape: pal.shape,
+          spread: 26,
+        });
+        wake();
+        return;
+      }
+
+      // 1. Expanding Rings & Ward Domes
+      if (cmd.kind === 'shield') {
+        pushRing({
+          x: to.x,
+          y: to.y,
+          age: 0,
+          life: 0.82,
+          maxR: 130 * scale,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          style: 1,
+        });
+        pushRing({
+          x: to.x,
+          y: to.y,
           age: -0.05,
-          life: 0.32,
-          width: cmd.kind === 'crit' ? 18 : 11,
+          life: 0.64,
+          maxR: 92 * scale,
+          r: pal.secondary[0],
+          g: pal.secondary[1],
+          b: pal.secondary[2],
+          style: 3,
+        });
+      } else if (cmd.kind === 'crit') {
+        pushRing({
+          x: to.x,
+          y: to.y,
+          age: 0,
+          life: 0.78,
+          maxR: 255 * scale,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          style: pal.ringStyle,
+        });
+        pushRing({
+          x: to.x,
+          y: to.y,
+          age: -0.055,
+          life: 0.64,
+          maxR: 175 * scale,
+          r: pal.secondary[0],
+          g: pal.secondary[1],
+          b: pal.secondary[2],
+          style: 0,
+        });
+      } else if (cmd.kind === 'psychic') {
+        // Triple concentric psychic ripple distortion
+        for (let k = 0; k < 3; k++) {
+          pushRing({
+            x: to.x,
+            y: to.y,
+            age: -k * 0.07,
+            life: 0.56,
+            maxR: (95 + k * 42) * scale,
+            r: k % 2 === 0 ? pal.primary[0] : pal.secondary[0],
+            g: k % 2 === 0 ? pal.primary[1] : pal.secondary[1],
+            b: k % 2 === 0 ? pal.primary[2] : pal.secondary[2],
+            style: 0,
+          });
+        }
+      } else if (cmd.kind === 'thunder') {
+        // Primary sonic shockwave + secondary booming ring
+        pushRing({
+          x: to.x,
+          y: to.y,
+          age: 0,
+          life: 0.58,
+          maxR: 158 * scale,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          style: 0,
+        });
+        pushRing({
+          x: to.x,
+          y: to.y,
+          age: -0.08,
+          life: 0.52,
+          maxR: 112 * scale,
+          r: pal.secondary[0],
+          g: pal.secondary[1],
+          b: pal.secondary[2],
+          style: pal.ringStyle,
+        });
+      } else {
+        pushRing({
+          x: to.x,
+          y: to.y,
+          age: 0,
+          life: cmd.kind === 'miss' ? 0.32 : 0.58,
+          maxR: (cmd.kind === 'miss' ? 78 : 140) * scale,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          style: pal.ringStyle,
+        });
+      }
+
+      // 2. Multi-Layered Spell Ribbons, Crescent Slashes & Forked Lightning
+      if (cmd.kind === 'melee' || cmd.kind === 'crit') {
+        // Tapered steel thrust from card/stage to target
+        ribbons.push({
+          pts: arcPoints(from.x, from.y, to.x, to.y, 48, 16, 0),
+          age: 0,
+          life: 0.36,
+          width: cmd.kind === 'crit' ? 15 : 10,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          headSpeed: 4.8,
+        });
+        // Persona/Hades sweeping crescent slash through the target
+        ribbons.push({
+          pts: crescentSlashPoints(to.x, to.y, cmd.kind === 'crit' ? 92 : 68, cmd.kind === 'crit' ? 56 : 42, -2.35, 2.5, 16),
+          age: -0.04,
+          life: 0.34,
+          width: cmd.kind === 'crit' ? 20 : 12,
           r: pal.secondary[0],
           g: pal.secondary[1],
           b: pal.secondary[2],
           headSpeed: 6.5,
         });
-      } else if (cmd.kind === 'thunder') {
-        // Two jagged branching cobalt lightning arcs
+        // Crisp counter-diagonal finishing cut
         ribbons.push({
-          pts: arcPoints(from.x, from.y, to.x, to.y, 34, 16, 26),
-          age: 0,
-          life: 0.42,
-          width: 11,
+          pts: arcPoints(to.x - 64, to.y + 38, to.x + 68, to.y - 42, 16, 12, 0),
+          age: -0.075,
+          life: 0.32,
+          width: cmd.kind === 'crit' ? 16 : 9,
           r: pal.primary[0],
           g: pal.primary[1],
           b: pal.primary[2],
-          headSpeed: 7.0,
+          headSpeed: 7.2,
+        });
+        // Crit showstopper: third golden cross-slash completing an unmistakable X-strike!
+        if (cmd.kind === 'crit') {
+          ribbons.push({
+            pts: arcPoints(to.x - 68, to.y - 42, to.x + 72, to.y + 44, -14, 12, 0),
+            age: -0.11,
+            life: 0.38,
+            width: 18,
+            r: 1.0,
+            g: 0.90,
+            b: 0.44,
+            headSpeed: 7.5,
+          });
+        }
+      } else if (cmd.kind === 'thunder') {
+        // Primary jagged storm bolt + secondary twin arc + 2 forked side-branches!
+        const mainBolt = arcPoints(from.x, from.y, to.x, to.y, 34, 18, 28);
+        ribbons.push({
+          pts: mainBolt,
+          age: 0,
+          life: 0.44,
+          width: 12,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          headSpeed: 7.5,
         });
         ribbons.push({
-          pts: arcPoints(from.x, from.y, to.x, to.y, -14, 14, 34),
-          age: -0.03,
-          life: 0.36,
-          width: 6,
+          pts: arcPoints(from.x, from.y, to.x, to.y, -18, 16, 36),
+          age: -0.025,
+          life: 0.38,
+          width: 6.5,
           r: pal.secondary[0],
           g: pal.secondary[1],
           b: pal.secondary[2],
-          headSpeed: 8.0,
+          headSpeed: 8.2,
+        });
+        // Forked secondary lightning sub-branches shooting off mid-bolt!
+        const midA = mainBolt[Math.floor(mainBolt.length * 0.45)]!;
+        const midB = mainBolt[Math.floor(mainBolt.length * 0.72)]!;
+        ribbons.push({
+          pts: arcPoints(midA.x, midA.y, midA.x + 78, midA.y - 54, 12, 8, 18),
+          age: -0.04,
+          life: 0.3,
+          width: 4.5,
+          r: pal.secondary[0],
+          g: pal.secondary[1],
+          b: pal.secondary[2],
+          headSpeed: 9.0,
+        });
+        ribbons.push({
+          pts: arcPoints(midB.x, midB.y, midB.x - 68, midB.y + 46, -10, 8, 16),
+          age: -0.06,
+          life: 0.28,
+          width: 4.0,
+          r: pal.primary[0],
+          g: pal.primary[1],
+          b: pal.primary[2],
+          headSpeed: 9.2,
         });
       } else if (cmd.kind === 'fire') {
-        // Swirling emerald-gold Green-Flame arc + optional leap to secondary foe!
+        // Twin intertwined emerald-jade & molten-gold spiraling Green-Flame ribbons!
         ribbons.push({
-          pts: arcPoints(from.x, from.y, to.x, to.y, 82, 20, 6),
+          pts: spiralArcPoints(from.x, from.y, to.x, to.y, 84, 24, 0, 2.3, 24),
           age: 0,
-          life: 0.48,
+          life: 0.52,
           width: 14,
           r: pal.primary[0],
           g: pal.primary[1],
           b: pal.primary[2],
           headSpeed: 4.0,
         });
+        ribbons.push({
+          pts: spiralArcPoints(from.x, from.y, to.x, to.y, 78, 22, Math.PI, 2.3, 24),
+          age: -0.03,
+          life: 0.48,
+          width: 9,
+          r: pal.secondary[0],
+          g: pal.secondary[1],
+          b: pal.secondary[2],
+          headSpeed: 4.2,
+        });
+        // Dramatic leaping flame arc to secondary foe (Foe 1 -> Foe 2)!
         if (cmd.chainTo) {
           ribbons.push({
-            pts: arcPoints(to.x, to.y, cmd.chainTo.x, cmd.chainTo.y, 46, 14, 5),
-            age: -0.14,
+            pts: spiralArcPoints(to.x, to.y, cmd.chainTo.x, cmd.chainTo.y, 58, 16, 0.4, 1.8, 18),
+            age: -0.13,
+            life: 0.46,
+            width: 12,
+            r: pal.primary[0],
+            g: pal.primary[1],
+            b: pal.primary[2],
+            headSpeed: 4.8,
+          });
+          ribbons.push({
+            pts: arcPoints(to.x, to.y, cmd.chainTo.x, cmd.chainTo.y, 44, 14, 7),
+            age: -0.15,
             life: 0.42,
-            width: 10,
+            width: 7,
             r: pal.secondary[0],
             g: pal.secondary[1],
             b: pal.secondary[2],
-            headSpeed: 4.8,
+            headSpeed: 5.4,
           });
-          spawnBurst(cmd.chainTo.x, cmd.chainTo.y, 26, pal.primary, pal.secondary, {
-            speed: 200,
-            size: 11,
-            life: 0.62,
-            gravity: -120,
+          pushRing({
+            x: cmd.chainTo.x,
+            y: cmd.chainTo.y,
+            age: -0.18,
+            life: 0.54,
+            maxR: 118 * scale,
+            r: pal.primary[0],
+            g: pal.primary[1],
+            b: pal.primary[2],
+            style: pal.ringStyle,
+          });
+          spawnBurst(cmd.chainTo.x, cmd.chainTo.y, 38, pal.primary, pal.secondary, {
+            speed: 230,
+            size: 12,
+            life: 0.68,
+            gravity: -145,
             shape: 0,
+            spread: 20,
           });
         }
       } else if (cmd.kind === 'psychic' || cmd.kind === 'arcane') {
         ribbons.push({
-          pts: arcPoints(from.x, from.y, to.x, to.y, 68, 20, 10),
+          pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 18, 0, 1.8, 22),
           age: 0,
-          life: 0.44,
-          width: 10,
+          life: 0.46,
+          width: 11,
           r: pal.primary[0],
           g: pal.primary[1],
           b: pal.primary[2],
-          headSpeed: 4.5,
+          headSpeed: 4.6,
+        });
+        ribbons.push({
+          pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 14, Math.PI, 1.8, 20),
+          age: -0.04,
+          life: 0.42,
+          width: 6.5,
+          r: pal.secondary[0],
+          g: pal.secondary[1],
+          b: pal.secondary[2],
+          headSpeed: 5.0,
         });
       }
 
       // 3. Tailored Physics Particle Bursts
       if (cmd.kind === 'crit') {
-        spawnBurst(to.x, to.y, Math.round(76 * scale), pal.primary, pal.secondary, {
-          speed: 440,
-          size: 15,
-          life: 0.72,
-          gravity: 220,
+        spawnBurst(to.x, to.y, Math.round(96 * scale), pal.primary, pal.secondary, {
+          speed: 480,
+          size: 16,
+          life: 0.78,
+          gravity: 210,
           shape: pal.shape,
-          spread: 26,
+          spread: 32,
+        });
+        // Secondary shimmering diamond gold-leaf shower
+        spawnBurst(to.x, to.y, 32, [1.0, 0.92, 0.55], [1.0, 0.76, 0.25], {
+          speed: 260,
+          size: 11,
+          life: 0.86,
+          gravity: 90,
+          shape: 1,
+          spread: 44,
         });
       } else if (cmd.kind === 'fire') {
-        spawnBurst(to.x, to.y, 52, pal.primary, pal.secondary, {
-          speed: 240,
-          size: 13,
-          life: 0.76,
-          gravity: -155, // buoyant rising flame embers!
+        spawnBurst(to.x, to.y, 62, pal.primary, pal.secondary, {
+          speed: 255,
+          size: 13.5,
+          life: 0.8,
+          gravity: -165, // buoyant rising emerald-gold embers!
           shape: 0,
-          spread: 24,
+          spread: 26,
         });
-      } else if (cmd.kind === 'heal') {
-        spawnBurst(to.x, to.y, 38, pal.primary, pal.secondary, {
-          speed: 140,
+      } else if (cmd.kind === 'thunder') {
+        spawnBurst(to.x, to.y, 52, pal.primary, pal.secondary, {
+          speed: 380,
           size: 12,
-          life: 0.85,
-          gravity: -130,
-          shape: 3,
-          spread: 42,
+          life: 0.5,
+          gravity: 110,
+          shape: 0,
+          spread: 28,
         });
-      } else if (cmd.kind === 'shield') {
-        spawnBurst(to.x, to.y, 36, pal.primary, pal.secondary, {
-          speed: 230,
-          size: 11,
-          life: 0.56,
-          gravity: 30,
+        spawnBurst(to.x, to.y, 20, pal.secondary, [1, 1, 1], {
+          speed: 240,
+          size: 10,
+          life: 0.42,
+          gravity: 40,
           shape: 1,
           spread: 34,
         });
-      } else if (cmd.kind === 'cloak-snap') {
-        spawnBurst(to.x, to.y, 44, pal.primary, pal.secondary, {
-          speed: 270,
-          size: 12,
+      } else if (cmd.kind === 'psychic') {
+        // Shattering amethyst prism crystal shards + floating rune motes
+        spawnBurst(to.x, to.y, 34, pal.primary, pal.secondary, {
+          speed: 290,
+          size: 13,
           life: 0.62,
+          gravity: 65,
+          shape: 1,
+          spread: 28,
+        });
+        spawnBurst(to.x, to.y, 20, pal.secondary, pal.primary, {
+          speed: 145,
+          size: 11,
+          life: 0.76,
+          gravity: -55,
+          shape: 3,
+          spread: 36,
+        });
+      } else if (cmd.kind === 'heal') {
+        spawnBurst(to.x, to.y, 44, pal.primary, pal.secondary, {
+          speed: 155,
+          size: 12.5,
+          life: 0.88,
+          gravity: -135,
+          shape: 3,
+          spread: 46,
+        });
+      } else if (cmd.kind === 'shield') {
+        spawnBurst(to.x, to.y, 44, pal.primary, pal.secondary, {
+          speed: 245,
+          size: 12,
+          life: 0.6,
+          gravity: 25,
+          shape: 1,
+          spread: 38,
+        });
+      } else if (cmd.kind === 'cloak-snap') {
+        spawnBurst(to.x, to.y, 48, pal.primary, pal.secondary, {
+          speed: 285,
+          size: 12.5,
+          life: 0.65,
           gravity: 40,
           shape: 1,
-          spread: 48,
+          spread: 50,
         });
       } else if (cmd.kind === 'miss') {
         spawnBurst(to.x, to.y, 12, pal.primary, pal.secondary, {
@@ -667,13 +926,13 @@ export function GpuFxStage() {
           shape: pal.shape,
         });
       } else {
-        spawnBurst(to.x, to.y, Math.round(38 * scale), pal.primary, pal.secondary, {
-          speed: 310,
-          size: 11,
-          life: 0.54,
+        spawnBurst(to.x, to.y, Math.round(44 * scale), pal.primary, pal.secondary, {
+          speed: 330,
+          size: 11.5,
+          life: 0.56,
           gravity: 165,
           shape: pal.shape,
-          spread: 20,
+          spread: 22,
         });
       }
 

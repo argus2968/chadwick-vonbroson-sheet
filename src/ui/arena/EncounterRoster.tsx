@@ -134,6 +134,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
     const sneakTxt = sa?.applies && atk.sneak ? ` +${atk.sneak.dice}d6 Sneak` : '';
     if (!toHit || !out) {
       return {
+        pct: null as number | null,
         headline: `${hoveredAttackCard.name} · ${hoveredAttackCard.stat?.value ?? 'Save'}`,
         sub: `${dmg}${sneakTxt}`.trim() || 'Target saving throw',
       };
@@ -159,13 +160,15 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
         out.flat10,
       );
       return {
-        headline: `${pct}% Hit · Need ${need}+ vs AC ${live.target.ac}`,
+        pct,
+        headline: `Need ${need}+ vs AC ${live.target.ac}`,
         sub: `${modeLabel} · ${dmg}${sneakTxt}`,
       };
     }
     return {
+      pct: null as number | null,
       headline: `${hoveredAttackCard.name} · ${signed(toHit.bonus)} to hit`,
-      sub: `${modeLabel} · ${dmg}${sneakTxt} · Click AC above for %`,
+      sub: `${modeLabel} · ${dmg}${sneakTxt} · Click AC for %`,
     };
   }, [hoveredAttackCard, c, live.target.ac]);
 
@@ -174,6 +177,12 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
     setAsk({ kind: 'incoming' });
     window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-hotkey="d"]')?.focus(), 20);
   };
+
+  const pctTier =
+    oddsPreview?.pct == null ? undefined : oddsPreview.pct >= 70 ? 'high' : oddsPreview.pct >= 45 ? 'mid' : 'low';
+  const arcR = 14;
+  const arcCirc = 2 * Math.PI * arcR;
+  const arcDash = oddsPreview?.pct != null ? arcCirc * (1 - oddsPreview.pct / 100) : arcCirc;
 
   return (
     <aside
@@ -184,12 +193,13 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
       data-drop-over={dragOver || undefined}
       data-struck={hit?.kind}
     >
-      {/* Active Foe Hero Standee Card + Live Hit-Odds Reticle */}
+      {/* Active Foe Hero Standee Card + Live Hit-Odds Radial Gauge */}
       <div
         className="tstand"
         data-known={live.target.ac !== null || undefined}
         data-open={slipOn || undefined}
         data-locked={!!oddsPreview || undefined}
+        data-bloodied={activeFoe.damageDealt > 0 || undefined}
         data-defeated={activeFoe.defeated || undefined}
         data-foe-drop={activeFoe.id}
         data-foe-name={activeFoe.name}
@@ -261,17 +271,35 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           </span>
         </button>
 
-        {/* Zero-Shift Fixed-Height Live Hit-Odds Targeting Reticle */}
-        <div className="tstand__odds" data-active={!!oddsPreview || undefined} aria-live="polite">
+        {/* Zero-Shift Fixed-Height Live Hit-Odds Radial Gauge */}
+        <div className="tstand__odds" data-active={!!oddsPreview || undefined} data-tier={pctTier} aria-live="polite">
           {dragOver ? (
-            <>
+            <div className="tstand__odds-txt">
               <b>{dragFoeId === activeFoe.id ? `STRIKE ${activeFoe.name.toUpperCase()}!` : 'RELEASE TO STRIKE!'}</b>
               <span>Drop to roll attack against this target</span>
-            </>
+            </div>
           ) : oddsPreview ? (
             <>
-              <b>{oddsPreview.headline}</b>
-              <span>{oddsPreview.sub}</span>
+              {oddsPreview.pct !== null && (
+                <span className="tstand__gauge" data-tier={pctTier} aria-label={`${oddsPreview.pct}% hit chance`}>
+                  <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+                    <circle className="tstand__gauge-track" cx="18" cy="18" r={arcR} />
+                    <circle
+                      className="tstand__gauge-arc"
+                      cx="18"
+                      cy="18"
+                      r={arcR}
+                      strokeDasharray={arcCirc.toFixed(2)}
+                      strokeDashoffset={arcDash.toFixed(2)}
+                    />
+                  </svg>
+                  <em>{oddsPreview.pct}%</em>
+                </span>
+              )}
+              <div className="tstand__odds-txt">
+                <b>{oddsPreview.headline}</b>
+                <span>{oddsPreview.sub}</span>
+              </div>
             </>
           ) : (
             <span className="tstand__odds-idle">

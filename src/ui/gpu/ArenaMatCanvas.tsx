@@ -73,44 +73,59 @@ mat2 rot2(float a) {
 float astrolabe(vec2 p, float t, float detail) {
   float r = length(p);
   float ang = atan(p.y, p.x);
-  float px = 1.6 / max(min(uRes.x, uRes.y), 320.0);
+  float px = 1.55 / max(min(uRes.x, uRes.y), 320.0);
 
-  // Main concentric rings
+  // Main concentric engraved astrolabe tracks
   float rings = 0.0;
-  rings += smoothstep(px * 1.35, 0.0, abs(r - 0.31));
-  rings += smoothstep(px * 1.65, 0.0, abs(r - 0.49)) * 1.15;
-  rings += smoothstep(px * 1.15, 0.0, abs(r - 0.69)) * 0.65;
+  rings += smoothstep(px * 1.15, 0.0, abs(r - 0.19)) * 0.55;
+  rings += smoothstep(px * 1.4, 0.0, abs(r - 0.31)) * 1.05;
+  rings += smoothstep(px * 1.75, 0.0, abs(r - 0.49)) * 1.25;
+  rings += smoothstep(px * 1.1, 0.0, abs(r - 0.525)) * 0.72 * detail;
+  rings += smoothstep(px * 1.2, 0.0, abs(r - 0.69)) * 0.72;
 
   // Counter-rotating dashed inner tick ring
   float ang1 = ang + t * 0.055;
   float dash1 = step(0.42, fract(ang1 * 36.0 / 6.28318));
-  rings += smoothstep(px * 2.4, 0.0, abs(r - 0.34)) * dash1 * 0.65 * detail;
+  rings += smoothstep(px * 2.4, 0.0, abs(r - 0.345)) * dash1 * 0.68 * detail;
 
-  // Outer zodiacal degree notches
+  // Fine 72-degree outer zodiacal graduation ticks + 12 major hour notches
   float ang2 = ang - t * 0.032;
-  float tickA = abs(fract(ang2 * 48.0 / 6.28318 + 0.5) - 0.5);
-  float tickLine = smoothstep(0.08, 0.0, tickA) * step(0.465, r) * step(r, 0.515);
-  rings += tickLine * 0.72 * detail;
+  float tickFine = abs(fract(ang2 * 72.0 / 6.28318 + 0.5) - 0.5);
+  float fineLine = smoothstep(0.085, 0.0, tickFine) * step(0.488, r) * step(r, 0.522);
+  float tickMaj = abs(fract(ang2 * 12.0 / 6.28318 + 0.5) - 0.5);
+  float majLine = smoothstep(0.05, 0.0, tickMaj) * step(0.46, r) * step(r, 0.538);
+  rings += (fineLine * 0.55 + majLine * 1.05) * detail;
 
   // Cardinal crosshair hairlines
-  float ax = smoothstep(px * 1.1, 0.0, abs(p.x)) * smoothstep(0.76, 0.16, r) * smoothstep(0.14, 0.22, r);
-  float ay = smoothstep(px * 1.1, 0.0, abs(p.y)) * smoothstep(0.76, 0.16, r) * smoothstep(0.14, 0.22, r);
-  rings += (ax + ay) * 0.42;
+  float ax = smoothstep(px * 1.1, 0.0, abs(p.x)) * smoothstep(0.78, 0.16, r) * smoothstep(0.14, 0.22, r);
+  float ay = smoothstep(px * 1.1, 0.0, abs(p.y)) * smoothstep(0.78, 0.16, r) * smoothstep(0.14, 0.22, r);
+  rings += (ax + ay) * 0.48;
 
   // Diagonal sight hairlines
   vec2 dp = rot2(0.785398) * p;
-  float d1 = smoothstep(px * 1.0, 0.0, abs(dp.x)) * step(0.5, fract(r * 18.0)) * step(0.24, r) * step(r, 0.68);
-  float d2 = smoothstep(px * 1.0, 0.0, abs(dp.y)) * step(0.5, fract(r * 18.0)) * step(0.24, r) * step(r, 0.68);
-  rings += (d1 + d2) * 0.28 * detail;
+  float d1 = smoothstep(px * 1.0, 0.0, abs(dp.x)) * step(0.48, fract(r * 18.0)) * step(0.22, r) * step(r, 0.69);
+  float d2 = smoothstep(px * 1.0, 0.0, abs(dp.y)) * step(0.48, fract(r * 18.0)) * step(0.22, r) * step(r, 0.69);
+  rings += (d1 + d2) * 0.34 * detail;
 
-  // 4 cardinal diamond pointers on the primary ring
+  // 4 cardinal large diamond compass pointers + 4 intercardinal minor diamonds
   vec2 ap = abs(p);
-  float dN = abs(ap.x) + abs(ap.y - 0.49);
-  float dE = abs(ap.y) + abs(ap.x - 0.49);
-  float diamonds = smoothstep(0.022, 0.014, min(dN, dE));
-  rings += diamonds * 1.1;
+  float dN = abs(ap.x) * 1.25 + abs(ap.y - 0.49);
+  float dE = abs(ap.y) * 1.25 + abs(ap.x - 0.49);
+  float diamonds = smoothstep(0.026, 0.014, min(dN, dE));
+  vec2 adp = abs(dp);
+  float dNE = abs(adp.x) + abs(adp.y - 0.49);
+  float dSE = abs(adp.y) + abs(adp.x - 0.49);
+  float minorDiamonds = smoothstep(0.015, 0.008, min(dNE, dSE));
+  rings += diamonds * 1.25 + minorDiamonds * 0.85 * detail;
 
-  return clamp(rings, 0.0, 1.4);
+  // Two slow orbiting celestial planetary nodes tracing the brass tracks
+  vec2 orb1 = vec2(cos(t * 0.14 + 0.6), sin(t * 0.14 + 0.6)) * 0.31;
+  vec2 orb2 = vec2(cos(-t * 0.09 + 2.4), sin(-t * 0.09 + 2.4)) * 0.49;
+  float n1 = smoothstep(0.018, 0.008, length(p - orb1)) + smoothstep(px * 1.4, 0.0, abs(length(p - orb1) - 0.025)) * 0.7;
+  float n2 = smoothstep(0.015, 0.007, length(p - orb2)) + smoothstep(px * 1.4, 0.0, abs(length(p - orb2) - 0.022)) * 0.7;
+  rings += (n1 + n2) * 1.05 * detail;
+
+  return clamp(rings, 0.0, 1.55);
 }
 
 /** Lazy upward drifting ambient motes (embers on Grimoire, gold-leaf dust on Vellum). */

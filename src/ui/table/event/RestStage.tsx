@@ -33,16 +33,29 @@ export function RestStage({ cards }: { cards: TableCard[] }) {
     <div className="ev__main arena arena--rest" data-arena="rest">
       <div className="rest__crest">
         <span className="rest__eyebrow">
-          {scene
-            ? live.tab === 'explore'
-              ? 'FIELD & SENSES'
-              : 'INTRIGUE & PARLEY'
-            : `ROUND ${round} · COMBAT ARENA`}
+          <i className="rest__rule" aria-hidden="true" />
+          <span>
+            {scene
+              ? live.tab === 'explore'
+                ? 'FIELD & SENSES'
+                : 'INTRIGUE & PARLEY'
+              : `ROUND ${round} · COMBAT ARENA`}
+          </span>
+          <i className="rest__rule" aria-hidden="true" />
         </span>
 
         <h3 className="arena-rest__title">
           {scene ? (live.tab === 'explore' ? 'SURVEY THE SCENE' : 'WORK THE ROOM') : 'YOUR TURN'}
         </h3>
+
+        <svg className="rest__filigree" viewBox="0 0 260 18" width="220" height="15" aria-hidden="true">
+          <line x1="8" y1="9" x2="108" y2="9" stroke="currentColor" strokeWidth="1" opacity="0.55" />
+          <line x1="152" y1="9" x2="252" y2="9" stroke="currentColor" strokeWidth="1" opacity="0.55" />
+          <polygon points="130,2 140,9 130,16 120,9" fill="none" stroke="currentColor" strokeWidth="1.35" />
+          <polygon points="130,5.5 134.5,9 130,12.5 125.5,9" fill="currentColor" />
+          <circle cx="113" cy="9" r="1.6" fill="currentColor" opacity="0.7" />
+          <circle cx="147" cy="9" r="1.6" fill="currentColor" opacity="0.7" />
+        </svg>
 
         {!scene && sa && focus && (
           <p className="rest__sneak" data-applies={sa.applies && !dealt} data-dealt={dealt || undefined}>
@@ -63,7 +76,7 @@ export function RestStage({ cards }: { cards: TableCard[] }) {
           </p>
         )}
 
-        {/* Turn Action Beats OR Active Readiness Strip (replaces redundant economy coin row) */}
+        {/* Turn Action Beats OR Active Readiness Strip */}
         {!scene && turnLines.length > 0 ? (
           <div className="rest__beats" aria-label="Actions taken this turn">
             {turnLines.slice(-4).map((line, i) => (
@@ -82,11 +95,11 @@ export function RestStage({ cards }: { cards: TableCard[] }) {
           </div>
         ) : null}
 
-        <div className="rest__drop" data-stage-dock aria-hidden="true">
+        <div className="rest__cue" data-stage-dock aria-hidden="true">
           <span>
             {scene
-              ? 'Click any skill card below, drag it onto the mat, or press its hotkey'
-              : 'Click a card, drag onto any foe on the right, or press STRIKE ME [D] when attacked'}
+              ? 'Play or drag any skill card onto the mat · Press hotkeys to roll'
+              : 'Play a card · Drag onto a foe to strike · Press STRIKE ME [D] when attacked'}
           </span>
         </div>
       </div>

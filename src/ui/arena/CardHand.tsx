@@ -26,6 +26,7 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
   const [deck, setDeck] = useState<DeckTab>('ready');
   const [spellLvl, setSpellLvl] = useState<number | 'all'>('all');
   const [picked, setPicked] = useState<string | null>(null);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   // Auto-switch deck to Reactions when an incoming attack opens or enemy turn starts, back to Ready on your turn
   const prevIncoming = useRef(isIncoming);
@@ -222,6 +223,7 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
             const id = (e.target as HTMLElement).dataset.card;
             if (id) setPicked(id);
           }}
+          onPointerLeave={() => setHoveredIndex(null)}
         >
           {visibleCards.map((card, i) => (
             <ArenaCard
@@ -229,6 +231,8 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
               card={card}
               index={i}
               count={visibleCards.length}
+              hoveredIndex={hoveredIndex}
+              onHoverIndex={setHoveredIndex}
               tabbable={card.id === activeId}
               surge={surgeFor(card)}
               onArrow={onArrow}

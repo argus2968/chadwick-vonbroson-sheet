@@ -619,6 +619,21 @@ export function AmountEvent({
               <div className="ev__dice" data-kind={r.kind} data-many={count > 6 || undefined}>
                 {r.groups.map((g, gi) => {
                   const doubled = r.crit && !!g.doubled && g.dice.length % 2 === 0;
+                  const dt = (g.type ?? '').toLowerCase();
+                  const mat =
+                    g.kind === 'sneak'
+                      ? 'sneak'
+                      : g.kind === 'healing'
+                        ? 'heal'
+                        : dt === 'thunder' || dt === 'lightning'
+                          ? 'thunder'
+                          : dt === 'fire'
+                            ? 'fire'
+                            : dt === 'psychic' || dt === 'force'
+                              ? 'psychic'
+                              : dt === 'radiant'
+                                ? 'radiant'
+                                : 'default';
                   return (
                     <span
                       key={gi}
@@ -628,7 +643,7 @@ export function AmountEvent({
                     >
                       <span className="ev__grp-dice">
                         {g.dice.map((d, i) => (
-                          <StageDie key={i} value={d} sides={g.sides} delay={dieAt()} still={quiet} size={count > 6 ? 'sm' : 'md'} />
+                          <StageDie key={i} value={d} sides={g.sides} delay={dieAt()} still={quiet} material={mat} size={count > 6 ? 'sm' : 'md'} />
                         ))}
                       </span>
                       <small>

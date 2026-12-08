@@ -97,6 +97,7 @@ export function ItemCard({ item, label, selected, onSelect }: Props) {
       data-selected={!!selected}
       aria-label={`${item.qty > 1 ? `${item.qty} ` : ''}${item.name}${label ? `, ${label}` : ''}${item.weight === undefined ? '' : `, ${lb(item.weight * item.qty)}`}`}
       data-item={item.id}
+      data-rarity={item.rarity ?? undefined}
       data-territory={itemTerritory(item) ?? undefined}
       data-dragging={isDragSource}
       onClick={() => onSelect(item.id)}

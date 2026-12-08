@@ -21,13 +21,39 @@ export type CrestMotif =
   | 'ranged'
   | 'potion'
   | 'arcane'
-  | 'opportunity';
+  | 'opportunity'
+  | 'skill-stealth'
+  | 'skill-perception'
+  | 'skill-investigation'
+  | 'skill-tools'
+  | 'skill-athletics'
+  | 'skill-persuasion'
+  | 'skill-deception'
+  | 'skill-insight'
+  | 'skill-intimidation'
+  | 'skill-performance'
+  | 'skill-knowledge';
 
 /** Determine universal 5e motif strictly by mechanical priority (never accidental body-text regex collisions). */
 export function crestMotifOf(card: TableCard): CrestMotif {
   const name = card.name.toLowerCase();
   const kicker = card.kicker.toLowerCase();
   const dmg = (card.art.second ?? card.art.mark?.id ?? '').toLowerCase();
+
+  // 0. Exploration & Social Skill Check Emblems (universal 5e skills)
+  if (card.group === 'check') {
+    if (/stealth|sneak|hide/.test(name)) return 'skill-stealth';
+    if (/perception|spot|watch|survival/.test(name)) return 'skill-perception';
+    if (/investigation|search|sleight/.test(name)) return 'skill-investigation';
+    if (/tool|thieves|lock|trap|kit|disguise|forgery/.test(name)) return 'skill-tools';
+    if (/acrobatics|athletics|climb|jump|swim/.test(name)) return 'skill-athletics';
+    if (/persuasion|diplom|parley|animal/.test(name)) return 'skill-persuasion';
+    if (/deception|bluff|lie|guise/.test(name)) return 'skill-deception';
+    if (/insight|sense|motive|medicine/.test(name)) return 'skill-insight';
+    if (/intimidation|threat/.test(name)) return 'skill-intimidation';
+    if (/performance|music|entertain/.test(name)) return 'skill-performance';
+    return 'skill-knowledge';
+  }
 
   // 1. Reaction attacks & defensive reactions take strict precedence over secondary rider damage types
   if (card.lane === 'reaction' && card.attack) return 'opportunity';
@@ -86,8 +112,10 @@ export function spellSignatureOf(card: TableCard):
       return 'heal';
     case 'tempo':
     case 'dodge':
+    case 'skill-stealth':
       return 'stealth';
     case 'arcane':
+    case 'skill-knowledge':
       return 'arcane';
     default:
       return 'melee';
@@ -100,6 +128,7 @@ export function CardArtwork({ card }: { card: TableCard }) {
   const gradId = `ca-g-${uid}`;
   const hiId = `ca-h-${uid}`;
   const metalId = `ca-m-${uid}`;
+  const haloId = `ca-r-${uid}`;
 
   return (
     <svg
@@ -117,23 +146,34 @@ export function CardArtwork({ card }: { card: TableCard }) {
           <stop offset="100%" stopColor="var(--crest-lo, #7c4d1e)" />
         </linearGradient>
         <linearGradient id={hiId} x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0.28" />
-          <stop offset="55%" stopColor="var(--crest-hi, #fff4d8)" stopOpacity="0.88" />
-          <stop offset="100%" stopColor="var(--crest-hi, #fff4d8)" stopOpacity="0.32" />
+          <stop offset="0%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0.32" />
+          <stop offset="55%" stopColor="var(--crest-hi, #fff4d8)" stopOpacity="0.92" />
+          <stop offset="100%" stopColor="var(--crest-hi, #fff4d8)" stopOpacity="0.35" />
         </linearGradient>
         <linearGradient id={metalId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fdf3dc" />
-          <stop offset="50%" stopColor="#d9b268" />
+          <stop offset="0%" stopColor="#fff7e6" />
+          <stop offset="48%" stopColor="#dfba70" />
           <stop offset="100%" stopColor="#7a5724" />
         </linearGradient>
+        <radialGradient id={haloId} cx="50%" cy="48%" r="48%">
+          <stop offset="0%" stopColor="var(--crest-mid, #d4a44a)" stopOpacity="0.34" />
+          <stop offset="58%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="var(--crest-lo, #7c4d1e)" stopOpacity="0" />
+        </radialGradient>
       </defs>
 
-      {/* Layer 1: Unified Fine Engraved Filigree Frame & Astrolabe Halo */}
+      {/* Layer 1: Luminous Engraved Tarot / Astrolabe Halo Backdrop */}
+      <ellipse cx="80" cy="46" rx="56" ry="38" fill={`url(#${haloId})`} />
       <g className="acrest__bg" fill="none" stroke="currentColor">
-        <circle cx="80" cy="46" r="35" strokeWidth="0.85" opacity="0.26" />
-        <circle cx="80" cy="46" r="28" strokeWidth="0.7" strokeDasharray="2 4" opacity="0.3" />
-        <path d="M16 46 H42 M118 46 H144" strokeWidth="0.75" opacity="0.22" />
-        <path d="M12 14 L22 14 M12 14 L12 24 M148 14 L138 14 M148 14 L148 24" strokeWidth="0.95" opacity="0.26" />
+        {/* Cathedral/tarot corner inner frame */}
+        <path d="M8 10 H152 V82 H8 Z" strokeWidth="0.6" opacity="0.2" />
+        <path d="M12 14 L24 14 M12 14 L12 26 M148 14 L136 14 M148 14 L148 26 M12 78 L24 78 M12 78 L12 66 M148 78 L136 78 M148 78 L148 66" strokeWidth="1.05" opacity="0.34" />
+        {/* Engraved concentric compass rings & cardinal ticks */}
+        <circle cx="80" cy="46" r="36" strokeWidth="0.9" opacity="0.3" />
+        <circle cx="80" cy="46" r="29" strokeWidth="0.75" strokeDasharray="2 3.5" opacity="0.34" />
+        <path d="M14 46 H40 M120 46 H146 M80 4 V12 M80 80 V88" strokeWidth="0.8" opacity="0.26" />
+        <polygon points="40,46 43,44 46,46 43,48" fill="currentColor" stroke="none" opacity="0.36" />
+        <polygon points="114,46 117,44 120,46 117,48" fill="currentColor" stroke="none" opacity="0.36" />
       </g>
 
       {/* MELEE BLADE: Fine engraved swept-hilt dueling rapier */}
@@ -361,6 +401,123 @@ export function CardArtwork({ card }: { card: TableCard }) {
           <line x1="52" y1="16" x2="52" y2="76" stroke="#fff6e0" strokeWidth="1" opacity="0.58" />
           <line x1="42" y1="46" x2="116" y2="46" stroke={`url(#${gradId})`} strokeWidth="2.5" strokeLinecap="round" />
           <polygon points="122,46 108,39 111,46 108,53" fill={`url(#${metalId})`} />
+        </g>
+      )}
+
+      {/* SKILL: STEALTH — Crescent Moon & Cloaked Shadow Hood */}
+      {motif === 'skill-stealth' && (
+        <g className="acrest__main">
+          <path d="M98 16 A28 28 0 1 0 98 76 A21 21 0 1 1 98 16 Z" fill={`url(#${gradId})`} opacity="0.35" />
+          <path d="M80 14 L108 68 Q94 76 80 76 Q66 76 52 68 Z" fill={`url(#${gradId})`} stroke={`url(#${metalId})`} strokeWidth="1.5" />
+          <path d="M80 26 L94 62 Q80 68 66 62 Z" fill="#120f18" opacity="0.72" />
+          <path d="M72 47 L77 45 M88 47 L83 45" stroke="#fff6df" strokeWidth="1.8" strokeLinecap="round" />
+          <polygon points="112,24 114,29 119,31 114,33 112,38 110,33 105,31 110,29" fill={`url(#${hiId})`} />
+        </g>
+      )}
+
+      {/* SKILL: PERCEPTION — Radiant Engraved Astrolabe Eye */}
+      {motif === 'skill-perception' && (
+        <g className="acrest__main">
+          <path d="M80 12 V20 M80 72 V80 M44 24 L52 30 M116 24 L108 30 M44 68 L52 62 M116 68 L108 62" stroke={`url(#${hiId})`} strokeWidth="1.3" strokeLinecap="round" opacity="0.72" />
+          <path d="M36 46 Q80 14 124 46 Q80 78 36 46 Z" fill={`url(#${gradId})`} fillOpacity="0.25" stroke={`url(#${metalId})`} strokeWidth="2.1" />
+          <circle cx="80" cy="46" r="14" fill={`url(#${gradId})`} stroke={`url(#${metalId})`} strokeWidth="1.3" />
+          <polygon points="80,36 85,46 80,56 75,46" fill="#141010" />
+          <circle cx="84" cy="42" r="2.5" fill="#fff8e6" />
+        </g>
+      )}
+
+      {/* SKILL: INVESTIGATION — Brass Magnifying Loupe & Arcane Compass */}
+      {motif === 'skill-investigation' && (
+        <g className="acrest__main">
+          <circle cx="74" cy="40" r="21" fill={`url(#${gradId})`} fillOpacity="0.2" stroke={`url(#${metalId})`} strokeWidth="3.2" />
+          <circle cx="74" cy="40" r="15" fill="none" stroke={`url(#${hiId})`} strokeWidth="1.1" strokeDasharray="4 2.5" />
+          <path d="M89 55 L110 76" stroke={`url(#${metalId})`} strokeWidth="6" strokeLinecap="round" />
+          <path d="M90 56 L109 75" stroke="#fff6e0" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+          <path d="M64 34 Q70 28 78 30" fill="none" stroke="#fff8e6" strokeWidth="1.6" strokeLinecap="round" opacity="0.85" />
+          <polygon points="74,34 78,40 74,46 70,40" fill={`url(#${hiId})`} />
+        </g>
+      )}
+
+      {/* SKILL: TOOLS — Crossed Engraved Thieves' Lockpicks & Keyhole */}
+      {motif === 'skill-tools' && (
+        <g className="acrest__main">
+          <path d="M80 20 A12 12 0 1 1 68 32 A12 12 0 0 1 80 20 Z" fill="none" stroke={`url(#${hiId})`} strokeWidth="1.4" opacity="0.6" />
+          <path d="M48 74 L106 20 L114 24 L109 30" fill="none" stroke={`url(#${metalId})`} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M112 74 L54 20 L48 25 L54 31" fill="none" stroke={`url(#${gradId})`} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="80" cy="44" r="6" fill={`url(#${metalId})`} />
+          <path d="M77 48 L75 62 H85 L83 48 Z" fill={`url(#${metalId})`} />
+        </g>
+      )}
+
+      {/* SKILL: ACROBATICS / ATHLETICS — Sweeping Winged Heraldic Boot / Plume */}
+      {motif === 'skill-athletics' && (
+        <g className="acrest__main">
+          <path d="M40 62 C54 34 80 20 116 18 C102 32 94 42 110 42 C92 50 82 58 98 60 C78 68 58 72 40 62 Z" fill={`url(#${gradId})`} stroke={`url(#${metalId})`} strokeWidth="1.4" />
+          <path d="M48 60 Q76 38 110 22" fill="none" stroke="#fff8e6" strokeWidth="1.4" strokeLinecap="round" opacity="0.82" />
+          <path d="M36 72 H72 M28 52 H44" stroke={`url(#${hiId})`} strokeWidth="1.3" strokeLinecap="round" opacity="0.55" />
+        </g>
+      )}
+
+      {/* SKILL: PERSUASION — Royal Wax Signet Crown & Laurel */}
+      {motif === 'skill-persuasion' && (
+        <g className="acrest__main">
+          <path d="M48 64 L54 32 L70 46 L80 22 L90 46 L106 32 L112 64 Z" fill={`url(#${gradId})`} stroke={`url(#${metalId})`} strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="48" y="64" width="64" height="8" rx="2" fill={`url(#${metalId})`} />
+          <circle cx="80" cy="19" r="3.2" fill="#fff6df" />
+          <circle cx="53" cy="29" r="2.4" fill={`url(#${hiId})`} />
+          <circle cx="107" cy="29" r="2.4" fill={`url(#${hiId})`} />
+          <polygon points="80,46 86,54 80,60 74,54" fill="#fff6df" opacity="0.88" />
+        </g>
+      )}
+
+      {/* SKILL: DECEPTION — Twin Engraved Comedy/Tragedy Venetian Masks */}
+      {motif === 'skill-deception' && (
+        <g className="acrest__main">
+          <path d="M46 28 Q64 20 78 28 L76 58 Q62 72 48 58 Z" fill={`url(#${gradId})`} opacity="0.58" stroke={`url(#${metalId})`} strokeWidth="1.4" />
+          <path d="M82 24 Q98 18 114 26 L112 58 Q96 74 82 58 Z" fill={`url(#${metalId})`} stroke="#fff6e0" strokeWidth="1.4" />
+          <path d="M90 40 L95 38 M104 40 L99 38 M90 54 Q97 60 105 54" fill="none" stroke="#18120e" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M55 41 L60 43 M69 41 L64 43 M56 56 Q62 51 68 56" fill="none" stroke="#18120e" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* SKILL: INSIGHT — Engraved Celestial Balance Scales & Inner Eye */}
+      {motif === 'skill-insight' && (
+        <g className="acrest__main">
+          <line x1="80" y1="16" x2="80" y2="74" stroke={`url(#${metalId})`} strokeWidth="2.8" strokeLinecap="round" />
+          <line x1="46" y1="28" x2="114" y2="28" stroke={`url(#${metalId})`} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M62 74 H98" stroke={`url(#${metalId})`} strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M50 28 L42 50 H58 Z M110 28 L102 50 H118 Z" fill="none" stroke={`url(#${hiId})`} strokeWidth="1.2" />
+          <path d="M40 50 Q50 58 60 50 Z M100 50 Q110 58 120 50 Z" fill={`url(#${gradId})`} />
+          <polygon points="80,22 86,28 80,34 74,28" fill="#fff6df" />
+        </g>
+      )}
+
+      {/* SKILL: INTIMIDATION — Engraved Heraldic Crossed Fang / Flame Crest */}
+      {motif === 'skill-intimidation' && (
+        <g className="acrest__main">
+          <path d="M80 12 L106 38 L94 74 L80 62 L66 74 L54 38 Z" fill={`url(#${gradId})`} stroke={`url(#${metalId})`} strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="M66 42 L76 46 M94 42 L84 46" stroke="#fff6e0" strokeWidth="2.2" strokeLinecap="round" />
+          <polygon points="80,24 85,38 80,50 75,38" fill="#fff6e0" opacity="0.88" />
+        </g>
+      )}
+
+      {/* SKILL: PERFORMANCE — Engraved Golden Lyre */}
+      {motif === 'skill-performance' && (
+        <g className="acrest__main">
+          <path d="M54 22 C44 46 58 68 80 72 C102 68 116 46 106 22" fill="none" stroke={`url(#${metalId})`} strokeWidth="3.4" strokeLinecap="round" />
+          <line x1="56" y1="26" x2="104" y2="26" stroke={`url(#${metalId})`} strokeWidth="2.8" />
+          <path d="M70 26 V68 M80 26 V70 M90 26 V68" stroke={`url(#${hiId})`} strokeWidth="1.3" />
+          <rect x="68" y="68" width="24" height="6" rx="2" fill={`url(#${gradId})`} />
+        </g>
+      )}
+
+      {/* SKILL: KNOWLEDGE (Arcana / History / Nature / Religion) — Illuminated Open Codex Tome */}
+      {motif === 'skill-knowledge' && (
+        <g className="acrest__main">
+          <path d="M40 26 Q60 20 80 30 Q100 20 120 26 V68 Q100 62 80 72 Q60 62 40 68 Z" fill={`url(#${gradId})`} fillOpacity="0.34" stroke={`url(#${metalId})`} strokeWidth="2" />
+          <line x1="80" y1="30" x2="80" y2="72" stroke={`url(#${metalId})`} strokeWidth="2" />
+          <path d="M48 38 Q62 34 73 40 M48 48 Q62 44 73 50 M87 40 Q98 34 112 38 M87 50 Q98 44 112 48" fill="none" stroke="#fff6e0" strokeWidth="1.2" opacity="0.72" />
+          <polygon points="80,10 83,18 91,20 83,22 80,30 77,22 69,20 77,18" fill={`url(#${hiId})`} />
         </g>
       )}
     </svg>

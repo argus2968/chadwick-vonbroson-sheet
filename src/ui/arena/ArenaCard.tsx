@@ -68,15 +68,18 @@ function SourceDots({ s }: { s: CardSource }) {
 function CardDamage({ spec, sneak }: { spec: DamageSpec; sneak: { dice: number; applies: boolean } | null }) {
   return (
     <span className="acard__dmg">
-      {spec.terms.map((t, i) => (
-        <span key={i} className="acard__die">
-          <i className="dg" data-sides={t.sides} aria-hidden="true" />
-          <b>
-            {t.count}d{t.sides}
-            {i === 0 && spec.flat ? signed(spec.flat) : ''}
-          </b>
-        </span>
-      ))}
+      {spec.terms.map((t, i) => {
+        const dt = (t.type ?? t.kind ?? '').toLowerCase();
+        return (
+          <span key={i} className="acard__die" data-dmg-type={dt || undefined}>
+            <i className="dg" data-sides={t.sides} aria-hidden="true" />
+            <b>
+              {t.count}d{t.sides}
+              {i === 0 && spec.flat ? signed(spec.flat) : ''}
+            </b>
+          </span>
+        );
+      })}
       {spec.terms.length === 0 && spec.flat !== 0 && <b>{spec.flat}</b>}
       {sneak && (
         <span className="acard__die acard__die--sneak" data-applies={sneak.applies}>
@@ -99,12 +102,52 @@ export function cardArchetype(card: TableCard): CardArch {
   return 'feature';
 }
 
-/** Crisp 1–2 line tactical summary for non-attack, non-multi-option cards so no body is ever blank. */
+/**
+ * Concise, scannable 1-line tactical rider tag so NO card ever shows empty void or awkward `...` clipping.
+ * Works universally for any 5e character, weapon, cantrip, reaction, feature, or skill check.
+ */
 function cardRuleSummary(card: TableCard): string | null {
-  if (card.attack || card.group === 'check') return null;
   if (card.options.length > 0) return null;
+  const name = card.name.toLowerCase();
+
+  // Check cards: show crisp skill outlook / ability note
+  if (card.group === 'check') {
+    const o = card.roll?.outlook;
+    if (o?.flat10) return 'Clockwork 10 armed';
+    if (o?.mode === 'adv' && !o.canceled) return o.pool === 3 ? 'Elven Advantage · 3d20' : 'Advantage · 2d20';
+    if (o?.mode === 'dis' && !o.canceled) return 'Disadvantage · 2d20';
+    const note = card.lines.find((l) => l.text.trim().length > 0)?.text;
+    if (note && note.length <= 36) return note.replace(/\.$/, '');
+    return card.kicker ? `${card.kicker} check` : 'Ability check';
+  }
+
+  // Attack / Cantrip cards: crisp mechanical rider instead of blank lower half
+  if (card.attack) {
+    if (/booming blade/.test(name)) return 'Move 5 ft → +2d8';
+    if (/green-flame|green flame/.test(name)) return '2nd foe 5 ft → +Fire';
+    if (/mind sliver/.test(name)) return 'Fail → −1d4 save';
+    if (/opportunity/.test(name)) return 'Foe leaves reach';
+    const dmgType = card.attack.damage.type?.trim();
+    if (card.attack.sneak && card.sneak?.applies) return `Sneak · ${dmgType || 'Finesse'}`;
+    if (card.attack.sneak) return `Finesse · ${dmgType || 'No Sneak'}`;
+    if (card.modes.length > 1) return `${dmgType || 'Weapon'} · Switch mode`;
+    return dmgType ? `${dmgType} damage` : null;
+  }
+
+  // Crisp curated phrasing for common 5e reactions/features/cantrips (zero mid-word clipping!)
+  if (/^\s*shield\s*$/i.test(card.name)) return '+5 AC · blocks Magic Missile';
+  if (/absorb elements/i.test(name)) return 'Halve elem · +1d6 next hit';
+  if (/uncanny dodge/i.test(name)) return 'Halve incoming hit damage';
+  if (/steady aim/i.test(name)) return 'Next attack Adv · 0 ft speed';
+  if (/second wind/i.test(name)) return 'Heal 1d10 + Fighter level';
+  if (/guidance/i.test(name)) return '+1d4 to one ability check';
+  if (/blessing of the raven/i.test(name)) return '30 ft teleport · Resist all';
+
   const line = card.lines.find((l) => l.text.trim().length > 0)?.text;
-  if (line) return line.replace(/\.$/, '').trim();
+  if (line) {
+    const clean = line.replace(/\.$/, '').trim();
+    return clean.length > 42 ? `${clean.slice(0, 40).replace(/\s+\S*$/, '')}` : clean;
+  }
   if (card.aside && card.stat) return card.aside;
   if (card.kicker) return card.kicker;
   return null;
@@ -120,6 +163,8 @@ export function ArenaCard({
   card,
   index,
   count,
+  hoveredIndex,
+  onHoverIndex,
   tabbable,
   surge,
   onArrow,
@@ -127,6 +172,8 @@ export function ArenaCard({
   card: TableCard;
   index: number;
   count: number;
+  hoveredIndex: number | null;
+  onHoverIndex(idx: number | null): void;
   tabbable: boolean;
   surge: SurgeInfo | null;
   onArrow(e: KeyboardEvent<HTMLElement>): void;
@@ -349,6 +396,7 @@ export function ArenaCard({
 
   const enterHover = () => {
     setHovered(true);
+    onHoverIndex(index);
     lift(card.id);
     setHoverMeta(card.lane !== 'free' ? card.lane : null, isConcSpell);
     if (card.play.kind === 'reaction' && !live.economy.reaction && card.playable) {
@@ -358,23 +406,37 @@ export function ArenaCard({
 
   const leaveHover = () => {
     setHovered(false);
+    onHoverIndex(null);
     resetTilt();
     lift(null);
     setHoverMeta(null, false);
     if (card.play.kind === 'reaction') act.setPreview(null);
   };
 
+  // Balatro / Hearthstone tactile neighbor-parting fan offset
+  const distFromHover = hoveredIndex !== null && hoveredIndex !== index ? index - hoveredIndex : 0;
+  const partX =
+    distFromHover === 0
+      ? 0
+      : Math.abs(distFromHover) === 1
+        ? Math.sign(distFromHover) * 14
+        : Math.abs(distFromHover) === 2
+          ? Math.sign(distFromHover) * 7
+          : Math.sign(distFromHover) * 3;
+
   return (
     <li
       ref={slotRef}
       className="acard-slot"
       data-hovered={hovered || undefined}
+      data-parted={partX !== 0 || undefined}
       data-surge={!!surge || undefined}
       data-ignited={ignited || undefined}
       style={
         {
           ['--fan-rot' as string]: `${fanRot.toFixed(2)}deg`,
           ['--fan-drop' as string]: `${fanDrop.toFixed(1)}px`,
+          ['--part-x' as string]: `${partX}px`,
           ['--idx' as string]: index,
         } as CSSProperties
       }
@@ -494,13 +556,9 @@ export function ArenaCard({
             <i className="acard__dots" />
             <i className="acard__foil" />
             <i className="acard__sheen" />
-            {isCheck ? (
-              <span className="acard__skill-crest">
-                <b>{card.art.text}</b>
-                <small>{card.kicker}</small>
-              </span>
-            ) : (
-              <CardArtwork card={card} />
+            <CardArtwork card={card} />
+            {isCheck && card.art.text && (
+              <span className="acard__ability-seal">{card.art.text}</span>
             )}
             {corner && (
               <span className="acard__corner-dmg">

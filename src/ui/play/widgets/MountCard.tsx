@@ -20,7 +20,6 @@ import { usePlay } from '../../view/PlayContext';
 import { Btn, DamageLine, Num, Stamp, useRoll } from '../../primitives/kit';
 import { Term, useTip } from '../../primitives/Tooltip';
 import { Icon } from '../../icons';
-import { Mark } from '../../seams/marks';
 import { sfx } from '../../seams/sound';
 import { punch } from '../../seams/fx';
 import { signed } from '../../view/format';
@@ -114,7 +113,12 @@ export function MountCard() {
       <div className="mount__bar">
         <button type="button" className="mount__toggle" {...tip(mount.term)} aria-expanded={open} aria-label={`${mount.name}: ${hp} of ${mount.hpMax} hit points, armor class ${ac}. ${open ? 'Close' : 'Open'} its card.`} onClick={() => set(!open)}>
           <span className="mount__tile" aria-hidden="true">
-            <Mark group="situation" id="mounted" size={20} />
+            <svg viewBox="0 0 28 28" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 19 C9 12 15 8 24 7 C20 11 18 13 22 14 C17 16 14 18 19 19 C13 22 8 22 5 19 Z" fill="currentColor" fillOpacity="0.28" />
+              <path d="M7 19 Q14 12 22 8" strokeWidth="1.5" />
+              <path d="M9 12 L11 7 L14 10" />
+              <circle cx="11.5" cy="9.5" r="1" fill="currentColor" stroke="none" />
+            </svg>
           </span>
           <span className="mount__id">
             <b className="mount__name">{mount.name}</b>

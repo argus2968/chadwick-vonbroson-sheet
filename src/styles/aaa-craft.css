@@ -1,0 +1,1038 @@
+/* ============================================================================
+   AAA CRAFT & COLLECTIBLE TABLETOP ELEVATION (`src/styles/aaa-craft.css`)
+   Unlayered, `:root`-scoped so it cleanly elevates component-imported panels,
+   cards, flanks, HUD vitals, RestStage, and all 6 Codex dossiers across all
+   4 authored material skins (`Grimoire`, `Vellum`, `Paper`, `Dark`).
+
+   Artistic DNA:
+   - Grimoire : Dark burnished brass sanctum, smoked espresso leather, candlelight
+   - Vellum   : Pentiment illuminated cathedral codex, alabaster rag, 24k gold leaf
+   - Paper    : Swiss Modernist / Soviet Constructivist / 70s editorial print
+   - Dark     : Hades II × Persona 5 nocturnal anodized obsidian & electric cuts
+   ============================================================================ */
+
+/* ============================================================================
+   1. PILLAR 2 — AAA COLLECTIBLE ACTION CARDS & BALATRO/HEARTHSTONE FAN PHYSICS
+   ============================================================================ */
+
+/* Neighbor-parting fan physics (`--part-x` slides adjacent cards apart smoothly) */
+:root .acard-slot {
+  width: clamp(148px, 11.6vw, 178px);
+  height: clamp(202px, 15.8vw, 228px);
+  transform:
+    translateX(var(--part-x, 0px))
+    rotate(calc(var(--fan-rot, 0deg) * 0.65))
+    translateY(calc(var(--fan-drop, 0px) * 0.55));
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root .acard-slot[data-hovered='true'] {
+  transform: translateX(0px) rotate(0deg) translateY(-16px) scale(1.05);
+  z-index: 35;
+}
+
+:root .acard-slot[data-surge='true'] {
+  transform: translateX(var(--part-x, 0px)) rotate(0deg) translateY(-9px) scale(1.03);
+  z-index: 22;
+}
+
+:root .acard-slot[data-surge='true'][data-hovered='true'] {
+  transform: translateX(0px) rotate(0deg) translateY(-18px) scale(1.065);
+  z-index: 40;
+}
+
+/* Taller, richer engraved art window (44% of card face — zero dead black void!) */
+:root .acard__art {
+  height: 86px;
+  border-bottom-width: 2px;
+  position: relative;
+}
+
+/* Engraved Skill Check Ability Cartouche (top-left of art window on Explore/Social cards) */
+:root .acard__ability-seal {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--plate-1) 72%, transparent);
+  background: color-mix(in srgb, var(--slab) 86%, transparent);
+  color: var(--signal-hot);
+  font: 900 9.5px/1 var(--font-m);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Artisanal mineral pigment palettes for the 11 new Explore & Social skill crests */
+:root .acard[data-motif='skill-stealth'] { --crest-hi: #dce6fa; --crest-mid: #7492cf; --crest-lo: #2b3d6e; }
+:root .acard[data-motif='skill-perception'] { --crest-hi: #fff2d0; --crest-mid: #e0ab43; --crest-lo: #7a4c14; }
+:root .acard[data-motif='skill-investigation'] { --crest-hi: #e2f1f7; --crest-mid: #5ea3ba; --crest-lo: #215269; }
+:root .acard[data-motif='skill-tools'] { --crest-hi: #f6ead4; --crest-mid: #c99757; --crest-lo: #6b451c; }
+:root .acard[data-motif='skill-athletics'] { --crest-hi: #e3f5ec; --crest-mid: #50a37b; --crest-lo: #1c573c; }
+:root .acard[data-motif='skill-persuasion'] { --crest-hi: #fff0cc; --crest-mid: #dfa83d; --crest-lo: #7e4b12; }
+:root .acard[data-motif='skill-deception'] { --crest-hi: #f1e3fa; --crest-mid: #a778ce; --crest-lo: #4f2c75; }
+:root .acard[data-motif='skill-insight'] { --crest-hi: #e2f2fa; --crest-mid: #5b9cd4; --crest-lo: #204b7a; }
+:root .acard[data-motif='skill-intimidation'] { --crest-hi: #fce5d6; --crest-mid: #d65e3a; --crest-lo: #782218; }
+:root .acard[data-motif='skill-performance'] { --crest-hi: #fbe9db; --crest-mid: #d9824e; --crest-lo: #7a3818; }
+:root .acard[data-motif='skill-knowledge'] { --crest-hi: #f0e4fc; --crest-mid: #9d74cc; --crest-lo: #4c2d73; }
+
+/* Check card art backdrop matches the rest of the hand's luminous jewel vignette */
+:root[data-theme='grimoire'] .acard[data-check='true'] .acard__art {
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--crest-mid, #d4a44a) 30%, #241912), #120c08 92%);
+}
+:root[data-theme='dark'] .acard[data-check='true'] .acard__art {
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--crest-mid, #6899d4) 32%, #1c222e), #0d1017 92%);
+}
+:root[data-theme='vellum'] .acard[data-check='true'] .acard__art {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--crest-lo, #6b3c1b) 78%, #2b1812), #1a0f0a 95%);
+}
+:root[data-theme='paper'] .acard[data-check='true'] .acard__art {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--crest-lo, #324468) 88%, #161412), #151412);
+}
+
+/* Title Plaque: sculpted engraved divider & crisp hierarchy */
+:root .acard__plaque {
+  padding: 5px 8px 4px;
+  gap: 1px;
+}
+
+/* Balanced Card Body: zero dead empty black void, zero awkward `...` clipping! */
+:root .acard__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 8px 7px;
+  min-height: 0;
+}
+
+:root .acard__stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+:root .acard__stat {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  flex: none;
+}
+
+:root .acard__stat b {
+  font-size: 19px;
+  line-height: 0.96;
+  letter-spacing: -0.02em;
+}
+
+:root .acard__stat small {
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  opacity: 0.78;
+}
+
+/* Color-Coded Elemental Damage Chips inside Action Cards */
+:root .acard__dmg {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+:root .acard__die {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--ink-3) 48%, transparent);
+  background: color-mix(in srgb, var(--paper-2) 78%, transparent);
+  font: 800 10px/1 var(--font-m);
+}
+
+:root .acard__die[data-dmg-type='thunder'],
+:root .acard__die[data-dmg-type='lightning'] {
+  border-color: color-mix(in srgb, var(--defence-hot) 78%, transparent);
+  background: color-mix(in srgb, var(--defence) 22%, var(--slab));
+  color: #e6f2ff;
+}
+
+:root .acard__die[data-dmg-type='fire'] {
+  border-color: color-mix(in srgb, #44c47d 78%, transparent);
+  background: color-mix(in srgb, #1c6b42 36%, var(--slab));
+  color: #e7ffe9;
+}
+
+:root .acard__die[data-dmg-type='psychic'] {
+  border-color: color-mix(in srgb, var(--arcane-hot) 78%, transparent);
+  background: color-mix(in srgb, var(--arcane) 28%, var(--slab));
+  color: #f4e8ff;
+}
+
+:root .acard__die--sneak[data-applies='true'] {
+  border-color: var(--signal-hot);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--signal) 42%, var(--slab)), color-mix(in srgb, var(--signal) 22%, var(--slab)));
+  color: #fff3c4;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--signal) 40%, transparent);
+}
+
+:root:is([data-theme='paper'], [data-theme='vellum']) .acard__die[data-dmg-type='thunder'],
+:root:is([data-theme='paper'], [data-theme='vellum']) .acard__die[data-dmg-type='lightning'] {
+  background: color-mix(in srgb, var(--defence) 14%, var(--paper));
+  color: var(--defence-ink);
+}
+:root:is([data-theme='paper'], [data-theme='vellum']) .acard__die[data-dmg-type='fire'] {
+  background: color-mix(in srgb, var(--heal) 14%, var(--paper));
+  color: var(--heal-ink);
+}
+:root:is([data-theme='paper'], [data-theme='vellum']) .acard__die[data-dmg-type='psychic'] {
+  background: color-mix(in srgb, var(--arcane) 14%, var(--paper));
+  color: var(--arcane-ink);
+}
+:root:is([data-theme='paper'], [data-theme='vellum']) .acard__die--sneak[data-applies='true'] {
+  background: color-mix(in srgb, var(--signal) 26%, var(--paper));
+  color: var(--ink);
+  box-shadow: none;
+}
+
+/* Crisp Engraved Mechanical Rider Footer (zero dead void, zero awkward `...` clipping!) */
+:root .acard__rule {
+  display: block;
+  margin-top: auto;
+  padding: 4px 6px;
+  border-radius: 2.5px;
+  border-left: 2px solid color-mix(in srgb, var(--t, var(--plate-1)) 78%, transparent);
+  background: color-mix(in srgb, var(--t, var(--plate-1)) 12%, transparent);
+  font: 700 9.5px/1.25 var(--font-m);
+  color: var(--ink-2);
+  white-space: normal;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+:root .acard__body:not(:has(.acard__stats)) .acard__rule {
+  margin-top: auto;
+  margin-bottom: auto;
+  padding: 6px 7px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--ink);
+  border-left-width: 2.5px;
+}
+
+/* Per-Skin Authentic Physical Card Craft */
+:root[data-theme='grimoire'] .acard__shell {
+  background: linear-gradient(180deg, #211711 0%, #150e0a 100%);
+  border: 2px solid #8a6429;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 0 0 1px rgba(242, 212, 136, 0.24),
+    inset 0 1px 0 rgba(255, 232, 175, 0.32),
+    0 6px 14px rgba(0, 0, 0, 0.56);
+}
+:root[data-theme='grimoire'] .acard[data-arch='spell'] .acard__shell {
+  border-color: #9e6fd4;
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 255, 0.34),
+    0 6px 16px rgba(0, 0, 0, 0.58);
+}
+:root[data-theme='grimoire'] .acard[data-arch='reaction'] .acard__shell {
+  border-color: #5c98e0;
+  box-shadow:
+    inset 0 0 0 1px rgba(145, 200, 255, 0.34),
+    0 6px 16px rgba(0, 0, 0, 0.58);
+}
+
+:root[data-theme='vellum'] .acard__shell {
+  background: linear-gradient(180deg, #faf5ea 0%, #f0e6d2 100%);
+  border: 2px solid #8b6a2c;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px #f7f0e2,
+    inset 0 0 0 3px rgba(178, 132, 46, 0.45),
+    0 5px 12px rgba(42, 24, 12, 0.2);
+}
+
+:root[data-theme='dark'] .acard__shell {
+  background: linear-gradient(180deg, #1b202a 0%, #11151d 100%);
+  border: 2px solid color-mix(in srgb, var(--t, var(--plate-1)) 68%, #2e3748);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 18px rgba(0, 0, 0, 0.62);
+}
+
+:root[data-theme='paper'] .acard__shell {
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 1px;
+}
+
+/* ============================================================================
+   2. PILLAR 3 — RESTSTAGE CREST, RADIAL HIT-ODDS GAUGE & ARCHITECTURAL HUD
+   ============================================================================ */
+
+/* RestStage: Ornate Engraved Duelists' Stage Crest (ZERO dashed prototype wireframe!) */
+:root .rest__crest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 10px 18px;
+  max-width: 540px;
+}
+
+:root .rest__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 800 10.5px/1 var(--font-m);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--signal-hot);
+}
+
+:root .rest__rule {
+  display: block;
+  width: 34px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+  opacity: 0.68;
+}
+
+:root .arena-rest__title {
+  margin: 0;
+  font-size: clamp(28px, 3.1vw, 42px);
+  line-height: 0.96;
+  letter-spacing: 0.08em;
+}
+:root[data-theme='grimoire'] .arena-rest__title {
+  color: #f6e7c4;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 0 24px rgba(212, 164, 67, 0.28);
+}
+:root[data-theme='vellum'] .arena-rest__title {
+  color: #241812;
+  text-shadow: 0 1px 0 rgba(255, 248, 232, 0.9);
+}
+:root[data-theme='dark'] .arena-rest__title {
+  color: #f4f6fa;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.88), 0 0 24px rgba(235, 92, 68, 0.22);
+}
+
+:root .rest__filigree {
+  color: var(--plate-1);
+  opacity: 0.85;
+  margin: -2px 0 2px;
+}
+
+:root .rest__sneak {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 6px 14px;
+  border-radius: 3px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 65%, transparent);
+  background: color-mix(in srgb, var(--slab) 78%, transparent);
+  color: var(--cream);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 240, 200, 0.14);
+}
+:root .rest__sneak[data-applies='true'] {
+  border-color: var(--signal-hot);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--signal) 34%, transparent), 0 4px 16px rgba(0, 0, 0, 0.34);
+}
+:root:is([data-theme='paper'], [data-theme='vellum']) .rest__sneak {
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  color: var(--ink);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--edge) 65%, transparent);
+}
+:root .rest__sneak b {
+  font: 800 11px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+:root .rest__sneak em {
+  font: 900 10.5px/1 var(--font-m);
+  font-style: normal;
+  padding: 2.5px 6px;
+  border-radius: 2px;
+  background: var(--signal);
+  color: var(--on-signal);
+}
+:root .rest__sneak[data-applies='false'] em {
+  background: var(--slab-3);
+  color: var(--cream-2);
+}
+:root .rest__sneak small {
+  font: 600 10.5px/1 var(--font-m);
+  opacity: 0.82;
+}
+
+:root .rest__cue {
+  margin-top: 4px;
+  padding: 4px 12px;
+  border: 0;
+  background: transparent;
+  font: 600 10.5px/1.35 var(--font-m);
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+  opacity: 0.84;
+}
+:root:is([data-theme='grimoire'], [data-theme='dark']) .rest__cue {
+  color: var(--cream-2);
+}
+:root[data-theme='paper'] .sheet[data-unseen='true'] .duel-mat .rest__cue {
+  color: #efe5cf;
+  text-shadow: 0 1px 8px rgba(10, 12, 26, 0.9);
+  opacity: 0.95;
+}
+
+/* Animated SVG Radial Hit-Chance Arc Gauge inside EncounterRoster (.tstand__odds) */
+:root .tstand[data-bloodied='true'] {
+  border-color: color-mix(in srgb, var(--offence) 76%, var(--plate-1));
+}
+
+:root .tstand__odds {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--plate-1) 36%, transparent);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px;
+}
+
+:root .tstand__odds-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  min-width: 0;
+}
+
+:root .tstand__gauge {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+}
+
+:root .tstand__gauge svg {
+  transform: rotate(-90deg);
+  display: block;
+}
+
+:root .tstand__gauge-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink-3) 34%, transparent);
+  stroke-width: 3.4;
+}
+
+:root .tstand__gauge-arc {
+  fill: none;
+  stroke: var(--signal-hot);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 260ms cubic-bezier(0.22, 1, 0.36, 1), stroke 180ms ease;
+}
+
+:root .tstand__gauge[data-tier='high'] .tstand__gauge-arc {
+  stroke: #34c785;
+  filter: drop-shadow(0 0 4px rgba(52, 199, 133, 0.55));
+}
+:root .tstand__gauge[data-tier='mid'] .tstand__gauge-arc {
+  stroke: #e6a82e;
+  filter: drop-shadow(0 0 4px rgba(230, 168, 46, 0.55));
+}
+:root .tstand__gauge[data-tier='low'] .tstand__gauge-arc {
+  stroke: #e2463a;
+  filter: drop-shadow(0 0 4px rgba(226, 70, 58, 0.55));
+}
+
+:root .tstand__gauge em {
+  position: absolute;
+  font: 900 9.5px/1 var(--font-m);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+:root:is([data-theme='grimoire'], [data-theme='dark']) .tstand__gauge em {
+  color: var(--cream);
+}
+
+/* Jewel-Like Segmented HUD Vitality Vessel & Embossed AC Buckler */
+:root .hud-hp__scale .scale__track {
+  height: 11px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 52%, transparent);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(255, 240, 200, 0.14);
+  overflow: hidden;
+}
+:root .hud-hp__scale .scale__fill {
+  border-radius: 999px;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.24) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+:root .hud-ac[data-shield='up'] .hud-ac__shield {
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--defence-hot) 78%, transparent));
+}
+
+/* Ornate Skin-Authored Architectural Hero Portrait Medallion Frame */
+:root[data-theme='grimoire'] .hstand__inner {
+  border: 2px solid #b88b3d;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 0 0 2px rgba(20, 13, 9, 0.8),
+    inset 0 0 0 3px rgba(242, 212, 136, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.56);
+}
+:root[data-theme='vellum'] .hstand__inner {
+  border: 2px solid #96722b;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px #f6efe0,
+    inset 0 0 0 3px rgba(182, 136, 46, 0.55),
+    0 5px 14px rgba(42, 24, 12, 0.24);
+}
+:root[data-theme='dark'] .hstand__inner {
+  border: 2px solid color-mix(in srgb, var(--plate-1) 75%, #46536b);
+  border-radius: 3px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.62);
+}
+
+/* ============================================================================
+   3. PILLAR 5 — AAA RPG DOSSIER TRANSFORMATION OF ALL 6 CODEX PANELS
+   ============================================================================ */
+
+/* ---- 3A. SHEET CODEX: Sculpted 6-Ability Medallions + Heraldic Mount + Gem Skills ---- */
+:root .sheet-codex__live .ref__sec {
+  padding: 14px 16px;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 46%, transparent);
+  background: color-mix(in srgb, var(--paper-2) 86%, transparent);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+:root:is([data-theme='grimoire'], [data-theme='dark']) .sheet-codex__live .ref__sec {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper-2) 94%, #2c2017) 0%, var(--paper-2) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 175, 0.12), 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+/* Sculpted 6-Ability Medallion Grid (3x2 in full-stage, 2x3 in pinned narrow sheet) */
+:root .sheet-codex__live .abils {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+:root .insert[data-beside='true'] .sheet-codex__live .abils {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:root .sheet-codex__live .abil {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 7px 7px;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 52%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 94%, var(--plate-1) 6%) 0%, var(--paper) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.14), 0 3px 10px rgba(0, 0, 0, 0.14);
+}
+:root .sheet-codex__live .abil__key {
+  font: 900 11px/1 var(--font-m);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal-ink);
+}
+:root:is([data-theme='grimoire'], [data-theme='dark']) .sheet-codex__live .abil__key {
+  color: var(--signal-hot);
+}
+:root .sheet-codex__live .abil__score {
+  font: 900 26px/1 var(--font-d);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin: 1px 0 3px;
+}
+:root .sheet-codex__live .abil .rr {
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--ink-3) 34%, transparent);
+  background: color-mix(in srgb, var(--paper-2) 78%, transparent);
+}
+:root .sheet-codex__live .abil .rr:hover {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 14%, var(--paper-2));
+}
+
+/* Heraldic Mount Companion Banner */
+:root .mount {
+  border-radius: 5px;
+  border: 2px solid color-mix(in srgb, var(--arcane) 68%, var(--plate-1));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--arcane) 14%, var(--paper-2)), var(--paper-2));
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.16), 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+:root .mount__tile {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 200, 0.28);
+}
+
+/* Tactile Skill Rows with Cut-Facet Proficiency / Expertise Gems */
+:root .sheet-codex__live .skills .rr {
+  padding: 4px 7px;
+  border-radius: 3px;
+  transition: background 110ms ease, transform 110ms ease;
+}
+:root .sheet-codex__live .skills .rr:hover {
+  background: color-mix(in srgb, var(--signal) 15%, transparent);
+  transform: translateX(2px);
+}
+:root .rank[data-rank='1'] {
+  transform: rotate(45deg);
+  border-radius: 1px;
+  background: var(--signal);
+  border-color: var(--signal-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 55%, transparent);
+}
+:root .rank[data-rank='2'] {
+  transform: rotate(45deg) scale(1.1);
+  border-radius: 1px;
+  background: var(--offence);
+  border-color: var(--signal-hot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--signal-hot) 65%, transparent), 0 0 9px color-mix(in srgb, var(--signal) 65%, transparent);
+}
+
+/* ---- 3B. INVENTORY PANEL: Minted Metallic Coins, Rarity Vault Slots & Engraved Encumbrance ---- */
+:root .inv__load {
+  padding: 14px 18px;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 58%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--paper-2) 92%, var(--plate-1) 8%), var(--paper-2));
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+/* Upgrade Inventory encumbrance & Bag of Holding scales into sleek engraved bars */
+:root .inv__load .scale__track,
+:root .inv__bagscale .scale__track {
+  height: 12px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 52%, transparent);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+:root .inv__load .scale__fill,
+:root .inv__bagscale .scale__fill {
+  border-radius: 999px;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(0, 0, 0, 0.18) 100%);
+}
+
+/* Faceted Glowing Diamond Attunement Gems (clear polygon clip-path so rotate(45deg) forms a crisp diamond!) */
+:root .inv__gems {
+  gap: 8px;
+  padding: 2px 3px;
+}
+:root .inv__gem {
+  width: 14px;
+  height: 14px;
+  clip-path: none;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  border: 1.5px solid color-mix(in srgb, var(--arcane) 65%, var(--plate-1));
+  background: color-mix(in srgb, var(--slab) 70%, transparent);
+}
+:root .inv__gem[data-on='true'] {
+  background: linear-gradient(135deg, #e5c6ff 0%, var(--arcane) 55%, #3d1d66 100%);
+  border-color: #f4d8ff;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--arcane-hot) 72%, transparent);
+}
+:root .inv__flight .stamp {
+  animation: none;
+  opacity: 1;
+  border-radius: 3px;
+  transform: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 250, 224, 0.35);
+}
+
+/* Minted Metallic Coin Medallions (PP · GP · EP · SP · CP) */
+:root .inv-purse {
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 46%, transparent);
+  background: color-mix(in srgb, var(--paper-2) 86%, transparent);
+  gap: 10px;
+}
+:root .inv-purse__die {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font: 900 9.5px/1 var(--font-m);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.42), 0 2px 5px rgba(0, 0, 0, 0.32);
+}
+:root .inv-purse__coin[data-coin='pp'] .inv-purse__die {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #cfd8e4 48%, #77879c 100%);
+  color: #161d26;
+  border: 1.5px solid #e6eef7;
+}
+:root .inv-purse__coin[data-coin='gp'] .inv-purse__die {
+  background: radial-gradient(circle at 35% 30%, #fff3b8 0%, #e0ad38 52%, #8c5c12 100%);
+  color: #261604;
+  border: 1.5px solid #fae08a;
+}
+:root .inv-purse__coin[data-coin='ep'] .inv-purse__die {
+  background: radial-gradient(circle at 35% 30%, #f4f7e4 0%, #b7c4a0 52%, #687556 100%);
+  color: #1c2214;
+  border: 1.5px solid #dce6ca;
+}
+:root .inv-purse__coin[data-coin='sp'] .inv-purse__die {
+  background: radial-gradient(circle at 35% 30%, #f5f7fa 0%, #b6bfc9 52%, #67707a 100%);
+  color: #161b21;
+  border: 1.5px solid #dde3eb;
+}
+:root .inv-purse__coin[data-coin='cp'] .inv-purse__die {
+  background: radial-gradient(circle at 35% 30%, #f5cdb2 0%, #c47644 52%, #703919 100%);
+  color: #241005;
+  border: 1.5px solid #e8aa82;
+}
+
+/* Framed Vault Zones (On Body · Carried · Bag of Holding) */
+:root .inv .zone {
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 44%, transparent);
+  background: color-mix(in srgb, var(--paper-2) 84%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.1), 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+:root .inv .zone__head {
+  padding-bottom: 7px;
+  margin-bottom: 8px;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--plate-1) 48%, transparent);
+}
+
+/* Rarity-Trimmed Equipment Vault Slots (.item[data-rarity=...]) */
+:root .item {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--ink-3) 44%, transparent);
+  border-left-width: 3.5px;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+:root .item:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.24);
+}
+:root .item[data-rarity='uncommon'] {
+  border-color: color-mix(in srgb, #38a877 56%, var(--ink-3));
+  border-left-color: #3dc48a;
+}
+:root .item[data-rarity='rare'] {
+  border-color: color-mix(in srgb, #4f88e0 62%, var(--ink-3));
+  border-left-color: #5ea0ff;
+  box-shadow: inset 0 0 0 1px rgba(94, 160, 255, 0.14);
+}
+:root .item[data-rarity='very rare'] {
+  border-color: color-mix(in srgb, #a366e0 66%, var(--ink-3));
+  border-left-color: #bd7dff;
+  box-shadow: inset 0 0 0 1px rgba(189, 125, 255, 0.18);
+}
+:root .item[data-rarity='legendary'] {
+  border-color: color-mix(in srgb, #e8b038 78%, var(--ink-3));
+  border-left-color: #f6c954;
+  box-shadow: inset 0 0 0 1px rgba(246, 201, 84, 0.25);
+}
+
+/* ---- 3C. SPELLBOOK PANEL: Dark Arcane Header Slab, Mana-Crystal Slots, Ring Dial & Embossed CAST Plates ---- */
+:root .spl-head {
+  margin: 0;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--arcane-hot) 62%, var(--plate-1));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--arcane) 26%, var(--slab)), var(--slab));
+  color: var(--cream);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.18), 0 8px 24px rgba(0, 0, 0, 0.28);
+  padding: 14px 18px;
+}
+:root .spl-head__label,
+:root .spl-head__note {
+  color: var(--cream-2);
+}
+:root .spl-head__big {
+  color: var(--cream);
+}
+
+/* Luminous Cut-Facet Arcane Crystal Spell Slot Gems */
+:root .spl-head__slots .pip {
+  width: 17px;
+  height: 17px;
+  clip-path: none;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  margin: 2px 4px;
+  border: 1.5px solid color-mix(in srgb, var(--arcane-hot) 82%, #fff);
+  background: linear-gradient(135deg, #f0dcff 0%, var(--arcane) 55%, #37165c 100%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--arcane-hot) 62%, transparent);
+}
+:root .spl-head__slots .pip[data-spent='true'] {
+  background: color-mix(in srgb, var(--slab-2) 85%, #000);
+  border-color: color-mix(in srgb, var(--cream-3) 55%, transparent);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Enchanted Ring of Spell Storing Reliquary Showcase */
+:root .spl-ring .spl-ring__body {
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--arcane) 55%, var(--plate-1));
+  background: radial-gradient(circle at 80px 76px, color-mix(in srgb, var(--arcane) 22%, transparent), transparent 62%),
+    color-mix(in srgb, var(--paper-2) 92%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.12), 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+:root .spl-ring__svg {
+  filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--arcane) 36%, transparent));
+}
+:root .spl-ring__seg[data-on='true'] {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--arcane-hot) 65%, transparent));
+}
+
+/* Spell Folios & High-Contrast Embossed Metallic CAST Plates */
+:root .spl-card {
+  border-radius: 5px;
+  padding: 12px 14px;
+  transition: transform 130ms ease, box-shadow 130ms ease;
+}
+:root .spl-card:hover {
+  transform: translateY(-2px);
+}
+:root .spl-card__mark {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 214, 0.24), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+:root .spl-cast {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--t, var(--arcane)) 82%, var(--ink));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t, var(--arcane)) 88%, #fff 12%), var(--t, var(--arcane)));
+  color: var(--on-t, var(--on-arcane));
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.28), 0 3px 8px rgba(0, 0, 0, 0.2);
+  transition: transform 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+}
+:root .spl-cast[data-kind='attack'] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t, var(--offence)) 88%, #fff 12%), var(--t, var(--offence)));
+  color: var(--on-t, var(--on-offence));
+}
+:root .spl-cast[data-kind='scroll'],
+:root .spl-cast[data-kind='item'] {
+  background: var(--paper-2);
+  color: var(--ink);
+  border-color: var(--arcane-ink);
+}
+:root .spl-cast:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  border-color: var(--signal-hot);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28);
+}
+
+/* ---- 3D. FEATURES & TRAITS: Sculpted Framed RPG Trait Plaques (ZERO flat divider lines!) ---- */
+:root .ft__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+  padding-top: 8px;
+}
+
+:root .ft-card {
+  border-radius: 5px;
+  padding: 12px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--t, var(--plate-1)) 44%, transparent) !important;
+  border-left: 3.5px solid var(--t, var(--plate-1)) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper-2) 94%, var(--t, var(--plate-1)) 6%), var(--paper-2));
+  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.12), 0 4px 14px rgba(0, 0, 0, 0.16);
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+:root .ft-card:hover {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--t, var(--plate-1)) 76%, var(--signal-hot)) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+/* Embossed Heraldic Level Shield Crest */
+:root .ft-card__lv {
+  width: 36px;
+  height: 40px;
+  border-radius: 3px 3px 18px 18px;
+  border: 1.5px solid color-mix(in srgb, var(--t, var(--plate-1)) 72%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--slab) 90%, var(--t, var(--plate-1)) 10%), var(--slab));
+  color: var(--cream);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.25), 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* ---- 3E. CAMPAIGN JOURNAL: Engraved Metallic Rod of Seven Parts Relic Sockets ---- */
+:root .cj-track {
+  padding: 16px 18px;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 52%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--paper-2) 94%, var(--plate-1) 6%), var(--paper-2));
+  box-shadow: inset 0 1px 0 rgba(255, 242, 210, 0.14), 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+:root .cj-segs {
+  gap: 10px;
+}
+
+:root .cj-seg {
+  border-radius: 6px;
+  border: 2px solid color-mix(in srgb, var(--ink-3) 48%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--slab) 36%, var(--paper-2)), color-mix(in srgb, var(--slab) 52%, var(--paper-2)));
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.26);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease;
+}
+:root:is([data-theme='paper'], [data-theme='vellum']) .cj-seg {
+  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-2) 100%);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+:root .cj-seg:hover {
+  transform: translateY(-2px);
+}
+/* State 1: Located — Glowing Burnished Brass / Amber Compass Aura */
+:root .cj-seg[data-state='1'] {
+  border-color: var(--signal-hot);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--signal) 26%, var(--paper-2)), color-mix(in srgb, var(--signal) 12%, var(--paper)));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--signal) 34%, transparent), inset 0 1px 0 rgba(255, 246, 210, 0.35);
+}
+:root:is([data-theme='grimoire'], [data-theme='dark']) .cj-seg[data-state='1'] {
+  color: #fce7ad;
+}
+:root:is([data-theme='grimoire'], [data-theme='dark']) .cj-seg[data-state='1'] .cj-seg__no,
+:root:is([data-theme='grimoire'], [data-theme='dark']) .cj-seg[data-state='1'] .cj-seg__sym {
+  color: #fce7ad;
+  text-shadow: 0 0 10px rgba(242, 198, 86, 0.55);
+}
+/* State 2: Secured — Radiant Inlaid 24k Gold & Emerald Relic Seal */
+:root .cj-seg[data-state='2'] {
+  border-color: var(--heal-hot);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--heal) 32%, var(--paper-2)), color-mix(in srgb, var(--signal) 16%, var(--paper)));
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--heal) 44%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--signal-hot) 52%, transparent),
+    0 4px 14px rgba(0, 0, 0, 0.26);
+}
+:root .cj-seg[data-state='2'] .cj-seg__sym {
+  text-shadow: 0 0 12px color-mix(in srgb, var(--heal-hot) 78%, transparent);
+}
+
+/* ---- 3F. LEVELS PROGRESSION LADDER: Ceremonial RPG Talent Spine ---- */
+:root .lv-ladder {
+  position: relative;
+}
+:root .lv-rung__btn {
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--ink-3) 34%, transparent);
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+:root .lv-rung__btn:hover {
+  transform: translateX(3px);
+  border-color: color-mix(in srgb, var(--plate-1) 72%, transparent);
+}
+:root .lv-rung[data-current='true'] .lv-rung__btn {
+  border-color: var(--signal-hot);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--signal) 22%, var(--paper-2)), var(--paper-2));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--signal) 34%, transparent), inset 0 1px 0 rgba(255, 246, 210, 0.32);
+}
+:root .lv-rung[data-selected='true'] .lv-rung__btn {
+  border-color: var(--plate-1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26);
+}
+:root .lv-rung__no {
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--plate-1) 58%, transparent);
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+}
+:root .lv-rung[data-current='true'] .lv-rung__no {
+  background: var(--signal);
+  color: var(--on-signal);
+  border-color: var(--signal-hot);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--signal) 65%, transparent);
+}
+
+:root .lv-prev {
+  border-radius: 6px;
+}
+:root .lv-apply__btn:not(:disabled) {
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.35), 0 5px 16px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+:root .lv-apply__btn:not(:disabled):hover {
+  transform: translateY(-1.5px);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.45), 0 8px 22px rgba(0, 0, 0, 0.36);
+}
+
+/* Laptop / Compact Height Guard: keep card hand crisp without clipping at 1280x800 */
+@media (max-height: 840px) {
+  :root .acard-slot {
+    height: clamp(190px, 24.5vh, 212px);
+  }
+  :root .acard__art {
+    height: 76px;
+  }
+}
+
+/* Mobile 390px: keep .rmedal cleanly in flow above RestStage crest with zero overlap or collapse */
+@media (max-width: 600px) {
+  :root .duel-mat {
+    min-height: 310px;
+  }
+  :root .duel-mat > .rmedal {
+    position: relative;
+    top: auto;
+    right: auto;
+    flex: none;
+    z-index: 6;
+    margin: 10px auto 2px;
+    max-width: calc(100% - 24px);
+    padding: 5px 12px;
+    text-align: center;
+  }
+  :root .duel-mat > .ev,
+  :root .duel-mat .ev__body,
+  :root .duel-mat .arena {
+    flex: 1 0 auto;
+    overflow-y: visible;
+  }
+  :root .arena--rest {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .acard-slot,
+  :root .tstand__gauge-arc,
+  :root .cj-seg,
+  :root .ft-card,
+  :root .spl-card,
+  :root .item,
+  :root .lv-rung__btn {
+    transition: none !important;
+  }
+}

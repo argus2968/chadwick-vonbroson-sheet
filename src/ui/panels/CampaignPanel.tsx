@@ -26,6 +26,7 @@ import { useSheet } from '../../store/store';
 import { usePlay } from '../view/PlayContext';
 import { Key } from '../primitives/kit';
 import { Rich } from '../primitives/Tooltip';
+import { sfx } from '../seams/sound';
 import { EditButton, NumberField, TextField } from '../edit';
 import { useCampaignUi } from './campaignUi';
 import { numberChanges, type NumberChange } from './sheetNumbers';
@@ -89,7 +90,9 @@ function Tracker({ view, cmd }: { view: TrackerView | null; cmd: Cmd }) {
     );
   const step = (i: number, back: boolean) => {
     const st = view.segments[i]!.state;
-    cmd('setRodSegment', { index: i, state: back ? (st + 2) % 3 : (st + 1) % 3 });
+    const next = back ? (st + 2) % 3 : (st + 1) % 3;
+    sfx(next === 2 ? 'mod-tick' : 'click', 0, 0.72, next === 2 ? 4 : undefined);
+    cmd('setRodSegment', { index: i, state: next });
   };
   return (
     <section className="cj-sec cj-track" aria-labelledby="cj-track-h">

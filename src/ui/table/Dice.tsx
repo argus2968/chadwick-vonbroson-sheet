@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { reducedMotion } from '../fx';
-import { getDiceEngine } from '../gpu/diceRenderer';
+import { getDiceEngine, type DieMaterial } from '../gpu/diceRenderer';
 import { sfx } from '../seams/sound';
 
 interface DieProps {
@@ -27,6 +27,8 @@ interface DieProps {
   boost?: string | undefined;
   /** A natural 20 or a natural 1 on a roll where that decides something. */
   natural?: 'high' | 'low' | undefined;
+  /** Elemental / 5e damage role gemstone material override. */
+  material?: DieMaterial;
   size?: 'lg' | 'md' | 'sm';
 }
 
@@ -86,12 +88,12 @@ function PolyFacetFallback({ sides }: { sides: number }) {
 }
 
 const CANVAS_PX: Record<'lg' | 'md' | 'sm', number> = {
-  lg: 176,
-  md: 144,
-  sm: 112,
+  lg: 192,
+  md: 156,
+  sm: 120,
 };
 
-export function StageDie({ value, sides, delay, still, state, boost, natural, size = 'lg' }: DieProps) {
+export function StageDie({ value, sides, delay, still, state, boost, natural, material, size = 'lg' }: DieProps) {
   const quiet = still || reducedMotion();
   const engine = getDiceEngine();
   const useGpu = engine !== null;
@@ -102,6 +104,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
   const [set, setSet] = useState(quiet);
   const landed = useRef(quiet);
   const tiltRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const twirlRaf = useRef(0);
 
   // 1. Physics Tumble & Deterministic Landing Loop (WebGL2 3D mode)
   useEffect(() => {
@@ -117,6 +120,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
         seed: seedRef.current,
         state,
         natural: progress >= 0.98 ? natural : undefined,
+        material,
         tiltX: tiltRef.current.x,
         tiltY: tiltRef.current.y,
       });
@@ -127,7 +131,6 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
       setShown(value);
       setSet(true);
       draw(1);
-      // Re-draw cleanly whenever the user switches skin (`Paper | Dark | Grimoire | Vellum`)
       const obs = new MutationObserver(() => draw(1));
       obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       return () => obs.disconnect();
@@ -182,10 +185,11 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
     return () => {
       alive = false;
       window.cancelAnimationFrame(raf);
+      window.cancelAnimationFrame(twirlRaf.current);
       obs.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, sides, state, natural, quiet, useGpu]);
+  }, [value, sides, state, natural, material, quiet, useGpu]);
 
   // 2. Fallback Timer Path when WebGL2 is unavailable (e.g., jsdom tests)
   useEffect(() => {
@@ -232,6 +236,7 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
       seed: seedRef.current,
       state,
       natural,
+      material,
       tiltX: nx,
       tiltY: ny,
     });
@@ -247,9 +252,35 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
       seed: seedRef.current,
       state,
       natural,
+      material,
       tiltX: 0,
       tiltY: 0,
     });
+  };
+
+  // Tactile click-to-twirl celebratory spin on any settled 3D die
+  const handleClick = () => {
+    if (!useGpu || !engine || !landed.current || !canvasRef.current || reducedMotion()) return;
+    window.cancelAnimationFrame(twirlRaf.current);
+    sfx('die-bounce', 0, 0.5);
+    const start = performance.now();
+    const canvas = canvasRef.current;
+    const step = (ts: number) => {
+      const p = Math.min(1, (ts - start) / 420);
+      engine.renderTo(canvas, {
+        sides,
+        value,
+        progress: 0.42 + p * 0.58,
+        seed: seedRef.current + 1.37,
+        state,
+        natural,
+        material,
+        tiltX: tiltRef.current.x,
+        tiltY: tiltRef.current.y,
+      });
+      if (p < 1) twirlRaf.current = window.requestAnimationFrame(step);
+    };
+    twirlRaf.current = window.requestAnimationFrame(step);
   };
 
   const px = CANVAS_PX[size];
@@ -262,12 +293,14 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, si
       data-set={set}
       data-gpu={useGpu || undefined}
       data-state={state}
+      data-material={material}
       data-boost={boost ? 'true' : undefined}
       data-natural={set ? natural : undefined}
       data-still={quiet || undefined}
       style={{ ['--d' as string]: `${delay}ms` } as CSSProperties}
       onPointerMove={handleMove}
       onPointerLeave={handleLeave}
+      onClick={handleClick}
     >
       <i className="sdie__halo" aria-hidden="true" />
       <span className="sdie__shell">
