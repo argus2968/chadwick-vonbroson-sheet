@@ -78,7 +78,7 @@ Charlie had to steer Milestones 1–6 by hand through painful failures. **Intern
 | `src/styles/tokens.css` & `scripts/design/territory-check.mjs` (4/4 verified themes) | `apps/web/src/styles/tokens.css` & `scripts/design/` |
 | `docs/reference/**` (Art Direction Plan, Design Spec, Creator Audit, 7 visual reference frames) | Keep intact as gold-standard spec |
 
-**Leave Behind Permanently:** All 26 other CSS files in `src/styles/`, `src/ui/table/`, `src/ui/play/`, `src/ui/view/`, `src/ui/edit/`, `src/ui/arena/CharacterRoster.tsx`, `src/ui/*/lab/`, and Chadwick-specific root coupling.
+**Leave Behind Permanently & Delete on Branch `v2`:** Once the ~33k crown jewels above are extracted into `packages/` and `apps/web/`, **delete the entire old v1 `src/` tree, all 26 legacy CSS files, `*-lab.html`, `preview/Chadwick - Milestone *.html`, and obsolete M1–M3 `docs/design/` & `docs/legacy-maps/` files on branch `v2`** so zero dead v1 weight lingers alongside the clean monorepo. *(All of Milestone 6 remains safely archived on branch `rebuild`, and NEVER touch `main` or `legacy/index.html`.)*
 
 ---
 
