@@ -25,6 +25,7 @@ import { territoryOf, type Territory } from '../theme/territory';
 import { AddButton, DeleteButton, EditButton, NumberField, RecordForm, SPELL_FIELDS, ToggleField, type FieldSpec } from '../edit';
 import type { Character, Spell, SpellSchool } from '../../model/types';
 import { RuleStrip, Section, newId, plainWords, useCharacter, useTombs, RECHARGE_WORDS } from './isf/shared';
+import { SpellCatalogDrawer } from './SpellCatalogDrawer';
 import { coinTotals } from './isf/items';
 import { CONCENTRATION_ROLL_RULES } from '../../engine/rolls/registry';
 import { rulingsOf } from '../../engine/rulings';
@@ -588,6 +589,7 @@ export function SpellsPanel() {
   const spells = view.spells ?? [];
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const tombs = useTombs();
   const levels = useMemo(() => [...new Set(spells.filter((s) => s.known).map((s) => s.level))].sort((a, b) => a - b), [spells]);
   const viaItems = spells.filter((s) => !s.known);
@@ -652,6 +654,17 @@ export function SpellsPanel() {
       />
       <RuleStrip />
       <Head />
+      <div className="spl-cat-bar">
+        <button
+          type="button"
+          className="cat-open-btn"
+          aria-expanded={catalogOpen}
+          onClick={() => setCatalogOpen((v) => !v)}
+        >
+          <span>{catalogOpen ? 'Hide 5e Spell Catalog' : '✦ Browse & Learn 5e Spells'}</span>
+        </button>
+      </div>
+      {catalogOpen && <SpellCatalogDrawer onClose={() => setCatalogOpen(false)} />}
       <div className="spl__cols">
         <div className="spl__list">
           {tombs.count > 0 && <div className="inv-tombs">{tombs.strips}</div>}

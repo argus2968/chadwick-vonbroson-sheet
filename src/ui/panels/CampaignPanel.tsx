@@ -29,6 +29,7 @@ import { Rich } from '../primitives/Tooltip';
 import { sfx } from '../seams/sound';
 import { EditButton, NumberField, TextField } from '../edit';
 import { useCampaignUi } from './campaignUi';
+import { PartyXpManager } from './PartyXpManager';
 import { numberChanges, type NumberChange } from './sheetNumbers';
 
 type Cmd = (name: string, args?: unknown) => { ok: boolean };
@@ -674,6 +675,7 @@ export function CampaignPanel() {
     <div className="cj" ref={body}>
       <nav className="cj-nav" aria-label="Campaign sections">
         {[
+          ['cj-party', 'Party & XP'],
           ['cj-track', view.tracker ? 'Tracker' : 'Tracker (none)'],
           ['cj-notes', 'Notes'],
           ['cj-rulings', `Rulings${rulingsChanged ? ` · ${rulingsChanged} changed` : ''}`],
@@ -684,6 +686,9 @@ export function CampaignPanel() {
           </button>
         ))}
       </nav>
+      <div id="cj-party">
+        <PartyXpManager />
+      </div>
       <div id="cj-track">
         <Tracker view={view.tracker} cmd={cmd} />
       </div>

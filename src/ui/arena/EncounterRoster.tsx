@@ -74,6 +74,8 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
   const foes = useTable((s) => s.foes);
   const activeFoeId = useTable((s) => s.activeFoeId);
   const renameFoe = useTable((s) => s.renameFoe);
+  const setFoeStats = useTable((s) => s.setFoeStats);
+  const sortFoesByInitiative = useTable((s) => s.sortFoesByInitiative);
   const toggleFoeDefeated = useTable((s) => s.toggleFoeDefeated);
   const resetFoes = useTable((s) => s.resetFoes);
 
@@ -85,6 +87,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
   const activeFoe = foes.find((f) => f.id === activeFoeId) ?? foes[0]!;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const [statsOpen, setStatsOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -117,7 +120,13 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
   const hit = struck && !rolling && (!struck.foeId || struck.foeId === activeFoe.id) ? struck : null;
   const hasEncounterProgress =
     foes.length > 1 ||
-    foes.some((f) => f.damageDealt > 0 || f.defeated || f.ac !== null || f.targetStates.length > 0);
+    foes.some((f) => f.damageDealt > 0 || f.defeated || f.ac !== null || f.targetStates.length > 0 || f.maxHp !== null);
+  const activeHpLeft =
+    activeFoe.maxHp !== null ? Math.max(0, activeFoe.maxHp - activeFoe.damageDealt) : null;
+  const activeHpPct =
+    activeFoe.maxHp !== null && activeFoe.maxHp > 0
+      ? Math.max(0, Math.min(100, Math.round((activeHpLeft! / activeFoe.maxHp) * 100)))
+      : null;
 
   // Live Hit-Odds Targeting Reticle when hovering any attack card!
   const hoveredAttackCard = useMemo(
@@ -237,12 +246,27 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
             </button>
           )}
 
-          {activeFoe.damageDealt > 0 && (
-            <span className="tstand__dealt" title={`Total damage dealt to ${activeFoe.name}`}>
-              <b>{activeFoe.damageDealt}</b> DMG
+          {activeHpLeft !== null ? (
+            <span className="tstand__dealt" title={`Remaining HP for ${activeFoe.name}`}>
+              <b>
+                {activeHpLeft}/{activeFoe.maxHp}
+              </b>{' '}
+              HP
             </span>
+          ) : (
+            activeFoe.damageDealt > 0 && (
+              <span className="tstand__dealt" title={`Total damage dealt to ${activeFoe.name}`}>
+                <b>{activeFoe.damageDealt}</b> DMG
+              </span>
+            )
           )}
         </div>
+
+        {activeHpPct !== null && (
+          <div className="tstand__hpbar" aria-label={`Foe HP ${activeHpLeft} of ${activeFoe.maxHp}`}>
+            <i style={{ width: `${activeHpPct}%` }} />
+          </div>
+        )}
 
         <button
           type="button"
@@ -321,6 +345,31 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
         <div className="foe-roster__head">
           <span className="hflank__cap">Foes ({foes.filter((f) => !f.defeated).length})</span>
           <div className="foe-roster__tools">
+            <button
+              type="button"
+              className="foe-roster__mini"
+              aria-pressed={statsOpen}
+              title="Set optional Foe Max HP & Initiative order"
+              onClick={() => {
+                sfx('click');
+                setStatsOpen((v) => !v);
+              }}
+            >
+              HP/Init
+            </button>
+            {foes.some((f) => f.initiative !== null) && (
+              <button
+                type="button"
+                className="foe-roster__mini"
+                title="Sort foes by Initiative (highest first)"
+                onClick={() => {
+                  sfx('click');
+                  sortFoesByInitiative();
+                }}
+              >
+                Sort
+              </button>
+            )}
             {hasEncounterProgress && (
               <button
                 type="button"
@@ -349,12 +398,48 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           </div>
         </div>
 
+        {statsOpen && (
+          <div className="foe-stats-bar">
+            <label>
+              <span>Max HP</span>
+              <input
+                type="number"
+                min={1}
+                max={9999}
+                placeholder="—"
+                aria-label={`${activeFoe.name} Max HP`}
+                value={activeFoe.maxHp ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value.trim();
+                  setFoeStats(activeFoe.id, { maxHp: v ? Math.max(1, Number(v) || 1) : null });
+                }}
+              />
+            </label>
+            <label>
+              <span>Init</span>
+              <input
+                type="number"
+                min={-10}
+                max={50}
+                placeholder="—"
+                aria-label={`${activeFoe.name} Initiative`}
+                value={activeFoe.initiative ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value.trim();
+                  setFoeStats(activeFoe.id, { initiative: v !== '' ? Number(v) || 0 : null });
+                }}
+              />
+            </label>
+          </div>
+        )}
+
         <ul className="foe-roster__list">
           {foes.map((foe) => {
             const active = foe.id === activeFoe.id;
             const dropHit = dragFoeId === foe.id;
             const acBadge = active ? foeAcBadge({ ...foe, ...live.target }) : foeAcBadge(foe);
             const hasRider = active ? !!rider : !!foe.rider;
+            const foeHpLeft = foe.maxHp !== null ? Math.max(0, foe.maxHp - foe.damageDealt) : null;
             return (
               <li
                 key={foe.id}
@@ -375,6 +460,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
                   }}
                 >
                   <i className="foe-row__dot" aria-hidden="true" />
+                  {foe.initiative !== null && <span className="foe-row__init">#{foe.initiative}</span>}
                   <span className="foe-row__name">{foe.name}</span>
                   {hasRider && (
                     <span className="foe-row__rider" title={`Armed rider on ${foe.name}`}>
@@ -383,7 +469,15 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
                   )}
                   {acBadge && <span className="foe-row__ac">{acBadge}</span>}
                   <em className="foe-row__dmg">
-                    {foe.defeated ? 'DOWN' : foe.damageDealt > 0 ? `${foe.damageDealt} dmg` : active ? 'Target' : '—'}
+                    {foe.defeated
+                      ? 'DOWN'
+                      : foeHpLeft !== null
+                        ? `${foeHpLeft}/${foe.maxHp}`
+                        : foe.damageDealt > 0
+                          ? `${foe.damageDealt} dmg`
+                          : active
+                            ? 'Target'
+                            : '—'}
                   </em>
                 </button>
                 <button

@@ -15,6 +15,7 @@ import { usePins } from '../../play/pins';
 import { useRestSheet } from '../../play/widgets/RestSheet';
 import { AudioPopover } from '../AudioPopover';
 import { useModals } from '../modals';
+import { useGameNav } from '../navigation';
 
 export function HudTools() {
   const { live, act } = usePlay();
@@ -26,6 +27,7 @@ export function HudTools() {
   const modalOpen = useModals((s) => s.open);
   const openHeroes = useModals((s) => s.openHeroes);
   const openSettings = useModals((s) => s.openSettings);
+  const goStart = useGameNav((s) => s.goStart);
   const heroCount = useRoster((s) => s.entries.length);
 
   const rest = (kind: RestKind) => {
@@ -89,6 +91,20 @@ export function HudTools() {
           <Icon name="pin" size={10} />
           <span>Pin Sheet</span>
           <Key>`</Key>
+        </button>
+
+        <button
+          type="button"
+          className="hud-btn hud-btn--menu"
+          aria-label="Return to Start Menu"
+          title="Return to Title Screen / Start Menu (all character progress stays saved)"
+          onClick={() => {
+            sfx('click');
+            goStart();
+          }}
+        >
+          <Icon name="flag" size={10} />
+          <span>Menu</span>
         </button>
       </div>
 

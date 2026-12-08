@@ -10,10 +10,14 @@ import { useEditKeys, useEditMode, useEditing } from '../play/editing/editMode';
 import { IdentEdit, NameEdit } from '../play/editing/mastEdits';
 import { Pencil } from '../play/editing/parts';
 import { RestSheet, useRestSheet } from '../play/widgets/RestSheet';
+import { Icon } from '../icons';
+import { sfx } from '../seams/sound';
 import { HudDefenseMove } from './hud/HudDefenseMove';
 import { HudTools } from './hud/HudTools';
 import { HudVitals } from './hud/HudVitals';
 import { QuickLoadout } from './hud/QuickLoadout';
+import { QuickHeroSwitcher } from './QuickHeroSwitcher';
+import { useGameNav } from './navigation';
 
 function T({ k, children }: { k: string | undefined; children: ReactNode }) {
   return k ? (
@@ -30,6 +34,7 @@ export function ArenaHud() {
   const editingName = useEditing('name');
   const anyEditing = useEditMode((s) => s.all || s.sections.length > 0);
   const restOpen = useRestSheet((s) => s.open !== null);
+  const openLevelUp = useGameNav((s) => s.openLevelUp);
   useEditKeys(live.searchOpen || restOpen);
   const id = view.identity;
 
@@ -43,6 +48,7 @@ export function ArenaHud() {
       <i className="ahud__trim" aria-hidden="true" />
       <div className="ahud__id">
         <div className="ahud__name-row">
+          <QuickHeroSwitcher />
           {editingName ? (
             <NameEdit />
           ) : (
@@ -64,6 +70,21 @@ export function ArenaHud() {
                 <span className="ident__r">
                   <T k={id.terms?.level}>Lv {id.level}</T>
                 </span>
+                {id.level < 20 && (
+                  <button
+                    type="button"
+                    className="ahud__lvup"
+                    title="Open Guided 5e Level-Up Wizard (+1 Level)"
+                    aria-label="Level up character"
+                    onClick={() => {
+                      sfx('click');
+                      openLevelUp();
+                    }}
+                  >
+                    <Icon name="spark" size={10} />
+                    <span>+Lv</span>
+                  </button>
+                )}
                 {id.race && (
                   <span className="ident__r">
                     <T k={id.terms?.race}>{id.race}</T>

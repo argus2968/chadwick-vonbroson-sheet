@@ -7,6 +7,19 @@
  * AI (Acquisitions Inc.), and DMG — PLUS unrestricted Custom / Homebrew entries everywhere.
  */
 import { CLASS_CATALOG, classInfo, classRecord } from './classes';
+import {
+  ARTIFICER_INFUSIONS,
+  ELDRITCH_INVOCATIONS,
+  FIGHTING_STYLES,
+  METAMAGIC_OPTIONS,
+  PACT_BOONS,
+  SHOP_CATALOG,
+  buildItemFromShop,
+  choiceOptionToFeature,
+  classRuleFor,
+  makeGoldCoinItem,
+  xpForLevel,
+} from './builder5e';
 import { SRD_SKILLS, computeSpellSlots } from './srd5e';
 import { SCHEMA_VERSION } from '../types';
 import type {
@@ -18,6 +31,7 @@ import type {
   Effect,
   Feature,
   HitDieSize,
+  Identity,
   Item,
   ProfRank,
   ResourcePool,
@@ -515,6 +529,27 @@ export interface ForgeSpec {
   portrait?: string | null;
   starterKit?: boolean;
   customWeapon?: { name: string; damage: string; damageType: DamageType; ability: AbilityKey | 'finesse' } | null;
+  /** Class feature choices from Guided or Freeform Builder. */
+  fightingStyleIds?: string[];
+  invocationIds?: string[];
+  pactBoonId?: string | null;
+  metamagicIds?: string[];
+  infusionIds?: string[];
+  /** Explicit shop/pack item ids (overrides auto starter kit when non-empty). */
+  startingGearIds?: string[];
+  /** Starting gold coins added to purse. */
+  startingGoldGp?: number;
+  /** Extra chosen languages and tools. */
+  languages?: string[];
+  tools?: string[];
+  /** Advancement style and starting XP. */
+  advancement?: 'milestone' | 'xp';
+  xp?: number;
+  /** Roleplay, appearance, faith, and backstory. */
+  faith?: string;
+  backstory?: string;
+  details?: Partial<Identity['details']>;
+  roleplay?: Partial<Identity['roleplay']>;
 }
 
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -1329,7 +1364,80 @@ export function forgeCharacter(spec: ForgeSpec): Character {
     });
   };
 
-  if (spec.starterKit !== false) {
+  // Class Choices from Guided / Freeform Builder (Fighting Styles, Invocations, Pact Boon, Metamagic, Infusions)
+  for (const id of spec.fightingStyleIds ?? []) {
+    const opt = FIGHTING_STYLES.find((x) => x.id === id);
+    if (opt && !features.some((f) => f.id === `style-${opt.id}`)) {
+      features.push(choiceOptionToFeature(opt, 'Fighting Style', 'class', 'style'));
+    }
+  }
+  for (const id of spec.invocationIds ?? []) {
+    const opt = ELDRITCH_INVOCATIONS.find((x) => x.id === id);
+    if (opt && !features.some((f) => f.id === `inv-${opt.id}`)) {
+      features.push(choiceOptionToFeature(opt, 'Eldritch Invocation', 'class', 'inv'));
+    }
+  }
+  if (spec.pactBoonId) {
+    const boon = PACT_BOONS.find((x) => x.id === spec.pactBoonId);
+    if (boon && !features.some((f) => f.id === `boon-${boon.id}`)) {
+      features.push(choiceOptionToFeature(boon, 'Pact Boon', 'class', 'boon'));
+    }
+  }
+  for (const id of spec.metamagicIds ?? []) {
+    const opt = METAMAGIC_OPTIONS.find((x) => x.id === id);
+    if (opt && !features.some((f) => f.id === `meta-${opt.id}`)) {
+      features.push(choiceOptionToFeature(opt, 'Metamagic', 'class', 'meta'));
+    }
+  }
+  for (const id of spec.infusionIds ?? []) {
+    const opt = ARTIFICER_INFUSIONS.find((x) => x.id === id);
+    if (opt && !features.some((f) => f.id === `inf-${opt.id}`)) {
+      features.push(choiceOptionToFeature(opt, 'Artificer Infusion', 'class', 'inf'));
+    }
+  }
+
+  const hasExplicitGear = Array.isArray(spec.startingGearIds) && spec.startingGearIds.length > 0;
+  if (hasExplicitGear) {
+    const occupiedSlots = new Set<string>();
+    const idCount = new Map<string, number>();
+    for (const gearId of spec.startingGearIds!) {
+      const entry = SHOP_CATALOG.find((x) => x.id === gearId);
+      if (!entry) continue;
+      const n = (idCount.get(gearId) ?? 0) + 1;
+      idCount.set(gearId, n);
+      let loc: Item['loc'] = { carried: true };
+      if (entry.defaultSlot && !occupiedSlots.has(entry.defaultSlot)) {
+        loc = { slot: entry.defaultSlot };
+        occupiedSlots.add(entry.defaultSlot);
+      }
+      const { item, attack } = buildItemFromShop(entry, {
+        loc,
+        idSuffix: n > 1 ? String(n) : undefined,
+        hasElvenAcc,
+        hasRogue,
+      });
+      items.push(item);
+      if (attack && !attacks.some((a) => a.id === attack.id)) {
+        attacks.push(attack);
+      }
+    }
+    if (spec.customWeapon && spec.customWeapon.name.trim()) {
+      const cw = spec.customWeapon;
+      addWeapon(
+        `wpn-${slugify(cw.name)}`,
+        cw.name.trim(),
+        cw.ability,
+        parseDamageDice(cw.damage),
+        cw.damageType,
+        { kind: 'melee', reach: 5 },
+        occupiedSlots.has('main-hand') ? 'carried' : 'main-hand',
+        ['Custom Weapon'],
+        cw.ability === 'finesse' || cw.ability === 'DEX',
+        0,
+        'homebrew',
+      );
+    }
+  } else if (spec.starterKit !== false) {
     // Armor
     if (race?.id === 'tortle') {
       items.push({ ...baseItem, id: 'natural-shell', name: 'Tortle Shell', kind: 'armor', weight: 0, note: 'Natural AC 17', loc: { slot: 'armor' }, effects: [{ type: 'ac.base', base: 17, dexCap: 0 }] });
@@ -1386,6 +1494,12 @@ export function forgeCharacter(spec: ForgeSpec): Character {
     } else {
       addWeapon('quarterstaff', 'Arcane Quarterstaff', 'STR', [{ count: 1, sides: 6 }], 'bludgeoning', { kind: 'melee', reach: 5 }, 'main-hand', ['versatile', 'focus']);
     }
+  }
+
+  // Starting gold purse
+  const goldGp = spec.startingGoldGp ?? (spec.starterKit !== false ? 15 : 0);
+  if (goldGp > 0) {
+    items.push(makeGoldCoinItem(goldGp));
   }
 
   // Spells (Explicitly chosen + feat-granted + auto-class starter spells if caster & none chosen)
@@ -1470,6 +1584,19 @@ export function forgeCharacter(spec: ForgeSpec): Character {
 
   const walkSpeed = spec.walkSpeedOverride ?? (race?.walkSpeed ?? 30);
   const spellLabels = classes.filter((c) => c.spellcasting).map((c) => `${c.name} (${c.spellcasting})`);
+  const primaryRule = classRuleFor(primary.name);
+  const armorSet = new Set<string>(primaryRule ? primaryRule.armorProfs : ['Light armor', 'Medium armor', 'Shields']);
+  const weaponSet = new Set<string>(primaryRule ? primaryRule.weaponProfs : ['Simple weapons', 'Martial weapons']);
+  const toolNames = new Set<string>([...(primaryRule?.toolProfs ?? []), ...(spec.tools ?? [])]);
+  const langList = Array.from(new Set<string>([...(race ? race.languages : ['Common']), ...(spec.languages ?? [])])).filter(Boolean);
+  const expLabel =
+    spec.advancement === 'xp'
+      ? `${(spec.xp ?? xpForLevel(totalLevel)).toLocaleString()} XP · Lv ${totalLevel}`
+      : `Milestone · Lv ${totalLevel}`;
+
+  const backstoryParts: string[] = [];
+  if (spec.faith?.trim()) backstoryParts.push(`Faith / Patron: ${spec.faith.trim()}`);
+  if (spec.backstory?.trim()) backstoryParts.push(spec.backstory.trim());
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -1481,10 +1608,22 @@ export function forgeCharacter(spec: ForgeSpec): Character {
       race: raceName,
       background: bgName,
       classLabel: metrics.classLabel,
-      experienceLabel: `Lv ${totalLevel}`,
+      experienceLabel: expLabel,
       spellcastingLabel: spellLabels.length > 0 ? spellLabels.join(' / ') : 'None',
-      details: { age: '', height: '', eyes: '', skin: '', hair: '', bodyWeightLb: 160 },
-      roleplay: { personality: '', ideals: '', bonds: '', flaws: '' },
+      details: {
+        age: spec.details?.age?.trim() ?? '',
+        height: spec.details?.height?.trim() ?? '',
+        eyes: spec.details?.eyes?.trim() ?? '',
+        skin: spec.details?.skin?.trim() ?? '',
+        hair: spec.details?.hair?.trim() ?? '',
+        bodyWeightLb: Math.max(20, Math.round(spec.details?.bodyWeightLb ?? 160)),
+      },
+      roleplay: {
+        personality: spec.roleplay?.personality?.trim() ?? '',
+        ideals: spec.roleplay?.ideals?.trim() ?? '',
+        bonds: spec.roleplay?.bonds?.trim() ?? '',
+        flaws: spec.roleplay?.flaws?.trim() ?? '',
+      },
       ...(spec.portrait ? { portrait: spec.portrait } : {}),
     },
     level: totalLevel,
@@ -1502,10 +1641,10 @@ export function forgeCharacter(spec: ForgeSpec): Character {
     proficiencies: {
       saves: [...saveSet],
       skills,
-      tools: [],
-      armor: ['Light armor', 'Medium armor', 'Shields'],
-      weapons: ['Simple weapons', 'Martial weapons'],
-      languages: race ? [...race.languages] : ['Common'],
+      tools: [...toolNames].map((name) => ({ id: slugify(name), name, rank: 1 as ProfRank })),
+      armor: [...armorSet],
+      weapons: [...weaponSet],
+      languages: langList.length > 0 ? langList : ['Common'],
       tranceTools: ['', ''],
     },
     movement: { mode: 'foot', bootsMode: 'standard', speedOverride: '' },
@@ -1534,7 +1673,7 @@ export function forgeCharacter(spec: ForgeSpec): Character {
       rodSegments: [0, 0, 0, 0, 0, 0, 0],
       acqRole: '',
       acqHq: '',
-      ledger: '',
+      ledger: backstoryParts.join('\n\n'),
       rulings: [],
       sessionNotes: '',
       combatNotes: '',

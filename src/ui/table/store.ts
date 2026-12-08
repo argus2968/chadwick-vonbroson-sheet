@@ -64,11 +64,13 @@ export interface PendingRider {
   dice: string;
 }
 
-/** A tracked combatant on the right-flank Encounter Roster with isolated AC, states, rider & damage. */
+/** A tracked combatant on the right-flank Encounter Roster with isolated AC, maxHp, initiative, states, rider & damage. */
 export interface EncounterFoe {
   id: string;
   name: string;
   damageDealt: number;
+  maxHp: number | null;
+  initiative: number | null;
   defeated: boolean;
   ac: number | null;
   hitAt: number | null;
@@ -148,6 +150,8 @@ interface TableState {
   selectFoe(id: string): EncounterFoe | null;
   syncActiveFoe(patch: Partial<Pick<EncounterFoe, 'ac' | 'hitAt' | 'missAt' | 'targetStates' | 'rider'>>): void;
   renameFoe(id: string, name: string): void;
+  setFoeStats(id: string, patch: Partial<Pick<EncounterFoe, 'maxHp' | 'initiative'>>): void;
+  sortFoesByInitiative(): void;
   damageFoe(amount: number, foeId?: string): void;
   toggleFoeDefeated(id: string): void;
   removeFoe(id: string): EncounterFoe;
@@ -183,6 +187,8 @@ function makeFoe(id: string, name: string): EncounterFoe {
     id,
     name,
     damageDealt: 0,
+    maxHp: null,
+    initiative: null,
     defeated: false,
     ac: null,
     hitAt: null,
@@ -286,12 +292,31 @@ export const useTable = create<TableState>()((set, get) => ({
     set((s) => ({
       foes: s.foes.map((f) => (f.id === id ? { ...f, name: name.trim() || f.name } : f)),
     })),
+  setFoeStats: (id, patch) =>
+    set((s) => ({
+      foes: s.foes.map((f) => {
+        if (f.id !== id) return f;
+        const maxHp = patch.maxHp !== undefined ? patch.maxHp : f.maxHp;
+        const initiative = patch.initiative !== undefined ? patch.initiative : f.initiative;
+        const defeated = maxHp !== null && maxHp > 0 && f.damageDealt >= maxHp ? true : f.defeated;
+        return { ...f, maxHp, initiative, defeated };
+      }),
+    })),
+  sortFoesByInitiative: () =>
+    set((s) => ({
+      foes: [...s.foes].sort((a, b) => (b.initiative ?? -999) - (a.initiative ?? -999)),
+    })),
   damageFoe: (amount, foeId) =>
     set((s) => {
       if (!Number.isFinite(amount) || amount <= 0) return s;
       const tid = foeId ?? s.activeFoeId;
       return {
-        foes: s.foes.map((f) => (f.id === tid ? { ...f, damageDealt: f.damageDealt + Math.round(amount) } : f)),
+        foes: s.foes.map((f) => {
+          if (f.id !== tid) return f;
+          const nextDmg = f.damageDealt + Math.round(amount);
+          const autoKo = f.maxHp !== null && f.maxHp > 0 && nextDmg >= f.maxHp;
+          return { ...f, damageDealt: nextDmg, ...(autoKo ? { defeated: true } : {}) };
+        }),
       };
     }),
   toggleFoeDefeated: (id) =>

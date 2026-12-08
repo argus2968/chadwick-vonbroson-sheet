@@ -30,6 +30,7 @@ import { locOf } from '../view/adapter';
 import { AddButton, DeleteButton, EditButton, NumberField, RecordForm, itemFields, type RuleWarning } from '../edit';
 import { chargesPoolOf } from '../../engine/commands';
 import { RuleStrip, plainWords, useCharacter, useTombs, newId } from './isf/shared';
+import { ItemShopDrawer } from './ItemShopDrawer';
 import { COIN_WORDS, DENOMINATIONS, blankItemDraft, callsOfEdit, coinTotals, draftOfItem, gpValue, itemOfDraft, locationOptions, type ItemDraft } from './isf/items';
 
 const stack = (i: ItemView) => (i.weight ?? 0) * i.qty;
@@ -503,6 +504,7 @@ export function InventoryPanel() {
   const carried = items.filter((i) => i.where.at === 'carried');
   const unplaced = items.filter((i) => i.where.at === 'unplaced');
   const [adding, setAdding] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const tombs = useTombs();
   const addWarnings = useItemWarnings(null);
   const setPicture = useImages((s) => s.setItem);
@@ -612,8 +614,21 @@ export function InventoryPanel() {
               Add item
             </AddButton>
           )}
+          <button
+            type="button"
+            className="cat-open-btn"
+            aria-expanded={shopOpen}
+            onClick={() => {
+              sfx('click');
+              setShopOpen((v) => !v);
+            }}
+          >
+            <Icon name="coin" size={13} />
+            <span>{shopOpen ? 'Hide 5e Shop' : '5e Armory & Magic Shop'}</span>
+          </button>
           <Purse />
         </div>
+        {shopOpen && <ItemShopDrawer onClose={() => setShopOpen(false)} />}
         {adding && (
           <div className="inv-add">
             <ItemEditor

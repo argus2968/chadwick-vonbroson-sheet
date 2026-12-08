@@ -21,8 +21,12 @@ import { ClassicPrintPortal } from './ui/classic/PrintPortal';
 import { connectAudio } from './ui/audio/bridge';
 import { GpuFxStage } from './ui/gpu/GpuFxStage';
 import { HeroesVaultModal } from './ui/arena/HeroesVaultModal';
+import { LevelUpModal } from './ui/arena/LevelUpModal';
 import { SettingsModal } from './ui/arena/SettingsModal';
+import { StartMenu } from './ui/arena/StartMenu';
 import { useModals } from './ui/arena/modals';
+import { useGameNav } from './ui/arena/navigation';
+import { CharacterBuilder } from './ui/builder/CharacterBuilder';
 
 const focusKey = (key: string): boolean => {
   const el = document.querySelector<HTMLInputElement>(`[data-hotkey="${key}"]`);
@@ -60,6 +64,7 @@ function useHotkeys(c: PlayController) {
       const key = e.key.toLowerCase();
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       const modalState = useModals.getState();
+      const navState = useGameNav.getState();
 
       if (key === 'escape' && modalState.open) {
         e.preventDefault();
@@ -67,7 +72,9 @@ function useHotkeys(c: PlayController) {
         modalState.close();
         return;
       }
-      if (modalState.open) return;
+      if (modalState.open || navState.levelUpOpen) return;
+      // Pause Arena single-letter shortcuts while on Start Menu or Character Creation Studio
+      if (navState.screen !== 'arena') return;
 
       if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();
@@ -178,6 +185,7 @@ export function App() {
   // that finds no card renders plain text and only becomes a trigger when something re-renders it.
   useState(() => configureTerms({ dynamic: makeDynamicTerms(() => ref.current) }));
   const [marks, setMarks] = useState(() => window.location.hash === '#marks');
+  const screen = useGameNav((s) => s.screen);
   useHotkeys(controller);
 
   useEffect(() => {
@@ -202,12 +210,23 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <PlayProvider controller={controller}>
         <TipProvider>
-          <div className="app">
-            <div className="app__clip">{marks ? <MarkSheet /> : <Sheet />}</div>
+          <div className="app" data-screen={marks ? 'marks' : screen}>
+            <div className="app__clip">
+              {marks ? (
+                <MarkSheet />
+              ) : screen === 'start' ? (
+                <StartMenu />
+              ) : screen === 'builder' ? (
+                <CharacterBuilder />
+              ) : (
+                <Sheet />
+              )}
+            </div>
           </div>
           <Search />
           <HeroesVaultModal />
           <SettingsModal />
+          <LevelUpModal />
           {/* over the mast and the sun, under the verdict stamp and the rule cards */}
           <FxLayer zIndex={28} />
           <GpuFxStage />

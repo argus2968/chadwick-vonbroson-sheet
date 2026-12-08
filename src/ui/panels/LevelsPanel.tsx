@@ -27,6 +27,7 @@ import { Rich } from '../primitives/Tooltip';
 import { plainWords } from '../tooltips/plain';
 import { DeleteButton, EditButton, RecordForm, type FieldSpec } from '../edit';
 import { useLevelsUi } from './levelsUi';
+import { useGameNav } from '../arena/navigation';
 
 const sgn = (n: number) => (n >= 0 ? `+${n}` : String(n));
 const RANK = ['none', 'proficient', 'expertise'];
@@ -313,6 +314,17 @@ export function LevelsPanel() {
             {planned.length ? `${planned.length} of 20 levels planned` : 'No plan yet'} · <Key>↑</Key>
             <Key>↓</Key> pick · <Key>Enter</Key> apply
           </span>
+          {character.level < 20 && (
+            <button
+              type="button"
+              className="lv-wizard-btn"
+              onClick={() => {
+                useGameNav.getState().openLevelUp();
+              }}
+            >
+              ✦ Guided Level Up (+1 Lv)
+            </button>
+          )}
           {planned.length > 0 && (
             <button type="button" className="lv-clear" data-armed={clearArmed} onClick={() => (clearArmed ? (act.command('clearPlan'), setClearArmed(false)) : setClearArmed(true))}>
               {clearArmed ? 'Press again to clear the plan' : 'Clear the plan'}

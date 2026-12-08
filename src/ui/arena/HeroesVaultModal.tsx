@@ -36,6 +36,7 @@ import { ClassCrestSvg } from './ClassCrests';
 import { defaultPortraitFor } from './defaultPortraits';
 import { ModalSculptOverlay } from './SculptedFrames';
 import { useModals, type HeroesTab } from './modals';
+import { useGameNav } from './navigation';
 
 const ABILITIES: readonly AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
@@ -196,11 +197,23 @@ function VaultTab({ onDone }: { onDone(): void }) {
             className="hv-btn hv-btn--primary"
             onClick={() => {
               sfx('click');
+              onDone();
+              useGameNav.getState().goBuilder('guided');
+            }}
+          >
+            <Icon name="spark" size={13} />
+            <span>Guided 8-Step Builder</span>
+          </button>
+          <button
+            type="button"
+            className="hv-btn"
+            onClick={() => {
+              sfx('click');
               setTab('forge');
             }}
           >
-            <Icon name="plus" size={13} />
-            <span>Forge New 5e Hero</span>
+            <Icon name="bolt" size={13} />
+            <span>Quick Forge</span>
           </button>
           <button
             type="button"
@@ -301,9 +314,10 @@ function VaultTab({ onDone }: { onDone(): void }) {
                       resetArenaTable(act.dismissRoll);
                     }
                     onDone();
+                    useGameNav.getState().goArena();
                   }}
                 >
-                  {isActive ? 'Return to Arena' : 'Play Hero'}
+                  {isActive ? 'Enter Arena' : 'Play Hero'}
                 </button>
                 <div className="hv-card__tools">
                   <button
@@ -1706,9 +1720,30 @@ export function HeroesVaultModal() {
         </header>
 
         <div className="aaa-modal__body">
-          {tab === 'vault' && <VaultTab onDone={close} />}
-          {tab === 'forge' && <ForgeTab onDone={close} />}
-          {tab === 'import' && <ImportTab onDone={close} />}
+          {tab === 'vault' && (
+            <VaultTab
+              onDone={() => {
+                close();
+                useGameNav.getState().goArena();
+              }}
+            />
+          )}
+          {tab === 'forge' && (
+            <ForgeTab
+              onDone={() => {
+                close();
+                useGameNav.getState().goArena();
+              }}
+            />
+          )}
+          {tab === 'import' && (
+            <ImportTab
+              onDone={() => {
+                close();
+                useGameNav.getState().goArena();
+              }}
+            />
+          )}
         </div>
       </div>
     </div>
