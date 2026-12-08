@@ -8,6 +8,7 @@ import type { Character } from '../../../model/types';
 import type { PlayEvent, PlayState } from '../feedback';
 
 export function eventsBetween(before: Character, after: Character, at: number): PlayEvent[] {
+  if (before.identity.name !== after.identity.name) return [];
   const out: PlayEvent[] = [];
   const push = (e: Omit<PlayEvent, 'at'>) => out.push({ at, ...e });
   const vb = before.vitals;

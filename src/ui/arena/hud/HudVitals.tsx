@@ -34,6 +34,7 @@ export function HudVitals() {
   const nowRef = useRef<HTMLSpanElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const prevHp = useRef(live.hp);
+  const prevHero = useRef(view.identity.name);
 
   const pv = preview.hp;
   const hp = pv ? pv.hp : live.hp;
@@ -44,9 +45,12 @@ export function HudVitals() {
   const maxTerm = view.terms?.maxHp;
 
   useEffect(() => {
+    const heroChanged = prevHero.current !== view.identity.name;
+    prevHero.current = view.identity.name;
     const lost = prevHp.current - live.hp;
     const rose = prevHp.current === 0 && live.hp > 0;
     prevHp.current = live.hp;
+    if (heroChanged) return;
     if (rose) {
       punch(boxRef.current, 'pop');
       directImpact('heal');
@@ -64,7 +68,7 @@ export function HudVitals() {
       punch(nowRef.current, 'shake');
       directImpact('damage-taken');
     }
-  }, [live.hp]);
+  }, [live.hp, view.identity.name]);
 
   useDismissable(concRef, concOpen, () => setConcOpen(false));
 

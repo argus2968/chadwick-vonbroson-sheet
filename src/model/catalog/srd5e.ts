@@ -563,7 +563,7 @@ function makeStarterKit(
 /** Ready-to-play Lv 5 universal 5e presets for testing and instant multi-character campaigns. */
 export const UNIVERSAL_PRESETS: readonly BlankCharacterOptions[] = [
   {
-    name: 'Lyra Vance',
+    name: 'Margo Kettlewell',
     className: 'Wizard',
     subclass: 'Evocation',
     level: 5,
@@ -573,7 +573,7 @@ export const UNIVERSAL_PRESETS: readonly BlankCharacterOptions[] = [
     skillProficiencies: ['arcana', 'history', 'investigation', 'perception'],
   },
   {
-    name: 'Ser Roland',
+    name: 'Garrick Dunstable',
     className: 'Paladin',
     subclass: 'Vengeance',
     level: 5,
@@ -583,7 +583,7 @@ export const UNIVERSAL_PRESETS: readonly BlankCharacterOptions[] = [
     skillProficiencies: ['athletics', 'insight', 'intimidation', 'persuasion'],
   },
   {
-    name: 'Vexis',
+    name: 'Nadia Kozlov',
     className: 'Warlock',
     subclass: 'Fiend',
     level: 5,

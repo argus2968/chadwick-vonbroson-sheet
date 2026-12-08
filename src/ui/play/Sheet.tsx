@@ -34,8 +34,11 @@ export function Sheet() {
 
   const [snap, setSnap] = useState(false);
   const was = useRef(live.cloakOn);
+  const prevHero = useRef(view.identity.name);
   useEffect(() => {
-    const dropped = was.current && !live.cloakOn;
+    const heroChanged = prevHero.current !== view.identity.name;
+    prevHero.current = view.identity.name;
+    const dropped = !heroChanged && was.current && !live.cloakOn;
     was.current = live.cloakOn;
     if (!dropped) return;
     setSnap(true);
@@ -43,7 +46,7 @@ export function Sheet() {
     fx.play('cloak-snap', { at: document.querySelector('.ac__emblem') });
     const id = window.setTimeout(() => setSnap(false), 460);
     return () => window.clearTimeout(id);
-  }, [live.cloakOn]);
+  }, [live.cloakOn, view.identity.name]);
 
   // Backtick (`) quick-pins or unpins the Character Sheet side-by-side beside the Arena!
   useEffect(() => {

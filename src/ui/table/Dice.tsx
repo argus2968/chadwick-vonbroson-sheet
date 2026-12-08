@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { reducedMotion } from '../fx';
 import { getDiceEngine, type DieMaterial } from '../gpu/diceRenderer';
+import { usePrefs } from '../prefs';
 import { sfx } from '../seams/sound';
 
 interface DieProps {
@@ -94,9 +95,11 @@ const CANVAS_PX: Record<'lg' | 'md' | 'sm', number> = {
 };
 
 export function StageDie({ value, sides, delay, still, state, boost, natural, material, size = 'lg' }: DieProps) {
-  const quiet = still || reducedMotion();
-  const engine = getDiceEngine();
-  const useGpu = engine !== null;
+  const diceMode = usePrefs((s) => s.diceMode);
+  const rollSpeed = usePrefs((s) => s.rollSpeed);
+  const quiet = still || reducedMotion() || rollSpeed === 'instant';
+  const engine = diceMode === '3d' ? getDiceEngine() : null;
+  const useGpu = diceMode === '3d' && engine !== null;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const seedRef = useRef((value * 1.618 + sides * 0.73 + delay * 0.013) % 10);
@@ -140,8 +143,9 @@ export function StageDie({ value, sides, delay, still, state, boost, natural, ma
     setShown(value);
     let raf = 0;
     let alive = true;
-    const dur = Math.max(360, Math.min(620, delay + 190));
-    const startAt = performance.now() + Math.max(0, delay - 240);
+    const speedMul = rollSpeed === 'snappy' ? 0.5 : 1;
+    const dur = Math.max(180, Math.round(Math.max(360, Math.min(620, delay + 190)) * speedMul));
+    const startAt = performance.now() + Math.round(Math.max(0, delay - 240) * speedMul);
     let bounceStage = 0;
 
     const tick = (ts: number) => {

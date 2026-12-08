@@ -30,10 +30,10 @@ describe('Universal 5e SRD catalog, starter kits, presets & syncSpellSlots', () 
 
   it('creates Zod-valid, derivable characters with optional starter kit and zero Chadwick luggage', () => {
     for (const [name, cls, lv, stat, val] of [
-      ['Elara', 'Wizard', 9, 'INT', 18],
-      ['Thane', 'Paladin', 6, 'CHA', 16],
-      ['Krag', 'Barbarian', 5, 'STR', 18],
-      ['Vex', 'Warlock', 11, 'CHA', 20],
+      ['Margo', 'Wizard', 9, 'INT', 18],
+      ['Garrick', 'Paladin', 6, 'CHA', 16],
+      ['Dora', 'Barbarian', 5, 'STR', 18],
+      ['Nadia', 'Warlock', 11, 'CHA', 20],
     ] as const) {
       const bare = createBlankCharacter({ name, className: cls, level: lv, abilities: { [stat]: val, CON: 14 }, starterKit: false });
       expect(() => parseCharacter(bare)).not.toThrow();
@@ -63,7 +63,7 @@ describe('Universal 5e SRD catalog, starter kits, presets & syncSpellSlots', () 
   });
 
   it('syncSpellSlots updates Lv 1–9 and Warlock Pact pools live via command registry', () => {
-    const wiz = createBlankCharacter({ name: 'Lyra', className: 'Wizard', level: 5, abilities: { INT: 18, CON: 14 } });
+    const wiz = createBlankCharacter({ name: 'Hester', className: 'Wizard', level: 5, abilities: { INT: 18, CON: 14 } });
     const ctx = { now: 0, rng: rngFromValues([0.5]) };
     const r1 = runOn(wiz, 'setClassLevel', { id: 'wizard', level: 7 }, ctx);
     expect(r1.ok).toBe(true);

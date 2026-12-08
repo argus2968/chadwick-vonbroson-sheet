@@ -1,21 +1,32 @@
 /**
- * Browser preferences (not part of the character record):
+ * Browser & Gameplay Preferences (`sheet.prefs.v2` — not part of the character record):
  * - Audio state & 3-bus mix levels (Master, SFX & Foley, Ambient)
- * - Workspace posture ('arena' full-immersion vs 'split' with docked Reference Sheet)
- * - Available visual skins (Paper, Dark, Grimoire)
+ * - Workspace posture ('arena' vs 'split')
+ * - Visual skins ('paper' | 'dark' | 'grimoire' | 'vellum')
+ * - Real GPU & Tabletop Preferences:
+ *     * diceMode: '3d' (WebGL2 polyhedra) | '2d' (crisp vector SVG)
+ *     * vfxLevel: 'full' | 'subtle' | 'off' (wired into GpuFxStage & ArenaMatCanvas)
+ *     * rollSpeed: 'cinematic' | 'snappy' | 'instant' (wired into Dice & Stage reveal timing)
+ *     * reduceMotion: explicit override wired into `forceReducedMotion()`
+ *     * dmCopyFormat: 'compact' | 'detailed' (wired into AI-DM clipboard dispatch)
  */
 import { create } from 'zustand';
+import { forceReducedMotion } from './fx/step';
 import { setBusLevels, setSound } from './seams/sound';
 import type { Theme } from './view/controller';
 
-export const THEMES: readonly { id: Theme; name: string }[] = [
-  { id: 'paper', name: 'Paper' },
-  { id: 'dark', name: 'Dark' },
-  { id: 'grimoire', name: 'Grimoire' },
-  { id: 'vellum', name: 'Vellum' },
+export const THEMES: readonly { id: Theme; name: string; subtitle: string }[] = [
+  { id: 'grimoire', name: 'Grimoire', subtitle: 'Smoked calfskin, candlelight & chased brass' },
+  { id: 'vellum', name: 'Vellum', subtitle: 'Alabaster folio, lapis lazuli & 24k gold leaf' },
+  { id: 'paper', name: 'Paper', subtitle: 'Swiss press stock, vermilion ink & registration' },
+  { id: 'dark', name: 'Dark', subtitle: 'Anodized obsidian, steel reticles & electric edge' },
 ];
 
 export type WorkspaceMode = 'arena' | 'split';
+export type DiceMode = '3d' | '2d';
+export type VfxLevel = 'full' | 'subtle' | 'off';
+export type RollSpeed = 'cinematic' | 'snappy' | 'instant';
+export type DmCopyFormat = 'compact' | 'detailed';
 
 const KEY = 'sheet.prefs.v2';
 
@@ -25,6 +36,11 @@ interface StoredPrefs {
   sfxVol?: number;
   ambientVol?: number;
   workspace?: WorkspaceMode;
+  diceMode?: DiceMode;
+  vfxLevel?: VfxLevel;
+  rollSpeed?: RollSpeed;
+  reduceMotion?: boolean;
+  dmCopyFormat?: DmCopyFormat;
 }
 
 interface Prefs {
@@ -33,6 +49,11 @@ interface Prefs {
   sfxVol: number;
   ambientVol: number;
   workspace: WorkspaceMode;
+  diceMode: DiceMode;
+  vfxLevel: VfxLevel;
+  rollSpeed: RollSpeed;
+  reduceMotion: boolean;
+  dmCopyFormat: DmCopyFormat;
   toggleSound(): void;
   setSoundEnabled(on: boolean): void;
   setMasterVol(v: number): void;
@@ -40,6 +61,11 @@ interface Prefs {
   setAmbientVol(v: number): void;
   setWorkspace(mode: WorkspaceMode): void;
   toggleWorkspace(): void;
+  setDiceMode(mode: DiceMode): void;
+  setVfxLevel(level: VfxLevel): void;
+  setRollSpeed(speed: RollSpeed): void;
+  setReduceMotion(on: boolean): void;
+  setDmCopyFormat(fmt: DmCopyFormat): void;
 }
 
 function defaultWorkspace(): WorkspaceMode {
@@ -54,6 +80,11 @@ function load(): Required<StoredPrefs> {
     sfxVol: 0.9,
     ambientVol: 0,
     workspace: defaultWorkspace(),
+    diceMode: '3d',
+    vfxLevel: 'full',
+    rollSpeed: 'cinematic',
+    reduceMotion: false,
+    dmCopyFormat: 'compact',
   };
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem('sheet.prefs.v1');
@@ -65,6 +96,11 @@ function load(): Required<StoredPrefs> {
       sfxVol: typeof p.sfxVol === 'number' ? Math.max(0, Math.min(1, p.sfxVol)) : fallback.sfxVol,
       ambientVol: typeof p.ambientVol === 'number' ? Math.max(0, Math.min(1, p.ambientVol)) : fallback.ambientVol,
       workspace: p.workspace === 'arena' || p.workspace === 'split' ? p.workspace : fallback.workspace,
+      diceMode: p.diceMode === '3d' || p.diceMode === '2d' ? p.diceMode : fallback.diceMode,
+      vfxLevel: p.vfxLevel === 'full' || p.vfxLevel === 'subtle' || p.vfxLevel === 'off' ? p.vfxLevel : fallback.vfxLevel,
+      rollSpeed: p.rollSpeed === 'cinematic' || p.rollSpeed === 'snappy' || p.rollSpeed === 'instant' ? p.rollSpeed : fallback.rollSpeed,
+      reduceMotion: p.reduceMotion === true,
+      dmCopyFormat: p.dmCopyFormat === 'compact' || p.dmCopyFormat === 'detailed' ? p.dmCopyFormat : fallback.dmCopyFormat,
     };
   } catch {
     return fallback;
@@ -79,6 +115,11 @@ function save(s: Prefs): void {
       sfxVol: s.sfxVol,
       ambientVol: s.ambientVol,
       workspace: s.workspace,
+      diceMode: s.diceMode,
+      vfxLevel: s.vfxLevel,
+      rollSpeed: s.rollSpeed,
+      reduceMotion: s.reduceMotion,
+      dmCopyFormat: s.dmCopyFormat,
     };
     localStorage.setItem(KEY, JSON.stringify(payload));
   } catch {
@@ -87,6 +128,7 @@ function save(s: Prefs): void {
 }
 
 const init = load();
+if (init.reduceMotion) forceReducedMotion(true);
 
 export const usePrefs = create<Prefs>()((set, get) => ({
   ...init,
@@ -133,6 +175,27 @@ export const usePrefs = create<Prefs>()((set, get) => ({
   toggleWorkspace: () => {
     const workspace: WorkspaceMode = get().workspace === 'arena' ? 'split' : 'arena';
     set({ workspace });
+    save(get());
+  },
+  setDiceMode: (diceMode) => {
+    set({ diceMode });
+    save(get());
+  },
+  setVfxLevel: (vfxLevel) => {
+    set({ vfxLevel });
+    save(get());
+  },
+  setRollSpeed: (rollSpeed) => {
+    set({ rollSpeed });
+    save(get());
+  },
+  setReduceMotion: (reduceMotion) => {
+    forceReducedMotion(reduceMotion ? true : null);
+    set({ reduceMotion });
+    save(get());
+  },
+  setDmCopyFormat: (dmCopyFormat) => {
+    set({ dmCopyFormat });
     save(get());
   },
 }));

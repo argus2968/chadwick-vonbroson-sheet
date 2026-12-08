@@ -27,6 +27,8 @@ import type { TableCard } from '../table/hand';
 import { Boons } from '../table/Rail';
 import { pressThing, useTable } from '../table/store';
 import { ReactivePortrait } from '../gpu/ReactivePortrait';
+import { useRoster } from '../../store/roster';
+import { ClassCrestSvg } from './ClassCrests';
 import { defaultPortraitFor } from './defaultPortraits';
 import { consequence, stampsOf, useFocus } from './primitives';
 
@@ -165,6 +167,7 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
     if (!file.type.startsWith('image/')) return;
     try {
       act.command('updateIdentity', { patch: { portrait: await shrink(file, 640) } });
+      useRoster.getState().syncActive();
     } catch {
       /* ignore unreadable image */
     }
@@ -205,6 +208,7 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
 
   const guidance = view.explore.guidance;
   const guidanceOn = !!guidance.id && live.concentration === guidance.id;
+  const primaryClassId = view.identity.classes[0]?.name.toLowerCase();
 
   const standeeFace = (
     <div className="hstand__inner">
@@ -223,25 +227,30 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
         />
       ) : (
         <div className="hstand__crest" aria-hidden="true">
-          <span className="hstand__mono">{view.identity.monogram}</span>
-          <small className="hstand__sub">{view.identity.classes.map((cl) => `${cl.name} ${cl.level}`).join(' · ')}</small>
+          <ClassCrestSvg classId={primaryClassId} size={56} />
+          <div className="hstand__crest-txt">
+            <span className="hstand__mono">{view.identity.monogram}</span>
+            <small className="hstand__sub">{view.identity.classes.map((cl) => `${cl.name} ${cl.level}`).join(' · ')}</small>
+          </div>
         </div>
       )}
-      {editingName && (
-        <label className="hstand__upload" aria-label={portrait ? 'Change portrait' : 'Upload portrait'}>
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void setPortrait(f);
-              e.target.value = '';
-            }}
-          />
-          <span>{portrait ? 'Change Portrait' : '+ Portrait'}</span>
-        </label>
-      )}
+      <label
+        className={`hstand__upload${editingName ? '' : ' hstand__upload--hover'}`}
+        aria-label={portrait ? 'Change portrait' : 'Upload portrait'}
+        title={portrait ? 'Upload a new portrait image' : 'Upload character portrait'}
+      >
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void setPortrait(f);
+            e.target.value = '';
+          }}
+        />
+        <span>{portrait ? 'Change Portrait' : '+ Portrait'}</span>
+      </label>
       {unseen && !down && (
         <span className="hstand__unseen-tag" aria-hidden="true">
           UNSEEN · ADV

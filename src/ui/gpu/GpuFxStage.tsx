@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { reducedMotion } from '../fx';
+import { usePrefs } from '../prefs';
 import { gpuBus, type GpuFxCommand } from './fxBus';
 import { compileProgram, currentSkin, skinIndex, supportsWebGL2, syncCanvasSize, type SkinId } from './gl';
 
@@ -512,10 +513,11 @@ export function GpuFxStage() {
     };
 
     const handleCmd = (cmd: GpuFxCommand) => {
-      if (reducedMotion()) return;
+      const vfx = usePrefs.getState().vfxLevel;
+      if (reducedMotion() || vfx === 'off') return;
       const skin = currentSkin();
       const pal = themePalette(skin, cmd.kind);
-      const scale = cmd.intensity ?? 1;
+      const scale = (cmd.intensity ?? 1) * (vfx === 'subtle' ? 0.5 : 1);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const to = cmd.to ?? { x: vw * 0.5, y: vh * 0.36 };

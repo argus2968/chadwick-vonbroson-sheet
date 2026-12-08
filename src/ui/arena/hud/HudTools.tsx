@@ -1,6 +1,9 @@
-/** High-frequency combat utility controls + Audio Mixer + System Deck Popover (Skins, Characters, Authoring). */
-import { useRef, useState } from 'react';
+/**
+ * High-frequency combat utility controls + Quick Audio Popover + Dedicated AAA
+ * `Heroes` (Hero Vault / Forge / Upload) & `Settings` (Skins / GPU / Audio / Rules / Keybinds / Data) buttons.
+ */
 import type { RestKind } from '../../../engine/restPreview';
+import { useRoster } from '../../../store/roster';
 import { Icon } from '../../icons';
 import { THEMES } from '../../prefs';
 import { usePinColumns } from '../../panels/PanelHost';
@@ -8,115 +11,10 @@ import { Key } from '../../primitives/kit';
 import { sfx } from '../../seams/sound';
 import { usePlay } from '../../view/PlayContext';
 import { useEditMode } from '../../play/editing/editMode';
-import { EditTool } from '../../play/editing/parts';
 import { usePins } from '../../play/pins';
 import { useRestSheet } from '../../play/widgets/RestSheet';
-import { WarnCount } from '../../play/widgets/RuleWarnings';
 import { AudioPopover } from '../AudioPopover';
-import { CharacterRoster } from '../CharacterRoster';
-import { useDismissable } from '../primitives';
-
-function SystemMenu() {
-  const { live, act } = usePlay();
-  const anyEditing = useEditMode((s) => s.all || s.sections.length > 0);
-  const [open, setOpen] = useState(false);
-  const hostRef = useRef<HTMLDivElement>(null);
-
-  useDismissable(hostRef, open, () => setOpen(false), {
-    ignoreClosest: '.tip',
-  });
-
-  const activeTheme = THEMES.find((t) => t.id === live.theme) ?? THEMES[0]!;
-
-  return (
-    <div className="sysmenu" ref={hostRef}>
-      <button
-        type="button"
-        className="hud-btn hud-btn--sys"
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-pressed={anyEditing || undefined}
-        aria-label={`System deck (${activeTheme.name} skin, characters, settings, edit mode)`}
-        onClick={() => {
-          sfx('click');
-          setOpen((v) => !v);
-        }}
-      >
-        <i className="hud-theme__dot" data-theme={live.theme} aria-hidden="true" />
-        <span>{anyEditing ? 'Editing' : 'Deck'}</span>
-        {live.autoCopy && !anyEditing && <i className="sysmenu__pip" title="Auto-copy active" aria-hidden="true" />}
-        <Icon name="chevron-down" size={9} />
-      </button>
-
-      {open && (
-        <div className="sysmenu__panel" role="dialog" aria-label="System deck, skins, characters, and tools">
-          <div className="sysmenu__sec">
-            <span className="sysmenu__cap">Visual Skin</span>
-            <div className="sysmenu__themes" role="group" aria-label="Visual skin">
-              {THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className="hud-theme"
-                  aria-pressed={live.theme === t.id}
-                  aria-label={`${t.name} skin`}
-                  onClick={() => {
-                    sfx('click');
-                    act.setTheme(t.id);
-                  }}
-                >
-                  <i className="hud-theme__dot" data-theme={t.id} aria-hidden="true" />
-                  <span>{t.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <CharacterRoster onSwitched={() => setOpen(false)} />
-
-          <div className="sysmenu__sec">
-            <span className="sysmenu__cap">Play &amp; Authoring</span>
-            <div className="sysmenu__grid">
-              <button
-                type="button"
-                className="hud-btn"
-                onClick={() => {
-                  sfx('click');
-                  setOpen(false);
-                  act.setSearchOpen(true);
-                }}
-              >
-                <Icon name="search" size={11} />
-                <span>Search Sheet</span>
-                <Key>/</Key>
-              </button>
-
-              <EditTool />
-
-              <button
-                type="button"
-                className="hud-btn"
-                aria-pressed={live.autoCopy}
-                onClick={() => {
-                  sfx('click');
-                  act.toggleAutoCopy();
-                }}
-                title="Automatically copy each roll to your clipboard for the AI DM"
-              >
-                <span>Auto-Copy</span>
-                <em>{live.autoCopy ? 'ON' : 'OFF'}</em>
-              </button>
-            </div>
-          </div>
-
-          <div className="sysmenu__foot">
-            <WarnCount />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+import { useModals } from '../modals';
 
 export function HudTools() {
   const { live, act } = usePlay();
@@ -124,6 +22,11 @@ export function HudTools() {
   const togglePin = usePins((s) => s.togglePin);
   const cols = usePinColumns();
   const restOpen = useRestSheet((s) => s.open);
+  const anyEditing = useEditMode((s) => s.all || s.sections.length > 0);
+  const modalOpen = useModals((s) => s.open);
+  const openHeroes = useModals((s) => s.openHeroes);
+  const openSettings = useModals((s) => s.openSettings);
+  const heroCount = useRoster((s) => s.entries.length);
 
   const rest = (kind: RestKind) => {
     sfx('click');
@@ -131,6 +34,7 @@ export function HudTools() {
   };
 
   const sheetPinned = pinned === 'sheet';
+  const activeTheme = THEMES.find((t) => t.id === live.theme) ?? THEMES[0]!;
 
   return (
     <div className="hud-tools">
@@ -205,7 +109,41 @@ export function HudTools() {
 
         <AudioPopover />
 
-        <SystemMenu />
+        <button
+          type="button"
+          className="hud-btn hud-btn--heroes"
+          aria-haspopup="dialog"
+          aria-expanded={modalOpen === 'heroes'}
+          aria-label="Hero Vault: switch characters, forge multi-book 5e heroes, or upload character sheets"
+          title="Hero Vault: switch heroes, forge Lv 1–20 multiclass characters, or upload sheets"
+          onClick={() => {
+            sfx('click');
+            openHeroes('vault');
+          }}
+        >
+          <Icon name="shield" size={11} />
+          <span>Heroes</span>
+          {heroCount > 1 && <b className="hud-btn__count">{heroCount}</b>}
+        </button>
+
+        <button
+          type="button"
+          className="hud-btn hud-btn--sys"
+          aria-haspopup="dialog"
+          aria-expanded={modalOpen === 'settings'}
+          aria-pressed={anyEditing || undefined}
+          aria-label={`Settings (${activeTheme.name} skin, GPU visuals, audio studio, rules, keybinds, exports)`}
+          title="Settings: skins, 3D dice & GPU VFX, audio studio, rules, keybinds (?), exports"
+          onClick={() => {
+            sfx('click');
+            openSettings('visuals');
+          }}
+        >
+          <i className="hud-theme__dot" data-theme={live.theme} aria-hidden="true" />
+          <Icon name="gear" size={11} />
+          <span>{anyEditing ? 'Editing' : 'Settings'}</span>
+          {live.autoCopy && !anyEditing && <i className="sysmenu__pip" title="Auto-copy active" aria-hidden="true" />}
+        </button>
       </div>
     </div>
   );

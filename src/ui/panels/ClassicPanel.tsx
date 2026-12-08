@@ -19,8 +19,10 @@ import { run } from '../../engine/registry';
 import type { Character } from '../../model/types';
 import { derivedOf } from '../../export/derived';
 import { buildDmMarkdown } from '../../export/markdown';
-import { copyText, downloadCharacterJson, downloadMarkdown, jsonFileName, markdownFileName, portableFileName, readCharacterFile } from '../../export/files';
+import { copyText, downloadCharacterJson, downloadMarkdown, jsonFileName, markdownFileName, portableFileName } from '../../export/files';
+import { parseAnyCharacterFile } from '../../export/importers';
 import { downloadPortable } from '../../export/portable';
+import { useRoster } from '../../store/roster';
 import { ClassicSheet, PAGE_COUNT } from '../classic/ClassicSheet';
 import { ClassicPrintPortal, printClassicSheet } from '../classic/PrintPortal';
 import { UndoStrip } from '../edit/buttons';
@@ -110,12 +112,12 @@ export function ClassicPanel() {
   const onImportFile = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
-    const r = await readCharacterFile(file);
+    const r = await parseAnyCharacterFile(file);
     setBusy(false);
     if (fileInput.current) fileInput.current.value = '';
     if (!r.ok) {
       emitEditEvent({ kind: 'invalid', target: 'import' });
-      say({ tone: 'bad', text: `${r.fileName} is not a character sheet from this app or the old sheet, so it was not loaded. Nothing was changed.`, detail: r.errors.slice(0, 6) });
+      say({ tone: 'bad', text: `${r.fileName} could not be parsed as a character sheet, so nothing was changed.`, detail: r.errors.slice(0, 6) });
       return;
     }
     const previous = character;
@@ -125,8 +127,9 @@ export function ClassicPanel() {
       say({ tone: 'bad', text: `${r.fileName} was not loaded. Nothing was changed.`, detail: [done.error] });
       return;
     }
+    useRoster.getState().syncActive();
     setUndo({ what: `the character before loading ${r.fileName}`, previous });
-    say({ tone: 'ok', text: `Loaded ${r.character.identity.name} from ${r.fileName}${r.from === 'legacy' ? ', converted from the old sheet' : ''}.` });
+    say({ tone: 'ok', text: `Loaded ${r.character.identity.name} from ${r.fileName} (${r.formatLabel}).` });
   };
   const onPortable = async () => {
     setBusy(true);

@@ -9,6 +9,7 @@
  */
 import { useRef, useState } from 'react';
 import { Icon } from '../icons';
+import { usePrefs } from '../prefs';
 import { Key } from '../primitives/kit';
 import { sfx } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
@@ -97,7 +98,15 @@ export function TurnChronicle() {
   const buildTurnPayload = () => {
     const base = hasTurn ? lines.join(' | ') : dmText || `Round ${round} · No rolls yet.`;
     const note = flavor.trim();
-    return note ? `${note}\n${base}` : base;
+    const core = note ? `${note}\n${base}` : base;
+    if (usePrefs.getState().dmCopyFormat === 'detailed') {
+      const hpPart = `${live.hp}/${view.vitals.hpMax}${live.tempHp > 0 ? `+${live.tempHp}t` : ''}`;
+      const concName = live.concentration
+        ? (view.vitals.concentrationOptions.find((o) => o.id === live.concentration)?.name ?? 'Active')
+        : 'None';
+      return `${core}\n[${view.identity.name} · R${round} · HP ${hpPart} · AC ${ac} · Conc: ${concName}]`;
+    }
+    return core;
   };
 
   const buildFullSnapshot = () => {

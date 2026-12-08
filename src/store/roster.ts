@@ -1,7 +1,9 @@
 /**
- * Multi-Character Roster persistence (`sheet:roster:v1`).
+ * Multi-Character Hero Vault persistence (`sheet:roster:v1`).
  * Allows switching seamlessly between saved characters (preserving Chadwick VonBroson's
- * full live state) and forging new Lv 1–20 universal 5e characters via `createBlankCharacter()`.
+ * full live state), forging multi-book Lv 1–20 multiclass characters, importing characters
+ * from JSON / HTML / D&D Beyond / Foundry / Markdown, duplicating builds, updating portraits,
+ * and backing up / restoring the entire Hero Vault cleanly.
  */
 import { create } from 'zustand';
 import { createBlankCharacter, type BlankCharacterOptions } from '../model/catalog/srd5e';
@@ -22,13 +24,23 @@ interface RosterState {
   entries: RosterEntry[];
   activeId: string;
   hydrate(): void;
+  syncActive(): void;
   switchTo(id: string): void;
   createAndSwitch(opts: BlankCharacterOptions): RosterEntry;
+  addCharacterAndSwitch(character: Character, opts?: { replaceActive?: boolean; logNote?: string }): RosterEntry;
+  duplicateAndSwitch(id: string): RosterEntry | null;
+  updatePortrait(id: string, dataUrl: string | null): void;
+  exportRosterBundle(): string;
+  importRosterBundle(raw: string): { ok: true; added: number; skipped: number } | { ok: false; error: string };
   remove(id: string): void;
 }
 
 function summaryOf(c: Character): string {
   return `Lv ${c.level} ${c.identity.classLabel || c.classes?.[0]?.name || 'Adventurer'}`;
+}
+
+function cloneChar(c: Character): Character {
+  return JSON.parse(JSON.stringify(c)) as Character;
 }
 
 function readSaved(): { entries: RosterEntry[]; activeId: string } | null {
@@ -62,6 +74,12 @@ function writeSaved(entries: RosterEntry[], activeId: string): void {
   }
 }
 
+function makeUniqueSlotId(entries: readonly RosterEntry[]): string {
+  const base = `char-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+  if (!entries.some((e) => e.id === base)) return base;
+  return `${base}-${entries.length}`;
+}
+
 export const useRoster = create<RosterState>()((set, get) => ({
   entries: [],
   activeId: 'primary',
@@ -80,11 +98,24 @@ export const useRoster = create<RosterState>()((set, get) => ({
       writeSaved([first], first.id);
       return;
     }
-    // Keep the currently loaded character synced onto active slot
     const entries = saved.entries.map((e) =>
       e.id === saved.activeId ? { ...e, name: current.identity.name, summary: summaryOf(current), character: current } : e,
     );
     set({ entries, activeId: saved.activeId });
+  },
+
+  syncActive: () => {
+    const st = get();
+    if (st.entries.length === 0) {
+      st.hydrate();
+      return;
+    }
+    const current = sheetStore().getState().character;
+    const entries = st.entries.map((e) =>
+      e.id === st.activeId ? { ...e, name: current.identity.name, summary: summaryOf(current), character: current } : e,
+    );
+    set({ entries });
+    writeSaved(entries, st.activeId);
   },
 
   switchTo: (id) => {
@@ -104,6 +135,13 @@ export const useRoster = create<RosterState>()((set, get) => ({
   },
 
   createAndSwitch: (opts) => {
+    const created = createBlankCharacter(opts);
+    return get().addCharacterAndSwitch(created, {
+      logNote: `Created ${created.identity.name} (${summaryOf(created)}).`,
+    });
+  },
+
+  addCharacterAndSwitch: (character, opts) => {
     const st = get();
     if (st.entries.length === 0) st.hydrate();
     const fresh = get();
@@ -111,23 +149,143 @@ export const useRoster = create<RosterState>()((set, get) => ({
     const synced = fresh.entries.map((e) =>
       e.id === fresh.activeId ? { ...e, name: liveChar.identity.name, summary: summaryOf(liveChar), character: liveChar } : e,
     );
-    const created = createBlankCharacter(opts);
+
+    if (opts?.replaceActive) {
+      const updated = synced.map((e) =>
+        e.id === fresh.activeId
+          ? { ...e, name: character.identity.name, summary: summaryOf(character), character }
+          : e,
+      );
+      const entry = updated.find((e) => e.id === fresh.activeId)!;
+      sheetStore().getState().replace(character, opts.logNote ?? `Loaded ${character.identity.name}.`);
+      set({ entries: updated, activeId: entry.id });
+      writeSaved(updated, entry.id);
+      return entry;
+    }
+
     const entry: RosterEntry = {
-      id: `char-${Date.now().toString(36)}`,
-      name: created.identity.name,
-      summary: summaryOf(created),
-      character: created,
+      id: makeUniqueSlotId(synced),
+      name: character.identity.name,
+      summary: summaryOf(character),
+      character,
     };
     const next = [...synced, entry];
-    sheetStore().getState().replace(created, `Created ${created.identity.name} (${entry.summary}).`);
+    sheetStore().getState().replace(character, opts?.logNote ?? `Added ${character.identity.name} (${entry.summary}) to Hero Vault.`);
     set({ entries: next, activeId: entry.id });
     writeSaved(next, entry.id);
     return entry;
   },
 
+  duplicateAndSwitch: (id) => {
+    const st = get();
+    if (st.entries.length === 0) st.hydrate();
+    const fresh = get();
+    const src = fresh.entries.find((e) => e.id === id);
+    if (!src) return null;
+    const baseChar = id === fresh.activeId ? sheetStore().getState().character : src.character;
+    const copy = cloneChar(baseChar);
+    copy.identity.name = `${copy.identity.name} (Copy)`;
+    copy.updatedAt = Date.now();
+    return get().addCharacterAndSwitch(copy, { logNote: `Duplicated ${src.name} as ${copy.identity.name}.` });
+  },
+
+  updatePortrait: (id, dataUrl) => {
+    const st = get();
+    if (st.entries.length === 0) st.hydrate();
+    const fresh = get();
+    const updated = fresh.entries.map((e) => {
+      if (e.id !== id) return e;
+      const nextChar: Character = {
+        ...e.character,
+        identity: { ...e.character.identity, portrait: dataUrl },
+      };
+      return { ...e, character: nextChar };
+    });
+    if (id === fresh.activeId) {
+      const liveChar = sheetStore().getState().character;
+      sheetStore()
+        .getState()
+        .replace(
+          { ...liveChar, identity: { ...liveChar.identity, portrait: dataUrl } },
+          dataUrl ? 'Updated character portrait.' : 'Cleared character portrait.',
+        );
+    }
+    set({ entries: updated });
+    writeSaved(updated, fresh.activeId);
+  },
+
+  exportRosterBundle: () => {
+    const st = get();
+    if (st.entries.length === 0) st.hydrate();
+    st.syncActive();
+    const fresh = get();
+    return JSON.stringify(
+      {
+        kind: 'hero-vault-bundle',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        activeId: fresh.activeId,
+        entries: fresh.entries.map((e) => ({ id: e.id, character: e.character })),
+      },
+      null,
+      2,
+    );
+  },
+
+  importRosterBundle: (raw) => {
+    try {
+      const parsed = JSON.parse(raw) as { entries?: unknown[] };
+      if (!parsed || !Array.isArray(parsed.entries) || parsed.entries.length === 0) {
+        return { ok: false, error: 'Not a valid Hero Vault backup file (missing entries array).' };
+      }
+      const st = get();
+      if (st.entries.length === 0) st.hydrate();
+      st.syncActive();
+      const fresh = get();
+      const next = [...fresh.entries];
+      let added = 0;
+      let skipped = 0;
+
+      for (const item of parsed.entries) {
+        const rec = item as { id?: string; character?: unknown };
+        const res = parseCharacter(rec?.character);
+        if (!res.ok) {
+          skipped++;
+          continue;
+        }
+        const alreadyExists = next.some(
+          (e) =>
+            e.name.toLowerCase() === res.character.identity.name.toLowerCase() &&
+            e.character.level === res.character.level &&
+            e.character.identity.classLabel === res.character.identity.classLabel,
+        );
+        if (alreadyExists) {
+          skipped++;
+          continue;
+        }
+        next.push({
+          id: makeUniqueSlotId(next),
+          name: res.character.identity.name,
+          summary: summaryOf(res.character),
+          character: res.character,
+        });
+        added++;
+      }
+
+      if (added === 0 && skipped === 0) {
+        return { ok: false, error: 'No valid characters found inside backup file.' };
+      }
+      set({ entries: next });
+      writeSaved(next, fresh.activeId);
+      return { ok: true, added, skipped };
+    } catch (e) {
+      return { ok: false, error: `Invalid backup JSON: ${(e as Error).message}` };
+    }
+  },
+
   remove: (id) => {
     const st = get();
-    if (st.entries.length <= 1 || id === 'primary') return;
+    if (st.entries.length <= 1) return;
     const next = st.entries.filter((e) => e.id !== id);
     if (st.activeId === id) {
       const fallback = next[0]!;

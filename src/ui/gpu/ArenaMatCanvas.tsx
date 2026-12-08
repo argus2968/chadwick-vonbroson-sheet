@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { reducedMotion } from '../fx';
+import { usePrefs } from '../prefs';
 import { gpuBus } from './fxBus';
 import { FULLSCREEN_VERT, accentRgbOf, compileProgram, skinIndex, supportsWebGL2, syncCanvasSize } from './gl';
 
@@ -370,7 +371,6 @@ export function ArenaMatCanvas({
     let raf = 0;
     let disposed = false;
     const t0 = performance.now();
-    const quiet = reducedMotion();
 
     const parent = canvas.parentElement;
     const onMove = (e: PointerEvent) => {
@@ -388,11 +388,14 @@ export function ArenaMatCanvas({
     parent?.addEventListener('pointermove', onMove, { passive: true });
     parent?.addEventListener('pointerleave', onLeave, { passive: true });
 
+    const isStatic = () => reducedMotion() || usePrefs.getState().vfxLevel === 'off';
+
     const unsubPulse = gpuBus.onMatPulse((cmd) => {
+      if (usePrefs.getState().vfxLevel === 'off') return;
       pulseX = cmd.nx ?? 0.5;
       pulseY = cmd.ny !== undefined ? 1 - cmd.ny : 0.5;
       pulseStart = (performance.now() - t0) / 1000;
-      pulseAmp = cmd.strength ?? 1.0;
+      pulseAmp = (cmd.strength ?? 1.0) * (usePrefs.getState().vfxLevel === 'subtle' ? 0.45 : 1);
       if (cmd.accent) {
         const rgb = accentRgbOf(cmd.accent);
         smoothR = rgb[0];
@@ -404,6 +407,7 @@ export function ArenaMatCanvas({
 
     const renderFrame = () => {
       if (disposed) return;
+      const staticNow = isStatic();
       const { w, h } = syncCanvasSize(canvas, 1.25);
       gl.viewport(0, 0, w, h);
 
@@ -423,22 +427,27 @@ export function ArenaMatCanvas({
 
       gl.useProgram(prog.program);
       gl.uniform2f(prog.u('uRes'), w, h);
-      gl.uniform1f(prog.u('uTime'), quiet ? 4.2 : now);
+      gl.uniform1f(prog.u('uTime'), staticNow ? 4.2 : now);
       gl.uniform1f(prog.u('uTheme'), skinIndex());
-      gl.uniform2f(prog.u('uMouse'), smoothX, smoothY);
-      gl.uniform1f(prog.u('uEnergy'), smoothEnergy);
+      gl.uniform2f(prog.u('uMouse'), staticNow ? 0.5 : smoothX, staticNow ? 0.5 : smoothY);
+      gl.uniform1f(prog.u('uEnergy'), staticNow ? 0 : smoothEnergy);
       gl.uniform3f(prog.u('uAccent'), smoothR, smoothG, smoothB);
       gl.uniform2f(prog.u('uPulsePos'), pulseX, pulseY);
-      gl.uniform1f(prog.u('uPulseAge'), Math.min(2.0, now - pulseStart));
-      gl.uniform1f(prog.u('uPulseAmp'), pulseAmp);
-      gl.uniform1f(prog.u('uUnseen'), quiet ? (stateRef.current.unseen ? 1 : 0) : smoothUnseen);
-      gl.uniform1f(prog.u('uConc'), quiet ? (stateRef.current.concentrating ? 1 : 0) : smoothConc);
-      gl.uniform1f(prog.u('uDanger'), quiet ? (stateRef.current.danger ? 1 : 0) : smoothDanger);
+      gl.uniform1f(prog.u('uPulseAge'), staticNow ? 2.0 : Math.min(2.0, now - pulseStart));
+      gl.uniform1f(prog.u('uPulseAmp'), staticNow ? 0 : pulseAmp);
+      gl.uniform1f(prog.u('uUnseen'), staticNow ? (stateRef.current.unseen ? 1 : 0) : smoothUnseen);
+      gl.uniform1f(prog.u('uConc'), staticNow ? (stateRef.current.concentrating ? 1 : 0) : smoothConc);
+      gl.uniform1f(prog.u('uDanger'), staticNow ? (stateRef.current.danger ? 1 : 0) : smoothDanger);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
     const tick = (ts: number) => {
       if (disposed) return;
+      if (isStatic()) {
+        raf = 0;
+        renderFrame();
+        return;
+      }
       if (!document.hidden) {
         const now = (ts - t0) / 1000;
         const hot =
@@ -454,8 +463,15 @@ export function ArenaMatCanvas({
           renderFrame();
         }
       }
-      if (!quiet) raf = window.requestAnimationFrame(tick);
+      raf = window.requestAnimationFrame(tick);
     };
+
+    const unsubPrefs = usePrefs.subscribe((s, prev) => {
+      if (s.vfxLevel !== prev.vfxLevel || s.reduceMotion !== prev.reduceMotion) {
+        renderFrame();
+        if (!isStatic() && !raf) raf = window.requestAnimationFrame(tick);
+      }
+    });
 
     const themeObs = new MutationObserver(() => {
       renderFrame();
@@ -466,12 +482,13 @@ export function ArenaMatCanvas({
     resizeObs?.observe(canvas);
 
     renderFrame();
-    if (!quiet) raf = window.requestAnimationFrame(tick);
+    if (!isStatic()) raf = window.requestAnimationFrame(tick);
 
     return () => {
       disposed = true;
       window.cancelAnimationFrame(raf);
       unsubPulse();
+      unsubPrefs();
       themeObs.disconnect();
       resizeObs?.disconnect();
       parent?.removeEventListener('pointermove', onMove);

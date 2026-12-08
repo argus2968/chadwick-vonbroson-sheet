@@ -22,6 +22,7 @@
  * the picker is open or a modifier is held; from inside a number field the letter keys still work.
  */
 import { useEffect, useRef } from 'react';
+import { useModals } from '../arena/modals';
 import { usePlay } from '../view/PlayContext';
 import type { PlayController } from '../view/controller';
 import { useRollBarPress, useSneakCycle } from '../play/combat/RollBar';
@@ -63,6 +64,7 @@ export function useTableKeys(cards: TableCard[]): void {
     const onKey = (e: KeyboardEvent) => {
       const now = ref.current;
       const { live, act, view } = now.c;
+      if (useModals.getState().open) return;
       if (e.ctrlKey || e.metaKey || e.altKey || live.searchOpen || live.pickerOpen || e.defaultPrevented) return;
       const table = useTable.getState();
       const el = e.target as HTMLElement | null;

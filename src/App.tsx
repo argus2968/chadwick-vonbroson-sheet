@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
+import { useRoster } from './store/roster';
 import { MarkSheet } from './ui/play/MarkSheet';
 import { PANELS } from './ui/play/panels';
 import { Sheet } from './ui/play/Sheet';
@@ -13,11 +14,15 @@ import { configureTerms } from './ui/tooltips/source';
 import { PlayProvider } from './ui/view/PlayContext';
 import type { PlayController } from './ui/view/controller';
 import { usePrefs } from './ui/prefs';
+import { forceReducedMotion } from './ui/fx/step';
 import { FxLayer } from './ui/seams/fx';
 import { setBusLevels, setSound, sfx } from './ui/seams/sound';
 import { ClassicPrintPortal } from './ui/classic/PrintPortal';
 import { connectAudio } from './ui/audio/bridge';
 import { GpuFxStage } from './ui/gpu/GpuFxStage';
+import { HeroesVaultModal } from './ui/arena/HeroesVaultModal';
+import { SettingsModal } from './ui/arena/SettingsModal';
+import { useModals } from './ui/arena/modals';
 
 const focusKey = (key: string): boolean => {
   const el = document.querySelector<HTMLInputElement>(`[data-hotkey="${key}"]`);
@@ -33,7 +38,7 @@ const focusKey = (key: string): boolean => {
  *   N  new turn   Z  undo (Shift+Z redo)   M  copy for the DM                 K  conditions
  *   H  hit point amount         D  incoming attack roll            V  the outcome's AC / DC field
  *   Enter  roll damage after an attack roll     R  the attack's rider     U G  roll boosts
- *   Esc  put away the top-most thing, one layer per press
+ *   ?  open keybinds reference  Esc  put away the top-most thing, one layer per press
  * In a number field digits type and the letter keys still work; Enter belongs to the field.
  */
 function useHotkeys(c: PlayController) {
@@ -54,6 +59,16 @@ function useHotkeys(c: PlayController) {
       const el = e.target as HTMLElement | null;
       const key = e.key.toLowerCase();
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+      const modalState = useModals.getState();
+
+      if (key === 'escape' && modalState.open) {
+        e.preventDefault();
+        sfx('click');
+        modalState.close();
+        return;
+      }
+      if (modalState.open) return;
+
       if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();
         act.setSearchOpen(!live.searchOpen);
@@ -84,6 +99,12 @@ function useHotkeys(c: PlayController) {
         if (live.selectedItemId && live.panel === 'inventory') act.selectItem(null);
         else if (live.panel) act.closePanel();
         else if (live.lastRoll) act.dismissRoll();
+        return;
+      }
+      if (e.key === '?') {
+        e.preventDefault();
+        sfx('click');
+        modalState.openSettings('keybinds');
         return;
       }
       if (key === '/') {
@@ -163,6 +184,8 @@ export function App() {
     const prefs = usePrefs.getState();
     setSound(prefs.sound);
     setBusLevels(prefs.masterVol, prefs.sfxVol, prefs.ambientVol);
+    if (prefs.reduceMotion) forceReducedMotion(true);
+    useRoster.getState().hydrate();
     const stopAudio = connectAudio();
     const onHash = () => setMarks(window.location.hash === '#marks');
     window.addEventListener('hashchange', onHash);
@@ -183,6 +206,8 @@ export function App() {
             <div className="app__clip">{marks ? <MarkSheet /> : <Sheet />}</div>
           </div>
           <Search />
+          <HeroesVaultModal />
+          <SettingsModal />
           {/* over the mast and the sun, under the verdict stamp and the rule cards */}
           <FxLayer zIndex={28} />
           <GpuFxStage />

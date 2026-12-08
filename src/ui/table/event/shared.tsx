@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import gsap from 'gsap';
 import { reducedMotion } from '../../fx';
 import { centerOf, gpuBus } from '../../gpu/fxBus';
+import { usePrefs } from '../../prefs';
 import { Key } from '../../primitives/kit';
 import { signed } from '../../view/format';
 import { usePlay } from '../../view/PlayContext';
@@ -20,6 +21,11 @@ import { useTable } from '../store';
 export const DIE_GAP = 95;
 export const JOIN_GAP = 55;
 export const REVEAL_GAP = 65;
+
+export function rollSpeedFactor(): number {
+  const s = usePrefs.getState().rollSpeed;
+  return s === 'instant' ? 0 : s === 'snappy' ? 0.48 : 1;
+}
 
 const PART_NAME: Record<string, string> = {
   strength: 'Str',
@@ -38,17 +44,21 @@ export function partName(label: string): string {
 
 /** Milliseconds until a roll's dice have landed and its modifiers have converged into the total. */
 export function settleOf(r: D20Result | AmountResult, t0: number): number {
+  const f = rollSpeedFactor();
+  if (f === 0) return 0;
   if (r.kind === 'd20') {
     const parts = r.spec.parts?.length ?? 1;
-    return t0 + r.dice.length * DIE_GAP + 100 + (parts + (r.extras?.length ?? 0) + (r.boosts?.length ?? 0)) * JOIN_GAP + 70;
+    return Math.round((t0 + r.dice.length * DIE_GAP + 100 + (parts + (r.extras?.length ?? 0) + (r.boosts?.length ?? 0)) * JOIN_GAP + 70) * f);
   }
   const n = Math.min(8, r.groups.reduce((s, g) => s + g.dice.length, 0));
-  return t0 + n * 58 + 160;
+  return Math.round((t0 + n * 58 + 160) * f);
 }
 
 /** Synchronizes `rolling` in table store so verdicts/offers/receipts wait until dice slam; any click/key skips. */
 export function useReveal(key: number, at: number, still: boolean): boolean {
-  const quiet = still || reducedMotion();
+  const rollSpeed = usePrefs((s) => s.rollSpeed);
+  const quiet = still || reducedMotion() || rollSpeed === 'instant';
+  const delay = Math.round(at * (rollSpeed === 'snappy' ? 0.48 : 1));
   const [shown, setShown] = useState(quiet ? key : -1);
   const setRolling = useTable((s) => s.setRolling);
   useEffect(() => {
@@ -62,7 +72,7 @@ export function useReveal(key: number, at: number, still: boolean): boolean {
       setShown(key);
       setRolling(false);
     };
-    const id = window.setTimeout(done, at);
+    const id = window.setTimeout(done, delay);
     const skip = (e: Event) => {
       if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
       done();
