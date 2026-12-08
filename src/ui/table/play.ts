@@ -197,6 +197,7 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
       if (src && blocked?.blocked) lines.push({ text: `${cap1(blocked.label)} could not pay (${blocked.blocked.toLowerCase()}): cast from ${src.label.toLowerCase()} instead.`, tone: 'bad' });
       if (card.uses) lines.push({ text: `${card.uses.name}: ${Math.max(0, card.uses.left - 1)} of ${card.uses.max} left.` });
       useTable.getState().land({ cardId: card.id, title: opts.option ? `${card.name}: ${opts.option}` : card.name, stamp, lines, rollSeq: now.live.lastRoll?.seq ?? null });
+      if (card.level !== null || card.territory === 'arcane') useTable.getState().triggerImpact('spell');
     };
     const p = card.play;
     switch (p.kind) {

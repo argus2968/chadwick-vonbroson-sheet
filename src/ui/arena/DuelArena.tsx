@@ -60,15 +60,36 @@ function HandEdits() {
   );
 }
 
-/** Illuminated manuscript corner flourishes (displayed strictly in Grimoire skin). */
-function MatFiligree() {
-  const corner = 'M2 24 V6 Q2 2 6 2 H24 M6 18 V8 Q6 6 8 6 H18 M11 11 L15 15 M15 11 L11 15';
+/** Inlaid Chased-Brass Astrolabe / Illuminated Celestial Rose & Corner Arabesques. */
+function MatAstrolabe() {
+  const corner = 'M3 43 V11 Q3 3 11 3 H43 M9 33 V12 Q9 9 12 9 H33 M16 16 L24 24 M15 23 L23 15';
   return (
     <div className="duel-mat__filigree" aria-hidden="true">
+      <svg className="duel-mat__astrolabe" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid slice">
+        <g className="astrolabe__rings" fill="none" stroke="currentColor">
+          <circle cx="400" cy="260" r="112" strokeWidth="1.2" opacity="0.55" />
+          <circle cx="400" cy="260" r="122" strokeWidth="0.9" strokeDasharray="3 6" opacity="0.45" />
+          <circle cx="400" cy="260" r="186" strokeWidth="1.5" opacity="0.72" />
+          <circle cx="400" cy="260" r="196" strokeWidth="0.95" strokeDasharray="1 9" opacity="0.5" />
+          <circle cx="400" cy="260" r="264" strokeWidth="0.95" opacity="0.42" />
+          <line x1="400" y1="22" x2="400" y2="498" strokeWidth="0.85" opacity="0.38" />
+          <line x1="90" y1="260" x2="710" y2="260" strokeWidth="0.85" opacity="0.38" />
+          <line x1="205" y1="65" x2="595" y2="455" strokeWidth="0.65" strokeDasharray="4 8" opacity="0.3" />
+          <line x1="595" y1="65" x2="205" y2="455" strokeWidth="0.65" strokeDasharray="4 8" opacity="0.3" />
+          <polygon points="400,58 408,74 400,82 392,74" fill="currentColor" stroke="none" opacity="0.65" />
+          <polygon points="400,462 408,446 400,438 392,446" fill="currentColor" stroke="none" opacity="0.65" />
+          <polygon points="198,260 214,252 222,260 214,268" fill="currentColor" stroke="none" opacity="0.65" />
+          <polygon points="602,260 586,252 578,260 586,268" fill="currentColor" stroke="none" opacity="0.65" />
+          <circle cx="268" cy="128" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
+          <circle cx="532" cy="128" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
+          <circle cx="268" cy="392" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
+          <circle cx="532" cy="392" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
+        </g>
+      </svg>
       {(['tl', 'tr', 'bl', 'br'] as const).map((pos) => (
-        <svg key={pos} className={`duel-mat__corner duel-mat__corner--${pos}`} viewBox="0 0 28 28">
-          <path d={corner} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <circle cx="8" cy="8" r="1.6" fill="currentColor" />
+        <svg key={pos} className={`duel-mat__corner duel-mat__corner--${pos}`} viewBox="0 0 48 48">
+          <path d={corner} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <polygon points="11,11 15,8 18,12 14,15" fill="currentColor" />
         </svg>
       ))}
     </div>
@@ -370,7 +391,7 @@ export function DuelArena() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, ok, canStillChange, r?.total]);
 
-  // Non-blocking 420ms Persona x Spider-Verse Critical Hit Finishing Splash
+  // Non-blocking 460ms Persona x BG3 Critical Hit Finishing Splash + micro camera shake
   const crit = !!r && (r.kind === 'd20' ? r.nat20 && r.spec.kind === 'attack' : r.crit);
   const [critSplash, setCritSplash] = useState<number | null>(null);
   const lastCritSeq = useRef(-1);
@@ -378,6 +399,7 @@ export function DuelArena() {
     if (!r || !crit || still || rolling || lastCritSeq.current === r.seq) return;
     lastCritSeq.current = r.seq;
     sfx('crit-boom', 0, 0.95);
+    useTable.getState().triggerImpact('crit');
     setCritSplash(r.seq);
     const id = window.setTimeout(() => setCritSplash((cur) => (cur === r.seq ? null : cur)), 460);
     return () => window.clearTimeout(id);
@@ -403,6 +425,7 @@ export function DuelArena() {
             table.damageFoe(e.amount);
           }
           table.strike(e.tags.crit ? 'crit' : 'damage', `${e.tags.crit ? 'CRIT ' : ''}−${e.amount ?? ''}`);
+          table.triggerImpact(e.tags.crit ? 'crit' : 'hit');
         } else if (e.kind === 'new-turn') {
           resetCombo();
           table.nextRound();
@@ -487,6 +510,7 @@ export function DuelArena() {
 
   const ask = useTable((s) => s.ask);
   const banner = useTable((s) => s.banner);
+  const impactBeat = useTable((s) => s.impactBeat);
   const loose = !!r && r.kind === 'damage' && r.type === 'dice';
   const territory = moment ? moment.territory : r && !loose ? territoryOfRoll(r, view.attacks) : null;
   // Result totals live strictly in the centered VerdictCrest — rmedal only fires for non-roll milestone moments!
@@ -511,7 +535,7 @@ export function DuelArena() {
         </div>
       )}
 
-      {/* Non-Blocking 420ms Persona x Spider-Verse Crit Finishing Beat */}
+      {/* Non-Blocking 460ms Critical Hit Finishing Beat */}
       {critSplash !== null && !reducedMotion() && (
         <div key={critSplash} className="crit-beat" aria-hidden="true">
           <i className="crit-beat__rays" />
@@ -526,8 +550,18 @@ export function DuelArena() {
         <HeroStandee cards={cards} dc={dc} />
 
         {/* Center Duel Mat */}
-        <div className="duel-mat" data-territory={territory ?? undefined} data-rolling={rolling || undefined}>
-          <MatFiligree />
+        <div
+          className="duel-mat"
+          data-territory={territory ?? undefined}
+          data-rolling={rolling || undefined}
+          data-impact={impactBeat && !reducedMotion() ? impactBeat.kind : undefined}
+        >
+          <MatAstrolabe />
+
+          {/* Kinetic Impact Shockwave Ring (Crit Gold Burst · Hit Slash · Shield Hex Ward · Arcane Sigil) */}
+          {impactBeat && !reducedMotion() && (
+            <i key={impactBeat.n} className="duel-mat__shockwave" data-kind={impactBeat.kind} aria-hidden="true" />
+          )}
 
           {/* Non-Roll Milestone Splash (Shield AC boost, Short Rest, Level-Up) */}
           {showMoment && moment && (
@@ -542,7 +576,7 @@ export function DuelArena() {
           {/* Core Rules Resolution Stage (Event.tsx -> faceted dice + VerdictCrest + IncomingClash) */}
           <Event cards={cards} still={still} t0={t0} dc={dc} />
 
-          {/* Live Card Hover Tactical Preview Strip */}
+          {/* Zero-Shift Floating Card Hover Tactical Telemetry Pill */}
           {liftedCard && (
             <div className="hover-preview" data-territory={liftedCard.territory ?? undefined} aria-hidden="true">
               <span className="hover-preview__name">{liftedCard.name}</span>

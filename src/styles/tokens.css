@@ -202,101 +202,186 @@
   --night-on-plate-2: #cfc5ad;
 }
 
-/* GRIMOIRE: a printed rulebook. Aged vellum for the stock, iron-gall ink for the type, a band of
-   dark book cloth for the slab, and five inks from the illuminator's box: dragon crimson, lapis,
-   forest emerald, amethyst and brass. The values are tuned ink by ink for this stock and slab
-   (node scripts/design/territory-check.mjs grimoire). What the theme does beyond colour (the
-   vellum itself, the serif, the engraved rules, the medallion) is src/styles/theme-grimoire.css;
-   the account of it is docs/design/DESIGN.md section 11.
-   The theme's own tokens (read only by theme-grimoire.css):
-   --gilt       the engraved rule: on the stock (--gilt), on the slab or a plate (--gilt-hot), and
-                its shaded side (--gilt-deep).
-   --engrave    the engraver's line cut into an ink (heraldic hatching, the medallion's shading);
-                --engrave-hot is the same line where it prints light, on the cloth.
-   --tone       the toning of the vellum toward the page's edges. */
+/* GRIMOIRE: Dark Burnished Fantasy (Baldur's Gate 3 x Candlelit Arcane Sanctum).
+   Smoked espresso-obsidian leather stock, dark burnished brass inlays, obsidian tarot cards with
+   antique ivory ink, and jewel-enamel territory pigments tuned for rich candlelight depth. */
 [data-theme='grimoire'] {
-  --paper: #eadcb9;
-  --paper-2: #dfcda3;
-  --paper-3: #c9b281;
-  --ink: #241710;
-  --ink-2: #4a3626;
-  --ink-3: #5e4935;
-  --slab: #26160f;
-  --slab-2: #34211a;
-  --slab-3: #4f352a;
-  --cream: #f4e8c9;
-  --cream-2: #dccba4;
-  --cream-3: #c4b28b;
-  --cream-4: #ab9a76;
-  --plate: #26160f;
-  --on-plate: #f4e8c9;
-  --on-plate-2: #dccba4;
-  --on-ink-2: #dccba4;
-  --die: #26160f;
-  --on-die: #d2a848;
-  --shadow: rgba(18, 10, 7, 0.55);
-  --table: #26160f;
-  --table-2: #34211a;
-  --table-3: #4f352a;
-  --card: #f4e8c9;
-  --card-2: #e3d2a8;
-  --on-card: #241710;
-  --on-card-2: #4a3626;
+  --paper: #16100c;
+  --paper-2: #221913;
+  --paper-3: #30241b;
+  --ink: #f4e7cd;
+  --ink-2: #cbb897;
+  --ink-3: #a89474;
+  --slab: #0c0806;
+  --slab-2: #18110c;
+  --slab-3: #2a1e16;
+  --cream: #f6ead2;
+  --cream-2: #d6c3a1;
+  --cream-3: #b8a381;
+  --cream-4: #9e8a6b;
+  --plate: #2b2017;
+  --on-plate: #f4e7cd;
+  --on-plate-2: #cbb897;
+  --on-ink-2: #4a3a2c;
+  --die: #241912;
+  --on-die: #f2d488;
+  --shadow: rgba(6, 4, 3, 0.76);
+  --table: #0c0806;
+  --table-2: #18110c;
+  --table-3: #2a1e16;
+  --card: #241b14;
+  --card-2: #1a130e;
+  --on-card: #f4e7cd;
+  --on-card-2: #c9b696;
+  --arena-mat: #17110d;
+  --arena-card: #241b14;
+  --arena-plaque: #100b08;
+  --arena-foot: #130d09;
+  --arena-hand: #0d0907;
+  --arena-hand-bar: #17110d;
 
-  --vermilion: #84161c;
-  --verm-hot: #ef7568;
-  --verm-ink: #7b1419;
-  --verm-lit: #bf2f33;
-  --cobalt: #1b3570;
-  --cobalt-hot: #8fa9e8;
-  --cobalt-ink: #1b3570;
-  --cobalt-lit: #3565c4;
-  --ochre: #b98d2e;
-  --ochre-hot: #d6a840;
-  --ochre-ink: #6c4f0e;
-  --ochre-lit: #c99b33;
-  --on-ochre: #241710;
-  --emerald: #17694a;
-  --emerald-hot: #58c48a;
-  --emerald-ink: #135a3f;
-  --emerald-lit: #23744a;
-  --amethyst: #7a3fa6;
-  --amethyst-hot: #c4a4ee;
-  --amethyst-ink: #6b3394;
-  --amethyst-lit: #8549c0;
-  --cyan: #2a7f99;
-  --violet: #5a3b93;
-  --magenta: #a8285f;
-  --green: #4a7a2c;
-  --yellow: #d9b23a;
+  --vermilion: #c42d2f;
+  --verm-hot: #f27466;
+  --verm-ink: #f27466;
+  --verm-lit: #c42d2f;
+  --cobalt: #3563c7;
+  --cobalt-hot: #85b0fa;
+  --cobalt-ink: #85b0fa;
+  --cobalt-lit: #3563c7;
+  --ochre: #d49f2a;
+  --ochre-hot: #f2cf74;
+  --ochre-ink: #f0c965;
+  --ochre-lit: #d49f2a;
+  --on-ochre: #16100c;
+  --emerald: #177854;
+  --emerald-hot: #54d49c;
+  --emerald-ink: #54d49c;
+  --emerald-lit: #177854;
+  --amethyst: #8743bf;
+  --amethyst-hot: #cfa6fa;
+  --amethyst-ink: #cfa6fa;
+  --amethyst-lit: #8743bf;
+  --cyan: #3ab3d6;
+  --violet: #8b6ce2;
+  --magenta: #e6529a;
+  --green: #6eb346;
+  --yellow: #f0c954;
 
-  --gilt: #9a7420;
-  --gilt-hot: #d2a848;
-  --gilt-deep: #6f5212;
-  --engrave: rgba(18, 10, 7, 0.2);
-  --engrave-hot: rgba(244, 232, 201, 0.12);
-  --tone: rgba(122, 84, 38, 0.2);
-  --tone-2: rgba(122, 84, 38, 0.07);
+  --gilt: #c89a42;
+  --gilt-hot: #f2d488;
+  --gilt-deep: #6b4d1a;
+  --engrave: rgba(242, 212, 136, 0.16);
+  --engrave-hot: rgba(244, 231, 205, 0.14);
+  --tone: rgba(0, 0, 0, 0.36);
+  --tone-2: rgba(200, 154, 66, 0.08);
 
-  --edge: #120a07;
-  --lip: rgba(18, 10, 7, 0.34);
-  --well: rgba(36, 23, 16, 0.14);
-  --cast: rgba(18, 10, 7, 0.3);
-  --hatch-on-signal: rgba(36, 23, 16, 0.22);
-  --rule-on-signal: rgba(36, 23, 16, 0.5);
-  --hatch-on-slab: rgba(244, 232, 201, 0.16);
-  --veil-1: rgba(18, 10, 7, 0.52);
-  --veil-2: rgba(18, 10, 7, 0.36);
+  --edge: #050302;
+  --lip: rgba(0, 0, 0, 0.48);
+  --well: rgba(0, 0, 0, 0.36);
+  --cast: rgba(0, 0, 0, 0.52);
+  --hatch-on-signal: rgba(22, 16, 12, 0.24);
+  --rule-on-signal: rgba(22, 16, 12, 0.5);
+  --hatch-on-slab: rgba(242, 212, 136, 0.14);
+  --veil-1: rgba(6, 4, 3, 0.68);
+  --veil-2: rgba(6, 4, 3, 0.48);
 
-  --night: #26160f;
-  --night-2: #34211a;
-  --night-3: #4f352a;
-  --night-ink: #f4e8c9;
-  --night-ink-2: #dccba4;
-  --night-ink-3: #c4b28b;
-  --night-plate: #f4e8c9;
-  --night-on-plate: #241710;
-  --night-on-plate-2: #4a3626;
+  --night: #0c090a;
+  --night-2: #181317;
+  --night-3: #2a2129;
+  --night-ink: #f4e7cd;
+  --night-ink-2: #cbb897;
+  --night-ink-3: #a89474;
+  --night-plate: #2a2129;
+  --night-on-plate: #f4e7cd;
+  --night-on-plate-2: #cbb897;
+}
+
+/* VELLUM: Illuminated Cathedral Codex (Pentiment x Museum Gold-Leaf Spellbook).
+   Cool alabaster-ivory vellum folio pages framed in rich oxblood-walnut bookbinding leather,
+   rubricated vermilion, lapis lazuli, verdigris emerald, Tyrian amethyst, and burnished gold leaf. */
+[data-theme='vellum'] {
+  --paper: #f6f0e4;
+  --paper-2: #eae0cc;
+  --paper-3: #d9cbb0;
+  --ink: #22140d;
+  --ink-2: #4c382a;
+  --ink-3: #5f4938;
+  --slab: #24130f;
+  --slab-2: #331c16;
+  --slab-3: #4b2b22;
+  --cream: #f9f2e3;
+  --cream-2: #dfd0b4;
+  --cream-3: #cab99a;
+  --cream-4: #b2a080;
+  --plate: #261410;
+  --on-plate: #f9f2e3;
+  --on-plate-2: #dfd0b4;
+  --on-ink-2: #dfd0b4;
+  --die: #261410;
+  --on-die: #f0cb72;
+  --shadow: rgba(22, 11, 7, 0.5);
+  --table: #22120e;
+  --table-2: #311a14;
+  --table-3: #48281f;
+  --card: #fcf9f2;
+  --card-2: #f0e6d2;
+  --on-card: #22140d;
+  --on-card-2: #523d2d;
+
+  --vermilion: #941c1c;
+  --verm-hot: #f27a6c;
+  --verm-ink: #841717;
+  --verm-lit: #bc2f2f;
+  --cobalt: #1b3d82;
+  --cobalt-hot: #94b6f7;
+  --cobalt-ink: #1b3d82;
+  --cobalt-lit: #3868cf;
+  --ochre: #c28e23;
+  --ochre-hot: #ebb94f;
+  --ochre-ink: #6e4e0a;
+  --ochre-lit: #d19b28;
+  --on-ochre: #22140d;
+  --emerald: #166b4c;
+  --emerald-hot: #58cf98;
+  --emerald-ink: #125c41;
+  --emerald-lit: #1f7b58;
+  --amethyst: #6e339e;
+  --amethyst-hot: #cea8f5;
+  --amethyst-ink: #632a91;
+  --amethyst-lit: #8c4ac4;
+  --cyan: #1f7c99;
+  --violet: #5a3a96;
+  --magenta: #a82862;
+  --green: #457828;
+  --yellow: #deb433;
+
+  --gilt: #a6781f;
+  --gilt-hot: #dfb654;
+  --gilt-deep: #6b4b0e;
+  --engrave: rgba(24, 13, 8, 0.16);
+  --engrave-hot: rgba(249, 242, 227, 0.14);
+  --tone: rgba(122, 84, 34, 0.16);
+  --tone-2: rgba(122, 84, 34, 0.06);
+
+  --edge: #120906;
+  --lip: rgba(22, 11, 7, 0.32);
+  --well: rgba(34, 20, 13, 0.12);
+  --cast: rgba(22, 11, 7, 0.28);
+  --hatch-on-signal: rgba(34, 20, 13, 0.2);
+  --rule-on-signal: rgba(34, 20, 13, 0.45);
+  --hatch-on-slab: rgba(249, 242, 227, 0.15);
+  --veil-1: rgba(22, 11, 7, 0.5);
+  --veil-2: rgba(22, 11, 7, 0.34);
+
+  --night: #24130f;
+  --night-2: #331c16;
+  --night-3: #4b2b22;
+  --night-ink: #f9f2e3;
+  --night-ink-2: #dfd0b4;
+  --night-ink-3: #cab99a;
+  --night-plate: #f9f2e3;
+  --night-on-plate: #22140d;
+  --night-on-plate-2: #4c382a;
 }
 
 /* THE STAGE AT NIGHT (the character is unseen): the stage prints on its night stock, and the text
@@ -429,71 +514,62 @@
   --fx-heal-spot-2: var(--emerald-hot);
 }
 
-/* GRIMOIRE, BEYOND COLOUR: the theme's material, as tokens. They are read by
-   src/styles/theme-grimoire.css (and, for --font-m, --dry and --plate-1, by every stylesheet).
-   This block comes after the semantic layer on purpose: it re-points --plate-1. */
-:root[data-theme='grimoire'] {
-  /* the display and text serif (fonts.css); --font-d stays Archivo for the dense rows */
+/* FANTASY SKINS, BEYOND COLOUR: shared typography, heraldry & material tokens for both
+   Grimoire (Dark Burnished Fantasy) and Vellum (Illuminated Cathedral Codex). */
+:root:is([data-theme='grimoire'], [data-theme='vellum']) {
   --font-b: 'EB Garamond', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-m: 'EB Garamond', 'Iowan Old Style', Georgia, serif;
   --standee-mid: #3a1214;
 
-  /* the vellum is drawn at seven times its strength and veiled with the stock colour here, so the
-     codec keeps it and any tint can carry it (scripts/design/grimoire-vellum.mjs) */
   --g-vellum: url('../assets/grimoire/vellum.webp');
-  --g-stock: linear-gradient(color-mix(in srgb, var(--paper) 84%, transparent) 0 0), var(--g-vellum);
-  --g-field: linear-gradient(color-mix(in srgb, var(--paper-2) 86%, transparent) 0 0), var(--g-vellum);
-
-  /* masks (alpha only; the rule that uses one gives it its ink) */
   --g-cloth: url('../assets/grimoire/cloth.svg');
   --g-diaper: url('../assets/grimoire/diaper.svg');
   --g-ornament: url('../assets/grimoire/ornament.svg');
-  /* the engraved inner rule of a card, as nine-slice border images */
   --g-frame: url('../assets/grimoire/frame.svg');
   --g-frame-hot: url('../assets/grimoire/frame-hot.svg');
-
-  /* the big solids carry the weave of cloth where Paper's carried a dry roller */
   --dry: var(--g-cloth);
 
-  /* heraldic hatching, one per ink (Petra Sancta): gules in vertical lines, azure in horizontal
-     lines, vert in lines from the upper left, purpure in lines from the upper right, or in points */
   --g-gules: repeating-linear-gradient(90deg, var(--engrave) 0 1px, transparent 1px 4px);
   --g-azure: repeating-linear-gradient(0deg, var(--engrave) 0 1px, transparent 1px 4px);
   --g-vert: repeating-linear-gradient(45deg, var(--engrave) 0 1px, transparent 1px 4.25px);
   --g-purpure: repeating-linear-gradient(-45deg, var(--engrave) 0 1px, transparent 1px 4.25px);
   --g-or: radial-gradient(circle, var(--engrave) 0 0.75px, transparent 1px) 0 0 / 4px 4px;
 
-  /* the under-plates of the print are gold leaf here: the bright one (the edge of the band, of a
-     card, of a key) and its shaded side (the name's stamping, the medallion's lower fillet, the
-     shield's bevel). Paper's cobalt second plate is a misregistration; a bound book has none. */
   --plate-1: var(--gilt-hot);
   --plate-2: var(--gilt-deep);
-
-  /* a card on vellum, as a book frames a sidebar: a fine ink rule, a gap of stock, a gilt
-     hairline (box-shadow layers; a component adds its own offset after these) */
-  --g-card: inset 0 0 0 1px var(--ink), inset 0 0 0 4px transparent, inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--gilt);
-  /* the corner lozenges of a framed card, in gilt (the --gilt value: a background image cannot
-     read a token), as background layers, so no box is touched */
-  --g-loz: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1.2 9.8 5.5 5.5 9.8 1.2 5.5Z' fill='%239a7420'/%3E%3Cpath d='M5.5 3.6 7.4 5.5 5.5 7.4 3.6 5.5Z' fill='%23eadcb9'/%3E%3C/svg%3E");
-  --g-corners: var(--g-loz) 0 0 / 11px 11px no-repeat, var(--g-loz) 100% 0 / 11px 11px no-repeat,
-    var(--g-loz) 0 100% / 11px 11px no-repeat, var(--g-loz) 100% 100% / 11px 11px no-repeat;
-
-  /* the effects in the illuminator's inks: a critical hit is crimson cut with gold leaf on
-     vellum, as strong as Paper's vermilion and ochre (src/ui/fx reads these on the layer) */
   --fx-shadow: var(--slab);
 }
-:root[data-theme='grimoire'] [data-territory='offence'] {
+
+:root[data-theme='grimoire'] {
+  --g-stock: radial-gradient(ellipse 75% 70% at 50% 42%, #241913 0%, #16100c 58%, #0e0a07 100%);
+  --g-field: linear-gradient(180deg, #241b14 0%, #18120d 100%);
+  --g-card: inset 0 1px 0 rgba(242, 212, 136, 0.2), inset 0 0 0 1px rgba(200, 154, 66, 0.48), inset 0 0 0 4px rgba(12, 8, 6, 0.65), inset 0 0 0 5px rgba(200, 154, 66, 0.28);
+  --g-loz: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1.2 9.8 5.5 5.5 9.8 1.2 5.5Z' fill='%23c89a42'/%3E%3Cpath d='M5.5 3.6 7.4 5.5 5.5 7.4 3.6 5.5Z' fill='%2316100c'/%3E%3C/svg%3E");
+  --g-corners: var(--g-loz) 0 0 / 11px 11px no-repeat, var(--g-loz) 100% 0 / 11px 11px no-repeat,
+    var(--g-loz) 0 100% / 11px 11px no-repeat, var(--g-loz) 100% 100% / 11px 11px no-repeat;
+}
+
+:root[data-theme='vellum'] {
+  --g-stock: linear-gradient(color-mix(in srgb, var(--paper) 91%, transparent) 0 0), var(--g-vellum);
+  --g-field: linear-gradient(color-mix(in srgb, var(--paper-2) 92%, transparent) 0 0), var(--g-vellum);
+  --g-card: inset 0 0 0 1px var(--ink), inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--gilt);
+  --g-loz: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1.2 9.8 5.5 5.5 9.8 1.2 5.5Z' fill='%23a6781f'/%3E%3Cpath d='M5.5 3.6 7.4 5.5 5.5 7.4 3.6 5.5Z' fill='%23f6f0e4'/%3E%3C/svg%3E");
+  --g-corners: var(--g-loz) 0 0 / 11px 11px no-repeat, var(--g-loz) 100% 0 / 11px 11px no-repeat,
+    var(--g-loz) 0 100% / 11px 11px no-repeat, var(--g-loz) 100% 100% / 11px 11px no-repeat;
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) [data-territory='offence'] {
   --t-hatch: var(--g-gules);
 }
-:root[data-theme='grimoire'] [data-territory='defence'] {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) [data-territory='defence'] {
   --t-hatch: var(--g-azure);
 }
-:root[data-theme='grimoire'] [data-territory='heal'] {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) [data-territory='heal'] {
   --t-hatch: var(--g-vert);
 }
-:root[data-theme='grimoire'] [data-territory='arcane'] {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) [data-territory='arcane'] {
   --t-hatch: var(--g-purpure);
 }
-:root[data-theme='grimoire'] [data-territory='tempo'] {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) [data-territory='tempo'] {
   --t-hatch: var(--g-or);
 }

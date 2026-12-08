@@ -131,12 +131,19 @@ export function ArenaCard({
   surge: SurgeInfo | null;
   onArrow(e: KeyboardEvent<HTMLElement>): void;
 }) {
-  const { act, live } = usePlay();
+  const { act, live, view } = usePlay();
   const play = useCardPlay();
   const lift = useTable((s) => s.lift);
+  const setHoverMeta = useTable((s) => s.setHoverMeta);
+  const hoverIgnite = useTable((s) => s.hoverIgnite);
   const onStage = useTable((s) => s.played?.cardId === card.id);
   const asked = useTable((s) => !!s.ask && 'cardId' in s.ask && s.ask.cardId === card.id);
   const dragStore = useCardDrag;
+
+  const playSpellId = card.play.kind === 'spell' ? card.play.spellId : null;
+  const isConcSpell =
+    (playSpellId !== null && !!view.spells?.find((s) => s.id === playSpellId)?.concentration) ||
+    /\bconc\b/i.test(card.kicker);
 
   const slotRef = useRef<HTMLLIElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -338,6 +345,24 @@ export function ArenaCard({
   const corner = card.art.second ? (card.art.mark?.id ?? null) : null;
   const availableSources = openSources(card);
   const showQuickBar = hovered && (card.options.length > 0 || availableSources.length > 1 || card.modes.length > 1);
+  const ignited = hoverIgnite && !!card.attack;
+
+  const enterHover = () => {
+    setHovered(true);
+    lift(card.id);
+    setHoverMeta(card.lane !== 'free' ? card.lane : null, isConcSpell);
+    if (card.play.kind === 'reaction' && !live.economy.reaction && card.playable) {
+      act.setPreview({ kind: 'reaction', reactionId: card.play.id, sourceId: availableSources[0]?.id });
+    }
+  };
+
+  const leaveHover = () => {
+    setHovered(false);
+    resetTilt();
+    lift(null);
+    setHoverMeta(null, false);
+    if (card.play.kind === 'reaction') act.setPreview(null);
+  };
 
   return (
     <li
@@ -345,6 +370,7 @@ export function ArenaCard({
       className="acard-slot"
       data-hovered={hovered || undefined}
       data-surge={!!surge || undefined}
+      data-ignited={ignited || undefined}
       style={
         {
           ['--fan-rot' as string]: `${fanRot.toFixed(2)}deg`,
@@ -354,16 +380,11 @@ export function ArenaCard({
       }
       onPointerEnter={(e) => {
         if (e.pointerType === 'touch') return;
-        setHovered(true);
-        lift(card.id);
+        enterHover();
         sfx('card-lift', 0, 0.28);
       }}
       onPointerMove={handlePointerMoveCard}
-      onPointerLeave={() => {
-        setHovered(false);
-        resetTilt();
-        lift(null);
-      }}
+      onPointerLeave={leaveHover}
     >
       {/* Inline 1-Click Quick-Choice Bar (anchored flush over lifted card header) */}
       {showQuickBar && (
@@ -436,6 +457,7 @@ export function ArenaCard({
         data-asked={asked || undefined}
         data-mode={mode}
         data-check={isCheck || undefined}
+        data-ignited={ignited || undefined}
         tabIndex={tabbable ? 0 : -1}
         aria-keyshortcuts={card.hotkey ?? undefined}
         aria-label={`${cardLabel(card)}. ${card.stat ? `${card.stat.value} ${card.stat.label}. ` : ''}${LANE_LABEL[card.lane]}.${!card.playable && !surge ? ` ${card.whyLong ?? card.why ?? ''}` : ''}`}
@@ -455,13 +477,11 @@ export function ArenaCard({
         }}
         onFocus={(e) => {
           if (!e.currentTarget.matches(':focus-visible')) return;
-          setHovered(true);
-          lift(card.id);
+          enterHover();
         }}
         onBlur={() => {
           if (slotRef.current?.matches(':hover')) return;
-          setHovered(false);
-          lift(null);
+          leaveHover();
         }}
         onKeyDown={onArrow}
       >

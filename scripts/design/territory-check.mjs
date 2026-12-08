@@ -58,6 +58,7 @@ function blocks(css) {
   grab('paper', /^:root,\s*\n\[data-theme='paper'\]\s*\{/m);
   grab('dark', /^\[data-theme='dark'\]\s*\{/m);
   grab('grimoire', /^\[data-theme='grimoire'\]\s*\{/m);
+  grab('vellum', /^\[data-theme='vellum'\]\s*\{/m);
   grab('semantic', /^\.sheet\[data-unseen='true'\] (?:\.stage|:is\([^)]+\)),\s*\n:root\s*\{/m);
   grab('night', /^\.sheet\[data-unseen='true'\] (?:\.stage|:is\([^)]+\))\s*\{/m);
   return out;
@@ -157,7 +158,7 @@ try {
   const b = blocks(readFileSync(resolve(here, '../../src/styles/tokens.css'), 'utf8'));
   console.log(`thresholds: text ${T.text}:1, a fill against its ground ${T.fill}:1, solids ${T.apart} apart (CIEDE2000, normal vision). * fails. ~ is reported, not enforced.`);
   let failed = 0;
-  for (const name of ['paper', 'dark', 'grimoire']) {
+  for (const name of ['paper', 'dark', 'grimoire', 'vellum']) {
     if (only.length && !only.includes(name)) continue;
     failed += checkTheme(name, resolveTheme(b, name), quiet);
     failed += checkNight(name, b, quiet);

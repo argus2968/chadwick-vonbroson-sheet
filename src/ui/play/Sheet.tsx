@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlay } from '../view/PlayContext';
 import { PanelHost, usePinColumns, useVisiblePanels } from '../panels/PanelHost';
-import { PanelTabs, Reference } from './Side';
+import { Reference } from './Side';
 import { fx } from '../seams/fx';
 import { sfx } from '../seams/sound';
-import { usePrefs } from '../prefs';
+import { usePins } from './pins';
 import { ArenaHud } from '../arena/ArenaHud';
+import { CodexNav } from '../arena/CodexNav';
 import { DuelArena } from '../arena/DuelArena';
 
 type PhoneView = 'arena' | 'sheet';
@@ -13,8 +14,9 @@ type PhoneView = 'arena' | 'sheet';
 export function Sheet() {
   const c = usePlay();
   const { view, live, act } = c;
-  const workspace = usePrefs((s) => s.workspace);
   const [phoneView, setPhoneView] = useState<PhoneView>('arena');
+  const pinned = usePins((s) => s.pinned);
+  const togglePin = usePins((s) => s.togglePin);
 
   const on = new Set(
     [
@@ -27,7 +29,7 @@ export function Sheet() {
   const adv = view.attacks.some((a) => a.toHit && c.outlook(a.toHit).mode === 'adv');
   const cols = usePinColumns();
   const visible = useVisiblePanels();
-  const beside = cols > 0 ? visible.length : 0;
+  const beside = cols > 0 && pinned ? visible.length : 0;
 
   const [snap, setSnap] = useState(false);
   const was = useRef(live.cloakOn);
@@ -41,26 +43,30 @@ export function Sheet() {
     return () => window.clearTimeout(id);
   }, [live.cloakOn]);
 
-  const setWorkspace = usePrefs((s) => s.setWorkspace);
-
-  // Dismiss slide-over Reference Sheet drawer with Escape when viewport < 1550px
+  // Backtick (`) quick-pins or unpins the Character Sheet side-by-side beside the Arena!
   useEffect(() => {
-    if (workspace !== 'split') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (window.innerWidth >= 1550 || window.innerWidth <= 820) return;
-      if (live.searchOpen || live.pickerOpen || live.panel) return;
-      setWorkspace('arena');
+      if (e.key !== '`' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      e.preventDefault();
+      sfx('click');
+      if (cols > 0) {
+        togglePin('sheet');
+        if (live.panel === 'sheet') act.closePanel();
+      } else {
+        act.togglePanel('sheet');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [workspace, live.searchOpen, live.pickerOpen, live.panel, setWorkspace]);
+  }, [cols, togglePin, live.panel, act]);
 
   return (
     <div className="desk" data-beside={beside}>
       <div
         className="sheet"
-        data-workspace={workspace}
+        data-workspace="arena"
         data-phone-view={phoneView}
         data-unseen={unseen}
         data-cloak={snap ? 'snap' : live.cloakOn ? 'on' : 'off'}
@@ -74,35 +80,13 @@ export function Sheet() {
           <div className="arena-shell">
             <i className="stage__night" aria-hidden="true" />
             <ArenaHud />
+            <CodexNav />
             <div className="arena-body">
               <div className="sheet__main arena-primary">
                 <DuelArena />
               </div>
-              {workspace === 'split' && (
-                <div
-                  className="arena-ref__scrim"
-                  aria-hidden="true"
-                  onClick={() => {
-                    sfx('click');
-                    setWorkspace('arena');
-                  }}
-                />
-              )}
+              {/* Mobile-only inline Reference Sheet view */}
               <aside className="sheet__side arena-ref" aria-label="Reference sheet">
-                <header className="arena-ref__head">
-                  <span>Reference Sheet</span>
-                  <button
-                    type="button"
-                    className="arena-ref__close"
-                    aria-label="Close reference sheet"
-                    onClick={() => {
-                      sfx('click');
-                      setWorkspace('arena');
-                    }}
-                  >
-                    ×
-                  </button>
-                </header>
                 <Reference foot />
               </aside>
             </div>
@@ -129,7 +113,7 @@ export function Sheet() {
                   setPhoneView('sheet');
                 }}
               >
-                Reference Sheet
+                Sheet
               </button>
               <button
                 type="button"
@@ -141,11 +125,10 @@ export function Sheet() {
                   else act.openPanel('inventory');
                 }}
               >
-                {live.panel ? 'Close Panel' : 'Dossiers'}
+                {live.panel ? 'Close' : 'Codex'}
               </button>
             </nav>
           </div>
-          <PanelTabs />
         </div>
       </div>
       <PanelHost />

@@ -2,12 +2,14 @@
 import { useRef, useState } from 'react';
 import type { RestKind } from '../../../engine/restPreview';
 import { Icon } from '../../icons';
-import { THEMES, usePrefs } from '../../prefs';
+import { THEMES } from '../../prefs';
+import { usePinColumns } from '../../panels/PanelHost';
 import { Key } from '../../primitives/kit';
 import { sfx } from '../../seams/sound';
 import { usePlay } from '../../view/PlayContext';
 import { useEditMode } from '../../play/editing/editMode';
 import { EditTool } from '../../play/editing/parts';
+import { usePins } from '../../play/pins';
 import { useRestSheet } from '../../play/widgets/RestSheet';
 import { WarnCount } from '../../play/widgets/RuleWarnings';
 import { AudioPopover } from '../AudioPopover';
@@ -118,14 +120,17 @@ function SystemMenu() {
 
 export function HudTools() {
   const { live, act } = usePlay();
-  const workspace = usePrefs((s) => s.workspace);
-  const toggleWorkspace = usePrefs((s) => s.toggleWorkspace);
+  const pinned = usePins((s) => s.pinned);
+  const togglePin = usePins((s) => s.togglePin);
+  const cols = usePinColumns();
   const restOpen = useRestSheet((s) => s.open);
 
   const rest = (kind: RestKind) => {
     sfx('click');
     useRestSheet.getState().show(kind, { hp: live.hp, hitDice: { ...live.hitDice } });
   };
+
+  const sheetPinned = pinned === 'sheet';
 
   return (
     <div className="hud-tools">
@@ -164,14 +169,21 @@ export function HudTools() {
         <button
           type="button"
           className="hud-btn hud-btn--sheet"
-          aria-pressed={workspace === 'split'}
-          aria-label={workspace === 'split' ? 'Hide Reference Sheet (Arena Focus)' : 'Show Reference Sheet'}
+          aria-pressed={sheetPinned || live.panel === 'sheet'}
+          aria-label={sheetPinned ? 'Unpin Character Sheet' : 'Pin Character Sheet open beside Arena'}
+          title="Keep Character Sheet open side-by-side beside the Arena (`)"
           onClick={() => {
             sfx('click');
-            toggleWorkspace();
+            if (cols > 0) {
+              togglePin('sheet');
+              if (live.panel === 'sheet') act.closePanel();
+            } else {
+              act.togglePanel('sheet');
+            }
           }}
         >
-          <span>Sheet</span>
+          <Icon name="pin" size={10} />
+          <span>Pin Sheet</span>
           <Key>`</Key>
         </button>
       </div>

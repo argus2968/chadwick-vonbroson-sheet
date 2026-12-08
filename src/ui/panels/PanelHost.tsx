@@ -6,20 +6,23 @@ import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { PANELS } from '../play/panels';
 import { PIN_MIN_WIDTH, usePins } from '../play/pins';
+import { sfx } from '../seams/sound';
 
 /**
- * The body of each panel, by the name each panel file exports. Collected with a glob so a panel
- * another track is still writing can be absent without breaking the build; at integration all six
- * are present and no panel shows the fallback.
+ * The body of each Codex panel, by the name each panel file exports.
+ * `sheet` mounts SheetCodex (unifying Live Skills & Stats Reference + Classic Print & Export).
  */
-const MODULES = import.meta.glob<Record<string, unknown>>(['./InventoryPanel.tsx', './SpellsPanel.tsx', './FeaturesPanel.tsx', './CampaignPanel.tsx', './LevelsPanel.tsx', './ClassicPanel.tsx'], { eager: true });
+const MODULES = import.meta.glob<Record<string, unknown>>(
+  ['./InventoryPanel.tsx', './SpellsPanel.tsx', './FeaturesPanel.tsx', './CampaignPanel.tsx', './LevelsPanel.tsx', './SheetCodex.tsx', './ClassicPanel.tsx'],
+  { eager: true },
+);
 const EXPORT: Record<PanelId, string> = {
   inventory: 'InventoryPanel',
   spells: 'SpellsPanel',
   features: 'FeaturesPanel',
   campaign: 'CampaignPanel',
   levels: 'LevelsPanel',
-  sheet: 'ClassicPanel',
+  sheet: 'SheetCodex',
 };
 const BODIES: Partial<Record<PanelId, ComponentType>> = Object.fromEntries(
   (Object.entries(EXPORT) as [PanelId, string][]).flatMap(([id, name]) => {
@@ -30,22 +33,25 @@ const BODIES: Partial<Record<PanelId, ComponentType>> = Object.fromEntries(
 /** Ids of the panels whose body is mounted (the check script reads it). */
 export const MOUNTED_PANELS = Object.keys(BODIES) as PanelId[];
 
-/** What a panel holds, said while its body is missing (only before every track has landed). */
 const PENDING: Record<PanelId, string> = {
   inventory: 'Every item, where it is and what it weighs.',
   spells: 'Cantrips, 1st-level spells, the Ring of Spell Storing and scrolls, each with its sources.',
   features: 'Every class feature, racial trait, feat and gift as its own entry.',
   campaign: 'The campaign tracker, notes and rulings.',
   levels: 'The level path.',
-  sheet: 'The classic character sheet layout, live, and the page that prints.',
+  sheet: 'Live abilities, saving throws, all 18 skills, passives, and the printable classic sheet.',
 };
 
-/**
- * Two panels fit beside the sheet from this window width. Between PIN_MIN_WIDTH and this, the
- * pinned panel stays beside the sheet and a second panel comes over the sheet's side column, so the
- * play surface keeps its full width (at 1920 two columns beside it squeezed the sheet to 800 px).
- */
-export const TWO_MIN_WIDTH = 2300;
+const PANEL_ICON: Record<PanelId, string> = {
+  inventory: 'bag',
+  spells: 'spark',
+  features: 'shield',
+  campaign: 'book',
+  levels: 'flag',
+  sheet: 'scroll',
+};
+
+export const TWO_MIN_WIDTH = 2200;
 
 function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
@@ -59,34 +65,34 @@ function useMedia(query: string): boolean {
   return on;
 }
 
-/** How many panels sit beside the sheet: 0 means a panel comes over the sheet instead. */
+/** How many pinned Codex panels fit side-by-side beside the Arena. */
 export function usePinColumns(): 0 | 1 | 2 {
   const wide = useMedia(`(min-width: ${PIN_MIN_WIDTH}px)`);
   const two = useMedia(`(min-width: ${TWO_MIN_WIDTH}px)`);
   return wide ? (two ? 2 : 1) : 0;
 }
 
-/** Where the open panels go: beside the sheet (columns of the desk) or over the sheet's side column. */
+/**
+ * Full-Stage RPG Codex + Optional Pin Beside Arena:
+ * - Any pinned panel stays docked cleanly beside the Arena (`beside`) when viewport >= 1200px.
+ * - Any open unpinned panel renders as a lush Full-Stage RPG Codex (`over`) covering the Arena playfield.
+ */
 function usePlacement(): { beside: PanelId[]; over: PanelId | null } {
   const { live } = usePlay();
   const pinned = usePins((s) => s.pinned);
   const cols = usePinColumns();
   if (cols === 0) return { beside: [], over: live.panel ?? null };
-  if (cols === 2) return { beside: [...new Set([pinned, live.panel].filter((p): p is PanelId => !!p))], over: null };
-  // one column beside: the pinned panel keeps it; another panel opened comes over the side column
-  if (pinned && live.panel && live.panel !== pinned) return { beside: [pinned], over: live.panel };
-  return { beside: live.panel ? [live.panel] : pinned ? [pinned] : [], over: null };
+  const beside = pinned ? [pinned] : [];
+  const over = live.panel && live.panel !== pinned ? live.panel : null;
+  return { beside, over };
 }
 
-/** The panels on screen, left to right: the ones beside the sheet, or the one over it on a narrower window. */
 export function useVisiblePanels(): PanelId[] {
-  const cols = usePinColumns();
   const { beside, over } = usePlacement();
-  if (cols === 0) return over ? [over] : [];
-  return beside;
+  return beside.length > 0 ? beside : over ? [over] : [];
 }
 
-function Insert({ id, beside, wide, onWide }: { id: PanelId; beside: boolean; wide?: boolean; onWide?(): void }) {
+function Insert({ id, beside }: { id: PanelId; beside: boolean }) {
   const { live, act } = usePlay();
   const cols = usePinColumns();
   const pinned = usePins((s) => s.pinned);
@@ -95,46 +101,72 @@ function Insert({ id, beside, wide, onWide }: { id: PanelId; beside: boolean; wi
   const meta = PANELS.find((p) => p.id === id);
   const ref = useRef<HTMLElement>(null);
   const Body = BODIES[id];
-  // the keyboard goes where the eye goes: into the insert on open, back to the sheet on close
+
   useEffect(() => {
+    if (beside) return;
     const before = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     return () => before?.focus?.({ preventScroll: true });
-  }, []);
+  }, [beside]);
+
   const close = () => {
+    sfx('click');
     if (pinned === id) unpin();
     if (live.panel === id) act.closePanel();
   };
+
+  const handlePinToggle = () => {
+    sfx('click');
+    if (pinned === id) {
+      // Unpinning returns it to Full-Stage Codex so the user doesn't lose what they were reading
+      unpin();
+      act.openPanel(id);
+    } else {
+      // Pinning docks it beside the Arena and reveals the Arena immediately!
+      togglePin(id);
+      if (live.panel === id) act.closePanel();
+    }
+  };
+
+  const title = id === 'sheet' ? 'Character Sheet' : id === 'spells' ? 'Spellbook' : id === 'campaign' ? 'Journal & Campaign' : (meta?.name ?? id);
+
   return (
     <motion.aside
       ref={ref}
       className="insert"
+      data-panel-id={id}
       data-beside={beside}
-      data-wide={wide || undefined}
+      data-codex={beside ? 'docked' : 'full'}
       data-pinned={pinned === id}
-      aria-label={meta?.name}
-      initial={{ x: '104%' }}
-      animate={{ x: 0 }}
-      exit={{ x: '104%', transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}
-      transition={{ type: 'spring', stiffness: 420, damping: 38, mass: 0.9 }}
+      aria-label={title}
+      initial={beside ? { x: 48, opacity: 0.9 } : { y: 10, opacity: 0.94 }}
+      animate={{ x: 0, y: 0, opacity: 1 }}
+      exit={beside ? { x: 48, opacity: 0, transition: { duration: 0.14 } } : { y: 8, opacity: 0, transition: { duration: 0.12 } }}
+      transition={{ type: 'spring', stiffness: 460, damping: 38, mass: 0.85 }}
     >
       <header className="insert__head">
-        <h2 className="insert__title">{meta?.name}</h2>
+        <span className="insert__ico" aria-hidden="true">
+          <Icon name={PANEL_ICON[id]} size={15} />
+        </span>
+        <h2 className="insert__title">{title}</h2>
         <Key>{meta?.hotkey}</Key>
         <span className="insert__grow" />
-        {!beside && onWide && (
-          <button type="button" className="tool tool--paper" aria-pressed={!!wide} onClick={onWide} aria-label={wide ? 'Narrow the panel to the side column: the attacks stay in reach' : 'Widen the panel over the attacks'}>
-            {wide ? 'Narrow' : 'Widen'}
+        {cols > 0 && (
+          <button
+            type="button"
+            className="tool tool--paper insert__pin-btn"
+            aria-pressed={pinned === id}
+            onClick={handlePinToggle}
+            title={pinned === id ? 'Expand back to Full-Stage Codex' : 'Keep this panel docked open beside the Arena'}
+          >
+            <Icon name="pin" size={11} />
+            <span>{pinned === id ? 'Full Stage' : 'Pin Open'}</span>
           </button>
         )}
-        {(beside || cols > 0) && (
-          <button type="button" className="tool tool--paper" aria-pressed={pinned === id} onClick={() => togglePin(id)} aria-label={pinned === id ? `Unpin ${meta?.name}` : `Pin ${meta?.name} beside the sheet`}>
-            {pinned === id ? 'Pinned' : 'Pin'}
-          </button>
-        )}
-        <button type="button" className="tool tool--paper" onClick={close} aria-label="Close panel">
+        <button type="button" className="tool tool--paper" onClick={close} aria-label={`Close ${title}`}>
           <Icon name="close" size={11} />
-          Close <Key>Esc</Key>
+          <span>{beside ? 'Close' : 'Arena'}</span>
+          {!beside && <Key>Esc</Key>}
         </button>
       </header>
       <div className="insert__body">
@@ -151,25 +183,22 @@ function Insert({ id, beside, wide, onWide }: { id: PanelId; beside: boolean; wi
 }
 
 /**
- * Where an insert over the sheet goes. Top: under the outcome strip while that is on screen, so hit
- * points and the last roll stay in view; from the top of the window when the strip has scrolled
- * away or too little room would be left. Across: over the sheet's side column only, from the right
- * edge of the play column to the sheet's right edge, so every attack row (its name, to-hit and
- * damage plates) stays in reach while a panel is open; the whole window at one-column widths.
+ * Computes exact Full-Stage Codex overlay bounds directly below the Top Codex Nav Bar,
+ * covering the Arena playfield seamlessly (and respecting any docked pinned panel on the right).
  */
-function useInsertPlace(active: boolean) {
+function useInsertPlace(active: boolean, hasBeside: boolean) {
   useLayoutEffect(() => {
     if (!active) return;
-    const app = document.querySelector<HTMLElement>('.app');
     const root = document.documentElement.style;
     let raf = 0;
     const place = () => {
       raf = 0;
       const w = window.innerWidth;
-      const hud = document.querySelector<HTMLElement>('.ahud');
-      const bottom = hud ? hud.getBoundingClientRect().bottom + 2 : 0;
-      const top = w <= 820 || window.innerHeight - bottom < 420 ? 0 : Math.max(0, bottom);
-      root.setProperty('--insert-top', `${Math.round(top)}px`);
+      const nav = document.querySelector<HTMLElement>('.codex-nav') ?? document.querySelector<HTMLElement>('.ahud');
+      const bottom = nav ? nav.getBoundingClientRect().bottom : 0;
+      const top = w <= 820 ? 0 : Math.max(0, Math.round(bottom));
+      root.setProperty('--insert-top', `${top}px`);
+
       const sheet = document.querySelector<HTMLElement>('.sheet')?.getBoundingClientRect();
       if (w <= 820 || !sheet) {
         root.setProperty('--insert-right', '0px');
@@ -177,43 +206,34 @@ function useInsertPlace(active: boolean) {
         return;
       }
       const right = Math.max(0, Math.round(w - sheet.right));
-      const desired = Math.min(540, Math.max(430, Math.round(sheet.width * 0.4)));
       root.setProperty('--insert-right', `${right}px`);
-      root.setProperty('--insert-w', `${Math.min(desired, w - right)}px`);
+      root.setProperty('--insert-w', `${Math.max(320, Math.round(sheet.width))}px`);
     };
     const queue = () => {
       if (!raf) raf = requestAnimationFrame(place);
     };
     place();
     const ro = new ResizeObserver(queue);
-    const main = document.querySelector<HTMLElement>('.arena-main');
-    if (main) ro.observe(main);
-    app?.addEventListener('scroll', queue, { passive: true });
+    const sheetEl = document.querySelector<HTMLElement>('.sheet');
+    if (sheetEl) ro.observe(sheetEl);
     window.addEventListener('resize', queue);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      app?.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
     };
-  }, [active]);
+  }, [active, hasBeside]);
 }
 
-/**
- * A panel is an insert in the dossier. On a window narrower than PIN_MIN_WIDTH it slides out over
- * the sheet from the page edge, under the mast and the outcome stage; on a wider window it is set
- * beside the sheet, and one panel can be pinned there while another is opened next to it.
- */
 export function PanelHost() {
   const { beside, over } = usePlacement();
-  const [wide, setWide] = useState(false);
-  useInsertPlace(!!over);
+  useInsertPlace(!!over, beside.length > 0);
   return (
     <AnimatePresence>
       {beside.map((id) => (
-        <Insert key={id} id={id} beside />
+        <Insert key={`beside-${id}`} id={id} beside />
       ))}
-      {over && <Insert key={`over-${over}`} id={over} beside={false} wide={wide} onWide={() => setWide((v) => !v)} />}
+      {over && <Insert key={`over-${over}`} id={over} beside={false} />}
     </AnimatePresence>
   );
 }

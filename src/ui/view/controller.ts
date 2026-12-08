@@ -9,7 +9,7 @@ import type { AttackView, Cost, DamageKind, DamageType, ItemView, PlayView, Roll
 export type RollMode = 'normal' | 'adv' | 'dis';
 export type CentreTab = 'combat' | 'explore' | 'social';
 export type PanelId = 'inventory' | 'spells' | 'features' | 'campaign' | 'levels' | 'sheet';
-export type Theme = 'paper' | 'dark' | 'grimoire';
+export type Theme = 'paper' | 'dark' | 'grimoire' | 'vellum';
 export type StateGroup = 'conditions' | 'states' | 'targetStates';
 
 /** How a d20 roll would be made right now. */

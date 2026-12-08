@@ -1,0 +1,715 @@
+/* ============================================================================
+   MILESTONE 6 — AAA CRAFT, HORIZONTAL CODEX NAV, BOARD REACTIVITY & IMPACT FX
+   Cleanly layered architectural styles for:
+   - Horizontal Top Codex Navigation Bar (.codex-nav) + 4-Skin Switcher
+   - Full-Stage RPG Codex Overlays + Pin-Open Side-by-Side Docking (.insert)
+   - Unified SheetCodex (Live Skills & Stats | Classic Print & Export)
+   - Unified Hero Cockpit Effects/Conditions + Live Provenance Readout
+   - Zero-Shift Live Hit-Odds Targeting Reticle (.tstand__odds)
+   - Board-Wide Reactivity (TurnToken pulse, Concentration warn, Card ignition)
+   - Staggered Card Deal-In + Diagonal Specular Foil Glint
+   - Inlaid Astrolabe & Micro-Shake / Shockwave Impact Beats
+   ============================================================================ */
+
+/* ---- 1. HORIZONTAL TOP CODEX NAVIGATION BAR (.codex-nav) ---- */
+.codex-nav {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--slab-2);
+  color: var(--cream);
+  border-bottom: 2px solid var(--plate-1);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+  position: relative;
+  z-index: 29;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.codex-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.codex-nav__tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  flex: none;
+}
+
+.cnav__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--cream-2);
+  font: 800 11.5px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.cnav__btn:hover {
+  color: var(--cream);
+  background: color-mix(in srgb, var(--slab-3) 75%, transparent);
+  border-color: color-mix(in srgb, var(--plate-1) 36%, transparent);
+}
+
+.cnav__btn[data-active='true'] {
+  color: var(--cream);
+  background: color-mix(in srgb, var(--plate-1) 18%, var(--slab));
+  border-color: color-mix(in srgb, var(--plate-1) 65%, transparent);
+}
+
+.cnav__btn .key {
+  font-size: 9px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  opacity: 0.85;
+}
+
+.cnav__pin {
+  display: inline-flex;
+  color: var(--signal-hot);
+}
+
+.cnav__bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -4px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--plate-1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--plate-1) 70%, transparent);
+}
+
+.codex-nav__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.cnav__pinned-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--signal-hot);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--signal) 22%, var(--slab));
+  color: var(--cream);
+  font: 700 10.5px/1 var(--font-m);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 110ms ease, background 110ms ease;
+}
+.cnav__pinned-pill:hover {
+  background: var(--signal);
+  color: var(--on-signal);
+  transform: translateY(-1px);
+}
+
+/* 1-Click 4-Skin Switcher Pills */
+.skin-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--slab-3);
+  border-radius: 4px;
+  background: var(--slab);
+}
+
+.skin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--cream-3);
+  font: 700 10.5px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 120ms ease;
+}
+
+.skin-pill:hover {
+  color: var(--cream);
+  background: var(--slab-2);
+}
+
+.skin-pill[aria-pressed='true'] {
+  color: var(--cream);
+  background: var(--slab-3);
+  border-color: var(--plate-1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--plate-1) 35%, transparent);
+}
+
+/* Updated 4-Skin Swatch Dots (Grimoire = Dark Burnished Gold, Vellum = Ivory & Oxblood Gold) */
+.hud-theme__dot[data-theme='grimoire'] {
+  background: linear-gradient(135deg, #16100c 50%, #d4a443 50%);
+  border-color: #f2d488;
+}
+.hud-theme__dot[data-theme='vellum'] {
+  background: linear-gradient(135deg, #f6f0e4 52%, #941c1c 52%);
+  border-color: #dfb654;
+}
+
+/* ---- 2. FULL-STAGE RPG CODEX & PIN-OPEN DOCKED MODE (.insert) ---- */
+.insert[data-codex='full'] {
+  position: fixed;
+  top: var(--insert-top, 118px);
+  right: var(--insert-right, 0px);
+  bottom: 0;
+  width: var(--insert-w, 100vw);
+  z-index: 42;
+  background: var(--paper);
+  box-shadow: 0 -2px 0 var(--plate-1), 0 12px 42px rgba(0, 0, 0, 0.45);
+}
+
+.insert[data-beside='true'] {
+  position: relative;
+  flex: none;
+  width: clamp(390px, 31vw, 490px);
+  height: 100dvh;
+  z-index: 22;
+  border-left: 2.5px solid var(--plate-1);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.35);
+}
+
+.insert__head {
+  padding: 6px 16px;
+  min-height: 42px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  border-bottom: 2px solid var(--plate-1);
+}
+
+.insert__head .tool--paper {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+  flex: none;
+  border-radius: 3px;
+}
+
+.insert__ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--plate-1);
+}
+
+.insert__title {
+  font-size: 19px;
+  letter-spacing: 0.06em;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.insert__pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.insert[data-codex='full'] .insert__body {
+  padding: 16px 24px 28px;
+}
+
+/* Crisp Side-by-Side Scaling when a Codex Panel is Pinned Open beside the Arena */
+.desk[data-beside='1'] .insert[data-beside='true'] {
+  width: clamp(360px, 28.5vw, 440px);
+}
+.desk[data-beside='1'] .ahud {
+  grid-template-columns: minmax(190px, 1.05fr) minmax(175px, 0.92fr) auto auto;
+  gap: 4px 8px;
+  padding: 5px 8px;
+}
+.desk[data-beside='1'] .ahud__name {
+  font-size: clamp(13px, 1.1vw, 17px);
+}
+.desk[data-beside='1'] .hud-gear {
+  display: none;
+}
+.desk[data-beside='1'] .hud-hp {
+  overflow: hidden;
+  padding-right: 4px;
+}
+.desk[data-beside='1'] .hud-hp__form {
+  gap: 2px;
+}
+.desk[data-beside='1'] .hud-hp__form input {
+  width: 34px;
+  padding: 0 3px;
+}
+.desk[data-beside='1'] .hud-hp__form button {
+  padding: 0 5px;
+  font-size: 9.5px;
+}
+.desk[data-beside='1'] .duel-stage {
+  grid-template-columns: minmax(176px, 206px) minmax(0, 1fr) minmax(176px, 206px);
+  gap: 8px;
+  padding: 8px 9px 6px;
+}
+
+/* Compact Hero Cockpit Proportions: Portrait + Effects + Stances + Provenance + 6 Saves visible above the fold! */
+.hflank {
+  gap: 6px;
+}
+.hstand__inner {
+  height: clamp(102px, 12.2vh, 128px);
+}
+.hflank__effects .hpost-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.hflank__effects .hpost {
+  padding: 4px 5px;
+  gap: 4px;
+  min-height: 0;
+}
+.hflank__effects .hpost__mark {
+  display: none;
+}
+.hflank__effects .hpost__txt b {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+.hflank__effects .hpost__txt small {
+  font-size: 8.5px;
+}
+.hprov {
+  min-height: 28px;
+  padding: 4px 7px;
+  font-size: 10px;
+}
+.hsaves__grid {
+  gap: 3px;
+}
+.hsave {
+  padding: 3px 3px 4px;
+}
+
+/* Unified SheetCodex (Live Skills & Stats + Classic Print & Export) */
+.sheet-codex {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+}
+
+.sheet-codex__bar {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 3px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 4px;
+  background: var(--paper-2);
+}
+
+.sheet-codex__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 800 11.5px/1 var(--font-d);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.sheet-codex__tab:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 65%, transparent);
+}
+
+.sheet-codex__tab[aria-selected='true'] {
+  background: var(--slab);
+  color: var(--cream);
+  border-color: var(--plate-1);
+}
+
+/* Full-Stage Multi-Column RPG Spreads (Zero cramped narrow columns!) */
+.insert[data-codex='full'] .sheet-codex__live .ref {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px 24px;
+  align-items: start;
+}
+.insert[data-codex='full'] .sheet-codex__live .ref > .mount {
+  grid-column: 1 / -1;
+}
+
+.insert[data-codex='full'] .spl-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+}
+
+.insert[data-codex='full'] .fts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px 18px;
+}
+
+@media (min-width: 1080px) {
+  .insert[data-codex='full'] .inv__body {
+    display: grid;
+    grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+}
+
+/* ---- 3. UNIFIED HERO COCKPIT EFFECTS, PROVENANCE & CONCENTRATION WARNING ---- */
+.hflank__effects {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hauras-unified {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.haura-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1.5px solid var(--t, var(--ink-3));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--t, var(--paper-2)) 18%, var(--paper-2));
+  color: var(--ink);
+  font: 700 10.5px/1.1 var(--font-d);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+
+.haura-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--t-hot, var(--signal));
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+}
+
+.haura-chip[data-on='false'] {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.haura-chip small {
+  font: 700 9px/1 var(--font-m);
+  opacity: 0.85;
+}
+
+.haura-chip[data-warn='true'] {
+  border-color: var(--danger-hot) !important;
+  background: color-mix(in srgb, var(--danger) 32%, var(--slab));
+  color: var(--cream);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--danger-hot) 70%, transparent);
+  animation: concWarnPulse 0.85s ease-in-out infinite;
+}
+
+.haura-chip__warn {
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 800;
+  opacity: 1 !important;
+}
+
+@keyframes concWarnPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+
+/* Live Hover Provenance Strip inside Hero Cockpit (Zero layout jump!) */
+.hprov {
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--ink-3) 55%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--paper-2) 78%, transparent);
+  font: 600 10.5px/1.3 var(--font-m);
+  color: var(--ink-2);
+  transition: border-color 130ms ease, background 130ms ease;
+}
+
+.hprov[data-live='true'] {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 12%, var(--paper-2));
+  color: var(--ink);
+}
+
+.hprov b {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.hprov__idle {
+  opacity: 0.78;
+}
+
+/* ---- 4. ZERO-SHIFT LIVE HIT-ODDS TARGETING RETICLE (.tstand__odds) ---- */
+.tstand[data-locked='true'] {
+  border-color: var(--offence-hot) !important;
+  box-shadow:
+    0 0 0 1px var(--offence-hot),
+    0 0 20px color-mix(in srgb, var(--offence) 38%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.35) !important;
+}
+
+.tstand__odds {
+  min-height: 44px;
+  padding: 6px 8px;
+  margin-top: 2px;
+  border-radius: 3px;
+  border: 1px dashed color-mix(in srgb, var(--ink-3) 58%, transparent);
+  background: color-mix(in srgb, var(--paper) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  font: 600 10.5px/1.25 var(--font-m);
+  color: var(--ink-2);
+  transition: border-color 130ms ease, background 130ms ease, color 130ms ease;
+}
+
+.tstand__odds[data-active='true'] {
+  border-style: solid;
+  border-color: var(--offence-hot);
+  background: color-mix(in srgb, var(--offence) 16%, var(--paper-2));
+  color: var(--ink);
+}
+
+.tstand__odds b {
+  font: 800 12px/1.15 var(--font-d);
+  letter-spacing: 0.03em;
+  color: var(--offence-ink);
+}
+
+.tstand__odds-idle {
+  opacity: 0.8;
+}
+
+/* ---- 5. BOARD REACTIVITY: TURN TOKEN PULSE, CARD IGNITION, DEAL-IN & SPECULAR FOIL ---- */
+.ttoken[data-pulse='true'] {
+  border-color: var(--signal-hot) !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--signal-hot) 62%, transparent), inset 0 0 0 1px var(--signal-hot) !important;
+  transform: translateY(-1px) scale(1.05);
+}
+
+.acard-slot {
+  animation: cardDealIn 220ms cubic-bezier(0.2, 0.9, 0.25, 1.08) both;
+  animation-delay: calc(var(--idx, 0) * 26ms);
+}
+
+@keyframes cardDealIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.acard-slot[data-ignited='true'] .acard__shell {
+  border-color: var(--signal-hot) !important;
+  box-shadow:
+    0 0 22px color-mix(in srgb, var(--signal-hot) 65%, transparent),
+    0 0 0 2px var(--signal-hot),
+    0 10px 22px rgba(0, 0, 0, 0.45) !important;
+}
+
+.acard-slot[data-ignited='true'] .acard {
+  transform: translateY(-6px) rotate(var(--fan-rot, 0deg));
+}
+
+/* Diagonal metallic foil glint sweep across card face on hover */
+.acard__art::after {
+  content: '';
+  position: absolute;
+  inset: -40% -80%;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgba(255, 248, 224, 0.34) 48%,
+    rgba(255, 255, 255, 0.52) 50%,
+    rgba(255, 248, 224, 0.22) 53%,
+    transparent 62%
+  );
+  transform: translateX(-65%) rotate(8deg);
+  transition: transform 420ms cubic-bezier(0.2, 0.85, 0.25, 1), opacity 220ms ease;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.acard-slot[data-hovered='true'] .acard__art::after {
+  opacity: 1;
+  transform: translateX(65%) rotate(8deg);
+}
+
+.ahand__scene-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- 6. INLAID ASTROLABE & AAA COMBAT IMPACT CHOREOGRAPHY ---- */
+.duel-mat__filigree {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--ink-3) 22%, transparent);
+}
+
+.duel-mat__astrolabe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.astrolabe__rings {
+  transform-origin: 400px 260px;
+}
+
+.duel-mat__corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.duel-mat__corner--tl { top: 8px; left: 8px; }
+.duel-mat__corner--tr { top: 8px; right: 8px; transform: scaleX(-1); }
+.duel-mat__corner--bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+.duel-mat__corner--br { bottom: 8px; right: 8px; transform: scale(-1); }
+
+/* Micro Camera-Shake on Crit & Heavy Hit */
+.duel-mat[data-impact='crit'] {
+  animation: matShakeCrit 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.duel-mat[data-impact='hit'] {
+  animation: matShakeHit 210ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes matShakeCrit {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-5px, -3px, 0) rotate(-0.35deg); }
+  30% { transform: translate3d(5px, 3px, 0) rotate(0.35deg); }
+  48% { transform: translate3d(-4px, 2px, 0) rotate(-0.2deg); }
+  66% { transform: translate3d(3px, -2px, 0) rotate(0.15deg); }
+  84% { transform: translate3d(-1px, 1px, 0); }
+}
+
+@keyframes matShakeHit {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-3px, 1px, 0); }
+  55% { transform: translate3d(3px, -1px, 0); }
+  80% { transform: translate3d(-1px, 0, 0); }
+}
+
+/* Expanding Impact Shockwave Rings (Crit Gold · Hit Crimson · Shield Cobalt Ward · Spell Amethyst) */
+.duel-mat__shockwave {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140px;
+  height: 140px;
+  margin-left: -70px;
+  margin-top: -70px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9;
+  animation: shockExpand 560ms cubic-bezier(0.12, 0.82, 0.22, 1) forwards;
+}
+
+.duel-mat__shockwave[data-kind='crit'] {
+  border: 4px solid var(--signal-hot);
+  box-shadow: 0 0 36px var(--signal-hot), inset 0 0 28px var(--offence-hot);
+}
+
+.duel-mat__shockwave[data-kind='hit'] {
+  border: 3px solid var(--offence-hot);
+  box-shadow: 0 0 24px var(--offence-hot);
+}
+
+.duel-mat__shockwave[data-kind='deflect'] {
+  border: 3.5px solid var(--defence-hot);
+  box-shadow: 0 0 32px var(--defence-hot), inset 0 0 26px color-mix(in srgb, var(--defence-hot) 60%, transparent);
+}
+
+.duel-mat__shockwave[data-kind='spell'] {
+  border: 3px solid var(--arcane-hot);
+  box-shadow: 0 0 32px var(--arcane-hot), inset 0 0 24px color-mix(in srgb, var(--arcane-hot) 55%, transparent);
+}
+
+@keyframes shockExpand {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.35);
+  }
+  70% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.2);
+  }
+}
+
+/* Reduced motion respects user accessibility cleanly */
+@media (prefers-reduced-motion: reduce) {
+  .acard-slot,
+  .duel-mat[data-impact],
+  .duel-mat__shockwave,
+  .haura-chip[data-warn='true'],
+  .astrolabe__rings {
+    animation: none !important;
+  }
+}

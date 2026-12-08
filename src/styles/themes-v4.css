@@ -1,15 +1,37 @@
 /* ============================================================================
-   MILESTONE 4 — THREE TRUE VISUAL SKINS (Paper · Dark · Grimoire)
-   Not mere palette swaps: distinct materials, lighting, borders, seals & type.
+   MILESTONE 6 — FOUR TRUE AAA VISUAL SKINS
+   Editorial Pair: Paper (Risograph Museum Print) · Dark (Hades II Obsidian)
+   Fantasy Pair:   Grimoire (Dark Burnished BG3)  · Vellum (Illuminated Codex)
    ============================================================================ */
 
-/* ---- 1. DARK SKIN (Nocturne Ink × Hades II) ---- */
-/* Fixes flat muddiness: crisp obsidian depth layers, luminous hairlines,
-   high-chroma territory accents that pop cleanly against obsidian mats. */
+/* ---- 1. PAPER SKIN (Crisp Risograph × Persona Editorial Punch) ---- */
+:root[data-theme='paper'] .duel-mat {
+  background: radial-gradient(ellipse 75% 70% at 50% 48%, #f8f2e4 0%, var(--paper) 68%, var(--paper-2) 100%);
+  box-shadow: 4px 5px 0 var(--ink), inset 0 0 0 1px rgba(25, 23, 21, 0.08);
+}
+
+:root[data-theme='paper'] .hstand__inner,
+:root[data-theme='paper'] .tstand,
+:root[data-theme='paper'] .foe-roster {
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+:root[data-theme='paper'] .duel-mat__filigree {
+  color: rgba(25, 23, 21, 0.14);
+}
+
+/* ---- 2. DARK SKIN (Nocturne Ink × Hades II Obsidian) ---- */
 :root[data-theme='dark'] .duel-mat {
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--signal) 9%, var(--arena-mat)) 0%, var(--arena-mat) 74%);
-  border-color: rgba(243, 234, 214, 0.28);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 42px color-mix(in srgb, var(--offence) 7%, transparent);
+  background: radial-gradient(ellipse 68% 64% at 50% 45%, color-mix(in srgb, var(--signal) 10%, #24211e) 0%, var(--arena-mat) 68%, #0f0e0d 100%);
+  border-color: rgba(243, 234, 214, 0.3);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 56px color-mix(in srgb, var(--offence) 8%, transparent);
+}
+
+:root[data-theme='dark'] .duel-mat__filigree {
+  color: rgba(243, 234, 214, 0.16);
 }
 
 :root[data-theme='dark'] .hstand__inner,
@@ -17,7 +39,7 @@
 :root[data-theme='dark'] .sflank__card,
 :root[data-theme='dark'] .foe-roster {
   border-color: rgba(243, 234, 214, 0.24);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 :root[data-theme='dark'] .hpost,
@@ -28,236 +50,363 @@
 :root[data-theme='dark'] .clash__side,
 :root[data-theme='dark'] .answer {
   border-color: rgba(243, 234, 214, 0.22);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 :root[data-theme='dark'] .vcrest {
-  border-color: rgba(243, 234, 214, 0.36);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 0 1px color-mix(in srgb, var(--signal-hot) 25%, transparent);
+  border-color: rgba(243, 234, 214, 0.38);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.68), 0 0 0 1px color-mix(in srgb, var(--signal-hot) 28%, transparent);
 }
 
 :root[data-theme='dark'] .acard__shell {
-  background: var(--arena-card);
+  background: linear-gradient(180deg, #2b2722 0%, #1c1916 100%);
   border-color: rgba(243, 234, 214, 0.32);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 :root[data-theme='dark'] .acard[data-arch='weapon'] .acard__shell {
   box-shadow: inset 0 3px 0 var(--offence), inset 0 -2px 0 color-mix(in srgb, var(--offence) 50%, transparent);
 }
-
 :root[data-theme='dark'] .acard[data-arch='spell'] .acard__shell {
   border-color: var(--arcane-hot);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--arcane-hot) 55%, transparent), inset 0 -3px 0 var(--arcane);
 }
-
 :root[data-theme='dark'] .acard[data-arch='reaction'] .acard__shell {
   border-color: var(--defence-hot);
   box-shadow: inset 0 3px 0 var(--defence-hot), inset 0 0 0 1.5px color-mix(in srgb, var(--defence) 45%, transparent);
 }
-
 :root[data-theme='dark'] .acard[data-arch='feature'] .acard__shell {
   box-shadow: inset 0 3px 0 var(--signal), inset 0 -2px 0 color-mix(in srgb, var(--signal) 45%, transparent);
 }
-
 :root[data-theme='dark'] .acard[data-arch='item'] .acard__shell {
   border-color: var(--heal-hot);
   box-shadow: inset 0 3px 0 var(--heal-hot), inset 0 -2px 0 var(--heal);
 }
 
-:root[data-theme='dark'] .acard__body {
-  background: var(--arena-card);
-}
-
-:root[data-theme='dark'] .acard__plaque {
-  background: var(--arena-plaque);
-  border-bottom-color: rgba(243, 234, 214, 0.18);
-}
-
-:root[data-theme='dark'] .acard__under {
-  border-color: rgba(0, 0, 0, 0.8);
-  opacity: 0.85;
-}
-
+:root[data-theme='dark'] .acard__body { background: transparent; }
+:root[data-theme='dark'] .acard__plaque { background: var(--arena-plaque); border-bottom-color: rgba(243, 234, 214, 0.18); }
+:root[data-theme='dark'] .acard__under { border-color: rgba(0, 0, 0, 0.85); opacity: 0.85; }
 :root[data-theme='dark'] .acard-slot[data-hovered='true'] .acard__shell {
   border-color: var(--t-hot, var(--signal-hot));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--t-hot, var(--signal-hot)) 35%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--t-hot, var(--signal-hot)) 38%, transparent);
+}
+:root[data-theme='dark'] .rmedal { border-color: rgba(243, 234, 214, 0.42); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.62); }
+:root[data-theme='dark'] .stage-foot { background: var(--arena-foot); border-top-color: rgba(243, 234, 214, 0.2); }
+:root[data-theme='dark'] .ahand { background: var(--arena-hand); border-top-color: rgba(243, 234, 214, 0.24); }
+:root[data-theme='dark'] .ahand__bar { background: var(--arena-hand-bar); border-bottom-color: rgba(243, 234, 214, 0.14); }
+:root[data-theme='dark'] .strike-me { border-color: var(--verm-hot); box-shadow: 0 4px 18px rgba(198, 57, 22, 0.38); }
+
+/* ============================================================================
+   SHARED FANTASY TYPOGRAPHY & ORNAMENT (Grimoire Dark + Vellum Light)
+   ============================================================================ */
+:root:is([data-theme='grimoire'], [data-theme='vellum'])
+  :is(
+    .ahud__name,
+    .ev__title b,
+    .arena-rest__title,
+    .acard__name,
+    .hstand__mono,
+    .sdie__face,
+    .vcrest__num,
+    .abanner b,
+    .crit-beat__slash span,
+    .insert__title,
+    .tstand__cap,
+    .cnav__btn
+  ) {
+  font-family: var(--font-b);
+  font-variant-caps: small-caps;
+  letter-spacing: 0.055em;
 }
 
-:root[data-theme='dark'] .rmedal {
-  border-color: rgba(243, 234, 214, 0.4);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .duel-mat__corner {
+  opacity: 0.88;
 }
 
-:root[data-theme='dark'] .stage-foot {
-  background: var(--arena-foot);
-  border-top-color: rgba(243, 234, 214, 0.2);
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .astrolabe__rings {
+  animation: astrolabeSpin 140s linear infinite;
 }
 
-:root[data-theme='dark'] .ahand {
-  background: var(--arena-hand);
-  border-top-color: rgba(243, 234, 214, 0.24);
+@keyframes astrolabeSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-:root[data-theme='dark'] .ahand__bar {
-  background: var(--arena-hand-bar);
-  border-bottom-color: rgba(243, 234, 214, 0.14);
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ahud {
+  background: linear-gradient(180deg, var(--slab-2) 0%, var(--slab) 100%);
+  border-bottom: 2px solid var(--gilt);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(242, 212, 136, 0.24);
 }
 
-:root[data-theme='dark'] .strike-me {
-  border-color: var(--verm-hot);
-  box-shadow: 0 4px 16px rgba(198, 57, 22, 0.35);
-}
-
-/* ---- 2. GRIMOIRE SKIN (Illuminated Rulebook × Baldur's Gate 3) ---- */
-/* Aged vellum paper, dark leather book-cloth HUD & table, burnished brass
-   double borders, serif display headings, ornate SVG corner filigree & wax seals! */
-:root[data-theme='grimoire'] .sheet,
-:root[data-theme='grimoire'] .arena-main,
-:root[data-theme='grimoire'] .arena-ref {
-  background: var(--g-stock);
-}
-
-:root[data-theme='grimoire'] .ahud {
-  background: var(--slab);
-  background-image: var(--g-cloth);
-  border-bottom: 3px solid var(--gilt-hot);
-  box-shadow: inset 0 -1px 0 var(--gilt-deep);
-}
-
-:root[data-theme='grimoire'] .ahud__trim {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ahud__trim {
   background: linear-gradient(180deg, var(--gilt-hot), var(--gilt-deep));
 }
 
-:root[data-theme='grimoire'] .ahud__name,
-:root[data-theme='grimoire'] .ev__title b,
-:root[data-theme='grimoire'] .arena-rest__title,
-:root[data-theme='grimoire'] .acard__name,
-:root[data-theme='grimoire'] .hstand__mono,
-:root[data-theme='grimoire'] .sdie__face,
-:root[data-theme='grimoire'] .vcrest__num,
-:root[data-theme='grimoire'] .abanner b,
-:root[data-theme='grimoire'] .crit-beat__slash span {
-  font-family: var(--font-b);
-  letter-spacing: 0.03em;
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ahud__name {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75), 0 0 14px rgba(242, 212, 136, 0.22);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .codex-nav {
+  background: linear-gradient(180deg, var(--slab-2) 0%, var(--slab) 100%);
+  border-bottom: 2px solid var(--gilt);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard__art {
+  background-image: var(--t-hatch, none);
+  border-bottom: 1.8px solid var(--gilt);
+}
+
+/* Jewel-Enamel Gothic Arch Art Windows on Tarot Cards */
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard[data-arch='weapon'] .acard__art {
+  background: radial-gradient(circle at 50% 45%, #a82829 0%, #521012 100%);
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard[data-arch='spell'] .acard__art {
+  background: radial-gradient(circle at 50% 45%, #7c40b2 0%, #341454 100%);
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard[data-arch='reaction'] .acard__art {
+  background: radial-gradient(circle at 50% 45%, #2b55a3 0%, #12244a 100%);
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard[data-arch='feature'] .acard__art {
+  background: radial-gradient(circle at 50% 45%, #b57c1c 0%, #523307 100%);
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard[data-arch='item'] .acard__art {
+  background: radial-gradient(circle at 50% 45%, #1c7856 0%, #0d3d2b 100%);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard__plaque {
+  background: var(--slab);
+  border-top: 1px solid var(--gilt);
+  border-bottom: 1.5px solid var(--gilt);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard__seal {
+  border-radius: 50%;
+  border: 1.8px solid var(--gilt-hot);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.58), inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard__sheen {
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(242, 212, 136, 0.42) 0%, transparent 58%);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .sdie__rim {
+  stroke: var(--gilt-hot);
+}
+
+/* Cut-Facet Gemstone Pips on Fantasy Skins */
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .boon__pips i,
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .acard__src-pips i {
+  clip-path: polygon(50% 0%, 95% 35%, 78% 100%, 22% 100%, 5% 35%);
+  border-radius: 0;
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .endturn {
+  border-radius: 999px;
+  border: 1.5px solid var(--gilt-hot);
+  background: linear-gradient(180deg, #dfb456 0%, #996c1d 100%);
+  color: #181007;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 245, 212, 0.55);
+}
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .strike-me {
+  border: 1.5px solid var(--gilt-hot);
+  background: linear-gradient(180deg, #ad2527 0%, #6c1214 100%);
+  box-shadow: 0 6px 18px rgba(158, 33, 35, 0.46), inset 0 1px 0 rgba(255, 224, 184, 0.28);
+}
+
+/* ---- 3. GRIMOIRE SKIN (Dark Burnished Fantasy · BG3 Candlelit Sanctum) ---- */
+:root[data-theme='grimoire'] .sheet,
+:root[data-theme='grimoire'] .arena-main,
+:root[data-theme='grimoire'] .insert {
+  background: var(--g-stock);
+}
+
+:root[data-theme='grimoire'] .duel-mat {
+  background: radial-gradient(ellipse 66% 62% at 50% 47%, #3a291c 0%, #201610 50%, #100b08 100%);
+  border: 2px solid var(--gilt);
+  box-shadow:
+    inset 0 0 0 4px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 5.5px rgba(200, 154, 66, 0.32),
+    inset 0 0 76px rgba(0, 0, 0, 0.48),
+    0 12px 32px rgba(0, 0, 0, 0.68);
 }
 
 :root[data-theme='grimoire'] .duel-mat__filigree {
-  display: block;
-  color: var(--gilt);
-}
-
-:root[data-theme='grimoire'] .duel-mat::before {
-  border-color: color-mix(in srgb, var(--gilt) 42%, transparent);
-}
-
-:root[data-theme='grimoire'] .ahud__name {
-  text-shadow: 0 2px 0 var(--edge), 0 0 12px rgba(210, 168, 72, 0.25);
-}
-
-/* Illuminated Manuscript Double Brass Borders & Corner Filigree */
-:root[data-theme='grimoire'] .duel-mat {
-  background: var(--g-field);
-  border: 2px solid var(--ink);
-  box-shadow: var(--g-card), 4px 5px 14px rgba(18, 10, 7, 0.28);
+  color: rgba(226, 183, 98, 0.44);
 }
 
 :root[data-theme='grimoire'] .hstand__inner,
 :root[data-theme='grimoire'] .tstand,
 :root[data-theme='grimoire'] .sflank__card,
 :root[data-theme='grimoire'] .foe-roster {
-  border: 2px solid var(--ink);
-  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--gilt), 3px 4px 10px rgba(18, 10, 7, 0.25);
+  background: linear-gradient(180deg, #251c15 0%, #18120d 100%);
+  border: 1.5px solid rgba(204, 158, 72, 0.56);
+  box-shadow: inset 0 1px 0 rgba(242, 212, 136, 0.18), 0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme='grimoire'] .hpost,
+:root[data-theme='grimoire'] .hsave,
+:root[data-theme='grimoire'] .boon,
+:root[data-theme='grimoire'] .ttoken,
+:root[data-theme='grimoire'] .tline,
+:root[data-theme='grimoire'] .clash__side,
+:root[data-theme='grimoire'] .answer {
+  border-color: rgba(204, 158, 72, 0.36);
+  background: linear-gradient(180deg, #241b15 0%, #19130e 100%);
+  box-shadow: inset 0 1px 0 rgba(242, 212, 136, 0.12), 0 3px 8px rgba(0, 0, 0, 0.42);
 }
 
 :root[data-theme='grimoire'] .vcrest {
   border-color: var(--gilt-hot);
-  box-shadow: inset 0 0 0 2.5px var(--slab), inset 0 0 0 4px var(--gilt), 4px 5px 14px rgba(18, 10, 7, 0.42);
-}
-
-:root[data-theme='grimoire'] .sdie__rim {
-  stroke: var(--gilt-hot);
-}
-
-:root[data-theme='grimoire'] .hstand__bg {
-  background: linear-gradient(140deg, var(--vermilion) 0%, var(--standee-mid) 54%, var(--slab) 100%);
-}
-
-:root[data-theme='grimoire'] .hstand__inner {
-  border-color: var(--gilt-hot);
-  box-shadow: inset 0 0 0 3px var(--slab), inset 0 0 0 4.5px var(--gilt-hot), 3px 4px 12px rgba(18, 10, 7, 0.35);
+  background: linear-gradient(180deg, #2a1d14 0%, #170f0b 100%);
+  box-shadow: inset 0 0 0 2px rgba(242, 212, 136, 0.25), 0 10px 28px rgba(0, 0, 0, 0.68);
 }
 
 :root[data-theme='grimoire'] .ahand {
-  background: var(--slab);
-  background-image: var(--g-cloth);
-  border-top: 3px solid var(--gilt-hot);
+  background: linear-gradient(180deg, #1b140f 0%, #0d0907 100%);
+  border-top: 2.5px solid var(--gilt);
+  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.58);
 }
 
 :root[data-theme='grimoire'] .ahand__bar {
-  background: color-mix(in srgb, var(--slab-2) 85%, transparent);
-  border-bottom: 1px solid var(--gilt-deep);
+  background: rgba(26, 18, 13, 0.82);
+  border-bottom: 1px solid rgba(204, 158, 72, 0.28);
 }
 
-/* Grimoire Collectible Illuminated Cards + Wax-Seal Cost Medallions */
+:root[data-theme='grimoire'] .stage-foot {
+  background: linear-gradient(180deg, #1f1711 0%, #130e0a 100%);
+  border-top: 1.5px solid rgba(204, 158, 72, 0.42);
+}
+
+/* Dark Obsidian Gilded Tarot Cards for Grimoire! */
 :root[data-theme='grimoire'] .acard__under {
   background: var(--gilt-deep);
-  border-color: var(--edge);
+  border-color: #070504;
 }
 
 :root[data-theme='grimoire'] .acard__shell {
-  background: var(--g-stock);
-  border: 2px solid var(--ink);
-  box-shadow: inset 0 0 0 3px var(--card), inset 0 0 0 4.5px var(--gilt);
-}
-
-:root[data-theme='grimoire'] .acard__art {
-  background-image: var(--t-hatch, none);
-  border-bottom: 2px solid var(--gilt);
-}
-
-:root[data-theme='grimoire'] .acard__sheen {
-  background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(242, 206, 114, 0.44) 0%, transparent 58%);
-}
-
-:root[data-theme='grimoire'] .acard__plaque {
-  background: var(--slab);
-  border-top: 1px solid var(--gilt);
-  border-bottom: 1.5px solid var(--gilt);
-}
-
-:root[data-theme='grimoire'] .acard__seal {
-  border-radius: 50%;
-  border: 2px solid var(--gilt-hot);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+  background: linear-gradient(180deg, #292019 0%, #18120e 100%);
+  border: 1.8px solid var(--gilt);
+  box-shadow:
+    inset 0 0 0 2px rgba(242, 212, 136, 0.14),
+    inset 0 0 0 3.5px rgba(204, 158, 72, 0.34),
+    0 8px 20px rgba(0, 0, 0, 0.58);
 }
 
 :root[data-theme='grimoire'] .acard__body {
   background: transparent;
 }
 
-:root[data-theme='grimoire'] .rmedal {
+:root[data-theme='grimoire'] .acard-slot[data-hovered='true'] .acard__shell {
   border-color: var(--gilt-hot);
-  box-shadow: inset 0 0 0 2px var(--slab), inset 0 0 0 3.5px var(--gilt-hot), 3px 4px 12px rgba(18, 10, 7, 0.4);
-}
-
-:root[data-theme='grimoire'] .stage-foot {
-  background: var(--g-field);
-  border-top: 2px solid var(--gilt);
-}
-
-:root[data-theme='grimoire'] .strike-me {
-  border-color: var(--gilt-hot);
-  box-shadow: inset 0 0 0 2px rgba(244, 232, 201, 0.22), 3px 4px 10px rgba(18, 10, 7, 0.35);
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.68),
+    0 0 22px rgba(242, 212, 136, 0.42),
+    inset 0 0 0 2px rgba(242, 212, 136, 0.25);
 }
 
 :root[data-theme='grimoire'] .slip,
-:root[data-theme='grimoire'] .picker {
-  background: var(--g-stock);
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--gilt), 6px 8px 24px rgba(18, 10, 7, 0.45);
+:root[data-theme='grimoire'] .picker,
+:root[data-theme='grimoire'] .sysmenu__panel {
+  background: linear-gradient(180deg, #251c15 0%, #16100c 100%);
+  border: 1.5px solid var(--gilt);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(242, 212, 136, 0.18);
 }
 
 :root[data-theme='grimoire'] .sheet[data-unseen='true'] .stage__night {
-  background: radial-gradient(ellipse at 50% 45%, transparent 32%, rgba(28, 16, 44, 0.48) 100%);
+  background: radial-gradient(ellipse at 50% 45%, transparent 32%, rgba(16, 12, 36, 0.56) 100%);
+}
+
+/* ---- 4. VELLUM SKIN (Illuminated Cathedral Codex · Alabaster Ivory & Walnut Binding) ---- */
+:root[data-theme='vellum'] .sheet,
+:root[data-theme='vellum'] .arena-main,
+:root[data-theme='vellum'] .insert {
+  background: var(--g-stock);
+}
+
+:root[data-theme='vellum'] .duel-mat {
+  background: radial-gradient(ellipse 74% 70% at 50% 48%, #fdfbf5 0%, #f5eee0 60%, #e4d6bb 100%);
+  border: 2px solid #2e1912;
+  box-shadow:
+    inset 0 0 0 4.5px #faf6ec,
+    inset 0 0 0 6.5px var(--gilt),
+    inset 0 0 0 8.5px rgba(148, 28, 28, 0.22),
+    inset 0 0 56px rgba(120, 82, 26, 0.15),
+    0 8px 22px rgba(22, 11, 7, 0.24);
+}
+
+:root[data-theme='vellum'] .duel-mat__filigree {
+  color: rgba(27, 61, 130, 0.34);
+}
+:root[data-theme='vellum'] .duel-mat__corner {
+  color: var(--vermilion);
+}
+
+:root[data-theme='vellum'] .hstand__inner,
+:root[data-theme='vellum'] .tstand,
+:root[data-theme='vellum'] .sflank__card,
+:root[data-theme='vellum'] .foe-roster {
+  background: linear-gradient(180deg, #fcf9f2 0%, #efe6d4 100%);
+  border: 1.5px solid #2e1912;
+  box-shadow: inset 0 0 0 2.5px #faf6ec, inset 0 0 0 4px var(--gilt), 0 6px 16px rgba(22, 11, 7, 0.2);
+}
+
+:root[data-theme='vellum'] .hflank__cap {
+  color: var(--vermilion);
+}
+
+:root[data-theme='vellum'] .ahand {
+  background: linear-gradient(180deg, #2d1812 0%, #1b0e0a 100%);
+  border-top: 2.5px solid var(--gilt-hot);
+  box-shadow: 0 -6px 22px rgba(22, 11, 7, 0.42);
+}
+
+:root[data-theme='vellum'] .ahand__bar {
+  background: rgba(45, 24, 18, 0.85);
+  border-bottom: 1px solid rgba(223, 182, 84, 0.3);
+}
+
+:root[data-theme='vellum'] .stage-foot {
+  background: linear-gradient(180deg, #f3ebdb 0%, #e7dac0 100%);
+  border-top: 2px solid var(--gilt);
+}
+
+/* Illuminated Alabaster Ivory Tarot Cards for Vellum! */
+:root[data-theme='vellum'] .acard__under {
+  background: var(--gilt-deep);
+  border-color: var(--edge);
+}
+
+:root[data-theme='vellum'] .acard__shell {
+  background: linear-gradient(180deg, #fdfbf4 0%, #f0e6d2 100%);
+  border: 1.8px solid #2e1912;
+  box-shadow:
+    inset 0 0 0 2.5px #fcf9f2,
+    inset 0 0 0 4px var(--gilt),
+    0 6px 16px rgba(22, 11, 7, 0.36);
+}
+
+:root[data-theme='vellum'] .acard__body {
+  background: transparent;
+}
+
+:root[data-theme='vellum'] .acard-slot[data-hovered='true'] .acard__shell {
+  border-color: var(--gilt-hot);
+  box-shadow:
+    0 14px 26px rgba(22, 11, 7, 0.45),
+    0 0 18px rgba(223, 182, 84, 0.55),
+    inset 0 0 0 2.5px #fcf9f2,
+    inset 0 0 0 4px var(--gilt-hot);
+}
+
+:root[data-theme='vellum'] .vcrest {
+  border-color: var(--gilt-hot);
+  box-shadow: inset 0 0 0 2.5px var(--slab), inset 0 0 0 4px var(--gilt), 4px 6px 16px rgba(22, 11, 7, 0.38);
+}
+
+:root[data-theme='vellum'] .slip,
+:root[data-theme='vellum'] .picker {
+  background: var(--g-stock);
+  border: 1.8px solid #2e1912;
+  box-shadow: inset 0 0 0 3px #faf6ec, inset 0 0 0 4.5px var(--gilt), 6px 8px 24px rgba(22, 11, 7, 0.38);
 }

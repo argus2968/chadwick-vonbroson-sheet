@@ -12,6 +12,7 @@ export const THEMES: readonly { id: Theme; name: string }[] = [
   { id: 'paper', name: 'Paper' },
   { id: 'dark', name: 'Dark' },
   { id: 'grimoire', name: 'Grimoire' },
+  { id: 'vellum', name: 'Vellum' },
 ];
 
 export type WorkspaceMode = 'arena' | 'split';

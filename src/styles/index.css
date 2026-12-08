@@ -13,6 +13,7 @@
 @import "./arena-mat.css" layer(components);
 @import "./arena-overlays.css" layer(components);
 @import "./cards.css" layer(components);
+@import "./milestone6-aaa.css" layer(components);
 @import "./themes-v4.css" layer(components);
-/* Unlayered Grimoire styling for component-imported panels, widgets, and edit slips */
+/* Unlayered fantasy panel styling for Grimoire & Vellum */
 @import "./theme-grimoire-panels.css";

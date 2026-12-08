@@ -582,7 +582,7 @@ export const characterSchema = z.object({
   }),
   progression: z.array(roadmapLevel),
   settings: z.object({
-    theme: z.enum(['dark', 'paper', 'grimoire']),
+    theme: z.enum(['dark', 'paper', 'grimoire', 'vellum']),
     houseRules: z.object({ maxHpPerLevel: z.boolean() }),
     manual: z.object({
       acMisc: z.number(),

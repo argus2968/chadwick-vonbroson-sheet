@@ -125,7 +125,7 @@ function load(storage: UiStorage | null): Partial<UiState> {
     if (!v || typeof v !== 'object') return {};
     const out: Partial<UiState> = {};
     for (const k of PERSISTED) if (v[k] !== undefined) (out as Record<string, unknown>)[k] = v[k];
-    if (out.theme && !['paper', 'dark', 'grimoire'].includes(out.theme)) delete out.theme;
+    if (out.theme && !['paper', 'dark', 'grimoire', 'vellum'].includes(out.theme)) delete out.theme;
     if (out.attackModes !== undefined && (typeof out.attackModes !== 'object' || out.attackModes === null || Array.isArray(out.attackModes))) delete out.attackModes;
     if (out.turnLog !== undefined && !Array.isArray(out.turnLog)) delete out.turnLog;
     if (out.phase !== undefined && out.phase !== 'mine' && out.phase !== 'theirs') delete out.phase;

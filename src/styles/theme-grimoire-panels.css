@@ -16,7 +16,7 @@
    No box is resized: frames are box-shadows and background layers. Raw colours: none (tokens). */
 
 /* ======================================================================  titles: small capitals */
-:root[data-theme='grimoire']
+:root:is([data-theme='grimoire'], [data-theme='vellum'])
   :is(
     .spl-card__name,
     .ft-card__name,
@@ -42,45 +42,44 @@
   font-variant-caps: small-caps;
   letter-spacing: 0.035em;
 }
-/* the condensed sans set these at full size; the serif's small capitals are wider, so each is set
-   a step smaller to keep its line */
-:root[data-theme='grimoire'] .spl-card__name {
+
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .spl-card__name {
   font-size: 20px;
 }
-:root[data-theme='grimoire'] .ft-card__name,
-:root[data-theme='grimoire'] .cj-rule__title,
-:root[data-theme='grimoire'] .warn__head h3 {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ft-card__name,
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .cj-rule__title,
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .warn__head h3 {
   font-size: 16px;
   line-height: 1.1;
 }
-:root[data-theme='grimoire'] .pb-card__name {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .pb-card__name {
   line-height: 1.1;
 }
-:root[data-theme='grimoire'] :is(.cj-h, .lv-ladder__now) {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) :is(.cj-h, .lv-ladder__now) {
   font-size: 24px;
   line-height: 1.05;
 }
-:root[data-theme='grimoire'] .cj-ident__name {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .cj-ident__name {
   font-size: 21px;
 }
-:root[data-theme='grimoire'] .ds__title {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ds__title {
   font-size: 24px;
   line-height: 1;
 }
-:root[data-theme='grimoire'] .rest__title h2 {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .rest__title h2 {
   font-size: 38px;
   line-height: 1;
 }
-:root[data-theme='grimoire'] :is(.mount__name, .eslip__head h3) {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) :is(.mount__name, .eslip__head h3) {
   font-size: 15px;
 }
-:root[data-theme='grimoire'] .fts__tab {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .fts__tab {
   font-size: 18px;
   letter-spacing: 0.05em;
 }
 
 /* the big figures in the panels: the serif's heavy lining figures, as on the sheet */
-:root[data-theme='grimoire']
+:root:is([data-theme='grimoire'], [data-theme='vellum'])
   :is(.spl-head__big, .lv-rung__no, .lv-prev__to, .rest__hp-of, .rest__die-n, .spl-scroll__qty, .pb-card__no) {
   font-family: var(--font-b);
   font-weight: 800;
@@ -89,10 +88,7 @@
 }
 
 /* ================================================================  section heads in the panels */
-/* Paper's parallelogram flag becomes a square rubric: the territory's ink, an engraved gilt rule
-   inside its edge, the title in small capitals. The rule under the head is thick over a gilt
-   hairline, as on the sheet's own section heads. */
-:root[data-theme='grimoire'] .isf-sec__title {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .isf-sec__title {
   clip-path: none;
   padding: 4px 11px 3px 9px;
   font-family: var(--font-b);
@@ -105,55 +101,48 @@
   outline: 1px solid var(--gilt-hot);
   outline-offset: -3px;
 }
-:root[data-theme='grimoire'] .isf-sec__head {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .isf-sec__head {
   border-bottom-width: 2px;
   box-shadow: 0 2px 0 var(--paper), 0 3px 0 var(--gilt);
 }
 
 /* ===========================================================================  framed cards */
-/* A card on vellum: --g-card (ink rule, stock, gilt hairline), the lozenges, and the component's
-   own hard offset in its territory's ink, which keeps its colour coding. */
-:root[data-theme='grimoire'] .spl-card {
-  background: var(--g-corners), var(--paper);
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .spl-card {
+  background: var(--g-corners), var(--paper-2);
+  box-shadow: var(--g-card), 4px 4px 0 var(--t, var(--gilt));
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .spl-card[data-held='true'] {
+  background: var(--g-corners), var(--paper-2);
+  box-shadow: inset 0 0 0 2px var(--t, var(--gilt-hot)), inset 0 0 0 4px var(--paper-2), inset 0 0 0 5px var(--gilt), 4px 4px 0 var(--t, var(--gilt));
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ft-card {
+  border-bottom: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent);
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ft-card__use {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--gilt), inset 0 0 0 3px var(--paper-2), inset 0 0 0 4px color-mix(in srgb, var(--gilt) 45%, transparent);
+}
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .pb-card {
+  background: var(--g-corners), var(--paper-2);
   box-shadow: var(--g-card), 5px 5px 0 var(--t, var(--gilt));
 }
-:root[data-theme='grimoire'] .spl-card[data-held='true'] {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .lv-prev {
   background: var(--g-corners), var(--paper-2);
-  box-shadow: inset 0 0 0 2px var(--t, var(--ink)), inset 0 0 0 4px var(--paper-2), inset 0 0 0 5px var(--gilt), 5px 5px 0 var(--t, var(--gilt));
+  box-shadow: inset 0 0 0 2px var(--gilt), inset 0 0 0 5px var(--paper-2), inset 0 0 0 6px var(--gilt-deep), 6px 6px 0 var(--slab);
 }
-/* features are entries set like a rulebook's list: a gilt rule between them, the territory as the
-   rubricated margin beside the level numeral (panels-isf.css) */
-:root[data-theme='grimoire'] .ft-card {
-  border-bottom: 1px solid var(--gilt);
-}
-:root[data-theme='grimoire'] .ft-card__use {
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--ink), inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--gilt);
-}
-:root[data-theme='grimoire'] .pb-card {
-  background: var(--g-corners), var(--paper);
-  box-shadow: var(--g-card), 6px 6px 0 var(--t, var(--gilt));
-}
-:root[data-theme='grimoire'] .lv-prev {
-  background: var(--g-corners), var(--paper);
-  box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 5px var(--paper), inset 0 0 0 6px var(--gilt), 8px 8px 0 var(--slab);
-}
-:root[data-theme='grimoire'] .cj-note__area {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .cj-note__area {
   box-shadow: var(--g-card), 4px 4px 0 var(--gilt-deep);
 }
-:root[data-theme='grimoire'] .cj-note__area:focus {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .cj-note__area:focus {
   box-shadow: var(--g-card), 6px 6px 0 var(--signal);
 }
 
-/* the sheets that come over the page: framed, a hard gilt edge, pinned to the cloth */
-:root[data-theme='grimoire'] :is(.warn, .eslip) {
-  background: var(--g-corners), var(--g-stock), var(--paper);
-  background-size: 11px 11px, 11px 11px, 11px 11px, 11px 11px, auto, 1024px 1024px;
-  box-shadow: var(--g-card), 6px 6px 0 var(--gilt), 0 0 0 1.5px var(--ink);
+:root:is([data-theme='grimoire'], [data-theme='vellum']) :is(.warn, .eslip) {
+  background: var(--g-corners), var(--paper-2);
+  box-shadow: var(--g-card), 6px 6px 0 var(--gilt-deep), 0 0 0 1.5px var(--gilt);
 }
 
-/* death saves: the crimson field keeps its job; it gains the engraved rule of a plate */
-:root[data-theme='grimoire'] .ds {
+:root:is([data-theme='grimoire'], [data-theme='vellum']) .ds {
   outline: 1px solid var(--gilt-hot);
   outline-offset: -5px;
   box-shadow: 5px 5px 0 var(--gilt-deep);

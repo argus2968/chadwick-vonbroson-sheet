@@ -811,7 +811,7 @@ export interface ManualModifier {
   value: number;
 }
 
-export type Theme = 'dark' | 'paper' | 'grimoire';
+export type Theme = 'dark' | 'paper' | 'grimoire' | 'vellum';
 
 export interface Settings {
   theme: Theme;

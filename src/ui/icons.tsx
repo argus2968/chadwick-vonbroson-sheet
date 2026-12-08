@@ -105,6 +105,7 @@ const P: Record<string, ReactNode> = {
   panel: <path d="M2.500 3h11v10h-11ZM9.500 3v10" />,
   turn: <path d="M3 8a5 5 0 0 1 9.300-2.500M13 8a5 5 0 0 1-9.300 2.500M12.500 2.500v3h-3M3.500 13.500v-3h3" />,
   flag: <path d="M4 14V2.500h8.500l-2 3 2 3H4" />,
+  bolt: <path d="M9 1.5L3.5 9h4.2L6.8 14.5 12.5 7H8.3Z" />,
 };
 
 export type IconName = keyof typeof P & string;

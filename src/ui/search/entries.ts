@@ -387,9 +387,10 @@ export function buildEntries(c: PlayController, character: Character): SearchEnt
   for (const [theme, label] of [
     ['paper', 'Paper theme'],
     ['dark', 'Dark theme'],
-    ['grimoire', 'Grimoire theme'],
+    ['grimoire', 'Grimoire theme (Dark Fantasy)'],
+    ['vellum', 'Vellum theme (Illuminated Codex)'],
   ] as const)
-    out.push({ id: `theme:${theme}`, group: 'Sheet', title: label, value: live.theme === theme ? 'On now' : 'Theme', does: 'Switch', mark: { icon: theme === 'dark' ? 'moon' : theme === 'grimoire' ? 'book' : 'sun' }, keywords: ['theme', theme], run: () => act.setTheme(theme) });
+    out.push({ id: `theme:${theme}`, group: 'Sheet', title: label, value: live.theme === theme ? 'On now' : 'Theme', does: 'Switch', mark: { icon: theme === 'dark' || theme === 'grimoire' ? 'moon' : theme === 'vellum' ? 'book' : 'sun' }, keywords: ['theme', theme], run: () => act.setTheme(theme) });
   // the sheet's own tools: edit mode and each editor, the exports, the notes
   const edit = useEditMode.getState();
   const editingNow = edit.all || edit.sections.length > 0;

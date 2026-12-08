@@ -1509,26 +1509,46 @@
   text-transform: uppercase;
 }
 
-/* Live Card Hover Tactical Preview Strip */
+/* Live Card Hover Tactical Telemetry Pill (position: absolute — ZERO playfield layout shift!) */
 .hover-preview {
-  flex: none;
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 10px;
+  pointer-events: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 12px;
-  background: var(--slab);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--slab) 94%, transparent);
   color: var(--cream);
-  border-top: 2px solid var(--t-hot, var(--signal-hot));
-  font: 600 11px/1.25 var(--font-m);
+  border: 1.5px solid var(--t-hot, var(--signal-hot));
+  border-radius: 4px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  font: 600 11.5px/1.25 var(--font-m);
   white-space: nowrap;
   overflow: hidden;
-  z-index: 4;
+  z-index: 16;
+  animation: hoverTelemetryIn 140ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+@keyframes hoverTelemetryIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .hover-preview__name {
   flex: none;
-  font: 800 11.5px/1 var(--font-d);
+  font: 800 12px/1 var(--font-d);
   text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--t-hot, var(--signal-hot));
 }
 

@@ -5,6 +5,7 @@
  * - Individual card rendering & drag-to-foe physics live in ArenaCard.tsx
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Icon } from '../icons';
 import { sfx } from '../seams/sound';
 import { usePlay } from '../view/PlayContext';
 import { useIncoming } from '../table/Event';
@@ -126,12 +127,12 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
   };
 
   const TABS: { id: DeckTab; label: string; icon: string; count: number }[] = [
-    { id: 'ready', label: 'Ready', icon: '★', count: buckets.ready.length },
-    { id: 'action', label: 'Actions', icon: '●', count: buckets.action.length },
-    { id: 'bonus', label: 'Bonus', icon: '▲', count: buckets.bonus.length },
-    { id: 'reaction', label: 'Reactions', icon: '◆', count: buckets.reaction.length },
-    { id: 'spell', label: 'Spells', icon: '✦', count: buckets.spell.length },
-    { id: 'bag', label: 'Bag & Items', icon: '▣', count: buckets.bag.length },
+    { id: 'ready', label: 'Ready', icon: 'spark', count: buckets.ready.length },
+    { id: 'action', label: 'Actions', icon: 'sword', count: buckets.action.length },
+    { id: 'bonus', label: 'Bonus', icon: 'bolt', count: buckets.bonus.length },
+    { id: 'reaction', label: 'Reactions', icon: 'shield', count: buckets.reaction.length },
+    { id: 'spell', label: 'Spells', icon: 'book', count: buckets.spell.length },
+    { id: 'bag', label: 'Bag & Items', icon: 'bag', count: buckets.bag.length },
   ];
 
   return (
@@ -162,7 +163,7 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
                   }}
                 >
                   <span className="deck-tab__ico" aria-hidden="true">
-                    {t.icon}
+                    <Icon name={t.icon} size={12} />
                   </span>
                   <b>{t.label}</b>
                   <em>{t.count}</em>
@@ -203,7 +204,8 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
         ) : (
           <div className="ahand__scene-bar">
             <span className="ahand__scene-cap">
-              {live.tab === 'explore' ? '★ Exploration & Field Checks' : '★ Social & Intrigue Checks'}
+              <Icon name="spark" size={12} />
+              <span>{live.tab === 'explore' ? 'Exploration & Field Checks' : 'Social & Intrigue Checks'}</span>
             </span>
             <span className="ahand__scene-hint">Click any card, drag to the mat, or press its hotkey</span>
           </div>
@@ -212,6 +214,7 @@ export function CardHand({ cards }: { cards: TableCard[] }) {
 
       <div className="ahand__scroll">
         <ul
+          key={`${live.tab}-${deck}-${spellLvl}`}
           className="ahand__fan"
           data-n={visibleCards.length}
           aria-label={live.tab === 'combat' ? `${deck} cards` : `${live.tab} checks`}

@@ -110,6 +110,7 @@ const TOKEN_NAME: Record<TokenId, string> = { action: 'Action', bonus: 'Bonus', 
 export function TurnToken({ id }: { id: TokenId }) {
   const { live } = usePlay();
   const open = useTable((s) => s.slip?.kind === 'token' && s.slip.id === id);
+  const pulse = useTable((s) => s.hoverLane === id);
   const used = live.economy[id];
   const theirs = live.turn.phase === 'theirs';
   // At 0 hit points the character is unconscious: no turn economy token can be spent.
@@ -124,6 +125,7 @@ export function TurnToken({ id }: { id: TokenId }) {
       data-used={used}
       data-locked={locked || undefined}
       data-open={open || undefined}
+      data-pulse={pulse && !used && !locked ? 'true' : undefined}
       aria-expanded={open}
       aria-label={`${TOKEN_NAME[id]}: ${words.toLowerCase()}. What it is and what you can do with it`}
       onClick={(e) => pressThing('token', id, e.currentTarget)}

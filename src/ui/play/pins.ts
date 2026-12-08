@@ -7,8 +7,8 @@
 import { create } from 'zustand';
 import type { PanelId } from '../view/controller';
 
-/** The narrowest window that sets panels beside the sheet instead of over it. */
-export const PIN_MIN_WIDTH = 1900;
+/** The narrowest window that supports docking a pinned Codex panel beside the Arena. */
+export const PIN_MIN_WIDTH = 1200;
 
 const KEY = 'sheet.pins.v1';
 interface Pins {

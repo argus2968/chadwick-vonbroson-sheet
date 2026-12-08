@@ -1,11 +1,13 @@
 /**
- * HeroStandee: Living character presence on the left flank of the Duel Arena.
+ * HeroStandee: Layout 1 BG3 Hero Cockpit on the left flank of the Duel Arena.
  * Keyed strictly off universal 5e state tags (zero character hardcoding):
- * - Portrait (editable in F2 mode) OR crisp poster Monogram Crest
- * - Live physical visual tells: Displacement twin offset plates, Hover/Flight elevation lines,
- *   Concentration rotating arcane rune halo, Unseen/Hidden knockout ink, Low-HP / Down danger frame
- * - Active condition & effect pills, Lead posture switches (Hidden / Steady Aim / Dodging),
- *   "By hand" overrides (Adv / Dis / Sneak), and the physical Fate & Boon Coin Rack.
+ * - Portrait Medallion (editable in F2 mode) with Displacement twin plates, Flight lines & Concentration rune halo
+ * - ONE Unified Active Effects, Stances & Conditions Tray:
+ *     * Live active auras (Cloak of Displacement, Concentration [flashes REPLACES CONC! on conc-spell hover],
+ *       Shield +5, Death Ward, Flight) + Clickable Stances (Hidden, Steady Aim, Dodging) +
+ *       Active Conditions + Exhaustion + [+ Condition K] right in the exact same tray!
+ * - Live Hover Provenance Inspector Strip (explains exact 5e source & math on hover without covering popups)
+ * - 1-Click 6-Save Strip + Gemstone Fate & Reserve Pool Rack + Compact Manual Override drawer
  */
 import { useEffect, useState } from 'react';
 import { sheetStore, useSheet } from '../../store/store';
@@ -30,7 +32,10 @@ import { consequence, stampsOf, useFocus } from './primitives';
 function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: string | null }) {
   const { act } = usePlay();
   const tip = useTip();
+  const setHoverIgnite = useTable((s) => s.setHoverIgnite);
+  const setProv = useTable((s) => s.setProv);
   const then = f.on ? null : after && f.roll ? null : consequence(after ? { ...f, roll: null } : f);
+  const grantsOffense = f.valence === 'favour' || /unseen|aim|adv|sneak/i.test(`${f.tag} ${f.name} ${then ?? ''}`);
   const t = tip(`state:${f.id}`);
   return (
     <button
@@ -41,16 +46,30 @@ function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: st
       data-pending={note ? 'true' : undefined}
       aria-pressed={f.on}
       aria-label={`${f.name}: ${f.on ? 'active' : 'off'}.${note ? ` ${note}.` : ''}${then ? ` Gives: ${then}.` : ''}`}
+      onPointerEnter={(e) => {
+        t?.onPointerEnter(e as never);
+        if (grantsOffense && !f.on) setHoverIgnite(true);
+        setProv({
+          title: f.name,
+          detail: f.on ? (note ?? 'Active posture. Click to toggle off.') : (then ? `Gives: ${then}` : 'Click to toggle posture.'),
+        });
+      }}
+      onPointerMove={(e) => t?.onPointerMove(e as never)}
+      onPointerLeave={(e) => {
+        t?.onPointerLeave(e as never);
+        setHoverIgnite(false);
+        setProv(null);
+      }}
       onClick={(e) => {
         t?.onPointerLeave(e as never);
+        setHoverIgnite(false);
         sfx('click');
         fx.play(f.on ? 'disarm' : 'arm', { at: e.currentTarget, valence: f.valence === 'harm' ? 'harm' : 'favour' });
         act.toggleState(f.group, f.id);
       }}
-      {...(t ? { onPointerEnter: t.onPointerEnter, onPointerMove: t.onPointerMove, onPointerLeave: t.onPointerLeave } : {})}
     >
       <span className="hpost__mark" aria-hidden="true">
-        <Mark group="situation" id={f.tag} size={16} />
+        <Mark group="situation" id={f.tag} size={15} />
       </span>
       <span className="hpost__txt">
         <b>{f.short}</b>
@@ -60,11 +79,12 @@ function PostureBtn({ f, after, note }: { f: FactView; after: boolean; note?: st
   );
 }
 
-/** 1-Click 6-Save Strip: solves solo 5e's #1 friction ("Roll a WIS save!") right on the Arena! */
+/** 1-Click 6-Save Strip with live provenance readout on hover. */
 function SaveStrip() {
   const { view, outlook } = usePlay();
   const roll = useRoll();
   const tip = useTip();
+  const setProv = useTable((s) => s.setProv);
 
   return (
     <div className="hsaves" role="group" aria-label="1-click saving throws">
@@ -73,6 +93,8 @@ function SaveStrip() {
         {view.saves.map((s) => {
           const o = outlook(s.roll);
           const mode = o.flat10 ? 'flat' : o.canceled ? 'cancel' : o.mode;
+          const t = tip(s.term ?? `roll:${s.roll.id}`);
+          const breakdown = s.roll.parts?.map((p) => `${signed(p.value)} ${p.label}`).join(' · ') ?? '';
           return (
             <button
               key={s.key}
@@ -82,8 +104,19 @@ function SaveStrip() {
               data-mode={mode !== 'normal' ? mode : undefined}
               data-roll={s.roll.id}
               aria-label={`Roll ${s.name} saving throw, ${signed(s.roll.bonus)}${s.proficient ? ', proficient' : ''}${mode !== 'normal' ? `, ${outlookWords(o)}` : ''}`}
+              onPointerEnter={(e) => {
+                t?.onPointerEnter(e as never);
+                setProv({
+                  title: `${s.name} Save (${signed(s.roll.bonus)})`,
+                  detail: breakdown || (s.proficient ? 'Proficient saving throw.' : 'Base ability saving throw.'),
+                });
+              }}
+              onPointerMove={(e) => t?.onPointerMove(e as never)}
+              onPointerLeave={(e) => {
+                t?.onPointerLeave(e as never);
+                setProv(null);
+              }}
               onClick={(e) => roll(s.roll, e)}
-              {...tip(s.term ?? `roll:${s.roll.id}`)}
             >
               <span className="hsave__top">
                 <i className="hsave__dot" aria-hidden="true" />
@@ -113,6 +146,9 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
   const cycleSneak = useSneakCycle();
   const focus = useFocus(cards);
   const hide = useTable((s) => s.hide);
+  const hoverConc = useTable((s) => s.hoverConc);
+  const prov = useTable((s) => s.prov);
+  const setProv = useTable((s) => s.setProv);
   const [handOpen, setHandOpen] = useState(false);
 
   // Migrate any browser-local portrait into character record once
@@ -147,6 +183,7 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
     : null;
   const low = live.hp <= view.vitals.hpMax / 4;
   const down = live.atZero;
+  const concWarn = !!concSpell && hoverConc;
 
   const facts = focus?.attack ? c.facts(focus.attack.id) : [];
   const stamps = stampsOf(view.states.self, live.states, facts, 'states');
@@ -206,19 +243,13 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
           {live.fate?.kind === 'dead' ? 'DEAD' : live.fate?.kind === 'stable' ? 'STABLE · 0 HP' : 'DOWN · 0 HP'}
         </span>
       )}
-      {!down && concSpell && (
-        <span className="hstand__conc-pill" title={`Concentrating on ${concSpell}`}>
-          <Mark group="situation" id="concentration" size={11} />
-          <b>{concSpell}</b>
-        </span>
-      )}
     </div>
   );
 
   return (
     <aside
       className="hflank"
-      aria-label="Your presence and resources"
+      aria-label="Hero cockpit: presence, active effects, saves, and resources"
       data-cloak={cloakOn ? 'on' : 'off'}
       data-hover={flying || undefined}
       data-unseen={unseen || undefined}
@@ -244,43 +275,159 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
             <i />
           </div>
         )}
-
-        {/* Live Aura Tell Strip */}
-        <div className="hstand__auras">
-          {cloakOn && (
-            <span className="haura" data-territory="defence" title="Cloak of Displacement: Attackers have disadvantage until you take damage">
-              Displaced
-            </span>
-          )}
-          {flying && (
-            <span className="haura" data-territory="tempo">
-              {speed.value} ft Fly
-            </span>
-          )}
-          {live.shieldUp && (
-            <span className="haura" data-territory="defence">
-              Shield +{view.vitals.shieldSpellBonus}
-            </span>
-          )}
-          {unseen && (
-            <span className="haura haura--dark">
-              Hidden
-            </span>
-          )}
-          {live.ward && (
-            <span className="haura" data-territory="heal">
-              {view.vitals.ward.name}
-            </span>
-          )}
-        </div>
       </div>
 
-      {/* 1-Click 6-Save Strip */}
-      <SaveStrip />
+      {/* ONE UNIFIED ACTIVE EFFECTS, STANCES & CONDITIONS TRAY */}
+      <div className="hflank__block hflank__effects">
+        <span className="hflank__cap">Active Effects &amp; Conditions</span>
 
-      {/* Posture & Conditions (Combat) OR Scene Buffs (Explore / Social) */}
-      {live.tab === 'combat' ? (
-        <div className="hflank__block">
+        {/* Interactive Active Auras + Conditions in one scannable bar */}
+        <div className="hconds hauras-unified" role="group" aria-label="Active effects and conditions">
+          {view.vitals.cloak && !down && (
+            <button
+              type="button"
+              className="haura-chip"
+              data-territory="defence"
+              data-on={cloakOn}
+              aria-pressed={cloakOn}
+              onPointerEnter={() =>
+                setProv({
+                  title: view.vitals.cloak!.name,
+                  detail: cloakOn
+                    ? 'Attackers have Disadvantage against you until you take damage.'
+                    : cloakSuppressedBy
+                      ? `Suppressed by ${cloakSuppressedBy}.`
+                      : 'Offline until start of your next turn. Click to toggle.',
+                })
+              }
+              onPointerLeave={() => setProv(null)}
+              onClick={() => {
+                sfx('click');
+                useTable.getState().setCloakByHand(cloakOn);
+                act.command('setCloakOn', { on: !live.cloakOn });
+              }}
+            >
+              <b>Cloak</b>
+              <small>{cloakOn ? 'Disadv' : 'Off'}</small>
+            </button>
+          )}
+
+          {concSpell && (
+            <button
+              type="button"
+              className="haura-chip"
+              data-territory="arcane"
+              data-on="true"
+              data-warn={concWarn || undefined}
+              onPointerEnter={() =>
+                setProv({
+                  title: `Concentration · ${concSpell}`,
+                  detail: 'Active concentration spell. Click to inspect or drop concentration.',
+                })
+              }
+              onPointerLeave={() => setProv(null)}
+              onClick={(e) => pressThing('concentration', 'concentration', e.currentTarget)}
+            >
+              <Mark group="situation" id="concentration" size={11} />
+              <b>{concSpell}</b>
+              {concWarn && <small className="haura-chip__warn">REPLACED!</small>}
+            </button>
+          )}
+
+          {live.shieldUp && (
+            <button
+              type="button"
+              className="haura-chip"
+              data-territory="defence"
+              data-on="true"
+              onPointerEnter={() =>
+                setProv({
+                  title: `Shield (+${view.vitals.shieldSpellBonus} AC)`,
+                  detail: 'Active until start of your next turn; also blocks Magic Missile.',
+                })
+              }
+              onPointerLeave={() => setProv(null)}
+              onClick={(e) => pressThing('ac', 'ac', e.currentTarget)}
+            >
+              <b>Shield +{view.vitals.shieldSpellBonus}</b>
+            </button>
+          )}
+
+          {live.ward && (
+            <button
+              type="button"
+              className="haura-chip"
+              data-territory="heal"
+              data-on="true"
+              onPointerEnter={() =>
+                setProv({
+                  title: view.vitals.ward.name,
+                  detail: 'First time you would drop to 0 HP, drop to 1 HP instead.',
+                })
+              }
+              onPointerLeave={() => setProv(null)}
+              onClick={(e) => pressThing('hp', 'hp', e.currentTarget)}
+            >
+              <b>{view.vitals.ward.name}</b>
+            </button>
+          )}
+
+          {conditions.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className="hcond"
+              data-thing="state"
+              data-valence="harm"
+              onPointerEnter={() =>
+                setProv({
+                  title: `Condition · ${d.name}`,
+                  detail: 'Active condition affecting your character. Click to inspect or clear.',
+                })
+              }
+              onPointerLeave={() => setProv(null)}
+              onClick={(e) => pressThing('state', `conditions:${d.id}`, e.currentTarget)}
+            >
+              <Mark group="condition" id={d.tag} size={13} />
+              <b>{d.name}</b>
+            </button>
+          ))}
+
+          {live.exhaustion > 0 && (
+            <button
+              type="button"
+              className="hcond"
+              data-thing="effect"
+              data-valence="harm"
+              onPointerEnter={() =>
+                setProv({
+                  title: `Exhaustion Level ${live.exhaustion}`,
+                  detail: 'Cumulative 5e exhaustion penalty. Click to adjust level.',
+                })
+              }
+              onPointerLeave={() => setProv(null)}
+              onClick={(e) => pressThing('effect', 'exhaustion', e.currentTarget)}
+            >
+              <Mark group="condition" id="exhaustion" size={13} />
+              <b>Exhaustion {live.exhaustion}</b>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="hcond hcond--add"
+            data-condition-key
+            data-first-condition
+            aria-keyshortcuts="K"
+            onClick={() => act.setPickerOpen(true)}
+          >
+            <span>{conditions.length === 0 ? '+ Condition' : '+ More'}</span>
+            <Key>K</Key>
+          </button>
+        </div>
+
+        {/* Clickable Combat Stances OR Scene Buffs */}
+        {live.tab === 'combat' ? (
           <div className="hpost-grid">
             {stamps.map((f) => (
               <PostureBtn
@@ -291,48 +438,7 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
               />
             ))}
           </div>
-
-          <div className="hconds">
-            {conditions.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                className="hcond"
-                data-thing="state"
-                data-valence="harm"
-                onClick={(e) => pressThing('state', `conditions:${d.id}`, e.currentTarget)}
-              >
-                <Mark group="condition" id={d.tag} size={13} />
-                <b>{d.name}</b>
-              </button>
-            ))}
-            {live.exhaustion > 0 && (
-              <button
-                type="button"
-                className="hcond"
-                data-thing="effect"
-                data-valence="harm"
-                onClick={(e) => pressThing('effect', 'exhaustion', e.currentTarget)}
-              >
-                <Mark group="condition" id="exhaustion" size={13} />
-                <b>Exhaustion {live.exhaustion}</b>
-              </button>
-            )}
-            <button
-              type="button"
-              className="hcond hcond--add"
-              data-condition-key
-              data-first-condition
-              aria-keyshortcuts="K"
-              onClick={() => act.setPickerOpen(true)}
-            >
-              <span>{conditions.length === 0 ? '+ Condition' : '+ More'}</span>
-              <Key>K</Key>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="hflank__block">
+        ) : (
           <div className="hscene-buffs">
             {guidance.term && (
               <button
@@ -346,7 +452,7 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
                 }}
               >
                 <span className="hpost__mark">
-                  <Mark group="situation" id="concentration" size={16} />
+                  <Mark group="situation" id="concentration" size={15} />
                 </span>
                 <span className="hpost__txt">
                   <b>{guidance.name}</b>
@@ -360,12 +466,26 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
                 <PostureBtn key={f.id} f={f} after={false} />
               ))}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Physical Boon / Fate Coin Rack (Slots, Lucky, Favored, Inspiration) */}
+        {/* Live Hover Provenance Readout */}
+        <div className="hprov" data-live={!!prov || undefined} aria-live="polite">
+          {prov ? (
+            <>
+              <b>{prov.title}:</b> <span>{prov.detail}</span>
+            </>
+          ) : (
+            <span className="hprov__idle">Hover any aura, save, or stance to inspect its 5e source &amp; math.</span>
+          )}
+        </div>
+      </div>
+
+      {/* 1-Click 6-Save Strip */}
+      <SaveStrip />
+
+      {/* Physical Boon / Gemstone Resource Rack (Slots, Ring, Lucky, Favored, Inspiration) */}
       <div className="hflank__boons">
-        <span className="hflank__cap">Fate &amp; Reserve</span>
+        <span className="hflank__cap">Spell Gems &amp; Fate Reserve</span>
         <Boons cards={cards} dc={dc} />
       </div>
 

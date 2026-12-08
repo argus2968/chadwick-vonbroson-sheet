@@ -59,9 +59,13 @@ export function useIncoming(): {
       if (o.outcome.kind === 'hit') return;
       if (o.outcome.kind === 'miss') {
         sfx('deflect', 0, 0.9);
+        useTable.getState().triggerImpact('deflect');
         end({ stamp: 'DEFLECTED', tone: 'good', text: `${rolled} deflected by ${o.note} (${o.name}).`, roll: rolled, damage });
       } else {
-        if (o.usesReaction) sfx('deflect', 0, 0.7);
+        if (o.usesReaction) {
+          sfx('deflect', 0, 0.7);
+          useTable.getState().triggerImpact('deflect');
+        }
         end({
           stamp: `TOOK ${o.outcome.amount}`,
           tone: 'bad',
@@ -316,8 +320,11 @@ export function IncomingClash({ rest }: { rest?: boolean }) {
                     data-out={o.outcome.kind}
                     data-off={off || undefined}
                     onPointerEnter={() => {
-                      if (!off && o.id === 'shield') {
+                      if (off) return;
+                      if (o.id === 'shield') {
                         act.setPreview({ kind: 'reaction', reactionId: o.id, sourceId: sources[0]?.id ?? 'slot' });
+                      } else if (o.outcome.kind === 'take' && o.outcome.amount > 0) {
+                        act.setPreview({ kind: 'hp', value: Math.max(0, live.hp + live.tempHp - o.outcome.amount) });
                       }
                     }}
                     onPointerLeave={() => act.setPreview(null)}
@@ -368,6 +375,12 @@ export function IncomingClash({ rest }: { rest?: boolean }) {
                   className="answer answer--take go--take"
                   data-territory="offence"
                   aria-keyshortcuts="Enter"
+                  onPointerEnter={() => {
+                    if (none.outcome.kind === 'take' && none.outcome.amount > 0) {
+                      act.setPreview({ kind: 'hp', value: Math.max(0, live.hp + live.tempHp - none.outcome.amount) });
+                    }
+                  }}
+                  onPointerLeave={() => act.setPreview(null)}
                   onClick={() => resolve('none')}
                 >
                   <span className="answer__words">

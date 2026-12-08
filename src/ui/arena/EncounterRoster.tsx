@@ -1,18 +1,17 @@
 /**
  * EncounterRoster: Living Multi-Enemy Tactical Flank on the right side of the Duel Arena.
- * Replaces the empty single-bullseye column with:
- * - Active Foe Hero Standee (editable name, AC bracket slip trigger, cumulative damage dealt,
- *   active Booming Blade/rider mark, brief 1.8s comic hit burst)
- * - Multi-Foe Encounter Roster (+ Foe, switch active target, drag-to-target snapping onto ANY
- *   individual foe row, cumulative per-foe damage tally, defeated toggle, encounter reset)
- * - Target Fiction Switches (Grants Advantage, Ally in 5 ft, Crowded)
- * - Unmistakable Crimson "⚔ STRIKE ME [D]" Enemy Attack Clash Trigger
+ * - Active Foe Hero Standee with ZERO-SHIFT Live Hit-Odds Targeting Reticle when hovering attacks
+ * - Multi-Foe Encounter Roster (+ Foe, switch active target, drag-to-foe snapping, per-foe AC/state/dmg)
+ * - Target Situation Switches (hovering Advantage/Sneak switches ignites weapon cards in the hand!)
+ * - Crisp bespoke inline SVG icons (zero raw emojis) + Unmistakable Crimson STRIKE ME [D] button
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../icons';
 import { Key } from '../primitives/kit';
 import { fx } from '../seams/fx';
 import { Mark } from '../seams/marks';
 import { sfx } from '../seams/sound';
+import { signed } from '../view/format';
 import { usePlay } from '../view/PlayContext';
 import type { TableCard } from '../table/hand';
 import {
@@ -35,6 +34,29 @@ function foeAcBadge(foe: EncounterFoe): string | null {
   return null;
 }
 
+/** Exact 5e d20 hit probability accounting for 1d20 / 2d20 Adv / 3d20 Elven / 2d20 Dis / flat 10. */
+function computeHitChance(
+  ac: number,
+  bonus: number,
+  mode: 'normal' | 'adv' | 'dis',
+  pool: 1 | 2 | 3,
+  flat10?: boolean,
+): { need: number; pct: number } {
+  if (flat10) {
+    const hit = 10 + bonus >= ac;
+    return { need: Math.max(2, Math.min(20, ac - bonus)), pct: hit ? 100 : 0 };
+  }
+  const need = Math.max(2, Math.min(20, ac - bonus));
+  const pSingleHit = (21 - need) / 20;
+  let pHit = pSingleHit;
+  if (mode === 'adv') {
+    pHit = 1 - Math.pow(1 - pSingleHit, pool);
+  } else if (mode === 'dis') {
+    pHit = Math.pow(pSingleHit, 2);
+  }
+  return { need, pct: Math.round(pHit * 100) };
+}
+
 export function EncounterRoster({ cards }: { cards: TableCard[] }) {
   const c = usePlay();
   const { live, view, act } = c;
@@ -44,6 +66,9 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
   const setAsk = useTable((s) => s.setAsk);
   const struck = useTable((s) => s.struck);
   const rolling = useTable((s) => s.rolling);
+  const liftedId = useTable((s) => s.lifted);
+  const setHoverIgnite = useTable((s) => s.setHoverIgnite);
+  const setProv = useTable((s) => s.setProv);
 
   const foes = useTable((s) => s.foes);
   const activeFoeId = useTable((s) => s.activeFoeId);
@@ -93,6 +118,57 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
     foes.length > 1 ||
     foes.some((f) => f.damageDealt > 0 || f.defeated || f.ac !== null || f.targetStates.length > 0);
 
+  // Live Hit-Odds Targeting Reticle when hovering any attack card!
+  const hoveredAttackCard = useMemo(
+    () => (liftedId ? cards.find((k) => k.id === liftedId && !!k.attack) : undefined),
+    [liftedId, cards],
+  );
+
+  const oddsPreview = useMemo(() => {
+    if (!hoveredAttackCard?.attack) return null;
+    const atk = hoveredAttackCard.attack;
+    const toHit = atk.toHit;
+    const out = toHit ? c.outlook(toHit) : null;
+    const sa = c.sneak(atk);
+    const dmg = hoveredAttackCard.aside ?? '';
+    const sneakTxt = sa?.applies && atk.sneak ? ` +${atk.sneak.dice}d6 Sneak` : '';
+    if (!toHit || !out) {
+      return {
+        headline: `${hoveredAttackCard.name} · ${hoveredAttackCard.stat?.value ?? 'Save'}`,
+        sub: `${dmg}${sneakTxt}`.trim() || 'Target saving throw',
+      };
+    }
+    const modeLabel = out.flat10
+      ? 'Clockwork 10'
+      : out.canceled
+        ? '1d20 (Adv/Dis cancel)'
+        : out.mode === 'adv'
+          ? out.pool === 3
+            ? '3d20 Elven Adv'
+            : '2d20 Adv'
+          : out.mode === 'dis'
+            ? '2d20 Disadv'
+            : '1d20';
+
+    if (live.target.ac !== null) {
+      const { need, pct } = computeHitChance(
+        live.target.ac,
+        toHit.bonus,
+        out.canceled ? 'normal' : out.mode,
+        out.pool,
+        out.flat10,
+      );
+      return {
+        headline: `${pct}% Hit · Need ${need}+ vs AC ${live.target.ac}`,
+        sub: `${modeLabel} · ${dmg}${sneakTxt}`,
+      };
+    }
+    return {
+      headline: `${hoveredAttackCard.name} · ${signed(toHit.bonus)} to hit`,
+      sub: `${modeLabel} · ${dmg}${sneakTxt} · Click AC above for %`,
+    };
+  }, [hoveredAttackCard, c, live.target.ac]);
+
   const triggerIncoming = () => {
     sfx('click');
     setAsk({ kind: 'incoming' });
@@ -108,11 +184,12 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
       data-drop-over={dragOver || undefined}
       data-struck={hit?.kind}
     >
-      {/* Active Foe Hero Standee Card */}
+      {/* Active Foe Hero Standee Card + Live Hit-Odds Reticle */}
       <div
         className="tstand"
         data-known={live.target.ac !== null || undefined}
         data-open={slipOn || undefined}
+        data-locked={!!oddsPreview || undefined}
         data-defeated={activeFoe.defeated || undefined}
         data-foe-drop={activeFoe.id}
         data-foe-name={activeFoe.name}
@@ -144,7 +221,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
             >
               <span className="tstand__cap">{activeFoe.name}</span>
               <span className="tstand__edit-ico" aria-hidden="true">
-                ✎
+                <Icon name="edit" size={11} />
               </span>
             </button>
           )}
@@ -165,7 +242,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           onClick={(e) => pressThing('target', 'target', e.currentTarget)}
         >
           <span className="tstand__fig" aria-hidden="true">
-            <Mark group="situation" id="target" size={44} tone="spot" />
+            <Mark group="situation" id="target" size={40} tone="spot" />
           </span>
           <span className="tstand__ac">
             <small>AC</small>
@@ -175,13 +252,24 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
           </span>
         </button>
 
-        <span className="tstand__hint">
-          {dragOver
-            ? dragFoeId === activeFoe.id
-              ? `STRIKE ${activeFoe.name.toUpperCase()}!`
-              : 'RELEASE TO STRIKE!'
-            : 'Click AC to set · Drop attack cards here'}
-        </span>
+        {/* Zero-Shift Fixed-Height Live Hit-Odds Targeting Reticle */}
+        <div className="tstand__odds" data-active={!!oddsPreview || undefined} aria-live="polite">
+          {dragOver ? (
+            <>
+              <b>{dragFoeId === activeFoe.id ? `STRIKE ${activeFoe.name.toUpperCase()}!` : 'RELEASE TO STRIKE!'}</b>
+              <span>Drop to roll attack against this target</span>
+            </>
+          ) : oddsPreview ? (
+            <>
+              <b>{oddsPreview.headline}</b>
+              <span>{oddsPreview.sub}</span>
+            </>
+          ) : (
+            <span className="tstand__odds-idle">
+              Hover any attack card for live hit odds · Click AC to set
+            </span>
+          )}
+        </div>
 
         {hit && (
           <em key={hit.n} className="tstand__struck" data-kind={hit.kind} aria-hidden="true">
@@ -252,7 +340,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
                   <span className="foe-row__name">{foe.name}</span>
                   {hasRider && (
                     <span className="foe-row__rider" title={`Armed rider on ${foe.name}`}>
-                      ⚡
+                      <Icon name="bolt" size={11} />
                     </span>
                   )}
                   {acBadge && <span className="foe-row__ac">{acBadge}</span>}
@@ -292,10 +380,11 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
         </ul>
       </div>
 
-      {/* Target Fiction Switches */}
+      {/* Target Situation Switches (Hover ignites weapon cards in hand!) */}
       <div className="tflank__stamps">
         {stamps.map((f) => {
           const then = f.on ? null : afterRoll && f.roll ? null : consequence(afterRoll ? { ...f, roll: null } : f);
+          const grantsOffense = f.valence === 'favour' || /adv|sneak|ally|prone/i.test(`${f.name} ${then ?? ''}`);
           return (
             <button
               key={f.id}
@@ -304,8 +393,20 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
               data-valence={f.valence ?? 'none'}
               data-state-id={f.id}
               aria-pressed={f.on}
+              onPointerEnter={() => {
+                if (grantsOffense && !f.on) setHoverIgnite(true);
+                setProv({
+                  title: `Target · ${f.name}`,
+                  detail: f.on ? 'Active on current target. Click to clear.' : then ? `Grants: ${then}` : 'Toggle target situation.',
+                });
+              }}
+              onPointerLeave={() => {
+                setHoverIgnite(false);
+                setProv(null);
+              }}
               onClick={(e) => {
                 sfx('click');
+                setHoverIgnite(false);
                 fx.play(f.on ? 'disarm' : 'arm', {
                   at: e.currentTarget,
                   valence: f.valence === 'harm' ? 'harm' : 'favour',
@@ -354,7 +455,7 @@ export function EncounterRoster({ cards }: { cards: TableCard[] }) {
         onClick={triggerIncoming}
       >
         <span className="strike-me__ico" aria-hidden="true">
-          ⚔
+          <Icon name="sword" size={16} />
         </span>
         <span className="strike-me__txt">
           <b>STRIKE ME</b>

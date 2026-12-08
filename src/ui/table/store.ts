@@ -125,10 +125,23 @@ interface TableState {
   /** Tracked foes in the current encounter (starts with 1 default target for zero friction). */
   foes: EncounterFoe[];
   activeFoeId: string;
+  /** Board-wide hover reactivity: hovered card's action lane & concentration flag. */
+  hoverLane: 'action' | 'bonus' | 'reaction' | null;
+  hoverConc: boolean;
+  /** True while hovering a posture or target state that grants Advantage or Sneak Attack. */
+  hoverIgnite: boolean;
+  /** Live hover provenance readout displayed cleanly in the Hero Cockpit. */
+  prov: { title: string; detail: string } | null;
+  /** Brief impact choreographer trigger (crit shake, hit slash, shield ward ripple, arcane ring). */
+  impactBeat: { n: number; kind: 'crit' | 'hit' | 'deflect' | 'spell' } | null;
 
   setCloakWhy(why: CloakWhy): void;
   setActiveOutfit(itemId: string, index: number): void;
   setTurnFlavor(text: string): void;
+  setHoverMeta(lane: 'action' | 'bonus' | 'reaction' | null, conc: boolean): void;
+  setHoverIgnite(on: boolean): void;
+  setProv(prov: { title: string; detail: string } | null): void;
+  triggerImpact(kind: 'crit' | 'hit' | 'deflect' | 'spell'): void;
   nextRound(): void;
   resetRound(): void;
   addFoe(name?: string): EncounterFoe;
@@ -205,9 +218,25 @@ export const useTable = create<TableState>()((set, get) => ({
   turnFlavor: '',
   foes: [INITIAL_FOE],
   activeFoeId: INITIAL_FOE.id,
+  hoverLane: null,
+  hoverConc: false,
+  hoverIgnite: false,
+  prov: null,
+  impactBeat: null,
   setCloakWhy: (cloakWhy) => set((s) => (JSON.stringify(s.cloakWhy) === JSON.stringify(cloakWhy) ? s : { cloakWhy })),
   setActiveOutfit: (itemId, index) => set((s) => ({ activeOutfits: { ...s.activeOutfits, [itemId]: index } })),
   setTurnFlavor: (turnFlavor) => set({ turnFlavor }),
+  setHoverMeta: (hoverLane, hoverConc) =>
+    set((s) => (s.hoverLane === hoverLane && s.hoverConc === hoverConc ? s : { hoverLane, hoverConc })),
+  setHoverIgnite: (hoverIgnite) => set((s) => (s.hoverIgnite === hoverIgnite ? s : { hoverIgnite })),
+  setProv: (prov) => set({ prov }),
+  triggerImpact: (kind) => {
+    const mine = ++n;
+    set({ impactBeat: { n: mine, kind } });
+    setTimeout(() => {
+      if (get().impactBeat?.n === mine) set({ impactBeat: null });
+    }, 640);
+  },
   nextRound: () => set((s) => ({ round: s.round + 1 })),
   resetRound: () => set({ round: 1 }),
   addFoe: (name) => {
