@@ -70,7 +70,7 @@ export function CodexNav() {
               aria-selected={active}
               aria-label={`${p.name} (${p.hotkey})${isPinned ? ', pinned open beside Arena' : ''}`}
               onClick={() => {
-                sfx('click');
+                sfx('page-turn', 0, 0.72);
                 if (isPinned && !isOpen) {
                   // Clicking an already-pinned tab focuses/unpins cleanly or opens it
                   unpin();

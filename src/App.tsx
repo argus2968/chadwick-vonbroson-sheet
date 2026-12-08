@@ -17,6 +17,7 @@ import { FxLayer } from './ui/seams/fx';
 import { setBusLevels, setSound, sfx } from './ui/seams/sound';
 import { ClassicPrintPortal } from './ui/classic/PrintPortal';
 import { connectAudio } from './ui/audio/bridge';
+import { GpuFxStage } from './ui/gpu/GpuFxStage';
 
 const focusKey = (key: string): boolean => {
   const el = document.querySelector<HTMLInputElement>(`[data-hotkey="${key}"]`);
@@ -184,6 +185,7 @@ export function App() {
           <Search />
           {/* over the mast and the sun, under the verdict stamp and the rule cards */}
           <FxLayer zIndex={28} />
+          <GpuFxStage />
           {/* the four classic pages that print (Ctrl+P anywhere), offscreen on screen */}
           <ClassicPrintPortal />
         </TipProvider>

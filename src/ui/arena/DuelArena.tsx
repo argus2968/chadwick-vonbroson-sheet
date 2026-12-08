@@ -41,6 +41,8 @@ import { useTable } from '../table/store';
 import { boostsFor, isConcentrationSave, passed } from '../table/verdict';
 import { reducedMotion } from '../fx';
 import { territoryOfRoll } from '../theme/territory';
+import { ArenaMatCanvas } from '../gpu/ArenaMatCanvas';
+import { spellSignatureOf } from './CardArtwork';
 import { CardHand } from './CardHand';
 import { EncounterRoster } from './EncounterRoster';
 import { HeroStandee } from './HeroStandee';
@@ -60,32 +62,11 @@ function HandEdits() {
   );
 }
 
-/** Inlaid Chased-Brass Astrolabe / Illuminated Celestial Rose & Corner Arabesques. */
-function MatAstrolabe() {
+/** Crisp Corner Arabesques framing the live WebGL2 Duel Mat shader. */
+function MatCorners() {
   const corner = 'M3 43 V11 Q3 3 11 3 H43 M9 33 V12 Q9 9 12 9 H33 M16 16 L24 24 M15 23 L23 15';
   return (
     <div className="duel-mat__filigree" aria-hidden="true">
-      <svg className="duel-mat__astrolabe" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid slice">
-        <g className="astrolabe__rings" fill="none" stroke="currentColor">
-          <circle cx="400" cy="260" r="112" strokeWidth="1.2" opacity="0.55" />
-          <circle cx="400" cy="260" r="122" strokeWidth="0.9" strokeDasharray="3 6" opacity="0.45" />
-          <circle cx="400" cy="260" r="186" strokeWidth="1.5" opacity="0.72" />
-          <circle cx="400" cy="260" r="196" strokeWidth="0.95" strokeDasharray="1 9" opacity="0.5" />
-          <circle cx="400" cy="260" r="264" strokeWidth="0.95" opacity="0.42" />
-          <line x1="400" y1="22" x2="400" y2="498" strokeWidth="0.85" opacity="0.38" />
-          <line x1="90" y1="260" x2="710" y2="260" strokeWidth="0.85" opacity="0.38" />
-          <line x1="205" y1="65" x2="595" y2="455" strokeWidth="0.65" strokeDasharray="4 8" opacity="0.3" />
-          <line x1="595" y1="65" x2="205" y2="455" strokeWidth="0.65" strokeDasharray="4 8" opacity="0.3" />
-          <polygon points="400,58 408,74 400,82 392,74" fill="currentColor" stroke="none" opacity="0.65" />
-          <polygon points="400,462 408,446 400,438 392,446" fill="currentColor" stroke="none" opacity="0.65" />
-          <polygon points="198,260 214,252 222,260 214,268" fill="currentColor" stroke="none" opacity="0.65" />
-          <polygon points="602,260 586,252 578,260 586,268" fill="currentColor" stroke="none" opacity="0.65" />
-          <circle cx="268" cy="128" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
-          <circle cx="532" cy="128" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
-          <circle cx="268" cy="392" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
-          <circle cx="532" cy="392" r="3.5" fill="currentColor" stroke="none" opacity="0.65" />
-        </g>
-      </svg>
       {(['tl', 'tr', 'bl', 'br'] as const).map((pos) => (
         <svg key={pos} className={`duel-mat__corner duel-mat__corner--${pos}`} viewBox="0 0 48 48">
           <path d={corner} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -556,7 +537,14 @@ export function DuelArena() {
           data-rolling={rolling || undefined}
           data-impact={impactBeat && !reducedMotion() ? impactBeat.kind : undefined}
         >
-          <MatAstrolabe />
+          <ArenaMatCanvas
+            accent={liftedCard ? spellSignatureOf(liftedCard) : territory}
+            active={!!liftedCard || !!rolling || !!impactBeat}
+            unseen={hiddenOn}
+            concentrating={!!live.concentration}
+            danger={live.atZero || live.hp <= view.vitals.hpMax / 4}
+          />
+          <MatCorners />
 
           {/* Kinetic Impact Shockwave Ring (Crit Gold Burst · Hit Slash · Shield Hex Ward · Arcane Sigil) */}
           {impactBeat && !reducedMotion() && (

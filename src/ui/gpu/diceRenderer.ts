@@ -1,0 +1,731 @@
+/**
+ * Shared Singleton WebGL2 3D Polyhedral Dice Renderer (1 WebGL context total for ALL dice).
+ *
+ * Generates mathematically exact convex 3D solids for all 6 D&D 5e dice:
+ *   d20 (icosahedron), d12 (dodecahedron), d10 (pentagonal trapezohedron),
+ *   d8 (octahedron), d6 (cube), d4 (tetrahedron)
+ *
+ * Features:
+ *  - Per-face barycentric ridge bevel shader (metallic brass / 24k gold leaf / press-ink / titanium edges)
+ *  - Blinn-Phong + Fresnel rim lighting + subtle dynamic specular sweep on hover
+ *  - Zero-CORS 2x-DPI offscreen Canvas face-number atlas per (sides, skin)
+ *  - Exact deterministic target quaternion so the 5e engine's rolled value ALWAYS lands upright facing camera
+ */
+import { compileProgram, currentSkin, skinIndex, supportsWebGL2, type CompiledProgram, type SkinId } from './gl';
+
+type Vec3 = [number, number, number];
+type Quat = [number, number, number, number]; // x, y, z, w
+
+interface FaceDef {
+  verts: Vec3[];
+  normal: Vec3;
+  tangent: Vec3;
+  bitangent: Vec3;
+  value: number;
+}
+
+interface PolyMesh {
+  vao: WebGLVertexArrayObject;
+  vbo: WebGLBuffer;
+  vertCount: number;
+  faces: FaceDef[];
+}
+
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const norm = (a: Vec3): Vec3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+function makeFace(rawVerts: Vec3[], value: number, sides: number): FaceDef {
+  // Compute centroid & outward normal
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (const v of rawVerts) {
+    cx += v[0];
+    cy += v[1];
+    cz += v[2];
+  }
+  const centroid: Vec3 = [cx / rawVerts.length, cy / rawVerts.length, cz / rawVerts.length];
+  let n = norm(cross(sub(rawVerts[1]!, rawVerts[0]!), sub(rawVerts[2]!, rawVerts[0]!)));
+  let verts = rawVerts;
+  // Ensure counter-clockwise winding pointing outward
+  if (dot(n, centroid) < 0) {
+    verts = [...rawVerts].reverse();
+    n = scale(n, -1);
+  }
+  // Choose tangent aligned cleanly per polyhedron face geometry
+  const refUp: Vec3 = Math.abs(n[1]) < 0.92 ? [0, 1, 0] : [1, 0, 0];
+  let t = norm(cross(refUp, n));
+  let b = norm(cross(n, t));
+
+  if (sides === 6) {
+    // Cube (d6): align +T along bottom edge v0->v1 and +B along v0->v3 so every square lands flat and level!
+    t = norm(sub(verts[1]!, verts[0]!));
+    b = norm(cross(n, t));
+  } else if (verts.length === 3 || sides === 10 || sides === 100 || verts.length === 5) {
+    // Triangle (d20/d8/d4), kite (d10), pentagon (d12): point apex vertex 0 straight UP (+B)
+    const toV0 = sub(verts[0]!, centroid);
+    b = norm(sub(toV0, scale(n, dot(toV0, n))));
+    t = norm(cross(b, n));
+  }
+
+  return { verts, normal: n, tangent: t, bitangent: b, value };
+}
+
+/** Build exact unit-radius convex polyhedron face definitions for 4, 6, 8, 10, 12, or 20 sides. */
+function buildPolyFaces(sides: number): FaceDef[] {
+  if (sides === 20) {
+    const p = (1 + Math.sqrt(5)) / 2;
+    const raw: Vec3[] = [
+      [-1, p, 0], [1, p, 0], [-1, -p, 0], [1, -p, 0],
+      [0, -1, p], [0, 1, p], [0, -1, -p], [0, 1, -p],
+      [p, 0, -1], [p, 0, 1], [-p, 0, -1], [-p, 0, 1],
+    ].map((v) => norm(v as Vec3));
+    const idx = [
+      [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+      [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+      [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ];
+    const vals = [20, 2, 8, 14, 12, 18, 4, 16, 6, 10, 1, 19, 13, 7, 9, 11, 15, 5, 17, 3];
+    return idx.map((tri, i) => makeFace([raw[tri[0]!]!, raw[tri[1]!]!, raw[tri[2]!]!], vals[i]!, 20));
+  }
+
+  if (sides === 12) {
+    const p = (1 + Math.sqrt(5)) / 2;
+    const icoVerts: Vec3[] = [
+      [-1, p, 0], [1, p, 0], [-1, -p, 0], [1, -p, 0],
+      [0, -1, p], [0, 1, p], [0, -1, -p], [0, 1, -p],
+      [p, 0, -1], [p, 0, 1], [-p, 0, -1], [-p, 0, 1],
+    ].map((v) => norm(v as Vec3));
+    const icoFaces = [
+      [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+      [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+      [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ];
+    const centers: Vec3[] = icoFaces.map((f) =>
+      norm(add(add(icoVerts[f[0]!]!, icoVerts[f[1]!]!), icoVerts[f[2]!]!)),
+    );
+    const faces: FaceDef[] = [];
+    for (let vi = 0; vi < 12; vi++) {
+      const axis = icoVerts[vi]!;
+      const adj: number[] = [];
+      for (let fi = 0; fi < icoFaces.length; fi++) {
+        if (icoFaces[fi]!.includes(vi)) adj.push(fi);
+      }
+      const ref = Math.abs(axis[1]) < 0.9 ? ([0, 1, 0] as Vec3) : ([1, 0, 0] as Vec3);
+      const u = norm(cross(ref, axis));
+      const v = norm(cross(axis, u));
+      adj.sort((a, b) => {
+        const ca = centers[a]!;
+        const cb = centers[b]!;
+        return Math.atan2(dot(ca, v), dot(ca, u)) - Math.atan2(dot(cb, v), dot(cb, u));
+      });
+      faces.push(makeFace(adj.map((fi) => centers[fi]!), vi + 1, 12));
+    }
+    return faces;
+  }
+
+  if (sides === 10 || sides === 100) {
+    const top: Vec3 = [0, 1.0, 0];
+    const bot: Vec3 = [0, -1.0, 0];
+    const eq: Vec3[] = [];
+    const r = 0.96;
+    const h = 0.14;
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5;
+      eq.push(norm([Math.cos(a) * r, i % 2 === 0 ? h : -h, Math.sin(a) * r]));
+    }
+    const faces: FaceDef[] = [];
+    for (let i = 0; i < 5; i++) {
+      const i0 = i * 2;
+      const i1 = (i0 + 1) % 10;
+      const i2 = (i0 + 2) % 10;
+      const i3 = (i0 + 3) % 10;
+      faces.push(makeFace([top, eq[i0]!, eq[i1]!, eq[i2]!], i * 2 + 1, 10));
+      faces.push(makeFace([bot, eq[i3]!, eq[i2]!, eq[i1]!], i * 2 + 2, 10));
+    }
+    return faces;
+  }
+
+  if (sides === 8) {
+    const v: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    const idx = [
+      [2, 4, 0], [2, 0, 5], [2, 5, 1], [2, 1, 4],
+      [3, 0, 4], [3, 5, 0], [3, 1, 5], [3, 4, 1],
+    ];
+    return idx.map((t, i) => makeFace([v[t[0]!]!, v[t[1]!]!, v[t[2]!]!], i + 1, 8));
+  }
+
+  if (sides === 4) {
+    const s = 1 / Math.sqrt(3);
+    const v: Vec3[] = [
+      [s, s, s],
+      [s, -s, -s],
+      [-s, s, -s],
+      [-s, -s, s],
+    ];
+    const idx = [
+      [0, 1, 2],
+      [0, 2, 3],
+      [0, 3, 1],
+      [1, 3, 2],
+    ];
+    return idx.map((t, i) => makeFace([v[t[0]!]!, v[t[1]!]!, v[t[2]!]!], i + 1, 4));
+  }
+
+  // d6 cube (upright tabletop silhouette matching d20 presence)
+  const k = 0.65;
+  const v: Vec3[] = [
+    [-k, -k, k], [k, -k, k], [k, k, k], [-k, k, k],
+    [-k, -k, -k], [k, -k, -k], [k, k, -k], [-k, k, -k],
+  ];
+  const quads = [
+    [0, 1, 2, 3], // +Z -> 6
+    [5, 4, 7, 6], // -Z -> 1
+    [1, 5, 6, 2], // +X -> 3
+    [4, 0, 3, 7], // -X -> 4
+    [3, 2, 6, 7], // +Y -> 2
+    [4, 5, 1, 0], // -Y -> 5
+  ];
+  const vals = [6, 1, 3, 4, 2, 5];
+  return quads.map((q, i) => makeFace([v[q[0]!]!, v[q[1]!]!, v[q[2]!]!, v[q[3]!]!], vals[i]!, 6));
+}
+
+/**
+ * Compute per-vertex minimum edge distance for clean beveled ridge shading across any convex polygon:
+ * Each fan triangle `(center, v_i, v_{i+1})` sets `edgeDist = 1.0` at centroid and `0.0` along outer edge `(v_i, v_{i+1})`,
+ * so interpolating linearly gives exact perpendicular distance from the polygon perimeter!
+ */
+function buildGeometryBuffer(faces: FaceDef[], sides: number): Float32Array {
+  const cols = 5;
+  const rows = 4;
+  const out: number[] = [];
+
+  for (const f of faces) {
+    const n = f.verts.length;
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    for (const v of f.verts) {
+      cx += v[0];
+      cy += v[1];
+      cz += v[2];
+    }
+    const center: Vec3 = [cx / n, cy / n, cz / n];
+
+    // Local 2D coordinates in (tangent, bitangent) plane to map numeral dead-center in atlas cell
+    let maxExtent = 0.001;
+    const local2: [number, number][] = f.verts.map((v) => {
+      const d = sub(v, center);
+      const lx = dot(d, f.tangent);
+      const ly = dot(d, f.bitangent);
+      maxExtent = Math.max(maxExtent, Math.abs(lx), Math.abs(ly));
+      return [lx, ly];
+    });
+
+    // Atlas cell index (0..19)
+    const cellIdx = Math.max(0, Math.min(19, f.value - 1));
+    const col = cellIdx % cols;
+    const row = Math.floor(cellIdx / cols);
+    const cellU0 = col / cols;
+    const cellV0 = row / rows;
+    const cellW = 1 / cols;
+    const cellH = 1 / rows;
+    // Larger uvScale = smaller crisp numeral comfortably inside beveled face ridges
+    const uvScale = sides === 6 ? 0.44 : n === 3 ? 0.56 : 0.48;
+    const yShift = n === 3 ? 0.05 : 0; // triangles sit slightly lower visually than their centroid
+
+    const toAtlasUv = (lx: number, ly: number): [number, number] => [
+      cellU0 + (0.5 + (lx / maxExtent) * uvScale) * cellW,
+      cellV0 + (0.5 + yShift - (ly / maxExtent) * uvScale) * cellH,
+    ];
+
+    const cUv = toAtlasUv(0, 0);
+    const pushV = (pos: Vec3, uv: [number, number], edgeDist: number) => {
+      out.push(pos[0], pos[1], pos[2], f.normal[0], f.normal[1], f.normal[2], uv[0], uv[1], edgeDist);
+    };
+
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const v0 = f.verts[i]!;
+      const v1 = f.verts[j]!;
+      const uv0 = toAtlasUv(local2[i]![0], local2[i]![1]);
+      const uv1 = toAtlasUv(local2[j]![0], local2[j]![1]);
+      // Fan triangle: centroid (edgeDist=1) -> v0 (edgeDist=0) -> v1 (edgeDist=0)
+      pushV(center, cUv, 1.0);
+      pushV(v0, uv0, 0.0);
+      pushV(v1, uv1, 0.0);
+    }
+  }
+
+  return new Float32Array(out);
+}
+
+// ---- Quaternion & 4x4 Matrix Math ----
+function mat3ToQuat(t: Vec3, b: Vec3, n: Vec3): Quat {
+  // Rows are T, B, N so M * T = +X, M * B = +Y, M * N = +Z
+  const m00 = t[0], m01 = t[1], m02 = t[2];
+  const m10 = b[0], m11 = b[1], m12 = b[2];
+  const m20 = n[0], m21 = n[1], m22 = n[2];
+  const tr = m00 + m11 + m22;
+  let x: number, y: number, z: number, w: number;
+  if (tr > 0) {
+    const s = Math.sqrt(tr + 1.0) * 2;
+    w = 0.25 * s;
+    x = (m21 - m12) / s;
+    y = (m02 - m20) / s;
+    z = (m10 - m01) / s;
+  } else if (m00 > m11 && m00 > m22) {
+    const s = Math.sqrt(1.0 + m00 - m11 - m22) * 2;
+    w = (m21 - m12) / s;
+    x = 0.25 * s;
+    y = (m01 + m10) / s;
+    z = (m02 + m20) / s;
+  } else if (m11 > m22) {
+    const s = Math.sqrt(1.0 + m11 - m00 - m22) * 2;
+    w = (m02 - m20) / s;
+    x = (m01 + m10) / s;
+    y = 0.25 * s;
+    z = (m12 + m21) / s;
+  } else {
+    const s = Math.sqrt(1.0 + m22 - m00 - m11) * 2;
+    w = (m10 - m01) / s;
+    x = (m02 + m20) / s;
+    y = (m12 + m21) / s;
+    z = 0.25 * s;
+  }
+  const len = Math.hypot(x, y, z, w) || 1;
+  return [x / len, y / len, z / len, w / len];
+}
+
+function axisAngleQuat(axis: Vec3, rad: number): Quat {
+  const a = norm(axis);
+  const s = Math.sin(rad * 0.5);
+  return [a[0] * s, a[1] * s, a[2] * s, Math.cos(rad * 0.5)];
+}
+
+function mulQuat(a: Quat, b: Quat): Quat {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+
+function quatToMat4(q: Quat, tx: number, ty: number, tz: number, sc: number): Float32Array {
+  const [x, y, z, w] = q;
+  const x2 = x + x, y2 = y + y, z2 = z + z;
+  const xx = x * x2, xy = x * y2, xz = x * z2;
+  const yy = y * y2, yz = y * z2, zz = z * z2;
+  const wx = w * x2, wy = w * y2, wz = w * z2;
+  // Column-major 4x4
+  return new Float32Array([
+    (1 - (yy + zz)) * sc, (xy + wz) * sc, (xz - wy) * sc, 0,
+    (xy - wz) * sc, (1 - (xx + zz)) * sc, (yz + wx) * sc, 0,
+    (xz + wy) * sc, (yz - wx) * sc, (1 - (xx + yy)) * sc, 0,
+    tx, ty, tz, 1,
+  ]);
+}
+
+function perspectiveMat4(fovRad: number, aspect: number, near: number, far: number): Float32Array {
+  const f = 1 / Math.tan(fovRad * 0.5);
+  const nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0,
+  ]);
+}
+
+// ---- GLSL ES 3.00 Beveled Collector's Die Shader ----
+const DIE_VERT = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in float aEdge;
+
+uniform mat4 uProj;
+uniform mat4 uModel;
+
+out vec3 vNormal;
+out vec3 vWorldPos;
+out vec2 vUv;
+out float vEdge;
+
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize(mat3(uModel) * aNormal);
+  vUv = aUv;
+  vEdge = aEdge;
+  gl_Position = uProj * wp;
+}`;
+
+const DIE_FRAG = `#version 300 es
+precision highp float;
+
+in vec3 vNormal;
+in vec3 vWorldPos;
+in vec2 vUv;
+in float vEdge;
+
+out vec4 outColor;
+
+uniform sampler2D uAtlas;
+uniform float uTheme;     // 0=paper, 1=dark, 2=grimoire, 3=vellum
+uniform float uState;     // 0=kept, 1=dropped, 2=nat20, 3=nat1
+uniform vec2 uLightTilt;  // subtle dynamic pointer specular offset
+
+void main() {
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(vec3(0.0, 0.0, 4.4) - vWorldPos);
+  vec3 L1 = normalize(vec3(-0.55 + uLightTilt.x * 0.45, 0.78 + uLightTilt.y * 0.45, 1.15));
+  vec3 L2 = normalize(vec3(0.82, -0.45, 0.52));
+
+  float diff1 = max(dot(N, L1), 0.0);
+  float diff2 = max(dot(N, L2), 0.0);
+  vec3 H1 = normalize(L1 + V);
+  float spec = pow(max(dot(N, H1), 0.0), 34.0);
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+  // Crisp beveled polyhedral edge highlight from barycentric perimeter distance
+  float bevel = smoothstep(0.16, 0.045, vEdge);
+  float ridgeLine = smoothstep(0.065, 0.012, vEdge);
+
+  vec3 bodyCol;
+  vec3 bevelCol;
+  vec3 rimCol;
+  float metallic = 0.45;
+
+  if (uTheme > 1.5 && uTheme < 2.5) {
+    // Grimoire: Smoked Obsidian body + Hammered Antique Brass bevels
+    bodyCol = vec3(0.115, 0.088, 0.072);
+    bevelCol = vec3(0.86, 0.65, 0.28);
+    rimCol = vec3(1.0, 0.78, 0.36);
+    metallic = 0.78;
+  } else if (uTheme >= 2.5) {
+    // Vellum: Carved Antique Ivory Bone + 24k Gold-Leaf bevels
+    bodyCol = vec3(0.93, 0.89, 0.81);
+    bevelCol = vec3(0.80, 0.60, 0.20);
+    rimCol = vec3(0.96, 0.80, 0.34);
+    metallic = 0.58;
+  } else if (uTheme >= 0.5) {
+    // Dark: Brushed Gunmetal Titanium + Luminous Alloy Gold bevels
+    bodyCol = vec3(0.13, 0.16, 0.21);
+    bevelCol = vec3(0.76, 0.82, 0.92);
+    rimCol = vec3(0.45, 0.76, 1.0);
+    metallic = 0.72;
+  } else {
+    // Paper: Matte Studio Ivory Enamel + Carbon Press-Ink beveled outline
+    bodyCol = vec3(0.97, 0.95, 0.90);
+    bevelCol = vec3(0.14, 0.14, 0.14);
+    rimCol = vec3(0.88, 0.26, 0.16);
+    metallic = 0.28;
+  }
+
+  // Nat 20 golden radiance / Nat 1 crimson edge fracture / Dropped recessed fade
+  if (uState > 1.5 && uState < 2.5) {
+    bevelCol = vec3(1.0, 0.82, 0.28);
+    rimCol = vec3(1.0, 0.88, 0.42);
+    bodyCol = mix(bodyCol, vec3(0.38, 0.27, 0.08), uTheme < 0.5 || uTheme >= 2.5 ? 0.18 : 0.42);
+  } else if (uState >= 2.5) {
+    bevelCol = vec3(0.92, 0.22, 0.18);
+    rimCol = vec3(0.98, 0.32, 0.24);
+  }
+
+  vec3 base = mix(bodyCol, bevelCol, bevel * 0.72);
+  vec3 lit = base * (0.44 + diff1 * 0.66 + diff2 * 0.22);
+  lit += mix(vec3(1.0), bevelCol, metallic) * spec * (0.42 + bevel * 0.65);
+  lit += rimCol * fresnel * (0.28 + ridgeLine * 0.45);
+  lit = mix(lit, bevelCol * (0.9 + spec * 0.5), ridgeLine * 0.68);
+
+  // Sample crisp face numeral from offscreen 2D canvas atlas
+  vec4 tex = texture(uAtlas, vUv);
+  // Subtle recessed engraving shine on numeral edges
+  vec3 inkCol = tex.rgb * (0.86 + diff1 * 0.24) + vec3(1.0, 0.94, 0.76) * spec * 0.25;
+  vec3 col = mix(lit, inkCol, tex.a * (1.0 - ridgeLine * 0.7));
+
+  float alpha = 1.0;
+  if (uState > 0.5 && uState < 1.5) {
+    // Dropped advantage/disadvantage die: desaturated translucent ghost
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(lum), col, 0.35) * 0.82;
+    alpha = 0.56;
+  }
+
+  outColor = vec4(col, alpha);
+}`;
+
+/** Paint a 2x-DPI 5×4 numeral atlas onto an offscreen 2D canvas (zero external assets, 100% file:// safe). */
+function paintAtlasCanvas(sides: number, skin: SkinId, natural?: 'high' | 'low'): HTMLCanvasElement {
+  const cols = 5;
+  const rows = 4;
+  const cw = 128;
+  const ch = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cw;
+  canvas.height = rows * ch;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const inkColor =
+    skin === 'grimoire'
+      ? '#f7dd8b'
+      : skin === 'vellum'
+        ? '#8f1b1b'
+        : skin === 'dark'
+          ? '#f8fafc'
+          : '#141414';
+
+  const shadowColor =
+    skin === 'grimoire' || skin === 'dark' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.6)';
+
+  const fontFam =
+    skin === 'grimoire' || skin === 'vellum'
+      ? 'Georgia, "EB Garamond", serif'
+      : '"Archivo", system-ui, sans-serif';
+
+  const count = Math.min(20, sides === 100 ? 10 : sides);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (let i = 0; i < count; i++) {
+    const val = i + 1;
+    const label = sides === 100 ? String((val - 1) * 10) : sides === 10 && val === 10 ? '0' : String(val);
+    const x = (i % cols) * cw + cw * 0.5;
+    const y = Math.floor(i / cols) * ch + ch * 0.52;
+
+    const isCrit20 = sides === 20 && val === 20 && natural === 'high';
+    const isNat1 = sides === 20 && val === 1 && natural === 'low';
+    const fontSize = label.length >= 2 ? 52 : 62;
+    ctx.font = `800 ${fontSize}px ${fontFam}`;
+
+    // Engraved inset depth shadow
+    ctx.fillStyle = shadowColor;
+    ctx.fillText(label, x + 2, y + 3);
+
+    // Main inked / gilded numeral
+    ctx.fillStyle = isCrit20 ? '#ffd85e' : isNat1 ? '#e6392e' : inkColor;
+    ctx.fillText(label, x, y);
+
+    // Traditional tabletop dot underneath 6 and 9 so they are unambiguous
+    if (sides >= 10 && (val === 6 || val === 9)) {
+      ctx.beginPath();
+      ctx.arc(x, y + 34, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return canvas;
+}
+
+export interface DieRenderParams {
+  sides: number;
+  value: number;
+  /** 0..1 physics progress (1 = settled face-up toward camera). */
+  progress: number;
+  /** Deterministic spin seed per roll so each die tumbles naturally along a unique axis. */
+  seed: number;
+  state?: 'kept' | 'dropped';
+  natural?: 'high' | 'low';
+  /** Optional subtle interactive pointer tilt [-1..1] when hovering a settled die. */
+  tiltX?: number;
+  tiltY?: number;
+}
+
+class SharedDiceEngine {
+  private canvas: HTMLCanvasElement;
+  private gl: WebGL2RenderingContext;
+  private prog: CompiledProgram;
+  private meshes = new Map<number, PolyMesh>();
+  private atlases = new Map<string, WebGLTexture>();
+  private proj: Float32Array;
+
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 220;
+    this.canvas.height = 220;
+    const gl = this.canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: false,
+      antialias: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('WebGL2 unavailable');
+    this.gl = gl;
+    const prog = compileProgram(gl, DIE_VERT, DIE_FRAG);
+    if (!prog) throw new Error('Die shader failed');
+    this.prog = prog;
+    this.proj = perspectiveMat4((34 * Math.PI) / 180, 1, 0.1, 20);
+  }
+
+  private getMesh(rawSides: number): PolyMesh {
+    const sides = rawSides === 4 || rawSides === 6 || rawSides === 8 || rawSides === 10 || rawSides === 12 || rawSides === 20 ? rawSides : rawSides === 100 ? 10 : 6;
+    const existing = this.meshes.get(sides);
+    if (existing) return existing;
+
+    const faces = buildPolyFaces(sides);
+    const data = buildGeometryBuffer(faces, sides);
+    const gl = this.gl;
+    const vao = gl.createVertexArray()!;
+    const vbo = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const stride = 9 * 4;
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 32);
+    gl.bindVertexArray(null);
+
+    const mesh: PolyMesh = { vao, vbo, vertCount: data.length / 9, faces };
+    this.meshes.set(sides, mesh);
+    return mesh;
+  }
+
+  private getAtlas(sides: number, skin: SkinId, natural?: 'high' | 'low'): WebGLTexture {
+    const key = `${sides}:${skin}:${natural ?? 'std'}`;
+    const cached = this.atlases.get(key);
+    if (cached) return cached;
+
+    const src = paintAtlasCanvas(sides, skin, natural);
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.atlases.set(key, tex);
+    return tex;
+  }
+
+  renderTo(target: HTMLCanvasElement, p: DieRenderParams): void {
+    const gl = this.gl;
+    const skin = currentSkin();
+    const mesh = this.getMesh(p.sides);
+    const atlas = this.getAtlas(p.sides, skin, p.natural);
+
+    // Locate the exact face for the 5e rolled value
+    const clampedVal =
+      p.sides === 100
+        ? Math.max(1, Math.min(10, Math.floor((p.value % 100) / 10) + 1))
+        : Math.max(1, Math.min(mesh.faces.length, p.value));
+    const face = mesh.faces.find((f) => f.value === clampedVal) ?? mesh.faces[0]!;
+
+    // Target orientation: face normal -> +Z, bitangent -> +Y
+    const qTarget = mat3ToQuat(face.tangent, face.bitangent, face.normal);
+
+    // Subtle tabletop viewing angle + hover inspection tilt
+    const restTiltX = (p.tiltY ?? 0) * 0.24 - 0.08;
+    const restTiltY = (p.tiltX ?? 0) * 0.28 + 0.06;
+    const qRest = mulQuat(
+      axisAngleQuat([1, 0, 0], restTiltX),
+      axisAngleQuat([0, 1, 0], restTiltY),
+    );
+    const qFinal = mulQuat(qRest, qTarget);
+
+    // Deterministic physical tumble decaying smoothly to 0 error at progress = 1
+    const u = Math.max(0, Math.min(1, p.progress));
+    const spinRem = Math.pow(1 - u, 2.55);
+    const ax: Vec3 = [
+      Math.cos(p.seed * 1.7 + 0.4),
+      Math.sin(p.seed * 2.3 + 1.1) * 0.85,
+      Math.cos(p.seed * 3.1 + 2.0) * 0.45,
+    ];
+    const totalSpin = (2.15 + (p.seed % 1) * 0.9) * Math.PI * 2;
+    const qSpin = axisAngleQuat(ax, spinRem * totalSpin);
+    const qNow = mulQuat(qSpin, qFinal);
+
+    // Elastic 3-bounce vertical trajectory off the mat plane
+    let bounceH = 0;
+    if (u < 0.88) {
+      const bt = u / 0.88;
+      bounceH = Math.abs(Math.sin(bt * Math.PI * 2.5)) * Math.pow(1 - bt, 1.65) * 0.58;
+    }
+    const sc = 0.96 + bounceH * 0.22;
+    const ty = bounceH * 0.45;
+    const tx = (1 - u) * Math.sin(p.seed * 5.2) * 0.14;
+    const model = quatToMat4(qNow, tx, ty, -3.55, sc);
+
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    gl.useProgram(this.prog.program);
+    gl.bindVertexArray(mesh.vao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, atlas);
+
+    gl.uniformMatrix4fv(this.prog.u('uProj'), false, this.proj);
+    gl.uniformMatrix4fv(this.prog.u('uModel'), false, model);
+    gl.uniform1i(this.prog.u('uAtlas'), 0);
+    gl.uniform1f(this.prog.u('uTheme'), skinIndex(skin));
+    const stateCode = p.state === 'dropped' ? 1 : p.natural === 'high' ? 2 : p.natural === 'low' ? 3 : 0;
+    gl.uniform1f(this.prog.u('uState'), stateCode);
+    gl.uniform2f(this.prog.u('uLightTilt'), p.tiltX ?? 0, p.tiltY ?? 0);
+
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.vertCount);
+    gl.bindVertexArray(null);
+
+    // Blit crisp 3D die + soft dynamic cast shadow onto the local 2D canvas
+    const ctx2d = target.getContext('2d');
+    if (!ctx2d) return;
+    const tw = target.width;
+    const th = target.height;
+    ctx2d.clearRect(0, 0, tw, th);
+
+    // Dynamic elliptical tabletop contact shadow (shrinks & softens as die bounces upward)
+    const shScale = 1 - bounceH * 0.45;
+    const shAlpha = (p.state === 'dropped' ? 0.16 : 0.36) * (1 - bounceH * 0.55);
+    const grad = ctx2d.createRadialGradient(tw * 0.5, th * 0.84, tw * 0.04, tw * 0.5, th * 0.84, tw * 0.34 * shScale);
+    grad.addColorStop(0, `rgba(0,0,0,${shAlpha.toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx2d.fillStyle = grad;
+    ctx2d.fillRect(0, th * 0.56, tw, th * 0.44);
+
+    ctx2d.drawImage(this.canvas, 0, 0, tw, th);
+  }
+}
+
+let singleton: SharedDiceEngine | null = null;
+let failed = false;
+
+export function getDiceEngine(): SharedDiceEngine | null {
+  if (failed || !supportsWebGL2()) return null;
+  if (!singleton) {
+    try {
+      singleton = new SharedDiceEngine();
+    } catch {
+      failed = true;
+      return null;
+    }
+  }
+  return singleton;
+}

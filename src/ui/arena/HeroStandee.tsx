@@ -26,6 +26,7 @@ import { useEditing } from '../play/editing/editMode';
 import type { TableCard } from '../table/hand';
 import { Boons } from '../table/Rail';
 import { pressThing, useTable } from '../table/store';
+import { ReactivePortrait } from '../gpu/ReactivePortrait';
 import { defaultPortraitFor } from './defaultPortraits';
 import { consequence, stampsOf, useFocus } from './primitives';
 
@@ -211,7 +212,15 @@ export function HeroStandee({ cards, dc }: { cards: TableCard[]; dc: number | nu
       <i className="hstand__dots" aria-hidden="true" />
       {concSpell && <i className="hstand__rune" aria-hidden="true" />}
       {portrait ? (
-        <img className="hstand__img" src={portrait} alt={`Portrait of ${view.identity.name}`} />
+        <ReactivePortrait
+          src={portrait}
+          alt={`Portrait of ${view.identity.name}`}
+          cloakOn={cloakOn}
+          unseen={unseen}
+          concentrating={!!concSpell}
+          lowHp={live.hp <= view.vitals.hpMax / 2}
+          down={down}
+        />
       ) : (
         <div className="hstand__crest" aria-hidden="true">
           <span className="hstand__mono">{view.identity.monogram}</span>

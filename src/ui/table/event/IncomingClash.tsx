@@ -4,6 +4,7 @@
  *   Crimson Enemy Strike Card [Roll + Damage]  ⚡ VS / HITS / DEFLECTED ⚡  Cobalt 3-Plate AC Shield
  * plus live Shield AC preview on hover and glowing reaction response plates directly underneath.
  */
+import { directImpact } from '../../fx/director';
 import { Key } from '../../primitives/kit';
 import { sfx } from '../../seams/sound';
 import { usePlay } from '../../view/PlayContext';
@@ -60,11 +61,15 @@ export function useIncoming(): {
       if (o.outcome.kind === 'miss') {
         sfx('deflect', 0, 0.9);
         useTable.getState().triggerImpact('deflect');
+        directImpact('deflect');
         end({ stamp: 'DEFLECTED', tone: 'good', text: `${rolled} deflected by ${o.note} (${o.name}).`, roll: rolled, damage });
       } else {
         if (o.usesReaction) {
           sfx('deflect', 0, 0.7);
           useTable.getState().triggerImpact('deflect');
+          directImpact('deflect');
+        } else {
+          directImpact('damage-taken');
         }
         end({
           stamp: `TOOK ${o.outcome.amount}`,

@@ -417,23 +417,22 @@ button.pip:active {
   opacity: 0.8;
 }
 
-/* ---- a number that snaps like a split flap */
+/* ---- a number that snaps crisply when it changes */
 .flipnum {
   display: inline-block;
 }
 .flipnum__v {
   display: inline-block;
-  animation: flap 110ms steps(2, end);
+  animation: flap 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes flap {
   0% {
-    clip-path: inset(48% 0 48% 0);
-  }
-  50% {
-    clip-path: inset(22% 0 22% 0);
+    opacity: 0.55;
+    transform: translateY(-2px);
   }
   100% {
-    clip-path: inset(0);
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

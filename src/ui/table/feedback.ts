@@ -17,7 +17,8 @@
  * confirms a hit): the loudest one plays. A result put back by undo or a reload publishes nothing.
  */
 import { useEffect, useRef, useState } from 'react';
-import { fx, punch } from '../seams/fx';
+import { directImpact } from '../fx/director';
+import { punch } from '../seams/fx';
 import { sfx } from '../seams/sound';
 import { onPlayEvent, type PlayEvent } from '../view/feedback';
 
@@ -26,8 +27,6 @@ export interface Landing {
   id: number;
   kind: LandingKind;
 }
-
-const disc = () => document.querySelector('.sun__disc') ?? document.querySelector('.sun');
 
 /** `settle`: when the dice and the sum of the result on the stage are all there, so the effect follows its cause. */
 export function useStageFeedback(settle: number, seq: number | undefined): Landing | null {
@@ -67,24 +66,20 @@ export function useStageFeedback(settle: number, seq: number | undefined): Landi
         document.querySelectorAll('.ttoken').forEach((el, i) => punch(el, 'pop', { delay: i * 60 }));
         document.querySelectorAll('.tcard[data-playable="true"]').forEach((el, i) => punch(el, 'press', { delay: 90 + Math.min(i, 12) * 18 }));
       }
-      // a natural 20 is the die's own moment (it bursts where it lands, table-r1.css) and a short cut
-      // on the disc; the full splash is kept for the critical damage, once
-      if (crit) return later(() => fx.play('hit', { at: disc(), valence: 'favour', label: null }), wait);
+      if (crit) return later(() => directImpact('crit'), wait);
       if (dealt) {
         const damageTypes = dealt.tags.damageTypes ?? [];
         return later(() => {
-          fx.play(dealt.tags.crit ? 'crit' : 'hit', { at: disc(), damageTypes, label: null, ...(dealt.tags.crit ? { text: dealt.amount ?? null } : {}) });
-          punch(document.querySelector('.ev'), 'recoil', { strength: 0.5 });
+          directImpact(dealt.tags.crit ? 'crit' : 'hit', { damageTypes });
         }, wait);
       }
-      if (healed && fresh && document.querySelector('.sun[data-kind="healing"]')) return later(() => fx.play('heal', { at: disc(), label: null }), wait);
-      if (miss) return later(() => fx.play('miss', { at: document.querySelector('.sun'), valence: 'harm' }), roll ? wait : 0);
-      if (hit) return later(() => fx.play('hit', { at: document.querySelector('.sun'), valence: 'favour' }), roll ? wait : 0);
+      if (healed && fresh) return later(() => directImpact('heal'), wait);
+      if (miss) return later(() => directImpact('miss'), roll ? wait : 0);
+      if (hit) return later(() => directImpact('hit'), roll ? wait : 0);
       if (roll) {
         const k = roll.tags.roll;
         const kind: LandingKind = k === 'attack' || k === 'mount' ? 'attack' : k === 'save' || k === 'death-save' ? 'save' : k === 'dice' ? 'dice' : 'check';
-        sfx('clack', 80);
-        sfx('thud', wait);
+        sfx('thud', wait, 0.55);
         const id = ++n;
         setLanding({ id, kind });
         later(() => setLanding((cur) => (cur?.id === id ? null : cur)), wait + 900);

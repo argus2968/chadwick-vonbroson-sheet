@@ -260,11 +260,14 @@
   padding-right: 4px;
 }
 .desk[data-beside='1'] .hud-hp__form {
-  gap: 2px;
+  gap: 3px;
+}
+.desk[data-beside='1'] .hud-hp__form .key {
+  display: none;
 }
 .desk[data-beside='1'] .hud-hp__form input {
-  width: 34px;
-  padding: 0 3px;
+  width: 38px;
+  padding: 0 4px;
 }
 .desk[data-beside='1'] .hud-hp__form button {
   padding: 0 5px;
@@ -700,6 +703,273 @@
   100% {
     opacity: 0;
     transform: scale(4.2);
+  }
+}
+
+/* ============================================================================
+   8. HYBRID WEBGL2 GPU ENGINE — MAT SHADER, FX STAGE, 3D DICE, PORTRAIT & CRESTS
+   ============================================================================ */
+
+/* Living WebGL2 Duel Mat Canvas (sits cleanly beneath corner filigree & roll stage) */
+.duel-mat__gpu {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.duel-mat__filigree {
+  z-index: 1;
+}
+
+.duel-mat > .ev {
+  position: relative;
+  z-index: 2;
+}
+
+/* Keep .rmedal strictly a sleek compact top-right engraved badge (never full-width bar!) */
+.duel-mat > .rmedal {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 12;
+  max-width: 240px;
+  padding: 6px 11px;
+  border: 1.5px solid var(--plate-1);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--slab) 92%, var(--t, var(--plate)));
+  color: var(--cream);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 232, 175, 0.12);
+}
+
+:root:is([data-theme='paper'], [data-theme='vellum']) .duel-mat > .rmedal {
+  background: color-mix(in srgb, var(--paper) 94%, var(--t, var(--plate)));
+  color: var(--ink);
+  border-color: var(--t, var(--plate-1));
+  box-shadow: 3px 3px 0 var(--edge), 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+/* Fix Inventory load number SplitFlap top-clipping */
+.inv__num {
+  font-size: 46px !important;
+  line-height: 1.08 !important;
+}
+
+/* Fix HUD Pin Sheet active button contrast across all 4 skins */
+.hud-btn--sheet[aria-pressed='true'] {
+  background: var(--signal) !important;
+  color: var(--on-signal) !important;
+  border-color: var(--signal-hot) !important;
+}
+.hud-btn--sheet[aria-pressed='true'] .key {
+  background: color-mix(in srgb, var(--on-signal) 18%, transparent);
+  color: var(--on-signal);
+  border-color: color-mix(in srgb, var(--on-signal) 45%, transparent);
+}
+
+/* Unified Transparent WebGL2 Screen-Space Combat VFX Overlay */
+.gpu-fx-stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+  pointer-events: none;
+  z-index: 8800;
+}
+
+/* True 3D WebGL2 Polyhedral Dice Canvas inside StageDie */
+.sdie[data-gpu='true'] {
+  cursor: grab;
+}
+
+.sdie[data-gpu='true'] .sdie__shell {
+  width: 84px;
+  height: 84px;
+  margin-bottom: 3px;
+}
+
+.sdie[data-gpu='true'][data-size='md'] .sdie__shell {
+  width: 70px;
+  height: 70px;
+  margin-bottom: 3px;
+}
+
+.sdie[data-gpu='true'][data-size='sm'] .sdie__shell {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 2px;
+}
+
+.sdie__canvas {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  display: block;
+  pointer-events: none;
+  transition: filter 180ms ease;
+}
+
+.sdie[data-gpu='true'][data-natural='high'] .sdie__canvas {
+  filter: drop-shadow(0 0 14px rgba(255, 206, 72, 0.72));
+}
+
+.sdie[data-gpu='true'][data-natural='low'] .sdie__canvas {
+  filter: drop-shadow(0 0 12px rgba(228, 56, 42, 0.7));
+}
+
+/* Keep exact rolled numeral accessible in DOM while 3D polyhedron renders it visually */
+.sdie[data-gpu='true'] .sdie__face {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Live WebGL2 State-Reactive Portrait Canvas */
+.hstand__gpu {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* High-Craft Multi-Layer Engraved Card Crests (.acard__crest-svg) */
+.acard__crest-svg {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  padding: 2px 4px;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease;
+}
+
+.acard-slot[data-hovered='true'] .acard__crest-svg {
+  transform: scale(1.055) translateY(-1px);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.38));
+}
+
+/* Cohesive Artisanal Metal & Mineral Pigment Crest Palettes (Zero Candy Neon) */
+.acard[data-motif='blade'] {
+  --crest-hi: #fbf0d2;
+  --crest-mid: #d9a94e;
+  --crest-lo: #8c3420;
+}
+.acard[data-motif='thunder'] {
+  --crest-hi: #e4effa;
+  --crest-mid: #6899d4;
+  --crest-lo: #294c82;
+}
+.acard[data-motif='fire'] {
+  --crest-hi: #e7eed0;
+  --crest-mid: #5ea87b;
+  --crest-lo: #23593e;
+}
+.acard[data-motif='psychic'] {
+  --crest-hi: #efe2f7;
+  --crest-mid: #a479c9;
+  --crest-lo: #503175;
+}
+.acard[data-motif='ward'],
+.acard[data-motif='absorb'] {
+  --crest-hi: #e5eef8;
+  --crest-mid: #5c8cc9;
+  --crest-lo: #234475;
+}
+.acard[data-motif='dodge'],
+.acard[data-motif='tempo'] {
+  --crest-hi: #fbf0cd;
+  --crest-mid: #d9a441;
+  --crest-lo: #7c5218;
+}
+.acard[data-motif='aim'] {
+  --crest-hi: #fbf0cd;
+  --crest-mid: #d49d3a;
+  --crest-lo: #754b14;
+}
+.acard[data-motif='opportunity'] {
+  --crest-hi: #fbe9d4;
+  --crest-mid: #d65e3a;
+  --crest-lo: #782218;
+}
+.acard[data-motif='heal'],
+.acard[data-motif='potion'] {
+  --crest-hi: #e5f5ec;
+  --crest-mid: #4e9e7c;
+  --crest-lo: #1d5740;
+}
+.acard[data-motif='arcane'] {
+  --crest-hi: #f2e4fa;
+  --crest-mid: #a87cd1;
+  --crest-lo: #57337d;
+}
+
+/* Paper & Vellum: Rich Inked & Illuminated Manuscript Contrast on Art Windows */
+:root[data-theme='paper'] .acard__art {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--t-accent, var(--offence)) 82%, #1a1715), color-mix(in srgb, var(--t-accent, var(--offence)) 96%, #000));
+}
+:root[data-theme='vellum'] .acard__art {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--t-accent, var(--offence)) 72%, #2b1812), color-mix(in srgb, var(--t-accent, var(--offence)) 90%, #180c09));
+}
+:root[data-theme='grimoire'] .acard__art {
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--t-accent, var(--offence)) 38%, #241912), #120c08 92%);
+}
+:root[data-theme='dark'] .acard__art {
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--t-accent, var(--offence)) 42%, #1c222e), #0d1017 92%);
+}
+
+/* Enhanced Cursor-Tracked Anisotropic Metallic Foil Sheen on 3D Card Tilt */
+.acard__sheen {
+  background:
+    radial-gradient(
+      circle 120px at var(--mx, 50%) var(--my, 35%),
+      rgba(255, 245, 210, 0.34) 0%,
+      rgba(255, 224, 140, 0.11) 45%,
+      transparent 75%
+    ),
+    linear-gradient(
+      125deg,
+      transparent 28%,
+      rgba(255, 248, 220, 0.15) 48%,
+      rgba(255, 255, 255, 0.25) 51%,
+      transparent 68%
+    );
+  mix-blend-mode: screen;
+}
+
+/* Crisp 3D Card Perspective Lift & Foil Edge Illumination */
+.acard-slot {
+  perspective: 820px;
+}
+
+.acard-slot[data-hovered='true'] .acard {
+  transform: translateY(-10px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.03);
+  box-shadow:
+    0 16px 28px rgba(0, 0, 0, 0.44),
+    0 0 0 1.5px color-mix(in srgb, var(--plate-1) 88%, #fff),
+    0 0 22px color-mix(in srgb, var(--t-accent, var(--plate-1)) 38%, transparent);
+}
+
+/* Mobile Polish: Hide desktop keyboard hotkey badges on touch viewports */
+@media (max-width: 600px) {
+  .codex-nav .key,
+  .hflank .key,
+  .tflank .key {
+    display: none;
+  }
+  .duel-mat > .rmedal {
+    top: 6px;
+    right: 6px;
+    padding: 4px 8px;
   }
 }
 

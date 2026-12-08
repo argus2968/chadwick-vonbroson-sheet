@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePlay } from '../view/PlayContext';
 import { PanelHost, usePinColumns, useVisiblePanels } from '../panels/PanelHost';
 import { Reference } from './Side';
+import { directImpact } from '../fx/director';
 import { fx } from '../seams/fx';
 import { sfx } from '../seams/sound';
 import { usePins } from './pins';
@@ -38,6 +39,7 @@ export function Sheet() {
     was.current = live.cloakOn;
     if (!dropped) return;
     setSnap(true);
+    directImpact('cloak-snap');
     fx.play('cloak-snap', { at: document.querySelector('.ac__emblem') });
     const id = window.setTimeout(() => setSnap(false), 460);
     return () => window.clearTimeout(id);

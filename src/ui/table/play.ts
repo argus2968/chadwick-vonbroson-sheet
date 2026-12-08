@@ -7,6 +7,7 @@
  * here touches the character.
  */
 import { punch, reducedMotion } from '../fx';
+import { directCardCast } from '../fx/director';
 import { bumpCombo, sfx } from '../seams/sound';
 import { playAdapter } from '../view/adapter';
 import { usePlay } from '../view/PlayContext';
@@ -61,38 +62,32 @@ export function flyToStage(from: Element | null | undefined): void {
   home.dataset.flying = 'true';
   const stage = document.querySelector<HTMLElement>('.ev');
   if (stage) stage.dataset.flight = 'true';
-  // held poses: a dip and a lean back, the throw on an arc (larger at the top), then the landing
-  // in three steps at the size of the dock: over, under, true
+  // Sleek smooth flick straight into the top-left stage dock (never blocks central GPU spell ribbons)
   const run = ghost.animate(
     [
-      { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
-      { transform: 'translate(0, 6px) scale(0.98) rotate(-4deg)', offset: 0.14 },
-      { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 44}px) scale(1.2) rotate(-7deg)`, offset: 0.36 },
-      { transform: `translate(${dx * 0.72}px, ${dy * 0.72 - 36}px) scale(${Math.max(s * 1.5, 0.9)}) rotate(5deg)`, offset: 0.62 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${s * 1.14}) rotate(-3deg)`, offset: 0.8 },
-      { transform: `translate(${dx}px, ${dy + 2}px) scale(${s * 0.95}) rotate(-4deg)`, offset: 0.9 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(-4deg)` },
+      { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 0.92 },
+      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 24}px) scale(${Math.max(s * 1.15, 0.72)}) rotate(-5deg)`, opacity: 0.78, offset: 0.45 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(-3deg)`, opacity: 0.15 },
     ],
-    { duration: FLIGHT_MS, easing: 'steps(10, end)', fill: 'forwards' },
+    { duration: 165, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
   );
   const done = () => {
     ghost.remove();
     delete home.dataset.flying;
     if (stage) delete stage.dataset.flight;
     punch(document.querySelector('[data-stage-dock]') ?? dock, 'slam');
-    // the stage takes the weight: its plate jolts and a puff of dots leaves the landing place
     const ev = stage ?? dock.closest<HTMLElement>('.ev');
     if (ev) {
       ev.dataset.jolt = String(Date.now());
-      window.setTimeout(() => delete ev.dataset.jolt, 260);
+      window.setTimeout(() => delete ev.dataset.jolt, 240);
     }
   };
   run.onfinish = done;
   run.oncancel = done;
 }
 
-/** The flight's length: the stage starts its own beat when the card has landed. */
-export const FLIGHT_MS = 300;
+/** The flight's length: the stage starts its own beat promptly as projectiles launch. */
+export const FLIGHT_MS = 180;
 
 const TOKEN_OF: Record<Lane, 'action' | 'bonus' | 'reaction' | null> = { action: 'action', bonus: 'bonus', reaction: 'reaction', free: null };
 
@@ -169,6 +164,7 @@ export function useCardPlay(): (card: TableCard, opts?: PlayOptions) => void {
     } else {
       sfx('click', 0, 0.7);
     }
+    directCardCast(card, el);
     punch(el, 'press');
     afterPaint(() => resolve(card, opts, sourceId, seq));
   };

@@ -22,10 +22,10 @@ import { signed } from '../view/format';
 import { usePlay } from '../view/PlayContext';
 import type { DamageSpec } from '../view/types';
 import { Fn } from '../play/combat/parts';
-import { Art, type ArtSpec } from '../table/art';
 import { cardLabel, openSources, type CardSource, type TableCard } from '../table/hand';
 import { useCardPlay } from '../table/play';
 import { switchEncounterFoe, useTable } from '../table/store';
+import { CardArtwork, crestMotifOf } from './CardArtwork';
 import { useCardDrag } from './TargetRibbon';
 
 const LANE_LABEL = {
@@ -340,8 +340,8 @@ export function ArenaCard({
   const mode = o ? (o.flat10 ? 'flat' : o.canceled ? 'cancel' : o.mode) : 'none';
   const isCheck = card.group === 'check';
   const arch = cardArchetype(card);
+  const motif = crestMotifOf(card);
   const ruleText = cardRuleSummary(card);
-  const hero: ArtSpec = card.art.second ? { mark: { group: 'damage', id: card.art.second } } : card.art;
   const corner = card.art.second ? (card.art.mark?.id ?? null) : null;
   const availableSources = openSources(card);
   const showQuickBar = hovered && (card.options.length > 0 || availableSources.length > 1 || card.modes.length > 1);
@@ -448,6 +448,7 @@ export function ArenaCard({
         className="acard tcard"
         data-card={card.id}
         data-arch={arch}
+        data-motif={motif}
         data-territory={card.territory ?? (isCheck ? 'tempo' : undefined)}
         data-lane={card.lane}
         data-group={card.group}
@@ -487,7 +488,7 @@ export function ArenaCard({
       >
         <i className="acard__under" aria-hidden="true" />
         <span className="acard__shell">
-          {/* Layer 1 & 2: Procedural Poster Art Window with archetype foil/sigil trim */}
+          {/* Layer 1 & 2: Artisanal Engraved Crest Art Window with Dynamic Foil Sheen */}
           <span className="acard__art" aria-hidden="true">
             <i className="acard__cut" />
             <i className="acard__dots" />
@@ -499,7 +500,7 @@ export function ArenaCard({
                 <small>{card.kicker}</small>
               </span>
             ) : (
-              <Art art={hero} size={74} tone="spot" className="acard__sigil" />
+              <CardArtwork card={card} />
             )}
             {corner && (
               <span className="acard__corner-dmg">
