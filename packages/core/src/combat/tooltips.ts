@@ -331,7 +331,12 @@ export function makeCampaignTermSource(
 
         if (parsed.section === 'ac') {
           // Strict wire-security: NEVER leak hidden AC or its parts on projected player views!
-          if (entry.projected && (entry.projected.ac === null || (!entry.projected.visibility.acVisible && entry.projected.kind !== 'pc'))) {
+          const isPlayerView = isCampaignView(source) && source.viewer.role !== 'gm';
+          if (
+            entry.projected &&
+            (entry.projected.ac === null ||
+              (isPlayerView && !entry.projected.visibility.acVisible && entry.projected.kind !== 'pc'))
+          ) {
             return {
               title: `${c.name} · Armor Class`,
               tag: 'Unrevealed Defense',

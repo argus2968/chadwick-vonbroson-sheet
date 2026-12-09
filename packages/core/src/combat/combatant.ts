@@ -1202,33 +1202,53 @@ export function applyDamageToCombatant(
   let concentrationDropped = false;
   let concentrationSaveDc: number | null = null;
 
-  // Already at 0 HP branch (PHB p. 197)
-  if (next.hp === 0 && next.usesDeathSaves && !next.deathSaves.dead) {
-    const autoCrit =
-      Boolean(input.isMeleeWithin5ft) &&
-      (next.conditions.includes('unconscious') || next.conditions.includes('paralyzed'));
-    const effectiveCrit = Boolean(input.isCrit) || autoCrit;
+  // Temp HP absorbs damage FIRST even at 0 HP (2014 PHB p. 198)
+  tempAbsorbed = Math.min(next.tempHp, dmg);
+  next.tempHp -= tempAbsorbed;
+  const remaining = dmg - tempAbsorbed;
 
-    if (dmg >= effMax) {
-      instantDeath = true;
-      next.deathSaves.dead = true;
-      next.deathSaves.stable = false;
-      next.deathSaves.failures = DEATH_SAVE.pips;
-      deathSaveFailuresAdded = DEATH_SAVE.pips - combatant.deathSaves.failures;
-    } else {
-      const add = effectiveCrit ? 2 : 1;
-      next.deathSaves.stable = false;
-      const before = next.deathSaves.failures;
-      next.deathSaves.failures = Math.min(DEATH_SAVE.pips, before + add);
-      deathSaveFailuresAdded = next.deathSaves.failures - before;
-      if (next.deathSaves.failures >= DEATH_SAVE.pips) {
+  // Already at 0 HP branch (PHB p. 197-198)
+  if (next.hp === 0 && next.usesDeathSaves && !next.deathSaves.dead) {
+    if (remaining > 0) {
+      const autoCrit =
+        Boolean(input.isMeleeWithin5ft) &&
+        (next.conditions.includes('unconscious') || next.conditions.includes('paralyzed'));
+      const effectiveCrit = Boolean(input.isCrit) || autoCrit;
+
+      if (remaining >= effMax) {
+        instantDeath = true;
         next.deathSaves.dead = true;
+        next.deathSaves.stable = false;
+        next.deathSaves.failures = DEATH_SAVE.pips;
+        deathSaveFailuresAdded = DEATH_SAVE.pips - combatant.deathSaves.failures;
+      } else {
+        const add = effectiveCrit ? 2 : 1;
+        next.deathSaves.stable = false;
+        const before = next.deathSaves.failures;
+        next.deathSaves.failures = Math.min(DEATH_SAVE.pips, before + add);
+        deathSaveFailuresAdded = next.deathSaves.failures - before;
+        if (next.deathSaves.failures >= DEATH_SAVE.pips) {
+          next.deathSaves.dead = true;
+        }
       }
     }
 
-    if (next.concentration && !zeroHpKeepsConc) {
-      next.concentration = null;
-      concentrationDropped = true;
+    if (dmg > 0 && next.hasCloakOfDisplacement && next.displaced) {
+      next.displaced = false;
+      cloakSnapped = true;
+    }
+
+    if (next.concentration && dmg > 0) {
+      if (!zeroHpKeepsConc) {
+        next.concentration = null;
+        concentrationDropped = true;
+      } else {
+        concentrationSaveDc = concentrationDc(dmg);
+        next.concentration = {
+          ...next.concentration,
+          pendingSave: { dc: concentrationSaveDc, damage: dmg },
+        };
+      }
     }
 
     return {
@@ -1239,22 +1259,19 @@ export function applyDamageToCombatant(
       resisted: isResistant,
       vulnerable: isVulnerable,
       uncannyDodged,
-      tempAbsorbed: 0,
+      tempAbsorbed,
       hpLost: 0,
       droppedToZero: false,
       instantDeath,
       deathWardTriggered: false,
       deathSaveFailuresAdded,
-      cloakSnapped: false,
+      cloakSnapped,
       concentrationDropped,
-      concentrationSaveDc: null,
+      concentrationSaveDc,
     };
   }
 
-  // Normal damage path: Temp HP absorbs BEFORE real HP
-  tempAbsorbed = Math.min(next.tempHp, dmg);
-  next.tempHp -= tempAbsorbed;
-  const remaining = dmg - tempAbsorbed;
+  // Normal damage path: remaining damage after Temp HP hits real HP
   const leftover = Math.max(0, remaining - next.hp);
   hpLost = Math.min(next.hp, remaining);
   next.hp = Math.max(0, next.hp - remaining);
@@ -1280,7 +1297,7 @@ export function applyDamageToCombatant(
         }
       } else {
         if (!next.conditions.includes('unconscious')) next.conditions.push('unconscious');
-        next.deathSaves.stable = false;
+        next.deathSaves.stable = Boolean(input.nonLethal);
       }
     }
   }

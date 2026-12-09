@@ -309,6 +309,7 @@ export function createTavernAmbushCampaign(opts?: CreateTavernAmbushOptions): Ca
     startingGoldGp: 60,
   });
   margo.combat.concentration = 'web';
+  margo.combat.cover = 2;
   margo.updatedAt = now;
 
   const vesper = forgeCharacter({
@@ -473,7 +474,6 @@ export function createTavernAmbushCampaign(opts?: CreateTavernAmbushOptions): Ca
   // 3. Build Active Round 1 Ambush Encounter with deterministic rolled initiative
   const cGarrick = combatantFromCharacter(garrick, { id: 'hero-garrick', characterId: 'hero-garrick', side: 'party' });
   const cMargo = combatantFromCharacter(margo, { id: 'hero-margo', characterId: 'hero-margo', side: 'party' });
-  cMargo.cover = 'half';
   const cVesper = combatantFromCharacter(vesper, { id: 'hero-vesper', characterId: 'hero-vesper', side: 'party' });
 
   const cVane = combatantFromStatblock(CAPTAIN_VANE_STATBLOCK, {

@@ -127,8 +127,14 @@ function clearEngagementsSymmetrically(spatial: SpatialState, combatantId: strin
   }
 }
 
-function findConnectingEdge(edges: readonly SpatialEdge[], fromZoneId: string, toZoneId: string): SpatialEdge | null {
+function findConnectingEdge(
+  edges: readonly SpatialEdge[],
+  fromZoneId: string,
+  toZoneId: string,
+  includeHidden = true,
+): SpatialEdge | null {
   for (const edge of edges) {
+    if (!includeHidden && edge.hidden) continue;
     if (edge.fromZoneId === fromZoneId && edge.toZoneId === toZoneId) return edge;
     if (edge.bidirectional && edge.fromZoneId === toZoneId && edge.toZoneId === fromZoneId) return edge;
   }
@@ -289,8 +295,9 @@ export function moveToZone(
     };
   }
 
+  const isPlayer = opts?.context?.actorRole === 'player';
   const destZone = spatial.zones[targetZoneId];
-  if (!destZone) {
+  if (!destZone || (isPlayer && destZone.visibility === 'gm')) {
     return {
       ok: false,
       spatial,
@@ -315,10 +322,10 @@ export function moveToZone(
 
   const warnings: RuleWarning[] = [];
   let hazardTriggered: SpatialHazard | null = null;
-  const canOverride = Boolean(opts?.override && opts?.context?.actorRole !== 'player');
+  const canOverride = Boolean(opts?.override && !isPlayer);
 
   if (fromZoneId) {
-    const edge = findConnectingEdge(spatial.edges, fromZoneId, targetZoneId);
+    const edge = findConnectingEdge(spatial.edges, fromZoneId, targetZoneId, !isPlayer);
     if (!edge) {
       if (!canOverride) {
         return {

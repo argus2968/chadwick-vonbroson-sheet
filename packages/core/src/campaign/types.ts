@@ -203,6 +203,7 @@ export interface CombatTurnAdvancedEvent {
   activeCombatantId: string | null;
   isLairActionTurn: boolean;
   expiredEffectNames: string[];
+  publicExpiredEffectNames?: string[];
   rechargeRolls: RechargeRollResult[];
   deathSaveDue: boolean;
 }
@@ -227,6 +228,10 @@ export interface PromptPushedEvent {
   title: string;
   targetHeroIds: string[];
   reactionCount: number;
+  privateToTargets?: boolean;
+  attackerId?: string | null;
+  attackerName?: string;
+  combatantId?: string;
 }
 
 export interface PromptResolvedEvent {
@@ -237,6 +242,8 @@ export interface PromptResolvedEvent {
   reactionId?: ReactionId;
   verdict: string;
   vfxSignature?: CombatVfxSignature;
+  privateToTargets?: boolean;
+  targetHeroIds?: string[];
 }
 
 export interface CinemaDialogueEvent {

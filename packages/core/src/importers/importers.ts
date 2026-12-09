@@ -1588,13 +1588,15 @@ export function parseRoll20Character(raw: unknown): UniversalImportResult {
   const attrNum = (name: string, fallback = 0): number => {
     const s = attrStr(name);
     if (!s) return fallback;
-    const n = Number(s.replace(/[^\d.+-]/g, ''));
+    const m = /[+-]?\d+(?:,\d{3})*(?:\.\d+)?/.exec(s);
+    const n = m ? Number(m[0].replace(/,/g, '')) : NaN;
     return Number.isFinite(n) ? n : fallback;
   };
   const attrMaxNum = (name: string, fallback = 0): number => {
     const s = attrMaxStr(name);
     if (!s) return fallback;
-    const n = Number(s.replace(/[^\d.+-]/g, ''));
+    const m = /[+-]?\d+(?:,\d{3})*(?:\.\d+)?/.exec(s);
+    const n = m ? Number(m[0].replace(/,/g, '')) : NaN;
     return Number.isFinite(n) ? n : fallback;
   };
   const attrBool = (name: string): boolean => {

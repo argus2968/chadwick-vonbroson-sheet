@@ -539,6 +539,16 @@ function projectWorldMemory(
   return { npcs, factions, locations, quests, recaps, rulings, relationships };
 }
 
+function replaceAllLiteral(text: string, needle: string | undefined, replacement: string): string {
+  if (!needle) return text;
+  if (!text.includes(needle)) return text;
+  return text.split(needle).join(replacement);
+}
+
+function stripHiddenDcText(text: string): string {
+  return text.replace(/\s*vs\s+DC\s+\d+/gi, '');
+}
+
 function projectPrompt(
   prompt: TablePrompt,
   viewer: ViewerRole,
@@ -549,6 +559,11 @@ function projectPrompt(
   if (prompt.privateToTargets) {
     if (!viewer.heroId || !prompt.targetHeroIds.includes(viewer.heroId)) return null;
   }
+  if (prompt.kind === 'concentration_save' && hiddenIds.has(prompt.combatantId)) return null;
+  if (prompt.kind === 'incoming_attack' && hiddenIds.has(prompt.targetId)) return null;
+
+  const targetHeroIds =
+    prompt.privateToTargets && viewer.heroId ? [viewer.heroId] : [...prompt.targetHeroIds];
 
   const base = {
     id: prompt.id,
@@ -558,17 +573,45 @@ function projectPrompt(
     ...(prompt.privateToTargets !== undefined ? { privateToTargets: prompt.privateToTargets } : {}),
     title: prompt.title,
     ...(prompt.description !== undefined ? { description: prompt.description } : {}),
-    targetHeroIds: [...prompt.targetHeroIds],
+    targetHeroIds,
     targetCombatantIds: prompt.targetCombatantIds.filter((id) => !hiddenIds.has(id)),
-    eligibleReactions: prompt.eligibleReactions.filter((r) => !hiddenIds.has(r.combatantId)),
+    eligibleReactions: prompt.eligibleReactions
+      .filter((r) => !hiddenIds.has(r.combatantId))
+      .map((r) => ({ ...r, warnings: r.warnings.map((w) => ({ ...w })) })),
     responses: prompt.responses.map((r) => ({ ...r })),
   };
 
   switch (prompt.kind) {
     case 'incoming_attack': {
       const attackerHidden = prompt.attackerId !== null && hiddenIds.has(prompt.attackerId);
+      const redactAttacker = (s: string): string =>
+        attackerHidden ? replaceAllLiteral(s, prompt.attackerName, 'Unseen Attacker') : s;
+      const safeTitle = attackerHidden
+        ? prompt.title.includes(prompt.attackerName)
+          ? redactAttacker(prompt.title)
+          : `Unseen Attacker's ${prompt.attackName} hits ${prompt.targetName} (${prompt.attackRoll})!`
+        : prompt.title;
+      const safeDescription =
+        base.description !== undefined ? redactAttacker(base.description) : undefined;
+      const safeReactions = base.eligibleReactions.map((r) =>
+        attackerHidden
+          ? {
+              ...r,
+              verdict: redactAttacker(r.verdict),
+              summary: redactAttacker(r.summary),
+              warnings: r.warnings.map((w) => ({ ...w, text: redactAttacker(w.text) })),
+            }
+          : r,
+      );
+      const safeResponses = base.responses.map((r) =>
+        attackerHidden && r.verdict !== undefined ? { ...r, verdict: redactAttacker(r.verdict) } : r,
+      );
       return {
         ...base,
+        title: safeTitle,
+        ...(safeDescription !== undefined ? { description: safeDescription } : {}),
+        eligibleReactions: safeReactions,
+        responses: safeResponses,
         kind: 'incoming_attack',
         attackerId: attackerHidden ? null : prompt.attackerId,
         attackerName: attackerHidden ? 'Unseen Attacker' : prompt.attackerName,
@@ -577,6 +620,7 @@ function projectPrompt(
         attackName: prompt.attackName,
         attackKind: prompt.attackKind,
         attackRoll: prompt.attackRoll,
+        ...(prompt.toHitBonus !== undefined ? { toHitBonus: prompt.toHitBonus } : {}),
         isCrit: prompt.isCrit,
         ...(prompt.isMagicMissile !== undefined ? { isMagicMissile: prompt.isMagicMissile } : {}),
         pendingDamage: prompt.pendingDamage,
@@ -589,8 +633,20 @@ function projectPrompt(
     }
     case 'saving_throw': {
       const sourceHidden = prompt.sourceId != null && hiddenIds.has(prompt.sourceId);
+      const hideDc = prompt.dcVisible === false;
+      const redactSource = (s: string): string =>
+        sourceHidden ? replaceAllLiteral(s, prompt.sourceName, 'Unseen Source') : s;
+      const safeResponses = base.responses.map((r) => {
+        if (r.verdict === undefined) return r;
+        let v = redactSource(r.verdict);
+        if (hideDc) v = stripHiddenDcText(v);
+        return { ...r, verdict: v };
+      });
       return {
         ...base,
+        title: redactSource(base.title),
+        ...(base.description !== undefined ? { description: redactSource(base.description) } : {}),
+        responses: safeResponses,
         kind: 'saving_throw',
         ...(prompt.sourceId !== undefined ? { sourceId: sourceHidden ? null : prompt.sourceId } : {}),
         ...(prompt.sourceName !== undefined ? { sourceName: sourceHidden ? 'Unseen Source' : prompt.sourceName } : {}),
@@ -603,9 +659,16 @@ function projectPrompt(
         ...(prompt.onFailEffect !== undefined ? { onFailEffect: prompt.onFailEffect } : {}),
       };
     }
-    case 'skill_check':
+    case 'skill_check': {
+      const hideDc = prompt.dcVisible === false;
+      const safeResponses = hideDc
+        ? base.responses.map((r) =>
+            r.verdict !== undefined ? { ...r, verdict: stripHiddenDcText(r.verdict) } : r,
+          )
+        : base.responses;
       return {
         ...base,
+        responses: safeResponses,
         kind: 'skill_check',
         ...(prompt.skill !== undefined ? { skill: prompt.skill } : {}),
         ability: prompt.ability,
@@ -613,6 +676,7 @@ function projectPrompt(
         ...(prompt.dcVisible !== undefined ? { dcVisible: prompt.dcVisible } : {}),
         ...(prompt.stakes !== undefined ? { stakes: prompt.stakes } : {}),
       };
+    }
     case 'concentration_save':
       return {
         ...base,
@@ -655,11 +719,13 @@ export function projectDomainEventForViewer(
       if (!viewer.heroId || !event.recipientHeroIds.includes(viewer.heroId)) return null;
       return { ...event, recipientHeroIds: [viewer.heroId] };
 
-    case 'cinema:dialogue':
-      return {
-        ...event,
-        ...(event.npcId && strippedMemoryIds.has(event.npcId) ? { npcId: undefined } : {}),
-      };
+    case 'cinema:dialogue': {
+      const copy = { ...event };
+      if (copy.npcId && strippedMemoryIds.has(copy.npcId)) {
+        delete copy.npcId;
+      }
+      return copy;
+    }
 
     case 'cinema:scene': {
       const scene = campaign.scenes[event.sceneId];
@@ -669,7 +735,10 @@ export function projectDomainEventForViewer(
 
     case 'combat:attack': {
       if (hiddenIds.has(event.targetId)) return null;
+      if (event.targetIds.length > 0 && event.targetIds.every((id) => hiddenIds.has(id))) return null;
       const attackerHidden = hiddenIds.has(event.attackerId);
+      const redactAttacker = (s: string): string =>
+        attackerHidden ? replaceAllLiteral(s, event.attackerName, 'Unseen Attacker') : s;
       const target = campaign.encounter?.combatants[event.targetId];
       const hideTargetAc = target !== undefined && target.kind !== 'pc' && !target.visibility.acVisible;
       const copy: CampaignDomainEvent = {
@@ -677,7 +746,18 @@ export function projectDomainEventForViewer(
         attackerId: attackerHidden ? 'unseen' : event.attackerId,
         attackerName: attackerHidden ? 'Unseen Attacker' : event.attackerName,
         targetIds: event.targetIds.filter((id) => !hiddenIds.has(id)),
-        reactionTriggers: event.reactionTriggers.filter((r) => !hiddenIds.has(r.combatantId)),
+        reactionTriggers: event.reactionTriggers
+          .filter((r) => !hiddenIds.has(r.combatantId))
+          .map((r) =>
+            attackerHidden
+              ? {
+                  ...r,
+                  verdict: redactAttacker(r.verdict),
+                  summary: redactAttacker(r.summary),
+                  warnings: r.warnings.map((w) => ({ ...w, text: redactAttacker(w.text) })),
+                }
+              : { ...r, warnings: r.warnings.map((w) => ({ ...w })) },
+          ),
       };
       if (hideTargetAc) {
         delete copy.targetAc;
@@ -692,17 +772,21 @@ export function projectDomainEventForViewer(
 
     case 'combat:check':
       if (hiddenIds.has(event.combatantId)) return null;
-      if (event.targetId && hiddenIds.has(event.targetId)) {
-        return { ...event, targetId: undefined };
-      }
+      if (event.targetId && hiddenIds.has(event.targetId)) return null;
       return { ...event };
 
     case 'combat:turn_advanced': {
       const activeHidden = event.activeCombatantId !== null && hiddenIds.has(event.activeCombatantId);
       return {
-        ...event,
+        kind: 'combat:turn_advanced',
+        visibility: event.visibility,
+        round: event.round,
         activeCombatantId: activeHidden ? null : event.activeCombatantId,
+        isLairActionTurn: activeHidden ? false : event.isLairActionTurn,
+        expiredEffectNames:
+          event.publicExpiredEffectNames !== undefined ? [...event.publicExpiredEffectNames] : [],
         rechargeRolls: event.rechargeRolls.filter((r) => !hiddenIds.has(r.combatantId)),
+        deathSaveDue: activeHidden ? false : event.deathSaveDue,
       };
     }
 
@@ -715,8 +799,103 @@ export function projectDomainEventForViewer(
         opportunityAttackProvokers: event.opportunityAttackProvokers.filter((id) => !hiddenIds.has(id)),
       };
 
-    case 'prompt:pushed':
-    case 'prompt:resolved':
+    case 'prompt:pushed': {
+      const prompt = campaign.pendingPrompts.find((p) => p.id === event.promptId);
+      if (prompt?.visibility === 'gm') return null;
+      const isPrivate = Boolean(event.privateToTargets ?? prompt?.privateToTargets);
+      const targets = prompt?.targetHeroIds ?? event.targetHeroIds;
+      if (isPrivate && (!viewer.heroId || !targets.includes(viewer.heroId))) return null;
+
+      const concCombatantId =
+        event.combatantId ?? (prompt?.kind === 'concentration_save' ? prompt.combatantId : undefined);
+      if (event.promptKind === 'concentration_save' && concCombatantId && hiddenIds.has(concCombatantId)) {
+        return null;
+      }
+      if (prompt?.kind === 'incoming_attack' && hiddenIds.has(prompt.targetId)) return null;
+
+      const attackerId =
+        event.attackerId !== undefined
+          ? event.attackerId
+          : prompt?.kind === 'incoming_attack'
+            ? prompt.attackerId
+            : null;
+      const attackerName =
+        event.attackerName ?? (prompt?.kind === 'incoming_attack' ? prompt.attackerName : undefined);
+      const attackerHidden = attackerId !== null && hiddenIds.has(attackerId);
+
+      let safeTitle = event.title;
+      if (attackerHidden) {
+        if (attackerName && safeTitle.includes(attackerName)) {
+          safeTitle = replaceAllLiteral(safeTitle, attackerName, 'Unseen Attacker');
+        } else if (prompt?.kind === 'incoming_attack') {
+          safeTitle = `Unseen Attacker's ${prompt.attackName} hits ${prompt.targetName} (${prompt.attackRoll})!`;
+        }
+      }
+      if (
+        prompt?.kind === 'saving_throw' &&
+        prompt.sourceId != null &&
+        hiddenIds.has(prompt.sourceId) &&
+        prompt.sourceName
+      ) {
+        safeTitle = replaceAllLiteral(safeTitle, prompt.sourceName, 'Unseen Source');
+      }
+
+      return {
+        kind: 'prompt:pushed',
+        visibility: event.visibility,
+        promptId: event.promptId,
+        promptKind: event.promptKind,
+        title: safeTitle,
+        targetHeroIds: isPrivate && viewer.heroId ? [viewer.heroId] : [...event.targetHeroIds],
+        reactionCount: event.reactionCount,
+        ...(isPrivate ? { privateToTargets: true } : {}),
+        ...(event.attackerId !== undefined ? { attackerId: attackerHidden ? null : event.attackerId } : {}),
+        ...(event.attackerName !== undefined
+          ? { attackerName: attackerHidden ? 'Unseen Attacker' : event.attackerName }
+          : {}),
+        ...(event.combatantId !== undefined && !hiddenIds.has(event.combatantId)
+          ? { combatantId: event.combatantId }
+          : {}),
+      };
+    }
+
+    case 'prompt:resolved': {
+      const prompt = campaign.pendingPrompts.find((p) => p.id === event.promptId);
+      if (prompt?.visibility === 'gm') return null;
+      const isPrivate = Boolean(event.privateToTargets ?? prompt?.privateToTargets);
+      const targets = prompt?.targetHeroIds ?? event.targetHeroIds ?? [];
+      if (isPrivate && (!viewer.heroId || !targets.includes(viewer.heroId))) return null;
+      if (prompt?.kind === 'concentration_save' && hiddenIds.has(prompt.combatantId)) return null;
+      if (prompt?.kind === 'incoming_attack' && hiddenIds.has(prompt.targetId)) return null;
+
+      let safeVerdict = event.verdict;
+      if (prompt?.kind === 'incoming_attack' && prompt.attackerId !== null && hiddenIds.has(prompt.attackerId)) {
+        safeVerdict = replaceAllLiteral(safeVerdict, prompt.attackerName, 'Unseen Attacker');
+      }
+      if (
+        (prompt?.kind === 'saving_throw' || prompt?.kind === 'skill_check') &&
+        prompt.dcVisible === false
+      ) {
+        safeVerdict = stripHiddenDcText(safeVerdict);
+      }
+
+      return {
+        kind: 'prompt:resolved',
+        visibility: event.visibility,
+        promptId: event.promptId,
+        responderHeroId: event.responderHeroId,
+        ...(event.reactionId !== undefined ? { reactionId: event.reactionId } : {}),
+        verdict: safeVerdict,
+        ...(event.vfxSignature !== undefined ? { vfxSignature: event.vfxSignature } : {}),
+        ...(isPrivate ? { privateToTargets: true } : {}),
+        ...(isPrivate && viewer.heroId
+          ? { targetHeroIds: [viewer.heroId] }
+          : event.targetHeroIds !== undefined
+            ? { targetHeroIds: [...event.targetHeroIds] }
+            : {}),
+      };
+    }
+
     case 'loot:granted':
       return { ...event };
   }

@@ -12,8 +12,40 @@
  *
  * 100% pure ES2023 TypeScript.
  */
-import { current, enablePatches, produceWithPatches } from 'immer';
+import { current as immerCurrent, enablePatches, isDraft, produceWithPatches } from 'immer';
 import type { Draft } from 'immer';
+
+function current<T>(val: T): T {
+  return isDraft(val) ? (immerCurrent(val as Draft<T>) as T) : val;
+}
+
+function applyEncounterUpdate(
+  draft: Draft<Campaign>,
+  nextEnc: NonNullable<Campaign['encounter']>,
+): void {
+  if (!draft.encounter || !isDraft(draft.encounter)) {
+    draft.encounter = JSON.parse(JSON.stringify(nextEnc)) as Draft<NonNullable<Campaign['encounter']>>;
+    return;
+  }
+  draft.encounter.round = nextEnc.round;
+  draft.encounter.turnIndex = nextEnc.turnIndex;
+  draft.encounter.active = nextEnc.active;
+  draft.encounter.order = JSON.parse(JSON.stringify(nextEnc.order)) as Draft<typeof nextEnc.order>;
+  draft.encounter.timedEffects = JSON.parse(JSON.stringify(nextEnc.timedEffects)) as Draft<
+    typeof nextEnc.timedEffects
+  >;
+  for (const cid of Object.keys(draft.encounter.combatants)) {
+    if (!Object.hasOwn(nextEnc.combatants, cid)) {
+      delete draft.encounter.combatants[cid];
+    }
+  }
+  for (const [cid, c] of Object.entries(nextEnc.combatants)) {
+    const prev = draft.encounter.combatants[cid];
+    if (!prev || current(prev) !== c) {
+      draft.encounter.combatants[cid] = JSON.parse(JSON.stringify(c)) as Draft<Combatant>;
+    }
+  }
+}
 import { derive } from '../character/engine/derive';
 import { rngFromValues, rollDie, signed } from '../character/engine/dice';
 import { buildCommand } from '../character/engine/registry';
@@ -32,6 +64,7 @@ import { rollCombatantD20, rollDiceFormula } from '../combat/auditable';
 import type { D20Mode } from '../combat/auditable';
 import {
   activeEffectAcBonus,
+  activeEffectResistances,
   addEncounterTimedEffect,
   breakConcentration,
   removeEncounterTimedEffect,
@@ -99,6 +132,8 @@ export interface DispatchOptions {
   now?: number;
   /** Optional deterministic ID generator override for tests/replays. */
   idGen?: (prefix: string) => string;
+  /** Optional explicit sequence number (used by `replayCommands` for post-branch ID parity). */
+  seq?: number;
 }
 
 export type DispatchOutcome =
@@ -176,8 +211,8 @@ function syncCombatantToHero(draft: Draft<Campaign>, combatant: Combatant): void
   const hero = draft.party[combatant.characterId];
   if (!hero) return;
 
-  hero.vitals.hp = Math.max(0, Math.min(hero.vitals.maxHp, combatant.hp));
   hero.vitals.maxHp = Math.max(1, combatant.maxHp);
+  hero.vitals.hp = Math.max(0, Math.min(hero.vitals.maxHp, combatant.hp));
   hero.vitals.temp = Math.max(0, combatant.tempHp);
   hero.vitals.exhaustion = combatant.exhaustion;
   hero.vitals.deathSaves.successes = combatant.deathSaves.successes;
@@ -229,6 +264,9 @@ function syncHeroToCombatant(draft: Draft<Campaign>, heroId: string): void {
   });
 
   rebuilt.visibility = { ...existing.visibility };
+  if (existing.cover === 'total' && plainHero.combat.cover === 5) {
+    rebuilt.cover = 'total';
+  }
   rebuilt.grappledBy = existing.grappledBy ?? null;
   if (existing.gmNotes !== undefined) rebuilt.gmNotes = existing.gmNotes;
   rebuilt.economy.movementRemaining = Math.min(rebuilt.economy.movementMax, existing.economy.movementRemaining);
@@ -289,8 +327,26 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
       return null;
     }
 
-    case 'prompt:respond':
-      return cmd.responderHeroId === heroId ? null : 'Forbidden: players may only respond for their own hero.';
+    case 'prompt:respond': {
+      if (cmd.responderHeroId !== heroId) {
+        return 'Forbidden: players may only respond for their own hero.';
+      }
+      const prompt = campaign.pendingPrompts.find((p) => p.id === cmd.promptId);
+      if (
+        !prompt ||
+        prompt.visibility === 'gm' ||
+        (prompt.privateToTargets && !prompt.targetHeroIds.includes(heroId))
+      ) {
+        return 'Prompt not found.';
+      }
+      if (prompt.kind === 'concentration_save') {
+        const c = campaign.encounter?.combatants[prompt.combatantId];
+        if (!c || c.visibility.hidden) {
+          return 'Prompt not found.';
+        }
+      }
+      return null;
+    }
 
     case 'spatial:move_combatant': {
       const enc = campaign.encounter;
@@ -300,6 +356,12 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
       }
       if ('override' in cmd.move && cmd.move.override === true) {
         return 'Forbidden: players cannot override locked spatial boundaries.';
+      }
+      if (cmd.sceneId !== undefined) {
+        const scene = campaign.scenes[cmd.sceneId];
+        if (!scene || (scene.visibility === 'gm' && cmd.sceneId !== campaign.activeSceneId)) {
+          return 'Scene not found.';
+        }
       }
       if ('targetCombatantId' in cmd.move && cmd.move.targetCombatantId) {
         const tgt = enc?.combatants[cmd.move.targetCombatantId];
@@ -414,6 +476,12 @@ function mergeVisibility(
   if (currentVis === 'party' || incoming === 'party') return 'party';
   if (currentVis === 'whisper' || incoming === 'whisper') return 'whisper';
   return 'gm';
+}
+
+function mergeRecipients(existing: string[] | undefined, incoming: readonly string[]): string[] {
+  const set = new Set<string>(existing ?? []);
+  for (const id of incoming) set.add(id);
+  return [...set];
 }
 
 /** Places a combatant into the active scene's spatial state cleanly. */
@@ -532,6 +600,190 @@ function spendCombatantSpellSlot(
 }
 
 /**
+ * Consumes a spell slot (or validates an alternate Ring/Scroll/Item/At-Will source) for a spell reaction.
+ * Rejects with an error string when no slot/source is available unless `overrideAllowed` is true.
+ */
+function consumeSpellReaction(
+  draft: Draft<Campaign>,
+  combatantId: string,
+  spellId: string,
+  minLevel: number,
+  preferredLevel: number | undefined,
+  overrideAllowed: boolean,
+  bag: ExecutionBag,
+): string | null {
+  const c = draft.encounter?.combatants[combatantId];
+  const heroDraft = c?.characterId ? draft.party[c.characterId] : undefined;
+  const needsVerbal = spellId === 'shield' || spellId === 'silvery-barbs';
+
+  if (c?.silenced && needsVerbal) {
+    if (heroDraft) {
+      const derived = derive(current(heroDraft) as Character);
+      const castEntry = derived.casting.find((e) => e.spell === spellId);
+      const zeroComp = castEntry?.sources.find(
+        (s) => s.components === 'none' && s.available > 0 && !s.blockedBy,
+      );
+      if (zeroComp) return null;
+    }
+    if (overrideAllowed) {
+      bag.warnings.push({
+        code: 'reaction-silenced',
+        text: `${c.name} cast ${spellId} while Silenced (override).`,
+        severity: 'warning',
+      });
+      return null;
+    }
+    return `${c.name} is Silenced and cannot cast ${spellId} without a 0-component casting source.`;
+  }
+
+  const spent = spendCombatantSpellSlot(draft, combatantId, minLevel, preferredLevel);
+  if (spent !== null) return null;
+
+  if (heroDraft) {
+    const derived = derive(current(heroDraft) as Character);
+    const castEntry = derived.casting.find((e) => e.spell === spellId);
+    const altSource = castEntry?.sources.find(
+      (s) => s.kind !== 'slot' && s.available > 0 && !s.blockedBy,
+    );
+    if (altSource) return null;
+  }
+
+  if (overrideAllowed) {
+    bag.warnings.push({
+      code: 'reaction-no-spell-slot',
+      text: `${c?.name ?? combatantId} cast ${spellId} without an available Level ${minLevel}+ spell slot (override).`,
+      severity: 'warning',
+    });
+    return null;
+  }
+
+  return `${c?.name ?? combatantId} has no available Level ${minLevel}+ spell slot to cast ${spellId}.`;
+}
+
+/**
+ * Shared 5e damage applicator used by `combat:resolve_attack`, `combatant:mutate`, and ALL 9
+ * damage-applying branches of `prompt:respond`.
+ * - Temporarily merges active encounter timed resistances (e.g. `Absorb Elements`) without
+ *   mutating permanent `combatant.damageResistances`.
+ * - Enforces `zeroHpKeepsConcentration`, `breakConcentration`, and `ConcentrationSavePrompt`
+ *   (with `visibility: 'gm'` when target is hidden).
+ * - Syncs PC <-> Combatant and optionally emits `combat:damage`.
+ */
+function applyAttackDamageInDraft(
+  draft: Draft<Campaign>,
+  bag: ExecutionBag,
+  targetId: string,
+  dmgInput: {
+    amount: number;
+    damageType?: DamageType;
+    isMagical?: boolean;
+    isSilvered?: boolean;
+    isAdamantine?: boolean;
+    isCrit?: boolean;
+    isMeleeWithin5ft?: boolean;
+    uncannyDodgeHalve?: boolean;
+    flatReduction?: number;
+    nonLethal?: boolean;
+  },
+  opts?: { emitDamageEvent?: boolean },
+): {
+  dmgRes: ReturnType<typeof applyDamageToCombatant>;
+  concentrationPromptId?: string;
+} | null {
+  if (!draft.encounter) return null;
+  const encNow = current(draft.encounter) as NonNullable<Campaign['encounter']>;
+  const target = encNow.combatants[targetId];
+  if (!target) return null;
+
+  const tempResists = activeEffectResistances(encNow.timedEffects, target.id);
+  const evalTarget: Combatant =
+    tempResists.length > 0
+      ? { ...target, damageResistances: [...target.damageResistances, ...tempResists] }
+      : target;
+
+  const dmgRes = applyDamageToCombatant(evalTarget, dmgInput, {
+    zeroHpKeepsConcentration: draft.settings.zeroHpKeepsConcentration ?? false,
+  });
+
+  const storedCombatant: Combatant =
+    tempResists.length > 0
+      ? { ...dmgRes.combatant, damageResistances: target.damageResistances }
+      : dmgRes.combatant;
+
+  draft.encounter.combatants[target.id] = storedCombatant as Draft<Combatant>;
+
+  let concentrationPromptId: string | undefined;
+  let finalCombatant = storedCombatant;
+
+  if (dmgRes.concentrationDropped) {
+    const broken = breakConcentration(
+      current(draft.encounter) as NonNullable<Campaign['encounter']>,
+      target.id,
+    );
+    applyEncounterUpdate(draft, broken.encounter);
+    finalCombatant = broken.encounter.combatants[target.id] ?? storedCombatant;
+  } else if (dmgRes.concentrationSaveDc !== null && storedCombatant.concentration) {
+    concentrationPromptId = bag.nextId('prm');
+    const concVis: 'party' | 'gm' = target.visibility.hidden ? 'gm' : 'party';
+    const concPrompt: TablePrompt = {
+      id: concentrationPromptId,
+      kind: 'concentration_save',
+      createdAt: bag.now,
+      status: 'open',
+      visibility: concVis,
+      title: `${target.name}: Concentration Save (DC ${dmgRes.concentrationSaveDc})`,
+      description: `Took ${dmgRes.finalDamage} damage while concentrating on ${storedCombatant.concentration.spellName}.`,
+      targetHeroIds: target.characterId ? [target.characterId] : [],
+      targetCombatantIds: [target.id],
+      eligibleReactions: [],
+      responses: [],
+      combatantId: target.id,
+      spellId: storedCombatant.concentration.spellId,
+      spellName: storedCombatant.concentration.spellName,
+      damageTaken: dmgRes.finalDamage,
+      dc: dmgRes.concentrationSaveDc,
+    };
+    draft.pendingPrompts.push(concPrompt as Draft<TablePrompt>);
+    bag.events.push({
+      kind: 'prompt:pushed',
+      visibility: concVis,
+      promptId: concentrationPromptId,
+      promptKind: 'concentration_save',
+      title: concPrompt.title,
+      targetHeroIds: concPrompt.targetHeroIds,
+      reactionCount: 0,
+      combatantId: target.id,
+    });
+  }
+
+  syncCombatantToHero(draft, finalCombatant);
+
+  if (opts?.emitDamageEvent !== false) {
+    const dmgType: DamageType = dmgInput.damageType ?? 'bludgeoning';
+    const vis: 'party' | 'gm' = target.visibility.hidden ? 'gm' : 'party';
+    bag.events.push({
+      kind: 'combat:damage',
+      visibility: vis,
+      targetId: finalCombatant.id,
+      targetName: finalCombatant.name,
+      damagePopped: dmgRes.finalDamage,
+      damageType: dmgType,
+      vfxSignature: dmgRes.cloakSnapped ? 'cloak-snap' : 'damage-taken',
+      hitStop: dmgRes.finalDamage >= Math.max(10, Math.floor(effectiveMaxHp(finalCombatant) * 0.25)),
+      droppedToZero: dmgRes.droppedToZero,
+      instantDeath: dmgRes.instantDeath,
+      cloakSnapped: dmgRes.cloakSnapped,
+      ...(concentrationPromptId ? { concentrationPromptId } : {}),
+    });
+  }
+
+  return {
+    dmgRes: { ...dmgRes, combatant: finalCombatant },
+    ...(concentrationPromptId ? { concentrationPromptId } : {}),
+  };
+}
+
+/**
  * Core single-command executor running inside an Immer `Draft<Campaign>`.
  * Returns `null` on success, or an error string on failure.
  */
@@ -578,7 +830,7 @@ function executeCommandInDraft(
       if (visibility === 'whisper') {
         const recipients = [...(cmd.recipientHeroIds ?? [])];
         bag.visibility = mergeVisibility(bag.visibility, 'whisper');
-        bag.recipientHeroIds = recipients;
+        bag.recipientHeroIds = mergeRecipients(bag.recipientHeroIds, recipients);
         bag.events.push({
           kind: 'cinema:whisper',
           visibility: 'whisper',
@@ -605,7 +857,9 @@ function executeCommandInDraft(
           ...(npc?.portraitUrl !== undefined ? { portraitUrl: npc.portraitUrl } : {}),
         });
         bag.summaries.push(`${speaker}: "${cmd.text.slice(0, 80)}"`);
-        bag.publicSummaries.push(nonWhisperVis === 'party' ? `${speaker} spoke.` : 'GM note recorded.');
+        if (nonWhisperVis === 'party') {
+          bag.publicSummaries.push(`${speaker} spoke.`);
+        }
       }
       bag.data.entryId = entryId;
       return null;
@@ -618,7 +872,9 @@ function executeCommandInDraft(
       }
       if (cmd.label) {
         bag.summaries.unshift(cmd.label);
-        bag.publicSummaries.unshift(cmd.label);
+        if (bag.visibility === 'party') {
+          bag.publicSummaries.unshift(cmd.label);
+        }
       }
       return null;
     }
@@ -768,7 +1024,7 @@ function executeCommandInDraft(
         spawnedIds.push(baseCombatant.id);
       }
 
-      draft.encounter = enc as Draft<typeof enc>;
+      applyEncounterUpdate(draft, enc);
       for (const sid of spawnedIds) {
         const c = enc.combatants[sid];
         placeCombatantInActiveScene(draft, sid, { zoneId: cmd.zoneId, band: cmd.band, cover: c?.cover });
@@ -776,7 +1032,9 @@ function executeCommandInDraft(
       const allHidden = spawnedIds.every((id) => enc.combatants[id]?.visibility.hidden);
       bag.visibility = mergeVisibility(bag.visibility, allHidden ? 'gm' : 'party');
       bag.summaries.push(`Spawned ${spawnedIds.length} combatant(s): ${spawnedIds.join(', ')}.`);
-      bag.publicSummaries.push(allHidden ? 'GM updated the scene.' : `New combatant(s) entered the fray.`);
+      if (!allHidden) {
+        bag.publicSummaries.push('New combatant(s) entered the fray.');
+      }
       bag.data.spawnedIds = spawnedIds;
       return null;
     }
@@ -790,11 +1048,16 @@ function executeCommandInDraft(
         current(draft.encounter) as NonNullable<Campaign['encounter']>,
         cmd.combatantId,
       );
-      draft.encounter = nextEnc as Draft<typeof nextEnc>;
+      applyEncounterUpdate(draft, nextEnc);
+      for (const c of Object.values(nextEnc.combatants)) {
+        if (c.characterId) syncCombatantToHero(draft, c);
+      }
       removeCombatantFromScenes(draft, cmd.combatantId);
       bag.visibility = mergeVisibility(bag.visibility, wasHidden ? 'gm' : 'party');
       bag.summaries.push(`Removed combatant "${existing.name}".`);
-      bag.publicSummaries.push(wasHidden ? 'GM updated the encounter.' : `${existing.name} left the encounter.`);
+      if (!wasHidden) {
+        bag.publicSummaries.push(`${existing.name} left the encounter.`);
+      }
       return null;
     }
 
@@ -804,7 +1067,7 @@ function executeCommandInDraft(
         overrides: cmd.overrides,
         rerollAll: cmd.rerollAll,
       });
-      draft.encounter = res.encounter as Draft<typeof res.encounter>;
+      applyEncounterUpdate(draft, res.encounter);
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.summaries.push(`Rolled initiative for ${Object.keys(res.rolls).length} combatant(s).`);
       bag.publicSummaries.push('Initiative order rolled.');
@@ -821,7 +1084,7 @@ function executeCommandInDraft(
         cmd.initiative,
         cmd.tieBreaker,
       );
-      draft.encounter = nextEnc as Draft<typeof nextEnc>;
+      applyEncounterUpdate(draft, nextEnc);
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.summaries.push(`Set initiative for ${cmd.combatantId} to ${cmd.initiative}.`);
       bag.publicSummaries.push('Initiative order updated.');
@@ -831,13 +1094,22 @@ function executeCommandInDraft(
     case 'encounter:advance_turn': {
       if (!draft.encounter) return 'No active encounter.';
       const outcome = advanceEncounterTurn(current(draft.encounter) as NonNullable<Campaign['encounter']>, bag.rng);
-      draft.encounter = outcome.encounter as Draft<typeof outcome.encounter>;
+      applyEncounterUpdate(draft, outcome.encounter);
       // Sync PC combatants whose economy/conditions/cloak/effects updated
       for (const c of Object.values(outcome.encounter.combatants)) {
         if (c.characterId) syncCombatantToHero(draft, c);
       }
       const activeC = outcome.activeCombatantId ? outcome.encounter.combatants[outcome.activeCombatantId] : undefined;
       const isHiddenTurn = activeC?.visibility.hidden === true;
+      const expiredEffectNames = outcome.expiredEffects.map((e) => e.name);
+      const publicExpiredEffectNames = outcome.expiredEffects
+        .filter((e) => {
+          if (e.visibility === 'gm') return false;
+          const tgt = outcome.encounter.combatants[e.targetId];
+          if (tgt?.visibility.hidden) return false;
+          return true;
+        })
+        .map((e) => e.name);
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.events.push({
         kind: 'combat:turn_advanced',
@@ -845,7 +1117,8 @@ function executeCommandInDraft(
         round: outcome.encounter.round,
         activeCombatantId: outcome.activeCombatantId,
         isLairActionTurn: outcome.isLairActionTurn,
-        expiredEffectNames: outcome.expiredEffects.map((e) => e.name),
+        expiredEffectNames,
+        publicExpiredEffectNames,
         rechargeRolls: outcome.rechargeRolls,
         deathSaveDue: outcome.deathSaveDue,
       });
@@ -888,7 +1161,7 @@ function executeCommandInDraft(
         appliedTurnIndex: cmd.effect.appliedTurnIndex ?? enc.turnIndex,
       };
       const res = addEncounterTimedEffect(enc, effect);
-      draft.encounter = res.encounter as Draft<typeof res.encounter>;
+      applyEncounterUpdate(draft, res.encounter);
       const target = res.encounter.combatants[effect.targetId];
       if (target?.characterId) syncCombatantToHero(draft, target);
       if (res.conditionBlockedByImmunity) {
@@ -898,9 +1171,13 @@ function executeCommandInDraft(
           severity: 'warning',
         });
       }
-      bag.visibility = mergeVisibility(bag.visibility, effect.visibility ?? 'party');
+      const effectVis: 'party' | 'gm' =
+        effect.visibility === 'gm' || target?.visibility.hidden ? 'gm' : 'party';
+      bag.visibility = mergeVisibility(bag.visibility, effectVis);
       bag.summaries.push(`Applied effect "${effect.name}" to ${target?.name ?? effect.targetId}.`);
-      bag.publicSummaries.push(`Effect applied: ${effect.name}.`);
+      if (effectVis === 'party') {
+        bag.publicSummaries.push(`Effect applied: ${effect.name}.`);
+      }
       return null;
     }
 
@@ -911,12 +1188,16 @@ function executeCommandInDraft(
         cmd.effectId,
       );
       if (!res.removed) return `Timed effect "${cmd.effectId}" not found.`;
-      draft.encounter = res.encounter as Draft<typeof res.encounter>;
+      applyEncounterUpdate(draft, res.encounter);
       const target = res.encounter.combatants[res.removed.targetId];
       if (target?.characterId) syncCombatantToHero(draft, target);
-      bag.visibility = mergeVisibility(bag.visibility, res.removed.visibility ?? 'party');
+      const removedVis: 'party' | 'gm' =
+        res.removed.visibility === 'gm' || target?.visibility.hidden ? 'gm' : 'party';
+      bag.visibility = mergeVisibility(bag.visibility, removedVis);
       bag.summaries.push(`Removed effect "${res.removed.name}".`);
-      bag.publicSummaries.push(`Effect ended: ${res.removed.name}.`);
+      if (removedVis === 'party') {
+        bag.publicSummaries.push(`Effect ended: ${res.removed.name}.`);
+      }
       return null;
     }
 
@@ -1084,13 +1365,14 @@ function executeCommandInDraft(
           const heroTargets = new Set<string>();
           if (target.characterId) heroTargets.add(target.characterId);
           for (const r of reactionTriggers) if (r.heroId) heroTargets.add(r.heroId);
+          const promptVis: 'party' | 'gm' = target.visibility.hidden ? 'gm' : 'party';
 
           const incomingPrompt: IncomingAttackPrompt = {
             id: promptId,
             kind: 'incoming_attack',
             createdAt: bag.now,
             status: 'open',
-            visibility: 'party',
+            visibility: promptVis,
             title: `${attacker.name}'s ${attackName} hits ${target.name} (${d20Roll.total})!`,
             description: `Pending ${rolledDamage} ${damageType} damage${isCrit ? ' (CRITICAL HIT!)' : ''}. Eligible reactions ready!`,
             targetHeroIds: [...heroTargets],
@@ -1104,6 +1386,7 @@ function executeCommandInDraft(
             attackName,
             attackKind,
             attackRoll: d20Roll.total,
+            toHitBonus,
             isCrit,
             ...(cmd.isMagicMissile ? { isMagicMissile: true } : {}),
             pendingDamage: rolledDamage,
@@ -1116,16 +1399,20 @@ function executeCommandInDraft(
           draft.pendingPrompts.push(incomingPrompt as Draft<TablePrompt>);
           bag.events.push({
             kind: 'prompt:pushed',
-            visibility: 'party',
+            visibility: promptVis,
             promptId,
             promptKind: 'incoming_attack',
             title: incomingPrompt.title,
             targetHeroIds: incomingPrompt.targetHeroIds,
             reactionCount: reactionTriggers.length,
+            attackerId: attacker.id,
+            attackerName: attacker.name,
           });
         } else if (isHit) {
-          const dmgRes = applyDamageToCombatant(
-            target,
+          const applied = applyAttackDamageInDraft(
+            draft,
+            bag,
+            target.id,
             {
               amount: rolledDamage,
               damageType,
@@ -1136,56 +1423,17 @@ function executeCommandInDraft(
               isMeleeWithin5ft: attackKind === 'melee',
               nonLethal: cmd.nonLethal,
             },
-            { zeroHpKeepsConcentration: draft.settings.zeroHpKeepsConcentration ?? false },
+            { emitDamageEvent: false },
           );
-          if (!draft.encounter) return 'No active encounter.';
-          draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-          syncCombatantToHero(draft, dmgRes.combatant);
-          damagePopped = dmgRes.finalDamage;
-          cloakSnapped = dmgRes.cloakSnapped;
-
-          if (dmgRes.concentrationDropped) {
-            const brokenEnc = breakConcentration(
-              current(draft.encounter) as NonNullable<Campaign['encounter']>,
-              target.id,
-            ).encounter;
-            draft.encounter = brokenEnc as Draft<NonNullable<Campaign['encounter']>>;
-          } else if (dmgRes.concentrationSaveDc !== null && dmgRes.combatant.concentration) {
-            concentrationPromptId = bag.nextId('prm');
-            const concPrompt: TablePrompt = {
-              id: concentrationPromptId,
-              kind: 'concentration_save',
-              createdAt: bag.now,
-              status: 'open',
-              visibility: 'party',
-              title: `${target.name}: Concentration Save (DC ${dmgRes.concentrationSaveDc})`,
-              description: `Took ${dmgRes.finalDamage} damage while concentrating on ${dmgRes.combatant.concentration.spellName}.`,
-              targetHeroIds: target.characterId ? [target.characterId] : [],
-              targetCombatantIds: [target.id],
-              eligibleReactions: [],
-              responses: [],
-              combatantId: target.id,
-              spellId: dmgRes.combatant.concentration.spellId,
-              spellName: dmgRes.combatant.concentration.spellName,
-              damageTaken: dmgRes.finalDamage,
-              dc: dmgRes.concentrationSaveDc,
-            };
-            draft.pendingPrompts.push(concPrompt as Draft<TablePrompt>);
-            bag.events.push({
-              kind: 'prompt:pushed',
-              visibility: 'party',
-              promptId: concentrationPromptId,
-              promptKind: 'concentration_save',
-              title: concPrompt.title,
-              targetHeroIds: concPrompt.targetHeroIds,
-              reactionCount: 0,
-            });
-          }
+          if (!applied) return 'No active encounter.';
+          damagePopped = applied.dmgRes.finalDamage;
+          cloakSnapped = applied.dmgRes.cloakSnapped;
+          concentrationPromptId = applied.concentrationPromptId;
         }
 
         const vfxSignature = vfxForAttack(isMiss, isCrit, damageType);
         const hitStop = isCrit || damagePopped >= Math.max(10, Math.floor(effectiveMaxHp(target) * 0.25));
-        const evVisibility: 'party' | 'gm' = attacker.visibility.hidden && target.visibility.hidden ? 'gm' : 'party';
+        const evVisibility: 'party' | 'gm' = target.visibility.hidden ? 'gm' : 'party';
 
         const attackEvent: CombatAttackEvent = {
           kind: 'combat:attack',
@@ -1226,9 +1474,11 @@ function executeCommandInDraft(
             ? `HIT (${d20Roll.total}) — awaiting Reaction Surge (${rolledDamage} ${damageType} pending)`
             : `${isCrit ? 'CRIT' : 'HIT'} (${d20Roll.total}) for ${damagePopped} ${damageType}`;
         bag.summaries.push(`${attacker.name} used ${attackName} on ${target.name}: ${outcomeText}.`);
-        bag.publicSummaries.push(
-          `${attacker.visibility.hidden ? 'Unseen Attacker' : attacker.name} used ${attackName} on ${target.name}: ${outcomeText}.`,
-        );
+        if (evVisibility === 'party') {
+          bag.publicSummaries.push(
+            `${attacker.visibility.hidden ? 'Unseen Attacker' : attacker.name} used ${attackName} on ${target.name}: ${outcomeText}.`,
+          );
+        }
       }
 
       if (receiptPromptIds.length > 0) bag.data.promptIds = receiptPromptIds;
@@ -1249,10 +1499,11 @@ function executeCommandInDraft(
         draft.encounter.combatants[subject.id] = res.combatant as Draft<Combatant>;
         syncCombatantToHero(draft, res.combatant);
         bag.warnings.push(...res.warnings);
+        const deathVis: 'party' | 'gm' = subject.visibility.hidden ? 'gm' : 'party';
         if (res.rolled && res.d20 !== null && res.total !== null) {
           bag.events.push({
             kind: 'combat:check',
-            visibility: 'party',
+            visibility: deathVis,
             combatantId: subject.id,
             combatantName: subject.name,
             checkKind: 'death_save',
@@ -1266,9 +1517,11 @@ function executeCommandInDraft(
             passed: res.total >= 10,
           });
         }
-        bag.visibility = mergeVisibility(bag.visibility, 'party');
+        bag.visibility = mergeVisibility(bag.visibility, deathVis);
         bag.summaries.push(`${subject.name} Death Save: ${res.verdict} (${res.d20 ?? '-'}).`);
-        bag.publicSummaries.push(`${subject.name} Death Save: ${res.verdict}.`);
+        if (deathVis === 'party') {
+          bag.publicSummaries.push(`${subject.name} Death Save: ${res.verdict}.`);
+        }
         return null;
       }
 
@@ -1285,9 +1538,11 @@ function executeCommandInDraft(
         draft.encounter.combatants[defender.id] = res.defender as Draft<Combatant>;
         syncCombatantToHero(draft, res.defender);
         bag.warnings.push(...res.warnings);
+        const checkVis: 'party' | 'gm' =
+          subject.visibility.hidden || defender.visibility.hidden ? 'gm' : 'party';
         bag.events.push({
           kind: 'combat:check',
-          visibility: 'party',
+          visibility: checkVis,
           combatantId: subject.id,
           combatantName: subject.name,
           checkKind: cmd.checkKind,
@@ -1301,11 +1556,12 @@ function executeCommandInDraft(
           targetId: defender.id,
           targetTotal: res.defenderTotal,
         });
-        bag.visibility = mergeVisibility(bag.visibility, 'party');
-        bag.summaries.push(
-          `${subject.name} ${cmd.checkKind} vs ${defender.name}: ${res.attackerTotal} vs ${res.defenderTotal} (${res.succeeded ? 'SUCCEEDED' : 'FAILED'}).`,
-        );
-        bag.publicSummaries.push(bag.summaries[bag.summaries.length - 1]!);
+        bag.visibility = mergeVisibility(bag.visibility, checkVis);
+        const summaryLine = `${subject.name} ${cmd.checkKind} vs ${defender.name}: ${res.attackerTotal} vs ${res.defenderTotal} (${res.succeeded ? 'SUCCEEDED' : 'FAILED'}).`;
+        bag.summaries.push(summaryLine);
+        if (checkVis === 'party') {
+          bag.publicSummaries.push(summaryLine);
+        }
         return null;
       }
 
@@ -1346,7 +1602,7 @@ function executeCommandInDraft(
             current(draft.encounter) as NonNullable<Campaign['encounter']>,
             subject.id,
           );
-          draft.encounter = broken.encounter as Draft<typeof broken.encounter>;
+          applyEncounterUpdate(draft, broken.encounter);
           const updated = broken.encounter.combatants[subject.id];
           if (updated) syncCombatantToHero(draft, updated);
         } else {
@@ -1376,7 +1632,9 @@ function executeCommandInDraft(
       bag.visibility = mergeVisibility(bag.visibility, subject.visibility.hidden ? 'gm' : 'party');
       const resStr = passed === undefined ? `${roll.total}` : `${roll.total} vs DC ${dc} (${passed ? 'PASS' : 'FAIL'})`;
       bag.summaries.push(`${subject.name} ${label}: ${resStr}.`);
-      bag.publicSummaries.push(subject.visibility.hidden ? 'Check resolved.' : `${subject.name} ${label}: ${resStr}.`);
+      if (!subject.visibility.hidden) {
+        bag.publicSummaries.push(`${subject.name} ${label}: ${resStr}.`);
+      }
       bag.data.total = roll.total;
       if (passed !== undefined) bag.data.passed = passed;
       return null;
@@ -1503,7 +1761,7 @@ function executeCommandInDraft(
         if (cmd.concentration === null) {
           draft.encounter.combatants[c.id] = c as Draft<Combatant>;
           const broken = breakConcentration(current(draft.encounter) as NonNullable<Campaign['encounter']>, c.id);
-          draft.encounter = broken.encounter as Draft<typeof broken.encounter>;
+          applyEncounterUpdate(draft, broken.encounter);
           c = broken.encounter.combatants[c.id]!;
         } else {
           c = { ...c, concentration: { spellId: cmd.concentration.spellId, spellName: cmd.concentration.spellName, pendingSave: null } };
@@ -1557,64 +1815,11 @@ function executeCommandInDraft(
       }
 
       if (cmd.damage) {
-        const dmgRes = applyDamageToCombatant(c, cmd.damage, {
-          zeroHpKeepsConcentration: draft.settings.zeroHpKeepsConcentration ?? false,
-        });
-        c = dmgRes.combatant;
-        let concentrationPromptId: string | undefined;
         draft.encounter.combatants[c.id] = c as Draft<Combatant>;
-
-        if (dmgRes.concentrationDropped) {
-          const broken = breakConcentration(current(draft.encounter) as NonNullable<Campaign['encounter']>, c.id);
-          draft.encounter = broken.encounter as Draft<typeof broken.encounter>;
-          c = broken.encounter.combatants[c.id]!;
-        } else if (dmgRes.concentrationSaveDc !== null && c.concentration) {
-          concentrationPromptId = bag.nextId('prm');
-          const concPrompt: TablePrompt = {
-            id: concentrationPromptId,
-            kind: 'concentration_save',
-            createdAt: bag.now,
-            status: 'open',
-            visibility: 'party',
-            title: `${c.name}: Concentration Save (DC ${dmgRes.concentrationSaveDc})`,
-            description: `Took ${dmgRes.finalDamage} damage while concentrating on ${c.concentration.spellName}.`,
-            targetHeroIds: c.characterId ? [c.characterId] : [],
-            targetCombatantIds: [c.id],
-            eligibleReactions: [],
-            responses: [],
-            combatantId: c.id,
-            spellId: c.concentration.spellId,
-            spellName: c.concentration.spellName,
-            damageTaken: dmgRes.finalDamage,
-            dc: dmgRes.concentrationSaveDc,
-          };
-          draft.pendingPrompts.push(concPrompt as Draft<TablePrompt>);
-          bag.events.push({
-            kind: 'prompt:pushed',
-            visibility: 'party',
-            promptId: concentrationPromptId,
-            promptKind: 'concentration_save',
-            title: concPrompt.title,
-            targetHeroIds: concPrompt.targetHeroIds,
-            reactionCount: 0,
-          });
+        const applied = applyAttackDamageInDraft(draft, bag, c.id, cmd.damage, { emitDamageEvent: true });
+        if (applied) {
+          c = applied.dmgRes.combatant;
         }
-
-        const dmgType = cmd.damage.damageType ?? 'bludgeoning';
-        bag.events.push({
-          kind: 'combat:damage',
-          visibility: vis,
-          targetId: c.id,
-          targetName: c.name,
-          damagePopped: dmgRes.finalDamage,
-          damageType: dmgType,
-          vfxSignature: dmgRes.cloakSnapped ? 'cloak-snap' : 'damage-taken',
-          hitStop: dmgRes.finalDamage >= Math.max(10, Math.floor(effectiveMaxHp(c) * 0.25)),
-          droppedToZero: dmgRes.droppedToZero,
-          instantDeath: dmgRes.instantDeath,
-          cloakSnapped: dmgRes.cloakSnapped,
-          ...(concentrationPromptId ? { concentrationPromptId } : {}),
-        });
       }
 
       if (cmd.heal !== undefined) {
@@ -1647,7 +1852,7 @@ function executeCommandInDraft(
           { allowOverride: cmd.allowOverride },
         );
         if (!leg.ok) return leg.error ?? 'Failed to spend legendary action.';
-        draft.encounter = leg.encounter as Draft<typeof leg.encounter>;
+        applyEncounterUpdate(draft, leg.encounter);
         c = leg.encounter.combatants[c.id]!;
       }
 
@@ -1655,9 +1860,9 @@ function executeCommandInDraft(
       const mutVis: ChronicleVisibility = cmd.gmNotes !== undefined && !cmd.damage && cmd.heal === undefined ? 'gm' : vis;
       bag.visibility = mergeVisibility(bag.visibility, mutVis);
       bag.summaries.push(`Updated combatant ${c.name} (HP ${c.hp}/${effectiveMaxHp(c)}).`);
-      bag.publicSummaries.push(
-        c.visibility.hidden ? 'GM updated an unseen combatant.' : `${c.name} status updated.`,
-      );
+      if (mutVis === 'party') {
+        bag.publicSummaries.push(`${c.name} status updated.`);
+      }
       return null;
     }
 
@@ -1671,7 +1876,15 @@ function executeCommandInDraft(
         responses: [],
       } as TablePrompt;
       draft.pendingPrompts.push(fullPrompt as Draft<TablePrompt>);
-      bag.visibility = mergeVisibility(bag.visibility, fullPrompt.visibility);
+      if (fullPrompt.visibility === 'gm') {
+        bag.visibility = mergeVisibility(bag.visibility, 'gm');
+      } else if (fullPrompt.privateToTargets) {
+        bag.visibility = mergeVisibility(bag.visibility, 'whisper');
+        bag.recipientHeroIds = mergeRecipients(bag.recipientHeroIds, fullPrompt.targetHeroIds);
+      } else {
+        bag.visibility = mergeVisibility(bag.visibility, 'party');
+        bag.publicSummaries.push(`Prompt: ${fullPrompt.title}`);
+      }
       bag.events.push({
         kind: 'prompt:pushed',
         visibility: fullPrompt.visibility,
@@ -1680,9 +1893,13 @@ function executeCommandInDraft(
         title: fullPrompt.title,
         targetHeroIds: [...fullPrompt.targetHeroIds],
         reactionCount: fullPrompt.eligibleReactions.length,
+        ...(fullPrompt.privateToTargets ? { privateToTargets: true } : {}),
+        ...(fullPrompt.kind === 'incoming_attack'
+          ? { attackerId: fullPrompt.attackerId, attackerName: fullPrompt.attackerName }
+          : {}),
+        ...(fullPrompt.kind === 'concentration_save' ? { combatantId: fullPrompt.combatantId } : {}),
       });
       bag.summaries.push(`Pushed prompt "${fullPrompt.title}".`);
-      bag.publicSummaries.push(fullPrompt.visibility === 'party' ? `Prompt: ${fullPrompt.title}` : 'GM prompt created.');
       bag.data.promptId = promptId;
       return null;
     }
@@ -1691,9 +1908,16 @@ function executeCommandInDraft(
       const p = draft.pendingPrompts.find((x) => x.id === cmd.promptId);
       if (!p) return `Prompt "${cmd.promptId}" not found.`;
       p.status = 'dismissed';
-      bag.visibility = mergeVisibility(bag.visibility, p.visibility);
+      if (p.visibility === 'gm') {
+        bag.visibility = mergeVisibility(bag.visibility, 'gm');
+      } else if (p.privateToTargets) {
+        bag.visibility = mergeVisibility(bag.visibility, 'whisper');
+        bag.recipientHeroIds = mergeRecipients(bag.recipientHeroIds, p.targetHeroIds);
+      } else {
+        bag.visibility = mergeVisibility(bag.visibility, 'party');
+        bag.publicSummaries.push('Prompt dismissed.');
+      }
       bag.summaries.push(`Dismissed prompt "${p.title}".`);
-      bag.publicSummaries.push(`Prompt dismissed.`);
       return null;
     }
 
@@ -1706,26 +1930,120 @@ function executeCommandInDraft(
       const responderCombatant = enc
         ? Object.values(enc.combatants).find((c) => isCombatantOwnedByHero(c, cmd.responderHeroId))
         : undefined;
-      let verdict = 'Responded.';
+      let gmVerdict = 'Responded.';
+      let publicVerdict = 'Responded.';
       let vfxSignature: CombatVfxSignature | undefined;
       let rollTotal: number | undefined;
       let d20s: number[] | undefined;
 
       if (p.kind === 'incoming_attack') {
         const target = enc?.combatants[p.targetId];
-        if (cmd.action === 'reaction' && cmd.reactionId && responderCombatant && draft.encounter) {
+        const attackerHidden =
+          p.attackerId !== null && enc?.combatants[p.attackerId]?.visibility.hidden === true;
+        const publicAttackerName = attackerHidden ? 'Unseen Attacker' : p.attackerName;
+        const attackDmgBase = {
+          amount: p.pendingDamage,
+          damageType: p.damageType,
+          isMagical: p.isMagical,
+          isSilvered: p.isSilvered,
+          isAdamantine: p.isAdamantine,
+          isCrit: p.isCrit,
+          isMeleeWithin5ft: p.attackKind === 'melee',
+        };
+
+        if (cmd.action === 'reaction') {
+          if (!cmd.reactionId || !responderCombatant || !draft.encounter) {
+            return 'Reaction response requires a valid reactionId and active responder combatant.';
+          }
+
+          const candidate = p.eligibleReactions.find(
+            (r) => r.combatantId === responderCombatant.id && r.reactionId === cmd.reactionId,
+          );
+          const gmOverride = Boolean(cmd.allowOverride) && bag.actor.role !== 'player';
+          const overrideAllowed =
+            Boolean(cmd.allowOverride) &&
+            (bag.actor.role !== 'player' || draft.settings.allowPlayerOverrides);
+
+          if (!candidate) {
+            if (!gmOverride) {
+              return `${responderCombatant.name} is not eligible to use reaction "${cmd.reactionId}" on this prompt.`;
+            }
+            bag.warnings.push({
+              code: 'reaction-override',
+              text: `GM override allowed ${responderCombatant.name} to use reaction "${cmd.reactionId}".`,
+              severity: 'warning',
+            });
+          } else if (!candidate.eligible) {
+            if (!overrideAllowed) {
+              return (
+                candidate.warnings[0]?.text ??
+                `${responderCombatant.name} cannot use reaction "${cmd.reactionId}" right now.`
+              );
+            }
+            bag.warnings.push(...candidate.warnings);
+          }
+
           const rDraft = draft.encounter.combatants[responderCombatant.id];
           if (rDraft) {
-            if (rDraft.economy.reactionUsed && !cmd.allowOverride) {
-              return `${responderCombatant.name} has already used their Reaction this round.`;
+            if (rDraft.economy.reactionUsed) {
+              if (!overrideAllowed) {
+                return `${responderCombatant.name} has already used their Reaction this round.`;
+              }
+              bag.warnings.push({
+                code: 'reaction-already-spent',
+                text: `${responderCombatant.name} used reaction "${cmd.reactionId}" despite Reaction already spent (override).`,
+                severity: 'warning',
+              });
             }
-            rDraft.economy.reactionUsed = true;
-            syncCombatantToHero(draft, current(rDraft) as Combatant);
+          }
+
+          // Validate spell / resource availability BEFORE consuming Reaction
+          if (cmd.reactionId === 'shield' || cmd.reactionId === 'absorb-elements' || cmd.reactionId === 'silvery-barbs') {
+            const spellErr = consumeSpellReaction(
+              draft,
+              responderCombatant.id,
+              cmd.reactionId,
+              1,
+              cmd.slotLevel,
+              overrideAllowed,
+              bag,
+            );
+            if (spellErr) return spellErr;
+          } else if (cmd.reactionId === 'counterspell') {
+            const spellErr = consumeSpellReaction(
+              draft,
+              responderCombatant.id,
+              'counterspell',
+              3,
+              cmd.slotLevel,
+              overrideAllowed,
+              bag,
+            );
+            if (spellErr) return spellErr;
+          } else if (cmd.reactionId === 'cutting-words') {
+            const inspCheck = draft.encounter.combatants[responderCombatant.id]?.resources.find(
+              (r) => /bardic.?inspiration/i.test(r.id) || /bardic inspiration/i.test(r.name),
+            );
+            if (inspCheck && inspCheck.cur <= 0) {
+              if (!overrideAllowed) {
+                return `${responderCombatant.name} has no Bardic Inspiration remaining for Cutting Words.`;
+              }
+              bag.warnings.push({
+                code: 'reaction-no-inspiration',
+                text: `${responderCombatant.name} used Cutting Words with 0 Bardic Inspiration (override).`,
+                severity: 'warning',
+              });
+            }
+          }
+
+          const rDraftAfterSpell = draft.encounter.combatants[responderCombatant.id];
+          if (rDraftAfterSpell) {
+            rDraftAfterSpell.economy.reactionUsed = true;
+            syncCombatantToHero(draft, current(rDraftAfterSpell) as Combatant);
           }
 
           switch (cmd.reactionId) {
             case 'shield': {
-              spendCombatantSpellSlot(draft, responderCombatant.id, 1, cmd.slotLevel);
               const encNow = current(draft.encounter) as NonNullable<Campaign['encounter']>;
               const added = addEncounterTimedEffect(encNow, {
                 id: bag.nextId('eff'),
@@ -1741,57 +2059,46 @@ function executeCommandInDraft(
                 appliedTurnIndex: encNow.turnIndex,
                 tooltipId: 'shield-spell',
               });
-              draft.encounter = added.encounter as Draft<typeof added.encounter>;
+              applyEncounterUpdate(draft, added.encounter);
               const targetNow = added.encounter.combatants[p.targetId]!;
               const newAc = effectiveAc(targetNow, activeEffectAcBonus(added.encounter.timedEffects, targetNow.id)).total;
               vfxSignature = 'shield';
               if (p.isMagicMissile) {
-                verdict = `SHIELD · BLOCKED MAGIC MISSILE (0 dmg · AC ${newAc})`;
+                gmVerdict = `SHIELD · BLOCKED MAGIC MISSILE (0 dmg · AC ${newAc})`;
                 p.applied = true;
               } else if (!p.isCrit && p.attackRoll < newAc) {
-                verdict = `SHIELD (+5 AC -> ${newAc}) · MISS! (vs ${p.attackRoll})`;
+                gmVerdict = `SHIELD (+5 AC -> ${newAc}) · MISS! (vs ${p.attackRoll})`;
                 p.applied = true;
               } else {
-                verdict = `SHIELD (+5 AC -> ${newAc}) · Attack (${p.attackRoll}) still hits!`;
-                const dmgRes = applyDamageToCombatant(targetNow, {
-                  amount: p.pendingDamage,
-                  damageType: p.damageType,
-                  isMagical: p.isMagical,
-                  isSilvered: p.isSilvered,
-                  isAdamantine: p.isAdamantine,
-                  isCrit: p.isCrit,
-                });
-                draft.encounter.combatants[targetNow.id] = dmgRes.combatant as Draft<Combatant>;
-                syncCombatantToHero(draft, dmgRes.combatant);
+                gmVerdict = `SHIELD (+5 AC -> ${newAc}) · Attack (${p.attackRoll}) still hits!`;
+                applyAttackDamageInDraft(draft, bag, targetNow.id, attackDmgBase, { emitDamageEvent: true });
                 p.applied = true;
               }
+              publicVerdict = gmVerdict;
               p.status = 'resolved';
               break;
             }
 
             case 'uncanny-dodge': {
               if (target) {
-                const dmgRes = applyDamageToCombatant(target, {
-                  amount: p.pendingDamage,
-                  damageType: p.damageType,
-                  isMagical: p.isMagical,
-                  isSilvered: p.isSilvered,
-                  isAdamantine: p.isAdamantine,
-                  isCrit: p.isCrit,
-                  uncannyDodgeHalve: true,
-                });
-                draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-                syncCombatantToHero(draft, dmgRes.combatant);
+                const applied = applyAttackDamageInDraft(
+                  draft,
+                  bag,
+                  target.id,
+                  { ...attackDmgBase, uncannyDodgeHalve: true },
+                  { emitDamageEvent: true },
+                );
+                const finalDmg = applied?.dmgRes.finalDamage ?? 0;
                 p.applied = true;
                 p.status = 'resolved';
                 vfxSignature = 'shield';
-                verdict = `UNCANNY DODGE · Halved damage (${p.pendingDamage} -> ${dmgRes.finalDamage} ${p.damageType})`;
+                gmVerdict = `UNCANNY DODGE · Halved damage (${p.pendingDamage} -> ${finalDmg} ${p.damageType})`;
+                publicVerdict = gmVerdict;
               }
               break;
             }
 
             case 'absorb-elements': {
-              spendCombatantSpellSlot(draft, responderCombatant.id, 1, cmd.slotLevel);
               const encNow = current(draft.encounter) as NonNullable<Campaign['encounter']>;
               const added = addEncounterTimedEffect(encNow, {
                 id: bag.nextId('eff'),
@@ -1807,56 +2114,53 @@ function executeCommandInDraft(
                 appliedTurnIndex: encNow.turnIndex,
                 tooltipId: 'absorb-elements',
               });
-              draft.encounter = added.encounter as Draft<typeof added.encounter>;
+              applyEncounterUpdate(draft, added.encounter);
               if (target) {
-                const withResist: Combatant = {
-                  ...added.encounter.combatants[target.id]!,
-                  damageResistances: [
-                    ...target.damageResistances,
-                    { type: p.damageType, label: 'Absorb Elements' },
-                  ],
-                };
-                const dmgRes = applyDamageToCombatant(withResist, {
-                  amount: p.pendingDamage,
-                  damageType: p.damageType,
-                  isMagical: p.isMagical,
-                  isSilvered: p.isSilvered,
-                  isAdamantine: p.isAdamantine,
-                  isCrit: p.isCrit,
+                // `applyAttackDamageInDraft` automatically applies active timed resistances (Absorb Elements)
+                // without polluting permanent `combatant.damageResistances`!
+                const applied = applyAttackDamageInDraft(draft, bag, target.id, attackDmgBase, {
+                  emitDamageEvent: true,
                 });
-                // Keep original permanent resistances on combatant (temporary resistance lives in timedEffects)
-                const finalTarget: Combatant = { ...dmgRes.combatant, damageResistances: target.damageResistances };
-                draft.encounter.combatants[target.id] = finalTarget as Draft<Combatant>;
-                syncCombatantToHero(draft, finalTarget);
+                const finalDmg = applied?.dmgRes.finalDamage ?? 0;
                 p.applied = true;
                 p.status = 'resolved';
                 vfxSignature = 'arcane';
-                verdict = `ABSORB ELEMENTS · Resisted ${p.damageType} (${p.pendingDamage} -> ${dmgRes.finalDamage}) + 1d6 next melee`;
+                gmVerdict = `ABSORB ELEMENTS · Resisted ${p.damageType} (${p.pendingDamage} -> ${finalDmg}) + 1d6 next melee`;
+                publicVerdict = gmVerdict;
               }
               break;
             }
 
             case 'silvery-barbs': {
-              spendCombatantSpellSlot(draft, responderCombatant.id, 1, cmd.slotLevel);
               const reroll = rollDie(bag.rng, 20);
               const attacker = p.attackerId ? enc?.combatants[p.attackerId] : undefined;
-              const bonus = attacker?.actions.find((a) => a.name === p.attackName)?.toHit?.total ?? 4;
-              const newTotal = reroll + bonus;
-              const targetAc = target ? effectiveAc(target, activeEffectAcBonus(enc!.timedEffects, target.id)).total : 15;
-              const flippedToMiss = reroll === 1 || newTotal < targetAc;
+              const bonus =
+                p.toHitBonus ?? attacker?.actions.find((a) => a.name === p.attackName)?.toHit?.total ?? 4;
+              const lowerTotal = Math.min(p.attackRoll, reroll + bonus);
+              const encNow = current(draft.encounter) as NonNullable<Campaign['encounter']>;
+              const targetNow = encNow.combatants[p.targetId];
+              const targetAc = targetNow
+                ? effectiveAc(targetNow, activeEffectAcBonus(encNow.timedEffects, targetNow.id)).total
+                : 15;
+              const flippedToMiss = reroll === 1 || lowerTotal < targetAc;
               vfxSignature = 'arcane';
               if (flippedToMiss) {
-                verdict = `SILVERY BARBS · Forced reroll ${newTotal} vs AC ${targetAc} -> MISS! Ally gains Advantage.`;
+                gmVerdict = `SILVERY BARBS · Forced reroll ${lowerTotal} vs AC ${targetAc} -> MISS! Ally gains Advantage.`;
                 p.applied = true;
               } else {
-                verdict = `SILVERY BARBS · Reroll ${newTotal} still hits AC ${targetAc}; ally still gains Advantage.`;
-                if (target) {
-                  const dmgRes = applyDamageToCombatant(target, { amount: p.pendingDamage, damageType: p.damageType, isCrit: false });
-                  draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-                  syncCombatantToHero(draft, dmgRes.combatant);
+                gmVerdict = `SILVERY BARBS · Reroll ${lowerTotal} still hits AC ${targetAc}; ally still gains Advantage.`;
+                if (targetNow) {
+                  applyAttackDamageInDraft(
+                    draft,
+                    bag,
+                    targetNow.id,
+                    { ...attackDmgBase, isCrit: reroll >= (attacker?.critOn ?? 20) },
+                    { emitDamageEvent: true },
+                  );
                 }
                 p.applied = true;
               }
+              publicVerdict = gmVerdict;
               p.status = 'resolved';
               break;
             }
@@ -1869,20 +2173,23 @@ function executeCommandInDraft(
               if (insp && insp.cur > 0) insp.cur -= 1;
               const penalty = rollDie(bag.rng, dieSides);
               const reducedRoll = p.attackRoll - penalty;
-              const targetAc = target ? effectiveAc(target, activeEffectAcBonus(enc!.timedEffects, target.id)).total : 15;
+              const encNow = current(draft.encounter) as NonNullable<Campaign['encounter']>;
+              const targetNow = encNow.combatants[p.targetId];
+              const targetAc = targetNow
+                ? effectiveAc(targetNow, activeEffectAcBonus(encNow.timedEffects, targetNow.id)).total
+                : 15;
               vfxSignature = 'psychic';
               if (!p.isCrit && reducedRoll < targetAc) {
-                verdict = `CUTTING WORDS (-${penalty}) · ${p.attackRoll} -> ${reducedRoll} vs AC ${targetAc} -> MISS!`;
+                gmVerdict = `CUTTING WORDS (-${penalty}) · ${p.attackRoll} -> ${reducedRoll} vs AC ${targetAc} -> MISS!`;
                 p.applied = true;
               } else {
-                verdict = `CUTTING WORDS (-${penalty}) · ${reducedRoll} still meets AC ${targetAc}.`;
-                if (target) {
-                  const dmgRes = applyDamageToCombatant(target, { amount: p.pendingDamage, damageType: p.damageType, isCrit: p.isCrit });
-                  draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-                  syncCombatantToHero(draft, dmgRes.combatant);
+                gmVerdict = `CUTTING WORDS (-${penalty}) · ${reducedRoll} still meets AC ${targetAc}.`;
+                if (targetNow) {
+                  applyAttackDamageInDraft(draft, bag, targetNow.id, attackDmgBase, { emitDamageEvent: true });
                 }
                 p.applied = true;
               }
+              publicVerdict = gmVerdict;
               p.status = 'resolved';
               break;
             }
@@ -1891,18 +2198,19 @@ function executeCommandInDraft(
               const monkLv = draft.party[cmd.responderHeroId]?.classes?.find((cl) => cl.id === 'monk')?.level ?? 3;
               const reduction = rollDie(bag.rng, 10) + responderCombatant.abilities.DEX.mod + monkLv;
               if (target) {
-                const dmgRes = applyDamageToCombatant(target, {
-                  amount: p.pendingDamage,
-                  damageType: p.damageType,
-                  flatReduction: reduction,
-                  isCrit: p.isCrit,
-                });
-                draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-                syncCombatantToHero(draft, dmgRes.combatant);
+                const applied = applyAttackDamageInDraft(
+                  draft,
+                  bag,
+                  target.id,
+                  { ...attackDmgBase, flatReduction: reduction },
+                  { emitDamageEvent: true },
+                );
+                const finalDmg = applied?.dmgRes.finalDamage ?? 0;
                 p.applied = true;
                 p.status = 'resolved';
                 vfxSignature = 'shield';
-                verdict = `DEFLECT MISSILES (-${reduction}) · Took ${dmgRes.finalDamage} damage${dmgRes.finalDamage === 0 ? ' (CAUGHT!)' : ''}.`;
+                gmVerdict = `DEFLECT MISSILES (-${reduction}) · Took ${finalDmg} damage${finalDmg === 0 ? ' (CAUGHT!)' : ''}.`;
+                publicVerdict = gmVerdict;
               }
               break;
             }
@@ -1910,22 +2218,32 @@ function executeCommandInDraft(
             case 'protection': {
               const reroll = rollDie(bag.rng, 20);
               const attacker = p.attackerId ? enc?.combatants[p.attackerId] : undefined;
-              const bonus = attacker?.actions.find((a) => a.name === p.attackName)?.toHit?.total ?? 4;
+              const bonus =
+                p.toHitBonus ?? attacker?.actions.find((a) => a.name === p.attackName)?.toHit?.total ?? 4;
               const lowerTotal = Math.min(p.attackRoll, reroll + bonus);
-              const targetAc = target ? effectiveAc(target, activeEffectAcBonus(enc!.timedEffects, target.id)).total : 15;
+              const encNow = current(draft.encounter) as NonNullable<Campaign['encounter']>;
+              const targetNow = encNow.combatants[p.targetId];
+              const targetAc = targetNow
+                ? effectiveAc(targetNow, activeEffectAcBonus(encNow.timedEffects, targetNow.id)).total
+                : 15;
               vfxSignature = 'shield';
               if (reroll === 1 || lowerTotal < targetAc) {
-                verdict = `PROTECTION · Imposed Disadvantage (${lowerTotal} vs AC ${targetAc}) -> MISS!`;
+                gmVerdict = `PROTECTION · Imposed Disadvantage (${lowerTotal} vs AC ${targetAc}) -> MISS!`;
                 p.applied = true;
               } else {
-                verdict = `PROTECTION · Disadvantage roll ${lowerTotal} still hits AC ${targetAc}.`;
-                if (target) {
-                  const dmgRes = applyDamageToCombatant(target, { amount: p.pendingDamage, damageType: p.damageType, isCrit: false });
-                  draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-                  syncCombatantToHero(draft, dmgRes.combatant);
+                gmVerdict = `PROTECTION · Disadvantage roll ${lowerTotal} still hits AC ${targetAc}.`;
+                if (targetNow) {
+                  applyAttackDamageInDraft(
+                    draft,
+                    bag,
+                    targetNow.id,
+                    { ...attackDmgBase, isCrit: reroll >= (attacker?.critOn ?? 20) },
+                    { emitDamageEvent: true },
+                  );
                 }
                 p.applied = true;
               }
+              publicVerdict = gmVerdict;
               p.status = 'resolved';
               break;
             }
@@ -1943,17 +2261,18 @@ function executeCommandInDraft(
                   },
                   bag,
                 );
-                verdict = counterErr
+                gmVerdict = counterErr
                   ? `SENTINEL counter-attack failed: ${counterErr}`
                   : `SENTINEL · ${responderCombatant.name} struck back at ${p.attackerName}!`;
+                publicVerdict = counterErr
+                  ? `SENTINEL counter-attack failed: ${counterErr}`
+                  : `SENTINEL · ${responderCombatant.name} struck back at ${publicAttackerName}!`;
               } else {
-                verdict = `SENTINEL triggered by ${responderCombatant.name}.`;
+                gmVerdict = `SENTINEL triggered by ${responderCombatant.name}.`;
+                publicVerdict = gmVerdict;
               }
               if (!p.applied && target) {
-                const targetNow = current(draft.encounter.combatants[target.id]!) as Combatant;
-                const dmgRes = applyDamageToCombatant(targetNow, { amount: p.pendingDamage, damageType: p.damageType, isCrit: p.isCrit });
-                draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-                syncCombatantToHero(draft, dmgRes.combatant);
+                applyAttackDamageInDraft(draft, bag, target.id, attackDmgBase, { emitDamageEvent: true });
                 p.applied = true;
               }
               p.status = 'resolved';
@@ -1961,9 +2280,9 @@ function executeCommandInDraft(
             }
 
             case 'counterspell': {
-              spendCombatantSpellSlot(draft, responderCombatant.id, 3, cmd.slotLevel);
               vfxSignature = 'arcane';
-              verdict = `COUNTERSPELL · ${responderCombatant.name} interrupted the cast!`;
+              gmVerdict = `COUNTERSPELL · ${responderCombatant.name} interrupted the cast!`;
+              publicVerdict = gmVerdict;
               p.applied = true;
               p.status = 'resolved';
               break;
@@ -1971,49 +2290,16 @@ function executeCommandInDraft(
           }
         } else if (cmd.action === 'pass') {
           if (!p.applied && target && draft.encounter) {
-            const dmgRes = applyDamageToCombatant(
-              target,
-              {
-                amount: p.pendingDamage,
-                damageType: p.damageType,
-                isMagical: p.isMagical,
-                isSilvered: p.isSilvered,
-                isAdamantine: p.isAdamantine,
-                isCrit: p.isCrit,
-              },
-              { zeroHpKeepsConcentration: draft.settings.zeroHpKeepsConcentration ?? false },
-            );
-            draft.encounter.combatants[target.id] = dmgRes.combatant as Draft<Combatant>;
-            syncCombatantToHero(draft, dmgRes.combatant);
+            const applied = applyAttackDamageInDraft(draft, bag, target.id, attackDmgBase, {
+              emitDamageEvent: true,
+            });
+            const finalDmg = applied?.dmgRes.finalDamage ?? 0;
             p.applied = true;
-            verdict = `No reaction taken; ${target.name} took ${dmgRes.finalDamage} ${p.damageType} damage.`;
-
-            if (dmgRes.concentrationDropped) {
-              const broken = breakConcentration(current(draft.encounter) as NonNullable<Campaign['encounter']>, target.id);
-              draft.encounter = broken.encounter as Draft<typeof broken.encounter>;
-            } else if (dmgRes.concentrationSaveDc !== null && dmgRes.combatant.concentration) {
-              const concPromptId = bag.nextId('prm');
-              draft.pendingPrompts.push({
-                id: concPromptId,
-                kind: 'concentration_save',
-                createdAt: bag.now,
-                status: 'open',
-                visibility: 'party',
-                title: `${target.name}: Concentration Save (DC ${dmgRes.concentrationSaveDc})`,
-                description: `Took ${dmgRes.finalDamage} damage while concentrating on ${dmgRes.combatant.concentration.spellName}.`,
-                targetHeroIds: target.characterId ? [target.characterId] : [],
-                targetCombatantIds: [target.id],
-                eligibleReactions: [],
-                responses: [],
-                combatantId: target.id,
-                spellId: dmgRes.combatant.concentration.spellId,
-                spellName: dmgRes.combatant.concentration.spellName,
-                damageTaken: dmgRes.finalDamage,
-                dc: dmgRes.concentrationSaveDc,
-              } as Draft<TablePrompt>);
-            }
+            gmVerdict = `No reaction taken; ${target.name} took ${finalDmg} ${p.damageType} damage.`;
+            publicVerdict = gmVerdict;
           } else {
-            verdict = 'Passed on reaction.';
+            gmVerdict = 'Passed on reaction.';
+            publicVerdict = gmVerdict;
           }
           p.status = 'resolved';
         }
@@ -2033,18 +2319,19 @@ function executeCommandInDraft(
               current(draft.encounter) as NonNullable<Campaign['encounter']>,
               p.combatantId,
             );
-            draft.encounter = broken.encounter as Draft<typeof broken.encounter>;
+            applyEncounterUpdate(draft, broken.encounter);
             const updated = broken.encounter.combatants[p.combatantId];
             if (updated) syncCombatantToHero(draft, updated);
-            verdict = `CON Save ${roll.total} vs DC ${p.dc} -> FAILED! Concentration on ${p.spellName} broken.`;
+            gmVerdict = `CON Save ${roll.total} vs DC ${p.dc} -> FAILED! Concentration on ${p.spellName} broken.`;
           } else {
             const cDraft = draft.encounter.combatants[p.combatantId];
             if (cDraft?.concentration) {
               cDraft.concentration.pendingSave = null;
               syncCombatantToHero(draft, current(cDraft) as Combatant);
             }
-            verdict = `CON Save ${roll.total} vs DC ${p.dc} -> MAINTAINED ${p.spellName}!`;
+            gmVerdict = `CON Save ${roll.total} vs DC ${p.dc} -> MAINTAINED ${p.spellName}!`;
           }
+          publicVerdict = gmVerdict;
           p.status = 'resolved';
         }
       } else if (p.kind === 'saving_throw' || p.kind === 'skill_check') {
@@ -2069,14 +2356,19 @@ function executeCommandInDraft(
         const roll = rollCombatantD20(bonus, cmd.mode ?? 'normal', bag.rng);
         rollTotal = roll.total;
         d20s = roll.rolls;
-        verdict =
-          p.dc !== undefined
-            ? `Rolled ${roll.total} vs DC ${p.dc} (${roll.total >= p.dc ? 'SUCCESS' : 'FAIL'})`
-            : `Rolled ${roll.total}`;
+        if (p.dc !== undefined) {
+          const outcome = roll.total >= p.dc ? 'SUCCESS' : 'FAIL';
+          gmVerdict = `Rolled ${roll.total} vs DC ${p.dc} (${outcome})`;
+          publicVerdict = p.dcVisible === false ? `Rolled ${roll.total} (${outcome})` : gmVerdict;
+        } else {
+          gmVerdict = `Rolled ${roll.total}`;
+          publicVerdict = gmVerdict;
+        }
         p.status = 'resolved';
       } else if (p.kind === 'choice') {
         const opt = p.options.find((o) => o.id === cmd.choiceId);
-        verdict = opt ? `Chose: ${opt.label}` : `Chose: ${cmd.choiceId ?? 'option'}`;
+        gmVerdict = opt ? `Chose: ${opt.label}` : `Chose: ${cmd.choiceId ?? 'option'}`;
+        publicVerdict = gmVerdict;
         p.status = 'resolved';
       }
 
@@ -2091,22 +2383,31 @@ function executeCommandInDraft(
         ...(rollTotal !== undefined ? { rollTotal } : {}),
         ...(d20s ? { d20s } : {}),
         ...(cmd.choiceId ? { choiceId: cmd.choiceId } : {}),
-        verdict,
+        verdict: publicVerdict,
         ...(cmd.note ? { note: cmd.note } : {}),
       });
 
-      bag.visibility = mergeVisibility(bag.visibility, p.visibility);
+      if (p.visibility === 'gm') {
+        bag.visibility = mergeVisibility(bag.visibility, 'gm');
+      } else if (p.privateToTargets) {
+        bag.visibility = mergeVisibility(bag.visibility, 'whisper');
+        bag.recipientHeroIds = mergeRecipients(bag.recipientHeroIds, p.targetHeroIds);
+      } else {
+        bag.visibility = mergeVisibility(bag.visibility, 'party');
+        bag.publicSummaries.push(publicVerdict);
+      }
+
       bag.events.push({
         kind: 'prompt:resolved',
         visibility: p.visibility,
         promptId: p.id,
         responderHeroId: cmd.responderHeroId,
         ...(cmd.reactionId ? { reactionId: cmd.reactionId } : {}),
-        verdict,
+        verdict: publicVerdict,
         ...(vfxSignature ? { vfxSignature } : {}),
+        ...(p.privateToTargets ? { privateToTargets: true, targetHeroIds: [...p.targetHeroIds] } : {}),
       });
-      bag.summaries.push(verdict);
-      bag.publicSummaries.push(verdict);
+      bag.summaries.push(gmVerdict);
       return null;
     }
 
@@ -2127,7 +2428,9 @@ function executeCommandInDraft(
       }
       bag.visibility = mergeVisibility(bag.visibility, cmd.scene.visibility);
       bag.summaries.push(`Created scene "${cmd.scene.title}".`);
-      bag.publicSummaries.push(cmd.scene.visibility === 'party' ? `Scene: ${cmd.scene.title}` : 'GM prepared a scene.');
+      if (cmd.scene.visibility === 'party') {
+        bag.publicSummaries.push(`Scene: ${cmd.scene.title}`);
+      }
       return null;
     }
 
@@ -2170,9 +2473,13 @@ function executeCommandInDraft(
       if (cmd.patch.ambientHint !== undefined) scene.ambientHint = cmd.patch.ambientHint;
       if (cmd.patch.visibility !== undefined) scene.visibility = cmd.patch.visibility;
       if (cmd.patch.gmNotes !== undefined) scene.gmNotes = cmd.patch.gmNotes;
-      bag.visibility = mergeVisibility(bag.visibility, scene.visibility);
+      const sceneVis: 'party' | 'gm' =
+        scene.visibility === 'gm' && scene.id !== draft.activeSceneId ? 'gm' : 'party';
+      bag.visibility = mergeVisibility(bag.visibility, sceneVis);
       bag.summaries.push(`Updated scene "${scene.title}".`);
-      bag.publicSummaries.push(`Scene updated: ${scene.title}.`);
+      if (sceneVis === 'party') {
+        bag.publicSummaries.push(`Scene updated: ${scene.title}.`);
+      }
       return null;
     }
 
@@ -2180,7 +2487,7 @@ function executeCommandInDraft(
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const switched = switchSpatialMode(current(scene.spatial), cmd.mode);
-      scene.spatial = switched as Draft<typeof switched>;
+      scene.spatial = JSON.parse(JSON.stringify(switched)) as Draft<typeof switched>;
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.summaries.push(`Switched spatial mode to "${cmd.mode}".`);
       bag.publicSummaries.push(`Stage mode switched to ${cmd.mode}.`);
@@ -2191,10 +2498,12 @@ function executeCommandInDraft(
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const nextSp = addSpatialZone(current(scene.spatial), cmd.zone);
-      scene.spatial = nextSp as Draft<typeof nextSp>;
+      scene.spatial = JSON.parse(JSON.stringify(nextSp)) as Draft<typeof nextSp>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.zone.visibility);
       bag.summaries.push(`Upserted zone "${cmd.zone.name}".`);
-      bag.publicSummaries.push(cmd.zone.visibility === 'party' ? `Zone updated: ${cmd.zone.name}.` : 'GM updated stage.');
+      if (cmd.zone.visibility === 'party') {
+        bag.publicSummaries.push(`Zone updated: ${cmd.zone.name}.`);
+      }
       return null;
     }
 
@@ -2202,7 +2511,7 @@ function executeCommandInDraft(
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const nextSp = removeSpatialZone(current(scene.spatial), cmd.zoneId);
-      scene.spatial = nextSp as Draft<typeof nextSp>;
+      scene.spatial = JSON.parse(JSON.stringify(nextSp)) as Draft<typeof nextSp>;
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.summaries.push(`Removed zone "${cmd.zoneId}".`);
       bag.publicSummaries.push('Stage zone removed.');
@@ -2213,10 +2522,12 @@ function executeCommandInDraft(
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const nextSp = linkSpatialZones(current(scene.spatial), cmd.edge);
-      scene.spatial = nextSp as Draft<typeof nextSp>;
+      scene.spatial = JSON.parse(JSON.stringify(nextSp)) as Draft<typeof nextSp>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.edge.hidden ? 'gm' : 'party');
       bag.summaries.push(`Linked zones ${cmd.edge.fromZoneId} -> ${cmd.edge.toZoneId} (${cmd.edge.kind}).`);
-      bag.publicSummaries.push(cmd.edge.hidden ? 'GM updated stage.' : 'Stage route updated.');
+      if (!cmd.edge.hidden) {
+        bag.publicSummaries.push('Stage route updated.');
+      }
       return null;
     }
 
@@ -2224,7 +2535,7 @@ function executeCommandInDraft(
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const nextSp = unlinkSpatialZones(current(scene.spatial), cmd.edgeId);
-      scene.spatial = nextSp as Draft<typeof nextSp>;
+      scene.spatial = JSON.parse(JSON.stringify(nextSp)) as Draft<typeof nextSp>;
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.summaries.push(`Unlinked edge "${cmd.edgeId}".`);
       bag.publicSummaries.push('Stage route removed.');
@@ -2259,7 +2570,11 @@ function executeCommandInDraft(
         syncCombatantToHero(draft, current(movedC) as Combatant);
       }
 
-      const isHidden = movedC?.visibility.hidden === true;
+      const destZoneHidden =
+        scene.spatial.mode === 'zones' &&
+        moveRes.toZoneId != null &&
+        scene.spatial.zones[moveRes.toZoneId]?.visibility === 'gm';
+      const isHidden = movedC?.visibility.hidden === true || destZoneHidden;
       bag.visibility = mergeVisibility(bag.visibility, isHidden ? 'gm' : 'party');
       bag.events.push({
         kind: 'spatial:moved',
@@ -2273,9 +2588,9 @@ function executeCommandInDraft(
         ...(moveRes.hazardTriggered !== undefined ? { hazardTriggered: moveRes.hazardTriggered } : {}),
       });
       bag.summaries.push(`Spatial action "${cmd.move.kind}" for ${movedC?.name ?? cmd.move.combatantId}.`);
-      bag.publicSummaries.push(
-        isHidden ? 'GM updated stage.' : `${movedC?.name ?? cmd.move.combatantId} moved (${cmd.move.kind}).`,
-      );
+      if (!isHidden) {
+        bag.publicSummaries.push(`${movedC?.name ?? cmd.move.combatantId} moved (${cmd.move.kind}).`);
+      }
       return null;
     }
 
@@ -2417,9 +2732,9 @@ function executeCommandInDraft(
       draft.worldMemory = nextMem as Draft<typeof nextMem>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.entity.record.visibility);
       bag.summaries.push(`Upserted ${cmd.entity.kind} "${cmd.entity.record.id}".`);
-      bag.publicSummaries.push(
-        cmd.entity.record.visibility === 'party' ? `World Bible updated (${cmd.entity.kind}).` : 'GM updated World Bible.',
-      );
+      if (cmd.entity.record.visibility === 'party') {
+        bag.publicSummaries.push(`World Bible updated (${cmd.entity.kind}).`);
+      }
       return null;
     }
 
@@ -2438,7 +2753,9 @@ function executeCommandInDraft(
       draft.worldMemory = res.memory as Draft<typeof res.memory>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.visibility);
       bag.summaries.push(`Set visibility of ${cmd.kind} "${cmd.id}" to ${cmd.visibility}.`);
-      bag.publicSummaries.push(cmd.visibility === 'party' ? 'New World Bible entry revealed.' : 'GM updated World Bible.');
+      if (cmd.visibility === 'party') {
+        bag.publicSummaries.push('New World Bible entry revealed.');
+      }
       return null;
     }
 
@@ -2447,7 +2764,9 @@ function executeCommandInDraft(
       draft.worldMemory = nextMem as Draft<typeof nextMem>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.relationship.visibility);
       bag.summaries.push(`Upserted relationship "${cmd.relationship.label}".`);
-      bag.publicSummaries.push(cmd.relationship.visibility === 'party' ? 'World Bible relationship updated.' : 'GM updated World Bible.');
+      if (cmd.relationship.visibility === 'party') {
+        bag.publicSummaries.push('World Bible relationship updated.');
+      }
       return null;
     }
 
@@ -2474,7 +2793,7 @@ function executeCommandInDraft(
       if (cmd.addToEncounter !== false && draft.encounter) {
         const c = combatantFromCharacter(parsed.character, { id: cmd.heroId, characterId: cmd.heroId, side: 'party' });
         const nextEnc = addCombatantToEncounter(current(draft.encounter) as NonNullable<Campaign['encounter']>, c);
-        draft.encounter = nextEnc as Draft<typeof nextEnc>;
+        applyEncounterUpdate(draft, nextEnc);
         placeCombatantInActiveScene(draft, c.id);
       }
       bag.visibility = mergeVisibility(bag.visibility, 'party');
@@ -2493,7 +2812,10 @@ function executeCommandInDraft(
           current(draft.encounter) as NonNullable<Campaign['encounter']>,
           cmd.heroId,
         );
-        draft.encounter = nextEnc as Draft<typeof nextEnc>;
+        applyEncounterUpdate(draft, nextEnc);
+        for (const c of Object.values(nextEnc.combatants)) {
+          if (c.characterId) syncCombatantToHero(draft, c);
+        }
       }
       removeCombatantFromScenes(draft, cmd.heroId);
       bag.visibility = mergeVisibility(bag.visibility, 'party');
@@ -2610,6 +2932,7 @@ export function dispatchAction(
   const now = options?.now ?? Date.now();
   const activeTimeline = campaign.eventLog.slice(0, campaign.undoCursor);
   const nextSeq =
+    options?.seq ??
     Math.max(
       campaign.lastEventSeq ?? 0,
       campaign.eventLog.reduce((m, e) => Math.max(m, e.seq), 0),
@@ -2694,7 +3017,7 @@ export function dispatchAction(
     ...nextDomain,
     eventLog: [...activeTimeline, eventRecord],
     undoCursor: activeTimeline.length + 1,
-    lastEventSeq: nextSeq,
+    lastEventSeq: Math.max(campaign.lastEventSeq ?? 0, nextSeq),
   };
 
   return {
@@ -2724,7 +3047,7 @@ export function replayCommands(
     const ev = events[i];
     if (!ev) break;
     const rng = ev.rngDraws && ev.rngDraws.length > 0 ? rngFromValues(ev.rngDraws) : () => 0.5;
-    const res = dispatchAction(state, ev.actor, ev.command, rng, { now: ev.at });
+    const res = dispatchAction(state, ev.actor, ev.command, rng, { now: ev.at, seq: ev.seq });
     if (res.ok) state = res.campaign;
   }
   return state;

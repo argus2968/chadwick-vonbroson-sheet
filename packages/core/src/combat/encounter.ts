@@ -12,7 +12,7 @@ import {
   rollRechargeDie,
 } from './combatant';
 import type { Combatant, CombatantKind } from './combatant';
-import { tickEncounterEffects } from './clock';
+import { pruneRemovedConditions, tickEncounterEffects } from './clock';
 import type { EncounterTimedEffect } from './clock';
 
 export interface InitiativeEntry {
@@ -115,6 +115,7 @@ export function addCombatantToEncounter(
   combatant: Combatant,
   opts?: { initiative?: number; rng?: Rng; addLairEntry?: boolean },
 ): EncounterState {
+  const activeBefore = encounter.order[encounter.turnIndex]?.combatantId ?? null;
   const nextCombatants = { ...encounter.combatants, [combatant.id]: combatant };
   let nextOrder = encounter.order.filter((e) => e.combatantId !== combatant.id);
 
@@ -145,11 +146,21 @@ export function addCombatantToEncounter(
     nextOrder = sortInitiativeEntries(nextOrder);
   }
 
+  let nextTurnIndex = 0;
+  if (nextOrder.length > 0) {
+    if (activeBefore) {
+      const idx = nextOrder.findIndex((e) => e.combatantId === activeBefore);
+      nextTurnIndex = idx >= 0 ? idx : Math.min(encounter.turnIndex, nextOrder.length - 1);
+    } else {
+      nextTurnIndex = Math.min(encounter.turnIndex, nextOrder.length - 1);
+    }
+  }
+
   return {
     ...encounter,
     combatants: nextCombatants,
     order: nextOrder,
-    turnIndex: nextOrder.length > 0 ? Math.min(encounter.turnIndex, nextOrder.length - 1) : 0,
+    turnIndex: nextTurnIndex,
   };
 }
 
@@ -162,13 +173,24 @@ export function removeCombatantFromEncounter(encounter: EncounterState, combatan
   const nextOrder = encounter.order.filter(
     (e) => e.combatantId !== combatantId && e.combatantId !== `${combatantId}:lair`,
   );
-  const nextTimedEffects = encounter.timedEffects.filter(
-    (e) => e.targetId !== combatantId && e.sourceId !== combatantId,
+  const removedEffects: EncounterTimedEffect[] = [];
+  const nextTimedEffects: EncounterTimedEffect[] = [];
+  for (const e of encounter.timedEffects) {
+    if (e.targetId === combatantId || e.sourceId === combatantId) {
+      removedEffects.push(e);
+    } else {
+      nextTimedEffects.push(e);
+    }
+  }
+  const { combatants: cleanedCombatants } = pruneRemovedConditions(
+    nextCombatants,
+    nextTimedEffects,
+    removedEffects,
   );
 
   let nextTurnIndex = 0;
   if (nextOrder.length > 0) {
-    if (activeBefore && activeBefore !== combatantId) {
+    if (activeBefore && activeBefore !== combatantId && activeBefore !== `${combatantId}:lair`) {
       const idx = nextOrder.findIndex((e) => e.combatantId === activeBefore);
       nextTurnIndex = idx >= 0 ? idx : Math.min(encounter.turnIndex, nextOrder.length - 1);
     } else {
@@ -178,7 +200,7 @@ export function removeCombatantFromEncounter(encounter: EncounterState, combatan
 
   return {
     ...encounter,
-    combatants: nextCombatants,
+    combatants: cleanedCombatants,
     order: nextOrder,
     timedEffects: nextTimedEffects,
     turnIndex: nextTurnIndex,

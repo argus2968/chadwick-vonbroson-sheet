@@ -5,7 +5,7 @@
  * 100% pure ES2023 TypeScript.
  */
 import type { ConditionId, DamageType } from '../character/model/types';
-import type { Combatant } from './combatant';
+import type { Combatant, DamageTrait } from './combatant';
 
 export type EffectExpiryTrigger =
   | 'start_of_source_turn'
@@ -51,7 +51,7 @@ export interface ClockTickResult<T extends EncounterClockHost> {
  * Removes `condition` from `target` ONLY IF no other remaining `EncounterTimedEffect`
  * on `target` still grants that same `condition` (ref-counted cleanup).
  */
-function pruneRemovedConditions(
+export function pruneRemovedConditions(
   combatants: Record<string, Combatant>,
   remainingEffects: readonly EncounterTimedEffect[],
   expiredEffects: readonly EncounterTimedEffect[],
@@ -270,6 +270,24 @@ export function activeEffectAcBonus(
         value: eff.acBonus,
         ...(eff.sourceId ? { sourceId: eff.sourceId } : {}),
         ...(eff.tooltipId ? { tooltipId: eff.tooltipId } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** Returns temporary damage resistances granted by active encounter timed effects targeting `combatantId`. */
+export function activeEffectResistances(
+  timedEffects: readonly EncounterTimedEffect[],
+  combatantId: string,
+): DamageTrait[] {
+  const out: DamageTrait[] = [];
+  for (const eff of timedEffects) {
+    if (eff.targetId === combatantId && eff.resistance) {
+      out.push({
+        type: eff.resistance,
+        ...(eff.sourceId ? { sourceId: eff.sourceId } : {}),
+        label: eff.name,
       });
     }
   }

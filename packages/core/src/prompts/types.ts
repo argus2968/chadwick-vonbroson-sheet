@@ -46,6 +46,7 @@ export interface IncomingAttackPrompt extends TablePromptBase {
   attackName: string;
   attackKind: 'melee' | 'ranged' | 'spell';
   attackRoll: number;
+  toHitBonus?: number;
   isCrit: boolean;
   isMagicMissile?: boolean;
   pendingDamage: number;
