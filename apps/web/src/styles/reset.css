@@ -110,16 +110,15 @@ ul, ol { list-style: none; }
 .term--quiet:hover, .term[data-note] { text-decoration: underline solid 2px var(--signal); text-underline-offset: 2.5px; }
 .term[data-note]::after {
   content: attr(data-note);
-  position: absolute;
-  left: 100%;
-  top: -7px;
-  margin-left: 1px;
-  padding: 1px 3px;
+  display: inline-block;
+  position: static;
+  margin-left: 4px;
+  vertical-align: super;
+  padding: 1px 4px;
   font: 600 11px/1 var(--font-m);
   background: var(--signal);
   color: var(--on-signal);
   white-space: nowrap;
-  z-index: 4;
   pointer-events: none;
 }
 .term[data-lock='locked']::after {

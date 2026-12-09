@@ -93,6 +93,18 @@
       />
 
       <div class="rceremony__readout">
+        <button
+          type="button"
+          class="rceremony__close"
+          aria-label="Clear roll stage"
+          onclick={() => {
+            sfx('click');
+            client.rollCeremony = null;
+          }}
+        >
+          ×
+        </button>
+
         <ModifierChips chips={ceremony.chips} />
         <VerdictSeal
           total={ceremony.total}
@@ -118,18 +130,6 @@
           </button>
         {/if}
       </div>
-
-      <button
-        type="button"
-        class="rceremony__close"
-        aria-label="Clear roll stage"
-        onclick={() => {
-          sfx('click');
-          client.rollCeremony = null;
-        }}
-      >
-        ×
-      </button>
     </div>
 
     {#if availableFates.length > 0}
@@ -190,10 +190,11 @@
 <style>
   .rceremony {
     position: fixed;
-    left: 50%;
-    top: 44%;
+    left: 43.2%;
+    top: 41%;
     transform: translate(-50%, -50%);
     z-index: 24;
+    max-width: min(312px, calc(100vw - 24px));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -204,16 +205,28 @@
   .rceremony__row {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 8px 14px;
+    gap: 8px;
+    padding: 4px 6px;
+    pointer-events: none;
+  }
+
+  .rceremony__row :global(.sdie),
+  .rceremony__row :global(.mchip),
+  .rceremony__readout :global([data-testid='verdict-crest']) {
     pointer-events: auto;
   }
 
   .rceremony__readout {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    flex: 0 1 164px;
+    min-width: 0;
     gap: 6px;
+    max-width: 168px;
+    padding-right: 10px;
+    pointer-events: none;
   }
 
   .rceremony__override {
@@ -225,13 +238,16 @@
   }
 
   .rceremony__close {
-    width: 28px;
-    height: 28px;
-    align-self: flex-start;
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    z-index: 3;
+    width: 24px;
+    height: 24px;
     border: 1.5px solid var(--slab-3);
     background: var(--slab);
     color: var(--cream);
-    font: 700 16px/1 var(--font-m);
+    font: 700 15px/1 var(--font-m);
     pointer-events: auto;
   }
 
@@ -298,6 +314,10 @@
   }
 
   @media (max-width: 640px) {
+    .rceremony {
+      left: 50%;
+      top: 44%;
+    }
     .rceremony__row {
       flex-direction: column;
       gap: 8px;

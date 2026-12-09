@@ -242,13 +242,11 @@
   }
 
   .dm-init__name {
-    max-width: 118px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    max-width: 156px;
     font: 800 11.5px/1.1 var(--font-d);
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
+    overflow-wrap: break-word;
   }
 
   .dm-init__tag {

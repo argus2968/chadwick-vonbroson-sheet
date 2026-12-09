@@ -55,6 +55,7 @@ import {
 } from '@chadwick/graphics';
 import type { CampaignSummary, HeroVaultRecord } from '@chadwick/storage';
 import { IndexedDbCampaignRepository } from '@chadwick/storage/indexeddb';
+import chadwickPortrait from '../assets/chadwick-portrait.webp';
 
 export type AppSurface = 'lobby' | 'arena' | 'dm' | 'studio' | 'join';
 export type ArenaModeTab = 'combat' | 'explore' | 'social';
@@ -195,6 +196,7 @@ export interface ArenaCardDef {
 const ACTIVE_SOLO_KEY = 'chadwick.activeSoloCampaignId.v2';
 const FAST_MODE_KEY = 'chadwick.fastMode.v2';
 const HOST_SESSION_KEY = 'chadwick.hostSession.v2';
+const VAULT_SEEDED_KEY = 'chadwick.heroVaultSeeded.v2';
 
 function applyJsonPatches(target: unknown, patches: readonly CampaignPatch[]): unknown {
   if (!patches.length) return target;
@@ -282,6 +284,9 @@ export class TableClient {
 
   // Local Advantage/Mood Overrides (synced to combatant or local UI toggles)
   localAdvActive = $state<boolean>(false);
+  localCloakOverride = $state<boolean | null>(null);
+  localHiddenOverride = $state<boolean | null>(null);
+  localAdvOverride = $state<boolean | null>(null);
 
   private idb: IndexedDbCampaignRepository | null = null;
   private ws: WebSocket | null = null;
@@ -384,7 +389,8 @@ export class TableClient {
     const mood = this.campaignView?.stageMood;
     const combatant = this.activeHeroCombatant;
     const hero = this.activeHero;
-    const unseen = Boolean(mood?.unseen || combatant?.hidden || hero?.combat?.selfStates?.includes('hidden'));
+    const serverUnseen = Boolean(mood?.unseen || combatant?.hidden || hero?.combat?.selfStates?.includes('hidden'));
+    const unseen = this.localHiddenOverride ?? serverUnseen;
     const hpCur =
       combatant?.hpView.mode === 'exact'
         ? combatant.hpView.cur
@@ -394,13 +400,15 @@ export class TableClient {
         ? Math.max(1, combatant.hpView.max)
         : Math.max(1, hero?.vitals.maxHp ?? 10);
     const low = Boolean(mood?.bloodied || mood?.critical || mood?.atZero || hpCur <= Math.floor(hpMax / 4));
-    const cloak = Boolean(mood?.displaced || combatant?.displaced || hero?.combat?.cloakOn);
-    const adv = Boolean(
+    const serverCloak = Boolean(mood?.displaced || combatant?.displaced || hero?.combat?.cloakOn);
+    const cloak = this.localCloakOverride ?? serverCloak;
+    const serverAdv = Boolean(
       this.localAdvActive ||
         mood?.advantage ||
         hero?.combat?.selfStates?.includes('steady-aim') ||
         hero?.combat?.selfStates?.includes('hidden'),
     );
+    const adv = this.localAdvOverride ?? serverAdv;
     const conc = Boolean(mood?.concentrating || combatant?.concentration || hero?.combat?.concentration);
     return {
       unseen,
@@ -426,6 +434,32 @@ export class TableClient {
       } catch {
         /* ignore storage errors */
       }
+      try {
+        const url = new URL(window.location.href);
+        const path = url.pathname.replace(/\/+$/, '') || '/';
+        this.isSoloMode = url.searchParams.get('mode') === 'solo';
+        const playMatch = /^\/play\/([^/]+)$/.exec(path);
+        const dmMatch = /^\/dm\/([^/]+)$/.exec(path);
+        const joinMatch = /^\/join\/([^/]+)$/.exec(path);
+        if (playMatch) {
+          this.surface = 'arena';
+          this.roomCode = decodeURIComponent(playMatch[1]!);
+          this.token = url.searchParams.get('token');
+          this.activeHeroId = url.searchParams.get('heroId');
+        } else if (dmMatch) {
+          this.surface = 'dm';
+          this.roomCode = decodeURIComponent(dmMatch[1]!);
+          this.token = url.searchParams.get('token');
+          this.activeHeroId = null;
+        } else if (joinMatch) {
+          this.surface = 'join';
+          this.roomCode = decodeURIComponent(joinMatch[1]!);
+        } else if (path === '/studio') {
+          this.surface = 'studio';
+        }
+      } catch {
+        /* ignore invalid location */
+      }
     }
   }
 
@@ -446,8 +480,7 @@ export class TableClient {
       void this.syncFromLocation();
     });
 
-    await this.syncFromLocation();
-    void this.refreshCatalogs();
+    await Promise.all([this.syncFromLocation(), this.refreshCatalogs()]);
   }
 
   async refreshCatalogs(): Promise<void> {
@@ -455,7 +488,23 @@ export class TableClient {
     if (idb) {
       try {
         this.savedCampaigns = await idb.listCampaigns();
-        this.heroVault = await idb.listHeroes();
+        let heroes = await idb.listHeroes();
+        const deletedFlag =
+          typeof localStorage !== 'undefined' && localStorage.getItem(VAULT_SEEDED_KEY) === 'deleted';
+        if (!deletedFlag && !heroes.some((h) => h.id === 'chadwick')) {
+          const chadwick = makeDefaultCharacter();
+          chadwick.identity = { ...chadwick.identity, portrait: chadwickPortrait };
+          await idb.saveHero('chadwick', chadwick);
+          if (typeof localStorage !== 'undefined') {
+            try {
+              localStorage.setItem(VAULT_SEEDED_KEY, 'seeded');
+            } catch {
+              /* ignore */
+            }
+          }
+          heroes = await idb.listHeroes();
+        }
+        this.heroVault = heroes;
       } catch {
         /* ignore IDB init hiccups */
       }
@@ -618,6 +667,35 @@ export class TableClient {
     }
     if (view.stageMood?.sceneMood) {
       setSceneMoodStem(view.stageMood.sceneMood);
+    }
+    const hid =
+      (view.viewer.role === 'player' && view.viewer.heroId ? view.viewer.heroId : null) ??
+      this.activeHeroId ??
+      Object.keys(view.party ?? {})[0];
+    const h = hid ? view.party[hid] : undefined;
+    const cList = Object.values(view.encounter?.combatants ?? {});
+    const hc = cList.find((c) => c.characterId === hid || c.id === hid);
+    if (this.localCloakOverride !== null) {
+      const serverCloak = Boolean(view.stageMood?.displaced || hc?.displaced || h?.combat?.cloakOn);
+      if (serverCloak === this.localCloakOverride) {
+        this.localCloakOverride = null;
+      }
+    }
+    if (this.localHiddenOverride !== null) {
+      const serverHidden = Boolean(view.stageMood?.unseen || hc?.hidden || h?.combat?.selfStates?.includes('hidden'));
+      if (serverHidden === this.localHiddenOverride) {
+        this.localHiddenOverride = null;
+      }
+    }
+    if (this.localAdvOverride !== null) {
+      const serverAdv = Boolean(
+        view.stageMood?.advantage ||
+          h?.combat?.selfStates?.includes('steady-aim') ||
+          h?.combat?.selfStates?.includes('hidden'),
+      );
+      if (serverAdv === this.localAdvOverride) {
+        this.localAdvOverride = null;
+      }
     }
     // Check for newly arrived visible chronicle entries (dialogue / whisper / scene shift)
     for (const entry of view.chronicle ?? []) {
@@ -1153,6 +1231,13 @@ export class TableClient {
     const idb = this.getIdb();
     if (!idb) return;
     await idb.deleteHero(id);
+    if (id === 'chadwick' && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(VAULT_SEEDED_KEY, 'deleted');
+      } catch {
+        /* ignore */
+      }
+    }
     this.heroVault = await idb.listHeroes();
   }
 
@@ -1259,23 +1344,67 @@ export class TableClient {
     }
 
     if (type === 'dice:broadcast') {
-      const rollerId = String(msg.rollerId ?? '');
-      if (rollerId && rollerId === this.activeHeroKey) return;
+      if (Date.now() - this.lastLocalAttackAt < 2500) return;
+      const rollerId = String(msg.rollerId ?? msg.from ?? '');
+      if (rollerId && (rollerId === this.activeHeroKey || rollerId === this.activeHeroCombatant?.id)) {
+        return;
+      }
+
+      const ev = (msg.event ?? msg.payload) as (Record<string, unknown> & { kind?: string }) | undefined;
+      if (ev && typeof ev === 'object' && ev.kind === 'combat:attack') {
+        const atkId = String(ev.attackerId ?? '');
+        if (atkId && (atkId === this.activeHeroKey || atkId === this.activeHeroCombatant?.id)) {
+          return;
+        }
+        this.handleAttackEvent(ev as unknown as CombatAttackEvent, true);
+        return;
+      }
+
+      if (ev && typeof ev === 'object' && (ev.kind === 'combat:check' || ev.kind === 'combat:save' || ev.kind === 'combat:secret_check')) {
+        if (ev.visibility === 'gm' && this.surface !== 'dm') return;
+        const cid = String(ev.combatantId ?? '');
+        if (cid && (cid === this.activeHeroKey || cid === this.activeHeroCombatant?.id)) {
+          return;
+        }
+        const d20s = Array.isArray(ev.d20s) ? (ev.d20s as number[]) : undefined;
+        const keptD20 = typeof ev.keptD20 === 'number' ? ev.keptD20 : d20s?.[0] ?? 10;
+        const bonus = typeof ev.bonus === 'number' ? ev.bonus : 0;
+        const total = typeof ev.total === 'number' ? ev.total : keptD20 + bonus;
+        const label = String(ev.label ?? ev.skill ?? ev.ability ?? 'Check');
+        this.rollCeremony = {
+          id: makeUuid('remote-chk'),
+          label,
+          sides: 20,
+          d20s: d20s ?? [keptD20],
+          keptD20,
+          bonus,
+          total,
+          verdict: keptD20 === 20 ? 'crit' : keptD20 === 1 ? 'nat1' : 'pending',
+          stampText: keptD20 === 20 ? 'NAT 20!' : keptD20 === 1 ? 'NAT 1!' : null,
+          chips: bonus !== 0 ? [{ id: 'mod', label: 'Mod', value: bonus, tone: bonus >= 0 ? 'add' : 'flat', tooltipKey: 'prof-bonus' }] : [],
+          canRollDamageAnyway: false,
+          isRemote: true,
+          ts: Date.now(),
+        };
+        return;
+      }
+
       const spec = (msg.rollSpec ?? {}) as { label?: string; formula?: string; sides?: number };
-      const results = (msg.results ?? {}) as { d20?: number; d20s?: number[]; total?: number; bonus?: number };
-      const d20 = results.d20 ?? results.d20s?.[0] ?? 10;
-      const total = results.total ?? d20;
+      const results = (msg.results ?? msg.result ?? {}) as { d20?: number; d20s?: number[]; total?: number; bonus?: number };
+      const d20 = results.d20 ?? results.d20s?.[0] ?? (typeof msg.result === 'number' ? msg.result : 10);
+      const bonus = typeof results.bonus === 'number' ? results.bonus : (typeof results.total === 'number' ? results.total - d20 : 0);
+      const total = typeof results.total === 'number' ? results.total : d20 + bonus;
       this.rollCeremony = {
         id: makeUuid('remote-roll'),
-        label: spec.label || 'Party Roll',
+        label: String(spec.label || msg.label || 'Party Roll'),
         sides: spec.sides ?? 20,
         d20s: results.d20s ?? [d20],
         keptD20: d20,
-        bonus: results.bonus ?? total - d20,
+        bonus,
         total,
         verdict: d20 === 20 ? 'crit' : d20 === 1 ? 'nat1' : 'pending',
         stampText: d20 === 20 ? 'NAT 20!' : d20 === 1 ? 'NAT 1!' : null,
-        chips: [],
+        chips: bonus !== 0 ? [{ id: 'mod', label: 'Mod', value: bonus, tone: bonus >= 0 ? 'add' : 'flat', tooltipKey: 'prof-bonus' }] : [],
         canRollDamageAnyway: false,
         isRemote: true,
         ts: Date.now(),
@@ -1387,32 +1516,7 @@ export class TableClient {
   async dispatch(cmd: CampaignCommand): Promise<boolean> {
     if (this.ws && this.ws.readyState === WebSocket.OPEN && !this.isSoloMode) {
       const reqId = makeUuid('req');
-      if (cmd.type === 'prompt:respond') {
-        this.ws.send(
-          JSON.stringify({
-            type: 'prompt:respond',
-            reqId,
-            promptId: cmd.promptId,
-            responderHeroId: cmd.responderHeroId,
-            action: cmd.action,
-            reactionId: cmd.reactionId,
-            slotLevel: cmd.slotLevel,
-            choiceId: cmd.choiceId,
-            mode: cmd.mode,
-            note: cmd.note,
-            allowOverride: cmd.allowOverride,
-            response: {
-              action: cmd.action,
-              reactionId: cmd.reactionId,
-              reaction: cmd.reactionId,
-              accept: cmd.action === 'reaction',
-            },
-            command: cmd,
-          }),
-        );
-      } else {
-        this.ws.send(JSON.stringify({ type: 'command', reqId, command: cmd }));
-      }
+      this.ws.send(JSON.stringify({ type: 'command', reqId, command: cmd }));
       return true;
     }
 
@@ -1449,7 +1553,12 @@ export class TableClient {
     const recentlyResolvedLocally = Date.now() - this.lastLocalAttackAt < 1500;
     for (const ev of events) {
       if (ev.kind === 'combat:attack') {
-        if (recentlyResolvedLocally && ev.attackerId === this.activeHeroCombatant?.id) {
+        if (
+          recentlyResolvedLocally &&
+          this.ws &&
+          !this.isSoloMode &&
+          (ev.attackerId === this.activeHeroCombatant?.id || ev.attackerId === this.activeHeroKey)
+        ) {
           continue;
         }
         this.handleAttackEvent(ev);
@@ -1505,7 +1614,7 @@ export class TableClient {
     return { from: heroPt, to: targetPt };
   }
 
-  private handleAttackEvent(ev: CombatAttackEvent): void {
+  private handleAttackEvent(ev: CombatAttackEvent, isRemote = false): void {
     const verdict: RollCeremonyState['verdict'] = ev.isCrit
       ? 'crit'
       : ev.isNat1
@@ -1573,7 +1682,7 @@ export class TableClient {
       this.spawnDamagePopup(ev.targetId, ev.damagePopped, ev.damageType, ev.isCrit);
     }
 
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && !this.isSoloMode) {
+    if (!isRemote && this.ws && this.ws.readyState === WebSocket.OPEN && !this.isSoloMode) {
       this.ws.send(
         JSON.stringify({
           type: 'dice:launch',
@@ -1643,6 +1752,7 @@ export class TableClient {
       }
 
       if (card.territory === 'heal') {
+        this.lastLocalAttackAt = Date.now();
         const healRoll = rollDiceFormula(card.damageFormula || '1d10+5', Math.random);
         await this.dispatch({
           type: 'combatant:mutate',
@@ -1754,6 +1864,7 @@ export class TableClient {
         return;
       }
 
+      this.lastLocalAttackAt = Date.now();
       await this.dispatch({
         type: 'combat:resolve_attack',
         attackerId: heroCombatant.id,
@@ -1770,6 +1881,7 @@ export class TableClient {
     }
 
     if (card.kind === 'skill') {
+      this.lastLocalAttackAt = Date.now();
       await this.dispatch({
         type: 'combat:resolve_check',
         combatantId: heroCombatant.id,
@@ -1824,6 +1936,7 @@ export class TableClient {
   }
 
   rollManualDie(sides: number, bonus = 0, label = `d${sides}`, sourceEl?: HTMLElement | null): void {
+    this.lastLocalAttackAt = Date.now();
     if (sourceEl) setRollOriginFromEl(sourceEl, `die-${sides}`);
     const val = Math.floor(Math.random() * sides) + 1;
     const total = val + bonus;
@@ -1957,8 +2070,18 @@ export class TableClient {
     });
   }
 
+  private resolveViewerHeroId(): string {
+    return (
+      (this.campaignView?.viewer.role === 'player' && this.campaignView.viewer.heroId
+        ? this.campaignView.viewer.heroId
+        : null) ??
+      this.activeHeroKey ??
+      'hero-1'
+    );
+  }
+
   async respondToReaction(promptId: string, action: 'reaction' | 'pass', reactionId?: ReactionId, slotLevel?: number): Promise<void> {
-    const heroId = this.activeHeroKey ?? 'hero-1';
+    const heroId = this.resolveViewerHeroId();
     if (action === 'reaction') {
       const pt = centerOf('[data-testid="hero-standee"]');
       gpuBus.fireFx({ kind: 'shield', from: pt, to: pt, hitStopMs: 0 });
@@ -1978,7 +2101,7 @@ export class TableClient {
   }
 
   async respondToPromptRoll(prompt: TablePrompt): Promise<void> {
-    const heroId = this.activeHeroKey ?? 'hero-1';
+    const heroId = this.resolveViewerHeroId();
     await this.dispatch({
       type: 'prompt:respond',
       promptId: prompt.id,
@@ -1989,17 +2112,19 @@ export class TableClient {
   }
 
   async toggleConditionOrState(kind: 'hidden' | 'displaced' | 'steady-aim' | 'dodging' | 'concentration' | 'fly' | 'bless'): Promise<void> {
-    const heroId = this.activeHeroKey;
+    const heroId = this.resolveViewerHeroId();
     const combatant = this.activeHeroCombatant;
     const hero = this.activeHero;
     if (!heroId || !hero) return;
 
     if (kind === 'steady-aim') {
-      this.localAdvActive = !this.localAdvActive;
+      const nextAdv = !this.stageMoodFlags.adv;
+      this.localAdvActive = nextAdv;
+      this.localAdvOverride = nextAdv;
       const cur: SelfStateId[] = hero.combat.selfStates ?? [];
-      const next: SelfStateId[] = cur.includes('steady-aim')
-        ? cur.filter((s) => s !== 'steady-aim')
-        : [...cur, 'steady-aim'];
+      const next: SelfStateId[] = nextAdv
+        ? (cur.includes('steady-aim') ? cur : [...cur, 'steady-aim'])
+        : cur.filter((s) => s !== 'steady-aim');
       await this.dispatch({
         type: 'party:update_hero',
         heroId,
@@ -2009,10 +2134,12 @@ export class TableClient {
     }
 
     if (kind === 'hidden') {
+      const nextHidden = !this.stageMoodFlags.unseen;
+      this.localHiddenOverride = nextHidden;
       const cur: SelfStateId[] = hero.combat.selfStates ?? [];
-      const next: SelfStateId[] = cur.includes('hidden')
-        ? cur.filter((s) => s !== 'hidden')
-        : [...cur, 'hidden'];
+      const next: SelfStateId[] = nextHidden
+        ? (cur.includes('hidden') ? cur : [...cur, 'hidden'])
+        : cur.filter((s) => s !== 'hidden');
       await this.dispatch({
         type: 'party:update_hero',
         heroId,
@@ -2022,7 +2149,8 @@ export class TableClient {
     }
 
     if (kind === 'displaced') {
-      const nextCloak = !hero.combat.cloakOn;
+      const nextCloak = !this.stageMoodFlags.cloak;
+      this.localCloakOverride = nextCloak;
       if (nextCloak) gpuBus.pulsePortrait({ kind: 'cloak-snap' });
       await this.dispatch({
         type: 'party:update_hero',

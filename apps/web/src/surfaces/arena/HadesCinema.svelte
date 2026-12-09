@@ -17,28 +17,25 @@
     return list.length > 0 ? list[list.length - 1]! : null;
   });
 
-  const reactionCards = $derived.by(() => {
+  const reactionPartition = $derived.by(() => {
     const p = reactionPrompt;
-    if (!p) return [];
-    if (p.eligibleReactions.length > 0) return p.eligibleReactions;
-    const baseAc = client.activeHeroCombatant?.ac?.total ?? 16;
-    return [
-      {
-        combatantId: client.activeHeroCombatant?.id ?? 'hero',
-        heroId: client.activeHeroKey ?? undefined,
-        combatantName: client.activeHero?.identity.name ?? 'Hero',
-        reactionId: 'shield' as const,
-        reactionName: 'Shield / Brace',
-        eligible: true,
-        canOverride: true,
-        verdict: `AC ${baseAc + 5} · BLOCKS OR HALVES`,
-        summary: 'Raise defensive ward against incoming strike.',
-        tooltipId: 'shield-spell',
-        territory: 'defence' as const,
-        warnings: [],
-      },
-    ];
+    if (!p) return { own: [], allies: [] };
+    const myHeroId = client.activeHeroKey;
+    const myCombatantId = client.activeHeroCombatant?.id;
+    const own = p.eligibleReactions.filter(
+      (rx) =>
+        (myHeroId && rx.heroId === myHeroId) ||
+        (myCombatantId && rx.combatantId === myCombatantId),
+    );
+    const allies = p.eligibleReactions.filter(
+      (rx) =>
+        !(myHeroId && rx.heroId === myHeroId) &&
+        !(myCombatantId && rx.combatantId === myCombatantId),
+    );
+    return { own, allies };
   });
+
+  const baseAc = $derived(client.activeHeroCombatant?.ac?.total ?? 16);
 </script>
 
 <!-- Urgent Cooperative Reaction Surge (z-index: 44, strictly above Hades dialogue) -->
@@ -60,20 +57,35 @@
     </header>
 
     <div class="rsurge__cards">
-      {#each reactionCards as rx (rx.combatantId + rx.reactionId)}
+      {#if reactionPartition.own.length > 0}
+        {#each reactionPartition.own as rx (rx.combatantId + rx.reactionId)}
+          <button
+            type="button"
+            class="rsurge__card"
+            data-testid="reaction-surge-card"
+            data-territory={rx.territory}
+            onclick={() => {
+              void client.respondToReaction(reactionPrompt.id, 'reaction', rx.reactionId, rx.minSlotLevel);
+            }}
+          >
+            <span class="rsurge__cname">{rx.combatantName} · {rx.reactionName}</span>
+            <strong class="rsurge__verdict">{rx.verdict}</strong>
+          </button>
+        {/each}
+      {:else}
         <button
           type="button"
           class="rsurge__card"
           data-testid="reaction-surge-card"
-          data-territory={rx.territory}
+          data-territory="defence"
           onclick={() => {
-            void client.respondToReaction(reactionPrompt.id, 'reaction', rx.reactionId, rx.minSlotLevel);
+            void client.respondToReaction(reactionPrompt.id, 'pass');
           }}
         >
-          <span class="rsurge__cname">{rx.combatantName} · {rx.reactionName}</span>
-          <strong class="rsurge__verdict">{rx.verdict}</strong>
+          <span class="rsurge__cname">{client.activeHero?.identity.name ?? 'Hero'} · Brace &amp; Guard</span>
+          <strong class="rsurge__verdict">ABSORB BLOW · AC {baseAc}</strong>
         </button>
-      {/each}
+      {/if}
 
       <button
         type="button"
@@ -86,6 +98,16 @@
         Pass / Take Hit
       </button>
     </div>
+
+    {#if reactionPartition.allies.length > 0}
+      <div class="rsurge__allies" aria-label="Allied eligible reactions">
+        {#each reactionPartition.allies as rx (rx.combatantId + rx.reactionId)}
+          <span class="rsurge__ally">
+            Ally eligible: <strong>{rx.combatantName}</strong> · {rx.reactionName}
+          </span>
+        {/each}
+      </div>
+    {/if}
   </section>
 {/if}
 
@@ -290,6 +312,24 @@
     min-height: 40px;
   }
 
+  .rsurge__allies {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rsurge__ally {
+    padding: 3px 8px;
+    border: 1.5px solid var(--slab-3);
+    background: var(--slab-2);
+    color: var(--cream-2);
+    font: 600 11px/1.2 var(--font-m);
+  }
+
+  .rsurge__ally strong {
+    color: var(--cream);
+  }
+
   .aprompt {
     position: fixed;
     right: 16px;
@@ -368,10 +408,54 @@
 
   .hdlg-wrap {
     position: fixed;
-    left: 16px;
-    bottom: 192px;
+    left: 14px;
+    bottom: 12px;
     z-index: 40;
+    width: min(336px, calc(100vw - 24px));
     pointer-events: none;
+  }
+
+  .hdlg-wrap :global(.hdlg) {
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .hdlg-wrap :global(.hades-bust),
+  .hdlg-wrap :global(.hdlg__img) {
+    height: 196px;
+  }
+
+  .hdlg-wrap :global(.hdlg__slab) {
+    margin-top: 28px;
+    padding: 8px 10px 10px;
+    overflow: hidden;
+  }
+
+  .hdlg-wrap :global(.hdlg__head) {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+  }
+
+  .hdlg-wrap :global(.hdlg__mood) {
+    order: 1;
+    margin-right: auto;
+  }
+
+  .hdlg-wrap :global(.hdlg__close) {
+    order: 2;
+  }
+
+  .hdlg-wrap :global(.hdlg__who) {
+    order: 3;
+    flex: 1 0 100%;
+    margin-right: 0;
+  }
+
+  .hdlg-wrap :global(.hdlg__name) {
+    font-size: 14px;
+    line-height: 1.1;
   }
 
   .wclue {
@@ -445,10 +529,28 @@
   .cchron {
     position: fixed;
     right: 16px;
-    bottom: 194px;
+    bottom: 14px;
     z-index: 29;
-    max-width: min(340px, calc(100vw - 32px));
+    width: fit-content;
+    max-width: min(300px, calc(100vw - 32px));
     pointer-events: none;
+  }
+
+  .cchron :global(.ccaption) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cchron :global(.ccaption__lab) {
+    align-self: flex-start;
+    padding: 3px 16px 3px 9px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  }
+
+  @media (max-width: 1279px) and (min-width: 761px) {
+    .cchron {
+      bottom: 238px;
+    }
   }
 
   @media (max-width: 760px) {
@@ -456,6 +558,11 @@
       left: 8px;
       right: 8px;
       bottom: 146px;
+      width: auto;
+    }
+    .hdlg-wrap :global(.hades-bust),
+    .hdlg-wrap :global(.hdlg__img) {
+      height: 150px;
     }
     .cchron {
       display: none;

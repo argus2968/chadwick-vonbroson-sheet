@@ -420,9 +420,9 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     ACTIVE_SERVERS.push(srv);
 
     const demoRes = await fetch(`${srv.url}/api/campaigns/demo`, { method: 'POST' });
-    const { id: campaignId, campaign } = (await demoRes.json()) as { id: string; campaign: Campaign };
-    campaign.settings.aiAutoApprove = false;
-    await srv.repo.saveCampaign(campaign);
+    // Notice aiAutoApprove starts true on demo campaign unless toggled false; clear it here?
+    // Wait: lines below test Co-DM queue when aiAutoApprove is false, so keep initial setup OR toggle via WS!
+    const { id: campaignId } = (await demoRes.json()) as { id: string; campaign: Campaign };
 
     const roomRes = await fetch(`${srv.url}/api/rooms`, {
       method: 'POST',
@@ -473,7 +473,7 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     });
     expect(badAcceptRes.status).toBe(406);
 
-    // 4. Valid MCP Streamable HTTP session + live Co-DM approve/reject via GM WS (player NEVER sees co_dm:queue!)
+    // 4. Valid MCP Streamable HTTP session + immediate set_scene on demo campaign (`aiAutoApprove: true`) + live Co-DM edit/reject via GM WS
     const initRes = await fetch(`${srv.url}/mcp`, {
       method: 'POST',
       headers: {
@@ -514,8 +514,8 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     await gmWs.waitFor((m) => m.type === 'state:full');
     await pWs.waitFor((m) => m.type === 'state:full');
 
-    // Call narrate over /mcp -> pauses for Co-DM decision
-    const pendingCallPromise = fetch(`${srv.url}/mcp`, {
+    // Default demo aiAutoApprove is true -> manage_scene_and_space succeeds immediately without hanging
+    const sceneRes = await fetch(`${srv.url}/mcp`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${room.mcpBearerToken}`,
@@ -528,13 +528,48 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
         id: 2,
         method: 'tools/call',
         params: {
+          name: 'manage_scene_and_space',
+          arguments: { action: 'set_scene', title: 'Soot-Stained Hearth', mood: 'tense' },
+        },
+      }),
+    });
+    expect(sceneRes.status).toBe(200);
+    expect(await sceneRes.text()).toContain('Soot-Stained Hearth');
+
+    // Toggle Co-DM review mode on via GM WS `update_settings` and verify `reqId` + `campaign` on `state:patch`
+    gmWs.ws.send(
+      JSON.stringify({
+        type: 'command',
+        reqId: 'codm-toggle-off',
+        command: { name: 'update_settings', args: { aiAutoApprove: false } },
+      }),
+    );
+    const togglePatch = await gmWs.waitFor((m) => m.type === 'state:patch' && m.reqId === 'codm-toggle-off');
+    expect((togglePatch.campaign as { settings?: { aiAutoApprove?: boolean } })?.settings?.aiAutoApprove).toBe(false);
+
+    // Call narrate over /mcp -> pauses for Co-DM decision
+    const pendingCallPromise = fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+        'Mcp-Session-Id': sessionId!,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
           name: 'narrate',
           arguments: { speaker: 'GM', text: 'Unapproved draft text' },
         },
       }),
     });
 
-    const queueMsg = await gmWs.waitFor((m) => m.type === 'co_dm:queue' && Boolean(m.pendingId));
+    const queueMsg = await gmWs.waitFor(
+      (m) => m.type === 'co_dm:queue' && Array.isArray(m.pending) && m.pending.length >= 1,
+    );
     const pendingId = String(queueMsg.pendingId);
 
     // Player must NEVER receive co_dm:queue
@@ -551,10 +586,14 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
       }),
     );
 
-    const callRes = await pendingCallPromise;
+    const [callRes, dialogueFrame] = await Promise.all([
+      pendingCallPromise,
+      pWs.waitFor((m) => m.type === 'cinema:dialogue' && typeof m.text === 'string' && m.text.includes('GM-approved narration')),
+    ]);
     expect(callRes.status).toBe(200);
     const callText = await callRes.text();
     expect(callText).toContain('GM-approved narration');
+    expect(dialogueFrame.text).toBe('GM-approved narration');
 
     // Duplicate co_dm:decide on same pendingId emits NOT_FOUND error
     gmWs.ws.send(
@@ -811,5 +850,154 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     const importedState = await importedWs.waitFor((m) => m.type === 'state:full');
     expect(importedState.heroId).toBe(importJoinJson.heroId);
     importedWs.ws.close();
+  });
+
+  it('routes player WS prompt:respond with responderHeroId, action (pass/reaction), and command payload cleanly', async () => {
+    const srv = await createChadwickServer({ port: 0, sqlitePath: makeTempDbPath() });
+    ACTIVE_SERVERS.push(srv);
+
+    const demoRes = await fetch(`${srv.url}/api/campaigns/demo`, { method: 'POST' });
+    const { id: campaignId, campaign } = (await demoRes.json()) as { id: string; campaign: Campaign };
+    const heroIds = Object.keys(campaign.party);
+    const heroA = heroIds[0]!;
+    const heroB = heroIds[1]!;
+
+    const roomRes = await fetch(`${srv.url}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ campaignId }),
+    });
+    const room = (await roomRes.json()) as {
+      roomCode: string;
+      gmToken: string;
+      mcpBearerToken: string;
+      seatCodes: Record<string, string>;
+    };
+
+    const wsBase = srv.url.replace('http', 'ws');
+    const heroAWs = await connectWs(`${wsBase}/ws?room=${room.roomCode}&token=${room.seatCodes[heroA]!}`);
+    const heroBWs = await connectWs(`${wsBase}/ws?room=${room.roomCode}&token=${room.seatCodes[heroB]!}`);
+    await heroAWs.waitFor((m) => m.type === 'state:full');
+    await heroBWs.waitFor((m) => m.type === 'state:full');
+
+    const initRes = await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'prompt-test', version: '1.0.0' },
+        },
+      }),
+    });
+    const sid = initRes.headers.get('mcp-session-id')!;
+    await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+        'Mcp-Session-Id': sid,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+
+    const pushPrompt = async (rpcId: number) => {
+      const res = await fetch(`${srv.url}/mcp`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${room.mcpBearerToken}`,
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json',
+          'Mcp-Session-Id': sid,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: rpcId,
+          method: 'tools/call',
+          params: {
+            name: 'resolve_attack_or_check',
+            arguments: {
+              mode: 'push_attack_prompt',
+              targetId: heroA,
+              attackName: 'Crossbow Bolt',
+              attackRoll: 16,
+              toHitBonus: 4,
+              damageFormula: '1d8+2',
+            },
+          },
+        }),
+      });
+      expect(res.status).toBe(200);
+    };
+
+    // 1. Push prompt #1 -> Hero B cannot respond for Hero A, Hero A passes cleanly via tableClient shape (`action: 'pass'`)
+    await pushPrompt(2);
+    const pushed1 = await heroAWs.waitFor((m) => m.type === 'prompt:push');
+    const prompt1Id = (pushed1.prompt as { id: string }).id;
+
+    heroBWs.ws.send(
+      JSON.stringify({
+        type: 'prompt:respond',
+        reqId: 'cross_forbid',
+        promptId: prompt1Id,
+        responderHeroId: heroA,
+        action: 'pass',
+      }),
+    );
+    const crossErr = await heroBWs.waitFor((m) => m.type === 'error' && m.reqId === 'cross_forbid');
+    expect(String(crossErr.message).toLowerCase()).toContain('forbidden');
+
+    heroAWs.ws.send(
+      JSON.stringify({
+        type: 'prompt:respond',
+        reqId: 'heroA_pass',
+        promptId: prompt1Id,
+        responderHeroId: heroA,
+        action: 'pass',
+      }),
+    );
+    const passAck = await heroAWs.waitFor((m) => m.type === 'ack' && m.reqId === 'heroA_pass');
+    expect(passAck.type).toBe('ack');
+
+    // 2. Push prompt #2 -> matching eligible hero responds using `command` wrapper (`tableClient.svelte.ts` shape)
+    await pushPrompt(3);
+    const pushed2 = await heroAWs.waitFor((m) => m.type === 'prompt:push' && (m.prompt as { id: string }).id !== prompt1Id);
+    const prompt2 = pushed2.prompt as {
+      id: string;
+      eligibleReactions: Array<{ reactionId: string; heroId?: string }>;
+    };
+    const elig = prompt2.eligibleReactions[0];
+    const responderHero = elig?.heroId && elig.heroId === heroB ? heroB : heroA;
+    const responderClient = responderHero === heroB ? heroBWs : heroAWs;
+
+    responderClient.ws.send(
+      JSON.stringify({
+        type: 'prompt:respond',
+        reqId: 'hero_cmd_wrap',
+        responderHeroId: responderHero,
+        action: elig ? 'reaction' : 'pass',
+        command: {
+          type: 'prompt:respond',
+          promptId: prompt2.id,
+          responderHeroId: responderHero,
+          action: elig ? 'reaction' : 'pass',
+          ...(elig?.reactionId ? { reactionId: elig.reactionId } : {}),
+        },
+      }),
+    );
+    const cmdAck = await responderClient.waitFor((m) => m.type === 'ack' && m.reqId === 'hero_cmd_wrap');
+    expect(cmdAck.type).toBe('ack');
+
+    heroAWs.ws.close();
+    heroBWs.ws.close();
   });
 });

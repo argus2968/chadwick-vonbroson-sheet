@@ -112,7 +112,7 @@
   }
 
   .theme-sw__pill[aria-pressed='true'] {
-    background: var(--frame-metal, var(--signal));
+    background: var(--signal);
     color: var(--on-signal);
     border-color: var(--ink-hard, #07080e);
     box-shadow: 1.5px 1.5px 0 var(--ink-hard, #07080e);

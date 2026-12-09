@@ -41,8 +41,14 @@ describe('art library: CardArtwork, Icons, Marks, ClassCrests, Portraits, Stande
 
     for (const motif of CARD_ARTWORK_MOTIFS) {
       const svg = renderCardArtworkSvg(motif);
+      const bodyWithoutDefs = svg.replace(/<defs>[\s\S]*?<\/defs>/, '');
       expect(svg).toContain('data-testid="card-artwork"');
       expect(svg).toContain(`data-motif="${motif}"`);
+      expect(svg).toContain('patternTransform="rotate(45)"');
+      expect(svg).toContain('skewX(-12)');
+      expect(svg).toContain('#06070c');
+      // Zero plain circle/ellipse clipart outside Ben-Day halftone <defs>
+      expect(bodyWithoutDefs).not.toMatch(/<(circle|ellipse)\b/);
 
       const primCount = countMatches(svg, /<(path|circle|ellipse|rect|polygon|polyline)\b/g);
       const groupCount = countMatches(svg, /<g\b/g);
@@ -68,6 +74,16 @@ describe('art library: CardArtwork, Icons, Marks, ClassCrests, Portraits, Stande
     expect(crestMotifOf({ name: 'Mind Sliver', attack: true })).toBe('psychic');
     expect(crestMotifOf({ name: 'Shield', lane: 'reaction', territory: 'defence' })).toBe('ward');
     expect(crestMotifOf({ name: 'Stealth', group: 'check' })).toBe('skill-stealth');
+    // Tactical Step / tempo cards must never fall back to skill-knowledge book
+    expect(
+      crestMotifOf({
+        name: 'Tactical Step',
+        kicker: 'Stealth / Check',
+        group: 'check',
+        territory: 'tempo',
+        lane: 'bonus',
+      }),
+    ).toBe('tempo');
   });
 
   it('exposes all 49 UI icons, shapes, and universal 5e marks', () => {

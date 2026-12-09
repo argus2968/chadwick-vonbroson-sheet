@@ -95,11 +95,24 @@ export class CoDmQueueManager {
       createdAt: pendingAction.createdAt,
     };
 
+    const pendingItems = queueSnapshot
+      .filter((item: PendingAiAction) => item.status === 'pending')
+      .map((item: PendingAiAction) => ({
+        pendingId: item.id,
+        id: item.id,
+        toolName: item.toolName,
+        tool: item.toolName,
+        summary: item.summary,
+        args: item.args,
+        createdAt: item.createdAt,
+      }));
+
     // Broadcast co_dm:queue ONLY to GM clients
     this.callbacks.emitToGm(campaignId, {
       type: 'co_dm:queue',
       pendingId,
       action: queueItem,
+      pending: pendingItems,
       queue: queueSnapshot,
     });
 
@@ -195,11 +208,24 @@ export class CoDmQueueManager {
     }
 
     const updatedCampaign = await this.callbacks.getCampaign(campaignId);
+    const nextQueue = updatedCampaign?.pendingAiActions ?? [];
+    const nextPending = nextQueue
+      .filter((item: PendingAiAction) => item.status === 'pending')
+      .map((item: PendingAiAction) => ({
+        pendingId: item.id,
+        id: item.id,
+        toolName: item.toolName,
+        tool: item.toolName,
+        summary: item.summary,
+        args: item.args,
+        createdAt: item.createdAt,
+      }));
     this.callbacks.emitToGm(campaignId, {
       type: 'co_dm:queue',
       pendingId: input.pendingId,
       decision: input.decision,
-      queue: updatedCampaign?.pendingAiActions ?? [],
+      pending: nextPending,
+      queue: nextQueue,
     });
 
     if (waiter) {

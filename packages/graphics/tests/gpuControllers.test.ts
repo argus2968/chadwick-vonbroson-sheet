@@ -157,6 +157,14 @@ describe('WebGL2 controllers graceful fallback and telemetry in non-GL environme
     expect(canvas.dataset.lastFxTo).toBe('740,260');
     expect(canvas.dataset.lastHitstopMs).toBe('45');
 
+    // Ambient die-sparkle must NOT clobber combat VFX telemetry
+    gpuBus.fireFx({ kind: 'mod-spark', from: { x: 548, y: 389 }, to: { x: 548, y: 389 } });
+    expect(canvas.dataset.lastFxSeq).toBe('1');
+    expect(canvas.dataset.lastFxKind).toBe('crit');
+    expect(canvas.dataset.lastFxFrom).toBe('120,520');
+    expect(canvas.dataset.lastFxTo).toBe('740,260');
+    expect(canvas.dataset.lastHitstopMs).toBe('45');
+
     gpuBus.fireFx({ kind: 'miss', from: { x: 120, y: 520 }, to: { x: 740, y: 260 } });
     expect(canvas.dataset.lastFxSeq).toBe('2');
     expect(canvas.dataset.lastFxKind).toBe('miss');

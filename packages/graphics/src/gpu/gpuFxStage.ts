@@ -470,6 +470,7 @@ export function mountGpuFxStage(
   syncTelemetry(false);
 
   const recordCmdTelemetry = (cmd: GpuFxCommand, from: ScreenPt, to: ScreenPt) => {
+    if (cmd.kind === 'mod-spark') return;
     seq += 1;
     lastKind = cmd.kind;
     lastFrom = `${Math.round(from.x)},${Math.round(from.y)}`;

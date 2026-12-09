@@ -14,6 +14,7 @@
 
   let { client }: Props = $props();
   let codexMenuOpen = $state(false);
+  let mobileMenuOpen = $state(false);
 
   const hero = $derived(client.activeHero);
   const combatant = $derived(client.activeHeroCombatant);
@@ -133,13 +134,14 @@
         use:tipTrigger={{ key: heroInitTipKey, slow: true }}
         onclick={rollInitiative}
       >
-        <svg class="mast__init-svg" viewBox="0 0 48 48" aria-hidden="true">
+        <svg class="mast__init-svg" viewBox="0 0 56 56" aria-hidden="true">
           <polygon
-            points="24,2 29,12 40,8 36,19 46,24 36,29 40,40 29,36 24,46 19,36 8,40 12,29 2,24 12,19 8,8 19,12"
+            points="28,2 34,12 45,7 42,19 54,24 44,31 50,42 38,41 35,53 28,44 21,53 18,41 6,42 12,31 2,24 14,19 11,7 22,12"
             fill="var(--signal)"
             stroke="var(--ink-hard)"
-            stroke-width="2.5"
+            stroke-width="2.6"
           />
+          <circle cx="28" cy="28" r="17" fill="var(--signal)" stroke="var(--ink-hard)" stroke-width="1.4" opacity="0.96" />
         </svg>
         <span class="mast__init-val">{signed(initBonus)}</span>
         <span class="mast__crest-lab mast__crest-lab--dark">INIT</span>
@@ -149,56 +151,21 @@
   </div>
 
   <div class="mast__controls">
-    <div class="mast__tabs" role="tablist" aria-label="Arena mode">
-      <button
-        type="button"
-        role="tab"
-        class="mast__tab"
-        data-testid="combat-tab"
-        aria-selected={client.arenaTab === 'combat'}
-        onclick={() => setTab('combat')}
-      >
-        Combat
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="mast__tab"
-        data-testid="explore-tab"
-        aria-selected={client.arenaTab === 'explore'}
-        onclick={() => setTab('explore')}
-      >
-        Explore
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="mast__tab"
-        data-testid="social-tab"
-        aria-selected={client.arenaTab === 'social'}
-        onclick={() => setTab('social')}
-      >
-        Social
-      </button>
-    </div>
-
     <button
       type="button"
-      class="mast__btn"
-      data-testid="dice-pad-btn"
-      aria-keyshortcuts="p"
-      aria-pressed={client.dicePadOpen}
+      class="mast__btn mast__btn--primary mast__ord-4"
+      data-testid="end-turn-btn"
       onclick={() => {
-        sfx('click');
-        client.dicePadOpen = !client.dicePadOpen;
+        sfx('turn-bell');
+        void client.dispatch({ type: 'encounter:advance_turn' });
       }}
     >
-      Dice
+      End Turn
     </button>
 
     <button
       type="button"
-      class="mast__btn mast__btn--warn"
+      class="mast__btn mast__btn--warn mast__ord-3"
       data-testid="strike-me-btn"
       aria-keyshortcuts="d"
       onclick={() => {
@@ -211,54 +178,19 @@
 
     <button
       type="button"
-      class="mast__btn mast__btn--primary"
-      data-testid="end-turn-btn"
-      onclick={() => {
-        sfx('turn-bell');
-        void client.dispatch({ type: 'encounter:advance_turn' });
-      }}
-    >
-      End Turn
-    </button>
-
-    <button
-      type="button"
-      class="mast__btn"
-      data-testid="split-sheet-toggle"
-      aria-pressed={client.splitSheetOpen}
+      class="mast__btn mast__ord-2"
+      data-testid="dice-pad-btn"
+      aria-keyshortcuts="p"
+      aria-pressed={client.dicePadOpen}
       onclick={() => {
         sfx('click');
-        client.splitSheetOpen = !client.splitSheetOpen;
+        client.dicePadOpen = !client.dicePadOpen;
       }}
     >
-      Sheet
+      Dice
     </button>
 
-    <button
-      type="button"
-      class="mast__btn"
-      data-testid="open-rest-btn"
-      onclick={() => {
-        sfx('click');
-        client.restOpen = !client.restOpen;
-      }}
-    >
-      Rest
-    </button>
-
-    <button
-      type="button"
-      class="mast__btn"
-      data-testid="export-campaign-btn"
-      onclick={() => {
-        sfx('click');
-        client.exportCampaignJson();
-      }}
-    >
-      Export
-    </button>
-
-    <div class="mast__codex-wrap">
+    <div class="mast__codex-wrap mast__ord-8">
       <button
         type="button"
         class="mast__btn"
@@ -316,8 +248,106 @@
       {/if}
     </div>
 
-    <ThemeSwitcher compact={true} class="mast__theme" />
-    <AudioPopover class="mast__audio" />
+    <button
+      type="button"
+      class="mast__btn mast__mobile-btn"
+      data-testid="mast-mobile-menu"
+      aria-expanded={mobileMenuOpen}
+      aria-label="More arena controls"
+      onclick={() => {
+        sfx('click');
+        mobileMenuOpen = !mobileMenuOpen;
+      }}
+    >
+      ⋯
+    </button>
+
+    <div class="mast__secondary" data-open={mobileMenuOpen ? 'true' : 'false'}>
+      <div class="mast__tabs mast__ord-1" role="tablist" aria-label="Arena mode">
+        <button
+          type="button"
+          role="tab"
+          class="mast__tab"
+          data-testid="combat-tab"
+          aria-selected={client.arenaTab === 'combat'}
+          onclick={() => {
+            mobileMenuOpen = false;
+            setTab('combat');
+          }}
+        >
+          Combat
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mast__tab"
+          data-testid="explore-tab"
+          aria-selected={client.arenaTab === 'explore'}
+          onclick={() => {
+            mobileMenuOpen = false;
+            setTab('explore');
+          }}
+        >
+          Explore
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mast__tab"
+          data-testid="social-tab"
+          aria-selected={client.arenaTab === 'social'}
+          onclick={() => {
+            mobileMenuOpen = false;
+            setTab('social');
+          }}
+        >
+          Social
+        </button>
+      </div>
+
+      <button
+        type="button"
+        class="mast__btn mast__ord-5"
+        data-testid="split-sheet-toggle"
+        aria-pressed={client.splitSheetOpen}
+        onclick={() => {
+          sfx('click');
+          mobileMenuOpen = false;
+          client.splitSheetOpen = !client.splitSheetOpen;
+        }}
+      >
+        Sheet
+      </button>
+
+      <button
+        type="button"
+        class="mast__btn mast__ord-6"
+        data-testid="open-rest-btn"
+        onclick={() => {
+          sfx('click');
+          mobileMenuOpen = false;
+          client.restOpen = !client.restOpen;
+        }}
+      >
+        Rest
+      </button>
+
+      <button
+        type="button"
+        class="mast__btn mast__ord-7"
+        data-testid="export-campaign-btn"
+        onclick={() => {
+          sfx('click');
+          mobileMenuOpen = false;
+          client.exportCampaignJson();
+        }}
+      >
+        Export
+      </button>
+
+      <ThemeSwitcher compact={true} class="mast__theme mast__ord-9" />
+      <AudioPopover class="mast__audio mast__ord-10" />
+    </div>
   </div>
 </header>
 
@@ -325,13 +355,13 @@
   .mast {
     position: relative;
     z-index: 30;
-    height: 58px;
+    height: 60px;
     width: 100%;
-    padding: 0 12px;
+    padding: 0 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     background: color-mix(in srgb, var(--slab) 94%, transparent);
     color: var(--cream);
     border-bottom: 2.5px solid var(--frame-metal, var(--ink-hard));
@@ -350,7 +380,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    max-width: 140px;
+    max-width: 210px;
   }
 
   .mast__hero {
@@ -390,8 +420,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  :global(.mast__hp-scale) {
+  .mast__hp-head :global(.fn) {
+    margin: -2px;
+  }
+
+  .mast :global(.rscale.mast__hp-scale) {
     min-width: 140px;
+    padding-bottom: 0;
   }
 
   /* Breaking-the-frame monumental AC Shield & INIT Sunburst */
@@ -411,11 +446,15 @@
   .mast__ac,
   .mast__init {
     position: relative;
-    width: 48px;
-    height: 54px;
-    margin-bottom: -14px;
-    display: grid;
-    place-items: center;
+    width: 56px;
+    height: 64px;
+    margin-bottom: -16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding-bottom: 4px;
     flex: none;
     filter: drop-shadow(3px 3px 0 var(--ink-hard));
     cursor: help;
@@ -423,9 +462,11 @@
   }
 
   .mast__init {
-    width: 46px;
-    height: 46px;
-    margin-bottom: -10px;
+    width: 56px;
+    height: 56px;
+    margin-bottom: -12px;
+    padding-bottom: 0;
+    gap: 0;
     cursor: pointer;
   }
 
@@ -446,24 +487,23 @@
   .mast__init-val {
     position: relative;
     z-index: 2;
-    font: 900 17px/1 var(--font-d);
+    font: 900 19px/0.95 var(--font-d);
     color: var(--cream);
-    transform: translateY(-3px);
     font-variant-numeric: tabular-nums;
   }
 
   .mast__init-val {
     color: var(--on-ochre, #141210);
-    font-size: 14px;
-    transform: translateY(-2px);
+    font-size: 14.5px;
+    line-height: 0.92;
   }
 
   .mast__crest-lab {
     position: relative;
     z-index: 2;
-    font: 900 11px/1 var(--font-m);
+    font: 900 11px/0.92 var(--font-m);
+    letter-spacing: 0.03em;
     color: var(--cream);
-    transform: translateY(-6px);
   }
 
   .mast__crest-lab--dark {
@@ -473,9 +513,28 @@
   .mast__controls {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
   }
+
+  .mast__secondary {
+    display: contents;
+  }
+
+  .mast__mobile-btn {
+    display: none;
+  }
+
+  .mast__ord-1 { order: 1; }
+  .mast__ord-2 { order: 2; }
+  .mast__ord-3 { order: 3; }
+  .mast__ord-4 { order: 4; }
+  .mast__ord-5 { order: 5; }
+  .mast__ord-6 { order: 6; }
+  .mast__ord-7 { order: 7; }
+  .mast__ord-8 { order: 8; }
+  :global(.mast__ord-9) { order: 9; }
+  :global(.mast__ord-10) { order: 10; }
 
   .mast__tabs {
     display: inline-flex;
@@ -485,7 +544,7 @@
 
   .mast__tab {
     height: 26px;
-    padding: 0 8px;
+    padding: 0 7px;
     font: 800 11px/1 var(--font-d);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -499,7 +558,7 @@
 
   .mast__btn {
     height: 26px;
-    padding: 0 7px;
+    padding: 0 6px;
     border: 1.5px solid var(--slab-3);
     background: var(--slab-2);
     color: var(--cream);
@@ -566,6 +625,40 @@
     font-size: 11px;
   }
 
+  @media (max-width: 1360px) {
+    .mast {
+      padding: 0 8px;
+      gap: 5px;
+    }
+    .mast__identity {
+      gap: 8px;
+    }
+    .mast__name-block {
+      max-width: 168px;
+    }
+    .mast__hero {
+      font-size: 13px;
+    }
+    .mast__hp-wrap {
+      width: 122px;
+    }
+    .mast :global(.rscale.mast__hp-scale) {
+      min-width: 114px;
+    }
+    .mast__crests {
+      gap: 5px;
+    }
+    .mast__controls {
+      gap: 3px;
+    }
+    .mast__tab {
+      padding: 0 5px;
+    }
+    .mast__btn {
+      padding: 0 5px;
+    }
+  }
+
   @media (max-width: 1023px) {
     .mast {
       height: auto;
@@ -590,6 +683,120 @@
     }
     .mast__tab,
     .mast__btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 10px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .mast {
+      flex: 0 0 auto;
+      padding: 4px 8px;
+      gap: 4px 6px;
+      max-height: 112px;
+    }
+    .mast__identity {
+      gap: 6px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .mast__name-block {
+      max-width: 110px;
+    }
+    .mast__hero {
+      font-size: 12px;
+    }
+    .mast__class {
+      font-size: 11px;
+    }
+    .mast__hp-wrap {
+      width: 96px;
+    }
+    .mast :global(.rscale.mast__hp-scale) {
+      min-width: 88px;
+    }
+    .mast__crests {
+      gap: 4px;
+    }
+    .mast__crest-group :global(.fn) {
+      display: none;
+    }
+    .mast__ac,
+    .mast__init {
+      width: 38px;
+      height: 40px;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+    .mast__ac-val,
+    .mast__init-val {
+      font-size: 13px;
+    }
+    .mast__crest-lab {
+      font-size: 11px;
+    }
+    .mast__controls {
+      width: 100%;
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .mast__ord-1,
+    .mast__ord-2,
+    .mast__ord-3,
+    .mast__ord-4,
+    .mast__ord-5,
+    .mast__ord-6,
+    .mast__ord-7,
+    .mast__ord-8,
+    :global(.mast__ord-9),
+    :global(.mast__ord-10) {
+      order: initial;
+    }
+    .mast__controls > .mast__btn,
+    .mast__codex-wrap {
+      flex: 1 1 auto;
+    }
+    .mast__codex-wrap .mast__btn {
+      width: 100%;
+    }
+    .mast__controls > .mast__btn,
+    .mast__codex-wrap .mast__btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 5px;
+      font-size: 11px;
+    }
+    .mast__mobile-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 44px;
+      min-width: 44px;
+      min-height: 44px;
+      font-size: 16px;
+    }
+    .mast__secondary {
+      display: none;
+    }
+    .mast__secondary[data-open='true'] {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 8px;
+      right: 8px;
+      z-index: 90;
+      padding: 8px;
+      background: var(--slab);
+      border: 2px solid var(--frame-metal, var(--ink-hard));
+      box-shadow: var(--shadow-hard-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .mast__secondary[data-open='true'] .mast__tab,
+    .mast__secondary[data-open='true'] .mast__btn {
       min-width: 44px;
       min-height: 44px;
       padding: 0 10px;

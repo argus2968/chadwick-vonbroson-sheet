@@ -77,11 +77,10 @@
     display: inline-flex;
     flex-direction: column;
     align-items: center;
+    flex-shrink: 0;
     gap: 3px;
-    animation: die-slam 230ms cubic-bezier(0.18, 0.92, 0.25, 1.16) backwards;
-    animation-delay: var(--d, 0ms);
   }
-  .sdie:global([data-still='true']) {
+  .sdie:global([data-still='true'] .sdie__shell) {
     animation: none;
   }
   .sdie:global([data-gpu='true']) {
@@ -123,6 +122,8 @@
     display: grid;
     place-items: center;
     filter: drop-shadow(5px 6px 0 color-mix(in srgb, var(--edge) 62%, transparent));
+    animation: die-slam 230ms cubic-bezier(0.18, 0.92, 0.25, 1.16) backwards;
+    animation-delay: var(--d, 0ms);
   }
   .sdie:global([data-state='dropped'] .sdie__shell) {
     filter: none;
@@ -201,7 +202,7 @@
       opacity: 1;
     }
     100% {
-      transform: scale(1) rotate(0deg) translateY(0);
+      transform: scale(1) translateY(0);
       opacity: 1;
     }
   }

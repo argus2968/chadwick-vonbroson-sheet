@@ -222,7 +222,7 @@ export function installTooltipListeners(): () => void {
     e.stopImmediatePropagation();
     e.preventDefault();
     const deepest = tips[tips.length - 1];
-    if (deepest) {
+    if (deepest && hover[deepest.depth] && !onCard[deepest.depth]) {
       dismissedWhileResting = deepest.anchor;
     }
     tips = tips.slice(0, -1);

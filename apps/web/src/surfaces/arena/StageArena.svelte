@@ -1,7 +1,9 @@
 <script lang="ts">
   import { derivedOf, signed, type ProjectedCombatant } from '@chadwick/core';
   import {
+    CLASS_CREST_IDS,
     mountReactivePortrait,
+    renderClassCrestSvg,
     renderEnemyStandeeSvg,
     sfx,
     type ReactivePortraitHandle,
@@ -27,11 +29,52 @@
   const enemies = $derived(client.visibleEnemies);
   const mood = $derived(client.stageMoodFlags);
 
-  const portraitSrc = $derived(hero?.identity.portrait || chadwickPortrait);
+  const isChadwickHero = $derived(
+    Boolean(hero && (client.activeHeroKey === 'chadwick' || /\bchadwick\b/i.test(hero.identity.name))),
+  );
+  const explicitPortrait = $derived.by<string | null>(() => {
+    const raw = hero?.identity.portrait?.trim();
+    if (raw) return raw;
+    const alt = (hero as unknown as { portraitUrl?: string | null } | null)?.portraitUrl?.trim();
+    return alt || null;
+  });
+  const portraitSrc = $derived(explicitPortrait || (isChadwickHero ? chadwickPortrait : null));
+  const heroHasCloak = $derived(
+    Boolean(
+      mood.cloak ||
+        hero?.items.some((i) => /cloak of displacement|displacement/i.test(i.name)) ||
+        hero?.features.some((f) => /displacement/i.test(f.name)) ||
+        heroCombatant?.displaced,
+    ),
+  );
+  const heroClassId = $derived.by(() => {
+    const first = hero?.classes?.[0];
+    const candidates = [first?.id, first?.name, hero?.identity.classLabel]
+      .filter(Boolean)
+      .map((s) => String(s).toLowerCase());
+    for (const c of candidates) {
+      const hit = CLASS_CREST_IDS.find((id) => c.includes(id));
+      if (hit) return hit;
+    }
+    return 'adventurer';
+  });
+  const heroInitials = $derived.by(() => {
+    const words = (hero?.identity.name ?? 'HR').trim().split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((w) => w[0] ?? '').join('').toUpperCase() || 'HR';
+  });
+  const classCrestSvg = $derived(
+    renderClassCrestSvg({
+      classId: heroClassId,
+      monogram: heroInitials,
+      size: 120,
+      className: 'hstand__crest-svg',
+    }),
+  );
+
   const portraitState = $derived<ReactivePortraitState>({
-    src: portraitSrc,
+    src: portraitSrc ?? chadwickPortrait,
     alt: hero?.identity.name ?? 'Hero Standee',
-    cloakOn: mood.cloak,
+    cloakOn: heroHasCloak,
     unseen: mood.unseen,
     concentrating: mood.conc,
     lowHp: mood.low,
@@ -71,7 +114,7 @@
     {
       id: 'displaced',
       label: 'Cloak',
-      active: mood.cloak,
+      active: heroHasCloak,
       tooltipKey: 'cloak-displacement',
       detail: 'Cloak of Displacement (2-plate)',
     },
@@ -227,9 +270,16 @@
         role="group"
         aria-label={`${hero?.identity.name ?? 'Hero'} standee`}
       >
-        <div class="hstand__frame">
-          <canvas class="hstand__canvas" use:portraitAction></canvas>
-          <span class="hstand__plate">{hero?.identity.name ?? 'Chadwick'}</span>
+        <div class="hstand__frame" data-portrait-mode={portraitSrc ? 'portrait' : 'crest'}>
+          {#if portraitSrc}
+            <canvas class="hstand__canvas" use:portraitAction></canvas>
+          {:else}
+            <div class="hstand__crest" aria-label={`${hero?.identity.name ?? 'Hero'} class crest`}>
+              {@html classCrestSvg}
+              <span class="hstand__crest-role">{hero?.identity.classLabel ?? heroClassId}</span>
+            </div>
+          {/if}
+          <span class="hstand__plate">{hero?.identity.name ?? 'Hero'}</span>
         </div>
 
         {#if heroCombatant?.conditions.length}
@@ -256,6 +306,7 @@
 
       <MedallionOrbs
         {orbs}
+        showCloak={heroHasCloak}
         class="hero-orbs"
         ontoggle={(id) => {
           void client.toggleConditionOrState(id as never);
@@ -345,7 +396,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    padding: 14px 20px 180px;
+    padding: 12px 24px 236px;
     gap: 12px;
     pointer-events: none;
   }
@@ -413,7 +464,7 @@
   .standee-arena {
     width: 100%;
     max-width: 1280px;
-    margin-top: 8px;
+    margin: auto 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -438,16 +489,15 @@
 
   .hstand__frame {
     position: relative;
-    width: clamp(148px, 13vw, 188px);
-    height: clamp(176px, 23vh, 214px);
+    width: clamp(160px, 13.8vw, 196px);
+    height: clamp(188px, 24.5vh, 226px);
     border: 3px solid var(--frame-metal-hi, var(--ink-hard));
     background: var(--slab);
     box-shadow: var(--shadow-hard-lg);
     overflow: hidden;
   }
 
-  .hstand__canvas,
-  :global(.hstand__img--fallback) {
+  .hstand__canvas {
     width: 100%;
     height: 100%;
     display: block;
@@ -455,22 +505,54 @@
     object-position: 50% 18%;
   }
 
+  .hstand__crest {
+    width: 100%;
+    height: 100%;
+    padding: 14px 10px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background:
+      radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--signal) 18%, transparent), transparent 68%),
+      linear-gradient(180deg, color-mix(in srgb, var(--slab-2) 92%, var(--ink-hard)) 0%, var(--slab) 100%);
+  }
+
+  .hstand__crest :global(.hstand__crest-svg) {
+    width: clamp(92px, 8.5vw, 118px);
+    height: clamp(92px, 8.5vw, 118px);
+    filter: drop-shadow(0 4px 0 var(--ink-hard));
+  }
+
+  .hstand__crest-role {
+    font: 700 11px/1.15 var(--font-m);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--cream-2);
+    text-align: center;
+    max-width: 100%;
+  }
+
   .hstand__plate {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 4px 8px;
-    background: color-mix(in srgb, var(--slab) 92%, transparent);
+    padding: 5px 8px;
+    background: color-mix(in srgb, var(--slab) 94%, transparent);
     color: var(--cream);
     border-top: 2px solid var(--frame-metal);
-    font: 900 12px/1.1 var(--font-d);
+    font: 900 11.5px/1.15 var(--font-d);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     text-align: center;
-    white-space: nowrap;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   :global(.hero-orbs) {
@@ -488,7 +570,7 @@
 
   .estand {
     position: relative;
-    width: clamp(134px, 11.5vw, 166px);
+    width: clamp(148px, 12.6vw, 184px);
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -548,9 +630,12 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--cream);
-    white-space: nowrap;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .estand__badges {
@@ -634,7 +719,13 @@
     }
   }
 
-  @media (max-width: 900px) {
+  @media (max-height: 780px) and (min-width: 901px) {
+    .stage-view {
+      padding: 10px 20px 196px;
+    }
+  }
+
+  @media (max-width: 900px) and (min-width: 641px) {
     .stage-view {
       padding: 8px 10px 150px;
     }
@@ -659,6 +750,54 @@
     }
     .estand {
       width: 128px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .stage-view {
+      padding: 6px 8px;
+      gap: 6px;
+      justify-content: flex-start;
+    }
+    .zones {
+      gap: 4px;
+    }
+    .zone-chip {
+      min-height: 24px;
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+    .standee-arena {
+      margin: 4px 0 0;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .hero-cluster {
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .hstand__frame {
+      width: clamp(128px, 39vw, 152px);
+      height: 152px;
+    }
+    :global(.hero-orbs) {
+      max-width: 168px;
+      gap: 5px;
+      justify-content: flex-start;
+    }
+    .enemy-cluster {
+      justify-content: center;
+      gap: 8px;
+    }
+    .estand {
+      width: clamp(128px, 39vw, 152px);
+    }
+    .estand__art {
+      height: 100px;
     }
   }
 </style>

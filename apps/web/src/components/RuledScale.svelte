@@ -45,13 +45,17 @@
 
   const ticks = $derived.by(() => {
     const step = safeMax <= 8 ? Math.max(1, Math.floor(safeMax / 4)) : major;
-    const raw: number[] = [];
-    for (let v = 0; v <= span; v += step) raw.push(v);
-    if (raw[raw.length - 1] !== span) raw.push(span);
-    const every = [1, 2, 5, 10, 20, 50, 100].find((n) => Math.floor((raw.length - 1) / n) + 1 <= 8) ?? 100;
+    const raw: number[] = [0];
+    for (let v = step; v < span; v += step) raw.push(v);
+    const every = [1, 2, 5, 10, 20, 50, 100].find((n) => Math.floor(raw.length / n) + 1 <= 8) ?? 100;
     const thinned = raw.filter((_, i) => i % every === 0);
+    const minGap = Math.max(2, Math.round(span * 0.12));
+    while (thinned.length > 1 && span - thinned[thinned.length - 1]! <= minGap) {
+      thinned.pop();
+    }
+    thinned.push(span);
     if (thinned.length < 2) return [0, span];
-    if (thinned.length > 8) return thinned.slice(0, 8);
+    if (thinned.length > 8) return [...thinned.slice(0, 7), span];
     return thinned;
   });
 

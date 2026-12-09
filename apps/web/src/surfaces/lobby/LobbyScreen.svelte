@@ -45,7 +45,7 @@
     unseen: false,
     concentrating: false,
     danger: false,
-    advantage: true,
+    advantage: false,
     sceneMood: 'tense' as const,
     lightingTemp: 'warm' as const,
   });

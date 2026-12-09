@@ -469,9 +469,10 @@ export function mountArenaMat(
     if (disposed) return;
     const st = getState();
     syncAttrs(st);
+    if (typeof document !== 'undefined' && document.hidden) return;
 
     const staticNow = isStatic();
-    const { w, h } = syncCanvasSize(canvas, 1.25);
+    const { w, h } = syncCanvasSize(canvas, 1.5);
     gl.viewport(0, 0, w, h);
 
     const acc = accentRgbOf(st.accent);
@@ -558,30 +559,49 @@ export function mountArenaMat(
 
   const tick = (ts: number) => {
     if (disposed) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      raf = 0;
+      return;
+    }
     if (isStatic()) {
       raf = 0;
       renderFrame();
       return;
     }
-    if (typeof document === 'undefined' || !document.hidden) {
-      const st = getState();
-      const now = (ts - t0) / 1000;
-      const hot =
-        Boolean(st.active) ||
-        now - pulseStart < 1.5 ||
-        now - lastMoveAt < 0.35 ||
-        Math.abs((st.unseen ? 1 : 0) - smoothUnseen) > 0.005 ||
-        Math.abs((st.concentrating ? 1 : 0) - smoothConc) > 0.005 ||
-        Math.abs((st.danger ? 1 : 0) - smoothDanger) > 0.005 ||
-        Math.abs((st.advantage ? 1 : 0) - smoothAdv) > 0.005;
-      const minGap = hot ? 14 : 42;
-      if (ts - lastDrawTs >= minGap) {
-        lastDrawTs = ts;
-        renderFrame();
-      }
+    const st = getState();
+    const now = (ts - t0) / 1000;
+    const hot =
+      Boolean(st.active) ||
+      now - pulseStart < 1.5 ||
+      now - lastMoveAt < 0.35 ||
+      Math.abs((st.unseen ? 1 : 0) - smoothUnseen) > 0.005 ||
+      Math.abs((st.concentrating ? 1 : 0) - smoothConc) > 0.005 ||
+      Math.abs((st.danger ? 1 : 0) - smoothDanger) > 0.005 ||
+      Math.abs((st.advantage ? 1 : 0) - smoothAdv) > 0.005;
+    const minGap = hot ? 14 : 42;
+    if (ts - lastDrawTs >= minGap) {
+      lastDrawTs = ts;
+      renderFrame();
     }
     raf = window.requestAnimationFrame(tick);
   };
+
+  const onVisibilityChange = () => {
+    if (disposed || typeof document === 'undefined' || document.hidden) {
+      if (typeof window !== 'undefined' && raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      return;
+    }
+    renderFrame();
+    if (!isStatic() && !raf && typeof window !== 'undefined') {
+      raf = window.requestAnimationFrame(tick);
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
 
   const themeObs =
     typeof MutationObserver !== 'undefined' && typeof document !== 'undefined'
@@ -593,7 +613,9 @@ export function mountArenaMat(
   resizeObs?.observe(canvas);
 
   renderFrame();
-  if (!isStatic() && typeof window !== 'undefined') raf = window.requestAnimationFrame(tick);
+  if (!isStatic() && typeof window !== 'undefined' && (typeof document === 'undefined' || !document.hidden)) {
+    raf = window.requestAnimationFrame(tick);
+  }
 
   return {
     render: renderFrame,
@@ -601,6 +623,9 @@ export function mountArenaMat(
     dispose() {
       disposed = true;
       if (typeof window !== 'undefined' && raf) window.cancelAnimationFrame(raf);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       unsubPulse();
       themeObs?.disconnect();
       resizeObs?.disconnect();

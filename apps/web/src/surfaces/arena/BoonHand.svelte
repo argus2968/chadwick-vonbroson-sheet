@@ -168,14 +168,15 @@
       });
     }
     if (!cards.some((c) => c.territory === 'defence')) {
+      const hasShieldSpell = Boolean(hero?.spells.some((s) => /\bshield\b/i.test(s.name)));
       cards.push({
         id: 'card-ward-guard',
-        name: 'Aegis Guard',
-        kicker: 'Reaction · +5 AC',
+        name: hasShieldSpell ? 'Shield Ward' : 'Aegis Guard',
+        kicker: hasShieldSpell ? 'Reaction · +5 AC' : 'Reaction · Brace',
         territory: 'defence',
         lane: 'reaction',
-        tooltipKey: 'shield-spell',
-        kind: 'spell',
+        tooltipKey: hasShieldSpell ? 'shield-spell' : 'aegis-guard',
+        kind: hasShieldSpell ? 'spell' : 'feature',
       });
     }
     if (!cards.some((c) => c.territory === 'tempo')) {
@@ -220,12 +221,33 @@
 
   let drag = $state<DragState | null>(null);
   let suppressClickId = $state<string | null>(null);
+  let hoveredIdx = $state<number | null>(null);
 
   // Cancel drag cleanly if active scene switches mid-flight (T2-H6)
   $effect(() => {
     void client.activeScene?.id;
     drag = null;
+    hoveredIdx = null;
   });
+
+  const HOTKEYS = ['Q', 'W', 'E', 'R', 'T', 'Y'] as const;
+
+  function cardArchY(idx: number, total: number): number {
+    const mid = (total - 1) / 2;
+    const distFromEdge = mid - Math.abs(idx - mid);
+    return -Math.round(distFromEdge * 3.5);
+  }
+
+  function cardTransform(idx: number, baseAngle: number, archY: number): string {
+    if (hoveredIdx === idx) {
+      return 'translateY(-22px) scale(1.04) rotate(0deg)';
+    }
+    if (hoveredIdx !== null) {
+      const partX = idx < hoveredIdx ? -6 : 6;
+      return `translateX(${partX}px) translateY(${archY}px) rotate(${baseAngle.toFixed(1)}deg)`;
+    }
+    return `translateY(${archY}px) rotate(${baseAngle.toFixed(1)}deg)`;
+  }
 
   $effect(() => {
     if (!drag || typeof window === 'undefined') return;
@@ -318,7 +340,9 @@
     {#each handCards as card, idx (card.id)}
       {@const motif = motifFor(card)}
       {@const artSvg = renderCardArtworkSvg(motif)}
-      {@const angle = (idx - (handCards.length - 1) / 2) * 1.1}
+      {@const angle = (idx - (handCards.length - 1) / 2) * 1.9}
+      {@const archY = cardArchY(idx, handCards.length)}
+      {@const hotkey = HOTKEYS[idx] ?? ''}
       <button
         type="button"
         class="bcard"
@@ -327,18 +351,33 @@
         data-card-lane={card.lane}
         data-card-spent={card.spent ? 'true' : 'false'}
         data-card-motif={motif}
+        data-hovered={hoveredIdx === idx ? 'true' : undefined}
         style:--card-rot={`${angle.toFixed(1)}deg`}
+        style:transform={cardTransform(idx, angle, archY)}
         use:tipTrigger={{ key: card.tooltipKey, slow: true }}
+        onpointerenter={() => (hoveredIdx = idx)}
+        onpointerleave={() => {
+          if (hoveredIdx === idx) hoveredIdx = null;
+        }}
+        onfocus={() => (hoveredIdx = idx)}
+        onblur={() => {
+          if (hoveredIdx === idx) hoveredIdx = null;
+        }}
         onpointerdown={(e) => onCardPointerDown(card, e)}
         onclick={(e) => onCardClick(card, e)}
       >
         <div class="bcard__head">
           <span class="bcard__lane">{card.lane}</span>
-          {#if card.hitBonus !== undefined}
-            <strong class="bcard__stat">{signed(card.hitBonus)}</strong>
-          {:else if card.level !== undefined}
-            <strong class="bcard__stat">{card.level === 0 ? 'CAN' : `LV${card.level}`}</strong>
-          {/if}
+          <div class="bcard__head-right">
+            {#if card.hitBonus !== undefined}
+              <strong class="bcard__stat">{signed(card.hitBonus)} HIT</strong>
+            {:else if card.level !== undefined}
+              <strong class="bcard__stat">{card.level === 0 ? 'CAN' : `LV${card.level}`}</strong>
+            {/if}
+            {#if hotkey}
+              <kbd class="bcard__hotkey" aria-hidden="true">[{hotkey}]</kbd>
+            {/if}
+          </div>
         </div>
 
         <div class="bcard__art" data-testid="card-artwork" aria-hidden="true">
@@ -348,7 +387,11 @@
         <div class="bcard__foot">
           <strong class="bcard__title">{card.name}</strong>
           <span class="bcard__sub">
-            {card.damageFormula ? `${card.damageFormula}` : card.kicker}
+            {#if card.damageFormula}
+              {card.damageFormula}{card.damageType ? ` ${card.damageType.toUpperCase()}` : ''}
+            {:else}
+              {card.kicker}
+            {/if}
           </span>
         </div>
       </button>
@@ -375,12 +418,12 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 12px;
+    bottom: 10px;
     z-index: 30;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     pointer-events: none;
   }
 
@@ -392,7 +435,7 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     padding: 0 12px;
     pointer-events: none;
   }
@@ -400,26 +443,27 @@
   .bcard {
     pointer-events: auto;
     position: relative;
-    width: 128px;
-    height: 172px;
-    padding: 6px;
+    width: clamp(148px, 11.8vw, 172px);
+    height: clamp(176px, 24.5vh, 222px);
+    padding: 7px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 4px;
+    gap: 5px;
     border: 2.5px solid var(--ink-hard, var(--ink));
     background: var(--card, var(--slab));
     color: var(--on-card, var(--cream));
     box-shadow: var(--shadow-hard-md);
     transform: rotate(var(--card-rot, 0deg));
     transform-origin: bottom center;
-    transition: transform 110ms var(--ease), box-shadow 110ms var(--ease);
+    transition: box-shadow 90ms ease-out;
     text-align: left;
   }
 
   .bcard:hover,
-  .bcard:focus-visible {
-    transform: translateY(-16px) scale(1.03) rotate(0deg);
+  .bcard:focus-visible,
+  .bcard[data-hovered='true'] {
+    transform: translateY(-22px) scale(1.04) rotate(0deg);
     z-index: 8;
     border-color: var(--t-hot, var(--signal));
     box-shadow: var(--shadow-hard-lg);
@@ -429,6 +473,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 4px;
+  }
+
+  .bcard__head-right {
+    display: inline-flex;
+    align-items: center;
     gap: 4px;
   }
 
@@ -443,13 +493,22 @@
   }
 
   .bcard__stat {
-    font: 900 13px/1 var(--font-m);
+    font: 900 11.5px/1 var(--font-m);
+    font-variant-numeric: tabular-nums;
     color: var(--t-ink, var(--ink));
+  }
+
+  .bcard__hotkey {
+    font: 800 11px/1 var(--font-m);
+    color: var(--on-card-2, var(--cream-2));
+    background: color-mix(in srgb, var(--slab-2) 70%, transparent);
+    border: 1px solid var(--ink-hard);
+    padding: 1px 4px;
   }
 
   .bcard__art {
     width: 100%;
-    height: 76px;
+    height: clamp(68px, 10.2vh, 94px);
     border: 1.5px solid var(--ink-hard);
     background: var(--slab);
     overflow: hidden;
@@ -522,7 +581,7 @@
     fill: var(--offence);
   }
 
-  @media (max-width: 900px) {
+  @media (max-width: 900px) and (min-width: 641px) {
     .bhand-dock {
       bottom: 4px;
     }
@@ -534,9 +593,51 @@
     }
     .bcard {
       flex: none;
-      width: 112px;
-      height: 132px;
+      width: 128px;
+      height: 148px;
       transform: none;
+    }
+    .bcard__art {
+      height: 54px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .bhand-dock {
+      position: relative;
+      left: auto;
+      right: auto;
+      bottom: auto;
+      flex: 0 0 auto;
+      width: 100%;
+      padding: 4px 0 6px;
+      gap: 4px;
+      background: color-mix(in srgb, var(--slab) 86%, transparent);
+      border-top: 2px solid var(--frame-metal, var(--ink-hard));
+      pointer-events: auto;
+    }
+    .bhand-dock__tokens {
+      max-width: 100%;
+      overflow-x: auto;
+      padding: 0 8px;
+    }
+    .bhand-dock__tokens :global(.etokens) {
+      gap: 6px;
+    }
+    .bhand {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      justify-content: flex-start;
+      gap: 6px;
+      padding: 4px 8px 2px;
+    }
+    .bcard {
+      flex: none;
+      width: 128px;
+      height: 148px;
+      padding: 5px;
+      transform: none !important;
     }
     .bcard__art {
       height: 54px;

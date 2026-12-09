@@ -325,10 +325,10 @@
     flex: 1 1 auto;
     width: 100%;
     min-height: calc(100dvh - 110px);
-    padding: 12px 14px 190px;
+    padding: 8px 8px 168px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     pointer-events: auto;
   }
 
@@ -336,15 +336,15 @@
     width: 100%;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-    gap: 12px;
+    gap: 8px;
     align-items: start;
   }
 
   .dm-zone {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px;
+    gap: 8px;
+    padding: 7px;
     background: color-mix(in srgb, var(--slab) 76%, transparent);
     border: 2px solid var(--frame-metal, var(--ink-hard));
     box-shadow: var(--shadow-hard-md);
@@ -399,13 +399,13 @@
   .dm-zone__grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 6px;
     align-items: stretch;
   }
 
   .dm-standee {
     position: relative;
-    width: 148px;
+    width: 146px;
     display: flex;
     flex-direction: column;
     background: var(--slab);
@@ -463,7 +463,7 @@
 
   .dm-standee__art {
     width: 100%;
-    height: 112px;
+    height: 92px;
     overflow: hidden;
     background: var(--slab-2);
     border-bottom: 2px solid var(--ink-hard);
@@ -492,32 +492,35 @@
   }
 
   .dm-standee__plate {
-    padding: 6px 8px;
+    padding: 5px 6px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .dm-standee__top {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 4px;
   }
 
   .dm-standee__name {
-    font: 900 11.5px/1.15 var(--font-d);
+    font: 900 11px/1.1 var(--font-d);
+    font-stretch: 86%;
     text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    letter-spacing: 0.01em;
     color: var(--cream);
+    min-width: 0;
+    overflow-wrap: normal;
+    word-break: normal;
   }
 
   .dm-standee__ac {
-    font: 900 11px/1 var(--font-m);
+    font: 900 11px/1.1 var(--font-m);
     color: var(--signal-hot, var(--signal));
     flex: none;
+    padding-top: 1px;
   }
 
   .dm-standee__bar {
@@ -589,7 +592,7 @@
 
     .dm-standee {
       width: calc(50% - 5px);
-      min-width: 148px;
+      min-width: 152px;
     }
   }
 </style>

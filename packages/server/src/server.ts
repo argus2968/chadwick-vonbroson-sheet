@@ -27,6 +27,7 @@ import {
   type CampaignView,
   type Character,
   type DispatchOutcome,
+  type ReactionId,
   type ViewerRole,
 } from '@chadwick/core';
 import {
@@ -436,7 +437,12 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     }
   };
 
-  const broadcastCampaignOutcome = (prevCampaign: Campaign, campaign: Campaign, events: CampaignDomainEvent[]): void => {
+  const broadcastCampaignOutcome = (
+    prevCampaign: Campaign,
+    campaign: Campaign,
+    events: CampaignDomainEvent[],
+    reqId?: string,
+  ): void => {
     const prevChronicleLen = prevCampaign.chronicle.length;
     const newChronicleEntries = campaign.chronicle.slice(prevChronicleLen);
     const newChronicleIds = new Set(newChronicleEntries.map((c) => c.id));
@@ -449,6 +455,8 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
       client.ws.send(
         JSON.stringify({
           type: 'state:patch',
+          ...(reqId ? { reqId } : {}),
+          campaign: wireState,
           state: wireState,
           patch: wireState,
           seq: campaign.updatedAt,
@@ -457,12 +465,20 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
 
       for (const ch of projectedView.chronicle) {
         if (!newChronicleIds.has(ch.id)) continue;
+        const baseCinema = {
+          text: ch.text,
+          speaker: ch.speaker,
+          mood: ch.mood,
+          visibility: ch.visibility,
+          entry: ch,
+          payload: ch,
+        };
         if (ch.visibility === 'whisper') {
-          client.ws.send(JSON.stringify({ type: 'cinema:whisper', entry: ch, payload: ch }));
+          client.ws.send(JSON.stringify({ type: 'cinema:whisper', ...baseCinema }));
         } else if (ch.speaker) {
-          client.ws.send(JSON.stringify({ type: 'cinema:dialogue', entry: ch, payload: ch }));
+          client.ws.send(JSON.stringify({ type: 'cinema:dialogue', ...baseCinema }));
         } else {
-          client.ws.send(JSON.stringify({ type: 'cinema:scene', entry: ch, payload: ch }));
+          client.ws.send(JSON.stringify({ type: 'cinema:scene', ...baseCinema }));
         }
       }
 
@@ -498,6 +514,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     command: CampaignCommand,
     actor: ActionActor = { role: 'gm' },
     rng?: () => number,
+    reqId?: string,
   ): Promise<DispatchOutcome> => {
     const current = await repo.getCampaign(campaignId);
     if (!current) {
@@ -515,7 +532,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     const outcome = dispatchAction(current, actor, command, rng);
     if (outcome.ok) {
       await repo.saveCampaign(outcome.campaign);
-      broadcastCampaignOutcome(current, outcome.campaign, outcome.events);
+      broadcastCampaignOutcome(current, outcome.campaign, outcome.events, reqId);
     }
     return outcome;
   };
@@ -1118,9 +1135,17 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     if (method === 'POST' && pathname === '/api/campaigns/demo') {
       const read = await readJsonBody(req);
       const bodyObj = read.ok ? asRecord(read.body) : undefined;
-      const campaign = createTavernAmbushCampaign({
+      const baseDemo = createTavernAmbushCampaign({
         campaignId: typeof bodyObj?.id === 'string' ? bodyObj.id : undefined,
       });
+      const requestedSettings = asRecord(bodyObj?.settings);
+      const requestedAutoApprove =
+        typeof requestedSettings?.aiAutoApprove === 'boolean' ? requestedSettings.aiAutoApprove : true;
+      const settingsOut = dispatchAction(baseDemo, { role: 'gm' }, {
+        type: 'campaign:update_settings',
+        patch: { aiAutoApprove: requestedAutoApprove },
+      });
+      const campaign = settingsOut.ok ? settingsOut.campaign : baseDemo;
       await repo.saveCampaign(campaign);
       sendJson(res, 201, { ok: true, id: campaign.id, campaign });
       return;
@@ -1701,10 +1726,12 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
       });
 
       const initialProjected = projectCampaignForViewer(campaign, resolved.viewer);
+      const initialWire = toWireView(initialProjected);
       ws.send(
         JSON.stringify({
           type: 'state:full',
-          state: toWireView(initialProjected),
+          campaign: initialWire,
+          state: initialWire,
           seq: campaign.updatedAt,
           role: resolved.viewer.role,
           ...(resolved.viewer.role === 'player' && resolved.viewer.heroId
@@ -1799,10 +1826,13 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
             const current = await repo.getCampaign(session.campaignId);
             if (!current) return;
             const openPrompts = current.pendingPrompts.filter((p) => p.status === 'open');
+            const cmdObj = asRecord(msg.command);
+            const promptIdHint =
+              (typeof msg.promptId === 'string' && msg.promptId) ||
+              (typeof cmdObj?.promptId === 'string' && cmdObj.promptId) ||
+              undefined;
             const targetPrompt =
-              (typeof msg.promptId === 'string'
-                ? openPrompts.find((p) => p.id === msg.promptId)
-                : undefined) ?? openPrompts[0];
+              (promptIdHint ? openPrompts.find((p) => p.id === promptIdHint) : undefined) ?? openPrompts[0];
             if (!targetPrompt) {
               ws.send(
                 JSON.stringify({
@@ -1815,37 +1845,108 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               return;
             }
 
-            const respObj = asRecord(msg.response);
-            let action: 'accept' | 'decline' = 'accept';
-            let reactionId = typeof msg.reactionId === 'string' ? msg.reactionId : undefined;
-            if (msg.action === 'decline' || respObj?.accept === false) {
-              action = 'decline';
-            }
-            const reactionHint =
-              (typeof respObj?.reaction === 'string' && respObj.reaction) ||
-              (typeof msg.reaction === 'string' && msg.reaction) ||
-              undefined;
-            if (!reactionId && reactionHint) {
-              const matched = targetPrompt.eligibleReactions.find(
-                (r) =>
-                  r.reactionId.toLowerCase() === reactionHint.toLowerCase() ||
-                  r.reactionName.toLowerCase().includes(reactionHint.toLowerCase()),
-              );
-              reactionId = matched?.reactionId ?? targetPrompt.eligibleReactions[0]?.reactionId;
-            }
-            if (!reactionId) {
-              reactionId = targetPrompt.eligibleReactions[0]?.reactionId;
+            const defaultHeroId =
+              resolved.actor.role === 'player'
+                ? resolved.actor.heroId
+                : (targetPrompt.targetHeroIds[0] ?? Object.keys(current.party)[0] ?? '');
+
+            let finalCommand: CampaignCommand;
+            let customRng: (() => number) | undefined;
+
+            if (cmdObj) {
+              const normalized = normalizeClientCommand(cmdObj);
+              if (!normalized.command) {
+                ws.send(
+                  JSON.stringify({
+                    type: 'error',
+                    ...(reqId ? { reqId } : {}),
+                    code: 'BAD_COMMAND',
+                    message: normalized.error ?? 'Invalid prompt command',
+                  }),
+                );
+                return;
+              }
+              customRng = normalized.rng;
+              if (normalized.command.type === 'prompt:respond') {
+                finalCommand = {
+                  ...normalized.command,
+                  promptId: normalized.command.promptId || targetPrompt.id,
+                  responderHeroId: normalized.command.responderHeroId || defaultHeroId,
+                };
+              } else {
+                finalCommand = normalized.command;
+              }
+            } else {
+              const respObj = asRecord(msg.response);
+              const responderHeroId =
+                typeof msg.responderHeroId === 'string' && msg.responderHeroId.trim()
+                  ? msg.responderHeroId.trim()
+                  : defaultHeroId;
+
+              let reactionId =
+                typeof msg.reactionId === 'string' && msg.reactionId.trim() ? msg.reactionId.trim() : undefined;
+              const reactionHint =
+                (typeof respObj?.reaction === 'string' && respObj.reaction) ||
+                (typeof msg.reaction === 'string' && msg.reaction) ||
+                undefined;
+              if (!reactionId && reactionHint) {
+                const matched = targetPrompt.eligibleReactions.find(
+                  (r) =>
+                    r.reactionId.toLowerCase() === reactionHint.toLowerCase() ||
+                    r.reactionName.toLowerCase().includes(reactionHint.toLowerCase()),
+                );
+                reactionId = matched?.reactionId;
+              }
+
+              let action: 'reaction' | 'pass' | 'roll' | 'choose';
+              if (
+                msg.action === 'reaction' ||
+                msg.action === 'pass' ||
+                msg.action === 'roll' ||
+                msg.action === 'choose'
+              ) {
+                action = msg.action;
+              } else if (msg.action === 'decline' || respObj?.accept === false) {
+                action = 'pass';
+              } else if (targetPrompt.kind === 'saving_throw' || targetPrompt.kind === 'skill_check') {
+                action = 'roll';
+              } else if (targetPrompt.kind === 'choice') {
+                action = 'choose';
+              } else {
+                if (!reactionId) {
+                  reactionId = targetPrompt.eligibleReactions[0]?.reactionId;
+                }
+                action = reactionId ? 'reaction' : 'pass';
+              }
+
+              const respondCmd: Extract<CampaignCommand, { type: 'prompt:respond' }> = {
+                type: 'prompt:respond',
+                promptId: targetPrompt.id,
+                responderHeroId,
+                action,
+                ...(action === 'reaction' && reactionId ? { reactionId: reactionId as ReactionId } : {}),
+                ...(typeof msg.slotLevel === 'number' && Number.isFinite(msg.slotLevel)
+                  ? { slotLevel: msg.slotLevel }
+                  : {}),
+                ...(typeof msg.choiceId === 'string' && msg.choiceId ? { choiceId: msg.choiceId } : {}),
+                ...(msg.mode === 'normal' ||
+                msg.mode === 'advantage' ||
+                msg.mode === 'disadvantage' ||
+                msg.mode === 'elven-accuracy'
+                  ? { mode: msg.mode }
+                  : {}),
+                ...(typeof msg.note === 'string' ? { note: msg.note } : {}),
+                ...(typeof msg.allowOverride === 'boolean' ? { allowOverride: msg.allowOverride } : {}),
+              };
+              finalCommand = respondCmd;
             }
 
             const outcome = await dispatchAndPersist(
               session.campaignId,
-              {
-                type: 'prompt:respond',
-                promptId: targetPrompt.id,
-                action,
-                ...(reactionId ? { reactionId } : {}),
-              } as unknown as CampaignCommand,
+              finalCommand,
               resolved.actor,
+              customRng,
+              reqId,
             );
             if (!outcome.ok) {
               ws.send(
@@ -1898,6 +1999,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               normalized.command,
               resolved.actor,
               normalized.rng,
+              reqId,
             );
             if (!outcome.ok) {
               ws.send(

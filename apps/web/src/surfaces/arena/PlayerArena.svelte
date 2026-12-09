@@ -326,6 +326,14 @@
     min-height: 0;
   }
 
+  @media (max-width: 640px) {
+    .stage {
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-bottom: 6px;
+    }
+  }
+
   .cdrawer-backdrop {
     position: fixed;
     inset: 0;
