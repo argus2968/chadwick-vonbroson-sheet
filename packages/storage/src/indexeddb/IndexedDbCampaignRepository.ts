@@ -14,12 +14,16 @@
 import {
   BUILTIN_PLAYER_OPTIONS_PACK_ID,
   buildBuiltinPlayerOptionsPack,
+  classifySourceTier,
   compendiumEntrySchema,
   compendiumPackBundleSchema,
+  compendiumPackMetaSchema,
   extractSearchTokens,
   filterCompendiumEntries,
   normalizeClassTags,
+  normalizeFacetTags,
   normalizeRarity,
+  slugifyCompendiumId,
 } from '@chadwick/compendium';
 import type {
   CompendiumEntry,
@@ -32,21 +36,26 @@ import type {
 import { parseCampaign, parseCharacter } from '@chadwick/core';
 import type { Campaign, Character, MemoryEntityKind } from '@chadwick/core';
 import {
+  computePackContentHashWeb,
   extractHeroSummaryFields,
   flattenWorldMemoryRows,
+  unwrapCampaignParseResult,
+  unwrapCharacterParseResult,
 } from '../repository';
 import type {
   CampaignSummary,
+  CompendiumEntryRef,
   HeroVaultRecord,
   MemorySearchHit,
   MemorySearchQuery,
+  SaveCompendiumPackResult,
   SeedCoreCompendiumResult,
   SoloTableStorage,
   StorageBackendKind,
 } from '../repository';
 
 export const INDEXEDDB_DATABASE_NAME = 'chadwick_v2_table' as const;
-export const INDEXEDDB_SCHEMA_VERSION = 1 as const;
+export const INDEXEDDB_SCHEMA_VERSION = 2 as const;
 
 export const INDEXEDDB_OBJECT_STORES = [
   'campaigns',
@@ -144,6 +153,16 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
           store.createIndex('cr', 'cr', { unique: false });
           store.createIndex('spellLevel', 'spellLevel', { unique: false });
           store.createIndex('packId', 'packId', { unique: false });
+          store.createIndex('sourceTier', 'sourceTier', { unique: false });
+          store.createIndex('canonicalSlug', 'canonicalSlug', { unique: false });
+        } else if (req.transaction) {
+          const store = req.transaction.objectStore('compendium_entries');
+          if (!store.indexNames.contains('sourceTier')) {
+            store.createIndex('sourceTier', 'sourceTier', { unique: false });
+          }
+          if (!store.indexNames.contains('canonicalSlug')) {
+            store.createIndex('canonicalSlug', 'canonicalSlug', { unique: false });
+          }
         }
         if (!db.objectStoreNames.contains('ui_prefs')) {
           db.createObjectStore('ui_prefs', { keyPath: 'key' });
@@ -178,7 +197,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
   // ---------------------------------------------------------------------------
 
   async saveCampaign(campaign: Campaign): Promise<void> {
-    const validated = parseCampaign(campaign);
+    const validated = unwrapCampaignParseResult(parseCampaign(campaign), 'Invalid Campaign in saveCampaign');
     const eventSeq =
       validated.lastEventSeq ??
       validated.eventLog.reduce((max, ev) => (ev.seq > max ? ev.seq : max), 0);
@@ -205,7 +224,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
     const tx = db.transaction('campaigns', 'readonly');
     const row = (await reqToPromise(tx.objectStore('campaigns').get(id))) as StoredCampaignRecord | undefined;
     if (!row) return null;
-    return parseCampaign(row.campaign);
+    return unwrapCampaignParseResult(parseCampaign(row.campaign), `Corrupt Campaign "${id}" in IndexedDB`);
   }
 
   async listCampaigns(): Promise<CampaignSummary[]> {
@@ -338,7 +357,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
     character: Character,
     opts?: { portraitUrl?: string | null; createdAt?: number; updatedAt?: number },
   ): Promise<HeroVaultRecord> {
-    const validated = parseCharacter(character);
+    const validated = unwrapCharacterParseResult(parseCharacter(character), `Invalid Character "${id}" in saveHero`);
     const meta = extractHeroSummaryFields(validated);
     const portraitUrl = opts?.portraitUrl !== undefined ? opts.portraitUrl : meta.portraitUrl;
     const now = opts?.updatedAt ?? Date.now();
@@ -371,7 +390,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
     if (!row) return null;
     return {
       ...row,
-      character: parseCharacter(row.character),
+      character: unwrapCharacterParseResult(parseCharacter(row.character), `Corrupt Character "${id}" in IndexedDB`),
     };
   }
 
@@ -380,7 +399,10 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
     const tx = db.transaction('heroes', 'readonly');
     const rows = (await reqToPromise(tx.objectStore('heroes').getAll())) as HeroVaultRecord[];
     return rows
-      .map((r) => ({ ...r, character: parseCharacter(r.character) }))
+      .map((r) => ({
+        ...r,
+        character: unwrapCharacterParseResult(parseCharacter(r.character), `Corrupt Character "${r.id}" in IndexedDB`),
+      }))
       .sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
   }
 
@@ -402,19 +424,44 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
   // CompendiumRepository (Solo IndexedDB Search Parity)
   // ---------------------------------------------------------------------------
 
-  async saveCompendiumPack(bundle: CompendiumPackBundle): Promise<CompendiumPackMeta> {
-    const validated = compendiumPackBundleSchema.parse(bundle) as CompendiumPackBundle;
-    const packId = validated.pack.id;
-    const importedAt = validated.pack.importedAt || Date.now();
+  async hasPackContentHash(packId: string, contentHash: string): Promise<boolean> {
+    if (!packId || !contentHash) return false;
+    const db = await this.openDb();
+    const tx = db.transaction('compendium_packs', 'readonly');
+    const pack = (await reqToPromise(tx.objectStore('compendium_packs').get(packId))) as CompendiumPackMeta | undefined;
+    return Boolean(pack && pack.contentHash === contentHash);
+  }
+
+  async saveCompendiumPack(
+    bundle: CompendiumPackBundle,
+    opts?: { force?: boolean },
+  ): Promise<SaveCompendiumPackResult> {
+    const packMeta = compendiumPackMetaSchema.parse(bundle.pack);
+    const packId = packMeta.id;
+    const contentHash = packMeta.contentHash || (await computePackContentHashWeb(bundle));
 
     const db = await this.openDb();
+
+    if (!opts?.force) {
+      const readTx = db.transaction('compendium_packs', 'readonly');
+      const existing = (await reqToPromise(readTx.objectStore('compendium_packs').get(packId))) as
+        | CompendiumPackMeta
+        | undefined;
+      if (existing && existing.contentHash === contentHash && existing.entryCount === bundle.entries.length) {
+        return { ...existing, skipped: true };
+      }
+    }
+
+    const validated = compendiumPackBundleSchema.parse(bundle) as CompendiumPackBundle;
+    const importedAt = validated.pack.importedAt || Date.now();
+
     const tx = db.transaction(['compendium_packs', 'compendium_entries'], 'readwrite');
     const packStore = tx.objectStore('compendium_packs');
     const entryStore = tx.objectStore('compendium_entries');
 
     // Remove previous entries belonging to this pack via `packId` index
     const idx = entryStore.index('packId');
-    const oldKeys = await reqToPromise(idx.getAllKeys(IDBKeyRange.only(packId)));
+    const oldKeys = await reqToPromise(idx.getAllKeys(packId));
     for (const key of oldKeys) {
       entryStore.delete(key);
     }
@@ -424,9 +471,15 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
       const dedupeKey = `${rawEntry.kind}:${rawEntry.id}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
+      const sourceTier = rawEntry.sourceTier ?? classifySourceTier(rawEntry.source);
+      const facetTags = normalizeFacetTags(rawEntry.facetTags);
+      const canonicalSlug = rawEntry.canonicalSlug || slugifyCompendiumId(rawEntry.name, rawEntry.kind);
       const entry: CompendiumEntry = clonePlain({
         ...rawEntry,
         packId,
+        sourceTier,
+        ...(facetTags.length > 0 ? { facetTags } : {}),
+        canonicalSlug,
         creatureType: rawEntry.creatureType ? rawEntry.creatureType.toLowerCase() : null,
         school: rawEntry.school ? rawEntry.school.toLowerCase() : null,
         classTags: normalizeClassTags(rawEntry.classTags),
@@ -437,6 +490,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
 
     const meta: CompendiumPackMeta = {
       ...validated.pack,
+      contentHash,
       entryCount: seen.size,
       importedAt,
     };
@@ -452,6 +506,9 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
     const validated = compendiumEntrySchema.parse({ ...entry, packId: packMeta.id }) as CompendiumEntry;
     const packId = packMeta.id;
     const now = packMeta.importedAt ?? Date.now();
+    const sourceTier = validated.sourceTier ?? classifySourceTier(validated.source);
+    const facetTags = normalizeFacetTags(validated.facetTags);
+    const canonicalSlug = validated.canonicalSlug || slugifyCompendiumId(validated.name, validated.kind);
 
     const db = await this.openDb();
     const tx = db.transaction(['compendium_packs', 'compendium_entries'], 'readwrite');
@@ -462,6 +519,9 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
       clonePlain({
         ...validated,
         packId,
+        sourceTier,
+        ...(facetTags.length > 0 ? { facetTags } : {}),
+        canonicalSlug,
         creatureType: validated.creatureType ? validated.creatureType.toLowerCase() : null,
         school: validated.school ? validated.school.toLowerCase() : null,
         classTags: normalizeClassTags(validated.classTags),
@@ -469,7 +529,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
       }),
     );
 
-    const existingKeys = await reqToPromise(entryStore.index('packId').getAllKeys(IDBKeyRange.only(packId)));
+    const existingKeys = await reqToPromise(entryStore.index('packId').getAllKeys(packId));
     const existingPack = (await reqToPromise(packStore.get(packId))) as CompendiumPackMeta | undefined;
     packStore.put(
       clonePlain({
@@ -512,7 +572,7 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
       await txDone(tx);
       return false;
     }
-    const keys = await reqToPromise(entryStore.index('packId').getAllKeys(IDBKeyRange.only(packId)));
+    const keys = await reqToPromise(entryStore.index('packId').getAllKeys(packId));
     for (const k of keys) entryStore.delete(k);
     packStore.delete(packId);
     await txDone(tx);
@@ -526,9 +586,9 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
 
     let candidates: CompendiumEntry[];
     if (query.kind) {
-      candidates = (await reqToPromise(store.index('kind').getAll(IDBKeyRange.only(query.kind)))) as CompendiumEntry[];
+      candidates = (await reqToPromise(store.index('kind').getAll(query.kind))) as CompendiumEntry[];
     } else if (query.packIds && query.packIds.length === 1) {
-      candidates = (await reqToPromise(store.index('packId').getAll(IDBKeyRange.only(query.packIds[0]!)))) as CompendiumEntry[];
+      candidates = (await reqToPromise(store.index('packId').getAll(query.packIds[0]!))) as CompendiumEntry[];
     } else {
       candidates = (await reqToPromise(store.getAll())) as CompendiumEntry[];
     }
@@ -546,20 +606,127 @@ export class IndexedDbCampaignRepository implements SoloTableStorage {
 
     const tx = db.transaction(['compendium_entries', 'compendium_packs'], 'readonly');
     const kindRows = (await reqToPromise(
-      tx.objectStore('compendium_entries').index('kind').getAll(IDBKeyRange.only(kind)),
+      tx.objectStore('compendium_entries').index('kind').getAll(kind),
     )) as CompendiumEntry[];
     const matching = kindRows.filter((e) => e.id === id);
     if (matching.length === 0) return null;
     if (matching.length === 1) return matching[0]!;
 
     const packs = (await reqToPromise(tx.objectStore('compendium_packs').getAll())) as CompendiumPackMeta[];
-    const rankMap = new Map<string, number>();
+    const rankMap = new Map<string, { formatRank: number; importedAt: number }>();
     const fmtOrder: Record<string, number> = { homebrew: 0, '5etools': 1, srd51: 2, open5e: 3, builtin: 4 };
     for (const p of packs) {
-      rankMap.set(p.id, fmtOrder[p.sourceFormat] ?? 5);
+      rankMap.set(p.id, { formatRank: fmtOrder[p.sourceFormat] ?? 5, importedAt: p.importedAt });
     }
-    matching.sort((a, b) => (rankMap.get(a.packId) ?? 5) - (rankMap.get(b.packId) ?? 5));
+    matching.sort((a, b) => {
+      const tierDiff =
+        (a.sourceTier ?? classifySourceTier(a.source)) - (b.sourceTier ?? classifySourceTier(b.source));
+      if (tierDiff !== 0) return tierDiff;
+      const ra = rankMap.get(a.packId);
+      const rb = rankMap.get(b.packId);
+      const fmtDiff = (ra?.formatRank ?? 5) - (rb?.formatRank ?? 5);
+      if (fmtDiff !== 0) return fmtDiff;
+      return (rb?.importedAt ?? 0) - (ra?.importedAt ?? 0);
+    });
     return matching[0] ?? null;
+  }
+
+  async getCompendiumEntriesByIds(refs: ReadonlyArray<CompendiumEntryRef>): Promise<CompendiumEntry[]> {
+    if (refs.length === 0) return [];
+
+    const uniqueRefs: CompendiumEntryRef[] = [];
+    const seenReq = new Set<string>();
+    const unpinnedKinds = new Set<CompendiumKind>();
+    const pinnedRefs: Array<CompendiumEntryRef & { packId: string }> = [];
+
+    for (const ref of refs) {
+      const key = `${ref.kind}\0${ref.id}\0${ref.packId ?? ''}`;
+      if (seenReq.has(key)) continue;
+      seenReq.add(key);
+      uniqueRefs.push(ref);
+      if (ref.packId) {
+        pinnedRefs.push({ kind: ref.kind, id: ref.id, packId: ref.packId });
+      } else {
+        unpinnedKinds.add(ref.kind);
+      }
+    }
+
+    const db = await this.openDb();
+    const tx = db.transaction(['compendium_entries', 'compendium_packs'], 'readonly');
+    const entryStore = tx.objectStore('compendium_entries');
+    const packStore = tx.objectStore('compendium_packs');
+
+    const [packs, pinnedRows, kindEntriesList] = await Promise.all([
+      unpinnedKinds.size > 0
+        ? (reqToPromise(packStore.getAll()) as Promise<CompendiumPackMeta[]>)
+        : Promise.resolve([] as CompendiumPackMeta[]),
+      Promise.all(
+        pinnedRefs.map(
+          (r) => reqToPromise(entryStore.get([r.kind, r.id, r.packId])) as Promise<CompendiumEntry | undefined>,
+        ),
+      ),
+      Promise.all(
+        Array.from(unpinnedKinds).map(
+          (k) => reqToPromise(entryStore.index('kind').getAll(k)) as Promise<CompendiumEntry[]>,
+        ),
+      ),
+    ]);
+
+    const exactMap = new Map<string, CompendiumEntry>();
+    for (const row of pinnedRows) {
+      if (row) {
+        exactMap.set(`${row.kind}\0${row.id}\0${row.packId}`, row);
+      }
+    }
+
+    const rankMap = new Map<string, { formatRank: number; importedAt: number }>();
+    const fmtOrder: Record<string, number> = { homebrew: 0, '5etools': 1, srd51: 2, open5e: 3, builtin: 4 };
+    for (const p of packs) {
+      rankMap.set(p.id, { formatRank: fmtOrder[p.sourceFormat] ?? 5, importedAt: p.importedAt });
+    }
+
+    const bestMap = new Map<string, CompendiumEntry>();
+    for (const kindRows of kindEntriesList) {
+      const byPair = new Map<string, CompendiumEntry[]>();
+      for (const e of kindRows) {
+        const pairKey = `${e.kind}\0${e.id}`;
+        let list = byPair.get(pairKey);
+        if (!list) {
+          list = [];
+          byPair.set(pairKey, list);
+        }
+        list.push(e);
+      }
+      for (const [pairKey, candidates] of byPair.entries()) {
+        candidates.sort((a, b) => {
+          const tierDiff =
+            (a.sourceTier ?? classifySourceTier(a.source)) - (b.sourceTier ?? classifySourceTier(b.source));
+          if (tierDiff !== 0) return tierDiff;
+          const ra = rankMap.get(a.packId);
+          const rb = rankMap.get(b.packId);
+          const fmtDiff = (ra?.formatRank ?? 5) - (rb?.formatRank ?? 5);
+          if (fmtDiff !== 0) return fmtDiff;
+          return (rb?.importedAt ?? 0) - (ra?.importedAt ?? 0);
+        });
+        if (candidates[0]) {
+          bestMap.set(pairKey, candidates[0]);
+        }
+      }
+    }
+
+    const out: CompendiumEntry[] = [];
+    const emitted = new Set<string>();
+    for (const ref of uniqueRefs) {
+      const entry = ref.packId
+        ? exactMap.get(`${ref.kind}\0${ref.id}\0${ref.packId}`)
+        : bestMap.get(`${ref.kind}\0${ref.id}`);
+      if (!entry) continue;
+      const emittedKey = `${entry.kind}\0${entry.id}\0${entry.packId}`;
+      if (emitted.has(emittedKey)) continue;
+      emitted.add(emittedKey);
+      out.push(entry);
+    }
+    return out;
   }
 
   async seedCoreCompendium(opts?: { force?: boolean }): Promise<SeedCoreCompendiumResult> {

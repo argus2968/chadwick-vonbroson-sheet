@@ -3,7 +3,7 @@
  * Delivers 100% query-contract parity with SQLite FTS5 `searchCompendium`.
  */
 import type { CompendiumEntry, CompendiumSearchHit, CompendiumSearchQuery } from '../types';
-import { normalizeRarity } from '../types';
+import { classifySourceTier, normalizeRarity, slugifyCompendiumId } from '../types';
 import { extractSearchTokens } from './fts';
 
 function matchesToken(haystackLower: string, token: string): boolean {
@@ -107,6 +107,19 @@ export function matchesCompendiumFilters(entry: CompendiumEntry, query: Compendi
     if (entry.source.toLowerCase() !== wanted) return false;
   }
 
+  if (query.sourceTiers && query.sourceTiers.length > 0) {
+    const tier = entry.sourceTier ?? classifySourceTier(entry.source);
+    if (!query.sourceTiers.includes(tier)) return false;
+  }
+
+  if (query.facetTags && query.facetTags.length > 0) {
+    const entryTags = new Set((entry.facetTags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean));
+    for (const wanted of query.facetTags) {
+      const clean = wanted.trim().toLowerCase();
+      if (!clean || !entryTags.has(clean)) return false;
+    }
+  }
+
   return true;
 }
 
@@ -119,28 +132,78 @@ export function filterCompendiumEntries(
 ): CompendiumSearchHit[] {
   const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 20)));
   const tokens = query.query ? extractSearchTokens(query.query) : [];
+  const collapseReprints = query.collapseReprints ?? true;
 
-  const scored: Array<{ entry: CompendiumEntry; score: number }> = [];
+  const scored: Array<{ entry: CompendiumEntry; score: number; tier: number }> = [];
   for (const entry of entries) {
     if (!matchesCompendiumFilters(entry, query)) continue;
     const score = scoreEntry(entry, tokens);
     if (score <= 0) continue;
-    scored.push({ entry, score });
+    const tier = entry.sourceTier ?? classifySourceTier(entry.source);
+    scored.push({ entry, score, tier });
   }
 
-  scored.sort(
+  let ranked: Array<{ entry: CompendiumEntry; score: number; tier: number; reprintSources?: string[] }>;
+
+  if (collapseReprints) {
+    const groups = new Map<string, Array<{ entry: CompendiumEntry; score: number; tier: number }>>();
+    for (const item of scored) {
+      const slug = item.entry.canonicalSlug || slugifyCompendiumId(item.entry.name, item.entry.kind);
+      const groupKey = `${item.entry.kind}:${slug}`;
+      let list = groups.get(groupKey);
+      if (!list) {
+        list = [];
+        groups.set(groupKey, list);
+      }
+      list.push(item);
+    }
+
+    ranked = [];
+    for (const group of groups.values()) {
+      group.sort(
+        (a, b) =>
+          a.tier - b.tier ||
+          b.score - a.score ||
+          a.entry.source.localeCompare(b.entry.source),
+      );
+      const primary = group[0]!;
+      const seenSources = new Set<string>([primary.entry.source]);
+      const reprintSources: string[] = [];
+      for (let i = 1; i < group.length; i++) {
+        const altSrc = group[i]!.entry.source;
+        if (!seenSources.has(altSrc)) {
+          seenSources.add(altSrc);
+          reprintSources.push(altSrc);
+        }
+      }
+      ranked.push({
+        entry: primary.entry,
+        score: primary.score,
+        tier: primary.tier,
+        ...(reprintSources.length > 0 ? { reprintSources } : {}),
+      });
+    }
+  } else {
+    ranked = scored;
+  }
+
+  ranked.sort(
     (a, b) =>
       b.score - a.score ||
+      a.tier - b.tier ||
       a.entry.name.length - b.entry.name.length ||
       a.entry.name.localeCompare(b.entry.name),
   );
 
-  return scored.slice(0, limit).map(({ entry }) => ({
+  return ranked.slice(0, limit).map(({ entry, reprintSources }) => ({
     kind: entry.kind,
     id: entry.id,
     packId: entry.packId,
     name: entry.name,
     source: entry.source,
     summary: entry.summary,
+    ...(entry.sourceTier !== undefined ? { sourceTier: entry.sourceTier } : {}),
+    ...(entry.canonicalSlug !== undefined ? { canonicalSlug: entry.canonicalSlug } : {}),
+    ...(reprintSources && reprintSources.length > 0 ? { reprintSources } : {}),
   }));
 }

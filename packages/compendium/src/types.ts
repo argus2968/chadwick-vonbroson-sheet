@@ -58,12 +58,15 @@ export interface CompendiumSpell {
   source?: string;
 }
 
+export type CompendiumSourceTier = 0 | 1 | 2 | 3;
+
 export interface CompendiumItem {
   id: string;
   name: string;
   category: string;
   rarity: string;
   attunement?: boolean | string;
+  attunementRequirement?: string;
   costGp?: number;
   weight?: number;
   weaponCategory?: string;
@@ -78,6 +81,13 @@ export interface CompendiumItem {
   maxDexBonus?: number | null;
   strMinimum?: number;
   stealthDisadvantage?: boolean;
+  spellAttackBonus?: number;
+  spellSaveDcBonus?: number;
+  concentrationSaveBonus?: number;
+  abilityOverride?: Record<string, number>;
+  charges?: { max: number; recharge: string };
+  requiresFilter?: unknown;
+  lootTables?: string[];
   description: string;
   effects?: Effect[];
   source?: string;
@@ -204,6 +214,7 @@ export interface CompendiumPackMeta {
   sourceFormat: CompendiumSourceFormat;
   campaignId?: string | null;
   version?: string;
+  contentHash?: string;
   entryCount: number;
   importedAt: number;
 }
@@ -214,6 +225,9 @@ export interface CompendiumEntry<T = Record<string, unknown>> {
   packId: string;
   name: string;
   source: string;
+  sourceTier?: CompendiumSourceTier;
+  facetTags?: string[];
+  canonicalSlug?: string;
   summary: string;
   cr?: number | null;
   creatureType?: string | null;
@@ -241,6 +255,9 @@ export interface CompendiumSearchQuery {
   classTag?: string;
   rarity?: string;
   source?: string;
+  sourceTiers?: CompendiumSourceTier[];
+  facetTags?: string[];
+  collapseReprints?: boolean;
   packIds?: string[];
   limit?: number;
 }
@@ -252,6 +269,9 @@ export interface CompendiumSearchHit {
   name: string;
   source: string;
   summary: string;
+  sourceTier?: number;
+  canonicalSlug?: string;
+  reprintSources?: string[];
 }
 
 export type CompendiumCharacterRef = Pick<Character, 'schemaVersion' | 'identity'>;
@@ -264,12 +284,15 @@ export const compendiumKindSchema = z.enum(ALL_COMPENDIUM_KINDS);
 
 export const compendiumSourceFormatSchema = z.enum(COMPENDIUM_SOURCE_FORMATS);
 
+export const compendiumSourceTierSchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+
 export const compendiumPackMetaSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   sourceFormat: compendiumSourceFormatSchema,
   campaignId: z.string().nullable().optional(),
   version: z.string().optional(),
+  contentHash: z.string().optional(),
   entryCount: z.number().int().min(0),
   importedAt: z.number().finite(),
 });
@@ -280,6 +303,9 @@ export const compendiumEntrySchema = z.object({
   packId: z.string().min(1),
   name: z.string().min(1),
   source: z.string().min(1),
+  sourceTier: compendiumSourceTierSchema.optional(),
+  facetTags: z.array(z.string()).optional(),
+  canonicalSlug: z.string().optional(),
   summary: z.string().min(1),
   cr: z.number().min(0).max(30).nullable().optional(),
   creatureType: z.string().nullable().optional(),
@@ -307,6 +333,9 @@ export const compendiumSearchQuerySchema = z.object({
   classTag: z.string().optional(),
   rarity: z.string().optional(),
   source: z.string().optional(),
+  sourceTiers: z.array(compendiumSourceTierSchema).optional(),
+  facetTags: z.array(z.string().min(1)).optional(),
+  collapseReprints: z.boolean().optional(),
   packIds: z.array(z.string().min(1)).optional(),
   limit: z.number().int().min(1).max(200).optional(),
 });
@@ -345,4 +374,139 @@ export function normalizeClassTags(tags?: readonly string[] | null): string[] {
     }
   }
   return out;
+}
+
+/** Normalizes facet tag strings to lowercase trimmed unique values. */
+export function normalizeFacetTags(tags?: readonly string[] | null): string[] {
+  if (!tags || tags.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const tag of tags) {
+    const clean = tag.trim().toLowerCase();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+const HOMEBREW_SOURCE_CODES = new Set(['HB', 'HOMEBREW', 'CUSTOM']);
+
+const CORE_SOURCE_CODES = new Set([
+  'PHB',
+  'DMG',
+  'MM',
+  'SRD',
+  'SRD 5.1',
+  'SRD51',
+  'BASICRULES',
+  'BASIC RULES',
+]);
+
+const EXPANDED_SOURCE_CODES = new Set([
+  'XGE',
+  'XGTE',
+  'TCE',
+  'TCOE',
+  'VGM',
+  'VGTM',
+  'MTF',
+  'MTOF',
+  'FTD',
+  'MPMM',
+  'ERLW',
+  'EGW',
+  'GGTR',
+  'GGR',
+  'MOT',
+  'VRGR',
+  'SCC',
+  'AAG',
+  'BAM',
+  'BGG',
+  'BMT',
+  'SCAG',
+  'AI',
+  'EEPC',
+  'EET',
+  'TDCSR',
+  'UA',
+  'PSA',
+  'PSD',
+  'PSI',
+  'PSK',
+  'PSX',
+  'PSZ',
+]);
+
+const ADVENTURE_SOURCE_CODES = new Set([
+  'LMOP',
+  'COS',
+  'SKT',
+  'TOA',
+  'WDH',
+  'WDMM',
+  'BGDIA',
+  'IDROTF',
+  'WBTW',
+  'CRCOTN',
+  'GOS',
+  'TFTYP',
+  'TYP',
+  'HOTDQ',
+  'ROT',
+  'TOD',
+  'POTA',
+  'OOTA',
+  'DSOTDQ',
+  'SJA',
+  'LOX',
+  'KFTGV',
+  'PABTSO',
+  'VEOR',
+  'DIP',
+  'SLW',
+  'SDW',
+  'DC',
+  'IMR',
+  'LLK',
+  'MFF',
+  'OOW',
+  'RMB',
+  'SAC',
+  'TTP',
+  'CM',
+  'JTRC',
+  'HFT',
+  'KPDM',
+  'NRH',
+  'DD',
+  'ESK',
+  'AWM',
+]);
+
+/**
+ * Classifies a compendium source book code into canonical tiers:
+ * - `0`: Homebrew (`HB`, `Homebrew`, `CUSTOM`)
+ * - `1`: Core (`PHB`, `DMG`, `MM`, `SRD`, `BasicRules`)
+ * - `2`: Expanded supplements (`XGE`, `TCE`, `VGM`, `MTF`, `FTD`, `MPMM`, etc.)
+ * - `3`: Adventures & other sources (`LMoP`, `CoS`, `SKT`, `BGDIA`, etc.)
+ */
+export function classifySourceTier(
+  source?: string | null,
+  overrides?: Readonly<Record<string, CompendiumSourceTier>>,
+): CompendiumSourceTier {
+  const raw = (source ?? '').trim();
+  if (!raw) return 3;
+  const upper = raw.toUpperCase();
+  if (overrides) {
+    if (overrides[raw] !== undefined) return overrides[raw]!;
+    if (overrides[upper] !== undefined) return overrides[upper]!;
+  }
+  if (HOMEBREW_SOURCE_CODES.has(upper)) return 0;
+  if (CORE_SOURCE_CODES.has(upper)) return 1;
+  if (EXPANDED_SOURCE_CODES.has(upper)) return 2;
+  if (ADVENTURE_SOURCE_CODES.has(upper)) return 3;
+  return 3;
 }

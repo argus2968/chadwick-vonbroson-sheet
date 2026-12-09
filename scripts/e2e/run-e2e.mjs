@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { readdir } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { REPO_ROOT } from './harness.mjs';
+import { REPO_ROOT, SCREENSHOT_DIR } from './harness.mjs';
 
 const VALID_TIERS = new Set(['1', '2', '3', '4', 'all']);
 
@@ -21,9 +22,10 @@ Options:
   --help, -h           Show this usage guide
 
 Environment Variables:
-  E2E_SCREENSHOT_DIR   Override screenshot output directory (default: /home/antigravity/.agents/teamwork/e2e_screenshots)
+  E2E_SCREENSHOT_DIR   Override screenshot output directory
+                       (default: os.tmpdir()/chadwick-v2-e2e-screenshots -> ${path.join(os.tmpdir(), 'chadwick-v2-e2e-screenshots')}, active: ${SCREENSHOT_DIR})
   PLAYWRIGHT_CHROME_PATH / CHROME_EXECUTABLE
-                       Override Chrome binary path (default: /usr/bin/google-chrome)
+                       Override Chrome binary path (default: auto-detected OS Chrome/Edge or Playwright Chromium)
 
 Exit Codes:
   0  All matched tests passed (matched > 0, failed === 0, skipped === 0)

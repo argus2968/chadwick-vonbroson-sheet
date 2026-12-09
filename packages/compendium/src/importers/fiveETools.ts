@@ -18,6 +18,8 @@
  */
 import type {
   AbilityKey,
+  AttackProfile,
+  AttackRange,
   CombatantActionDamage,
   CombatantTrait,
   ConditionId,
@@ -25,6 +27,9 @@ import type {
   DamageQualifier,
   DamageTrait,
   DamageType,
+  DiceTerm,
+  Effect,
+  EffectWhen,
   MonsterStatblock,
   SkillKey,
   StatblockActionInput,
@@ -32,20 +37,26 @@ import type {
 import { xpForCr } from '../encounter/balancer';
 import { formatCompendiumSummary } from '../search/summary';
 import {
+  classifySourceTier,
   compendiumEntrySchema,
   normalizeClassTags,
+  normalizeFacetTags,
   normalizeRarity,
   slugifyCompendiumId,
 } from '../types';
 import type {
   CompendiumBackground,
   CompendiumClass,
+  CompendiumClassOption,
+  CompendiumCondition,
   CompendiumEntry,
   CompendiumFeat,
   CompendiumItem,
   CompendiumKind,
   CompendiumPackBundle,
   CompendiumRace,
+  CompendiumRule,
+  CompendiumSourceTier,
   CompendiumSpell,
   CompendiumSubclass,
 } from '../types';
@@ -79,13 +90,47 @@ export interface ImportWarning {
   message: string;
 }
 
+export interface FiveEToolsSpellSourceRef {
+  name: string;
+  source?: string;
+  definedInSource?: string;
+}
+
+export interface FiveEToolsSpellSourceEntry {
+  class?: FiveEToolsSpellSourceRef[];
+  classVariant?: FiveEToolsSpellSourceRef[];
+  subclass?: Array<{
+    class?: FiveEToolsSpellSourceRef;
+    subclass?: FiveEToolsSpellSourceRef & { shortName?: string };
+  }>;
+}
+
+export type FiveEToolsSpellSourcesMap = Record<string, Record<string, FiveEToolsSpellSourceEntry>>;
+
 export interface FiveEToolsImportOptions {
   packId?: string;
   packName?: string;
   campaignId?: string | null;
   version?: string;
+  /** Edition filter: `'2014'` (default, strictly excludes 2024/5.5e `XPHB`/`XDMG`/`XMM` and >=2024-09-01 books) or `'all'`. */
+  edition?: '2014' | 'all';
+  /** Additional uppercase/exact source codes to exclude (e.g. post-2024-09-01 books/adventures). */
+  excludedSources?: ReadonlyArray<string> | ReadonlySet<string>;
+  /** Optional source tier overrides (e.g. derived from `books.json` / `adventures.json`). */
+  sourceTiers?: Readonly<Record<string, CompendiumSourceTier>>;
   /** Optional external entries to consult when resolving `_copy` bases across multiple files. */
-  externalBases?: Partial<Record<'monster' | 'spell' | 'item' | 'class' | 'subclass' | 'race' | 'feat' | 'background', Record<string, unknown>[]>>;
+  externalBases?: Partial<
+    Record<
+      'monster' | 'spell' | 'item' | 'class' | 'subclass' | 'race' | 'feat' | 'background' | 'condition' | 'rule',
+      Record<string, unknown>[]
+    >
+  >;
+  /** Optional external `monsterTemplate[]` entries (from `bestiary/template.json`) for `_copy._templates`. */
+  externalTemplates?: readonly Record<string, unknown>[];
+  /** Optional `spells/sources.json` map for hydrating spell `classes` and `classTags`. */
+  spellSources?: FiveEToolsSpellSourcesMap;
+  /** Optional precomputed SHA-256 content hash for `CompendiumPackMeta.contentHash`. */
+  contentHash?: string;
 }
 
 export interface FiveEToolsImportResult {
@@ -448,8 +493,145 @@ export function parseFiveEToolsEntries(input: unknown, meta?: FiveEToolsTagMetad
 }
 
 // -----------------------------------------------------------------------------
-// Multi-Hop `_copy` + `_mod` Resolution with Circular Detection
+// Browser-Safe Pure-TS SHA-256 & 2024 Edition Exclusion Helpers
 // -----------------------------------------------------------------------------
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/** Browser-safe synchronous SHA-256 hex digest (zero `node:*` imports). */
+export function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15]!, 7) ^ rotr(w[i - 15]!, 18) ^ (w[i - 15]! >>> 3);
+      const s1 = rotr(w[i - 2]!, 17) ^ rotr(w[i - 2]!, 19) ^ (w[i - 2]! >>> 10);
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i]! + w[i]!) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((n) => n.toString(16).padStart(8, '0'))
+    .join('');
+}
+
+export const DEFAULT_2024_EXCLUDED_SOURCES = new Set<string>(['XPHB', 'XDMG', 'XMM']);
+
+function getEffective5etoolsSource(raw: Record<string, unknown>): string {
+  if (typeof raw.source === 'string' && raw.source.trim()) return raw.source.trim();
+  const copy = raw._copy as Record<string, unknown> | undefined;
+  if (copy && typeof copy.source === 'string' && copy.source.trim()) return copy.source.trim();
+  const inherits = raw.inherits as Record<string, unknown> | undefined;
+  if (inherits && typeof inherits.source === 'string' && inherits.source.trim()) return inherits.source.trim();
+  return '';
+}
+
+function isSourceExcluded(source: string | undefined, excludedSources: ReadonlySet<string>): boolean {
+  if (!source) return false;
+  return excludedSources.has(source.trim().toUpperCase());
+}
+
+function isEntryExcludedByEdition(
+  raw: Record<string, unknown>,
+  edition: '2014' | 'all',
+  excludedSources: ReadonlySet<string>,
+): boolean {
+  if (edition === 'all') {
+    const src = getEffective5etoolsSource(raw);
+    return excludedSources.size > 0 && isSourceExcluded(src, excludedSources);
+  }
+  if (raw.edition === 'one') return true;
+  const src = getEffective5etoolsSource(raw);
+  if (isSourceExcluded(src, excludedSources)) return true;
+  return false;
+}
+
+// -----------------------------------------------------------------------------
+// Multi-Hop `_copy` + `_templates` + `_preserve` + `_mod` Resolution
+// -----------------------------------------------------------------------------
+
+const COPY_STRIPPED_META_FIELDS = new Set([
+  'page',
+  'otherSources',
+  'srd',
+  'basicRules',
+  'hasToken',
+  'hasFluff',
+  'hasFluffImages',
+  'soundClip',
+  'legendaryGroup',
+  'variant',
+  'altArt',
+  'reprintedAs',
+]);
 
 function deepClone<T>(val: T): T {
   return JSON.parse(JSON.stringify(val)) as T;
@@ -484,6 +666,26 @@ function applyReplaceTxtDeep(value: unknown, replacePattern: string, withText: s
   return walk(value);
 }
 
+function replaceTemplatePlaceholders(node: unknown, fullName: string, shortName: string): unknown {
+  if (typeof node === 'string') {
+    return node
+      .replace(/<\$title_short_name\$>/g, shortName)
+      .replace(/<\$short_name\$>/g, shortName)
+      .replace(/<\$name\$>/g, fullName);
+  }
+  if (Array.isArray(node)) {
+    return node.map((child) => replaceTemplatePlaceholders(child, fullName, shortName));
+  }
+  if (node && typeof node === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      out[k] = replaceTemplatePlaceholders(v, fullName, shortName);
+    }
+    return out;
+  }
+  return node;
+}
+
 function extractItemName(item: unknown): string {
   if (typeof item === 'string') return item.toLowerCase();
   if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).name === 'string') {
@@ -497,6 +699,292 @@ function asArray<T>(val: T | T[] | undefined): T[] {
   return Array.isArray(val) ? val : [val];
 }
 
+function setNestedProp(root: Record<string, unknown>, pathStr: string, value: unknown): void {
+  const parts = pathStr.split('.').filter(Boolean);
+  if (parts.length === 0) return;
+  let curr: Record<string, unknown> = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const key = parts[i]!;
+    const next = curr[key];
+    if (!next || typeof next !== 'object') {
+      curr[key] = {};
+    }
+    curr = curr[key] as Record<string, unknown>;
+  }
+  const leaf = parts[parts.length - 1]!;
+  if (value === undefined) {
+    delete curr[leaf];
+  } else {
+    curr[leaf] = deepClone(value);
+  }
+}
+
+function extractSpellKey(rawSpell: string): string {
+  const tagMatch = /\{@spell\s+([^|}]+)/i.exec(rawSpell);
+  if (tagMatch) return tagMatch[1]!.trim().toLowerCase();
+  return rawSpell.split('|')[0]!.trim().toLowerCase();
+}
+
+function ensureSpellcasting0(target: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(target.spellcasting) || target.spellcasting.length === 0 || typeof target.spellcasting[0] !== 'object' || !target.spellcasting[0]) {
+    const fresh: Record<string, unknown> = { name: 'Spellcasting', type: 'spellcasting', headerEntries: [] };
+    target.spellcasting = [fresh];
+    return fresh;
+  }
+  return (target.spellcasting as unknown[])[0] as Record<string, unknown>;
+}
+
+function mergeUniqueSpells(existing: unknown, incoming: unknown): string[] {
+  const out = Array.isArray(existing) ? existing.map(String) : [];
+  const seen = new Set(out.map((s) => extractSpellKey(s)));
+  for (const item of asArray(incoming)) {
+    const str = String(item);
+    const key = extractSpellKey(str);
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      out.push(str);
+    }
+  }
+  return out;
+}
+
+function applySpellReplacementsToList(
+  list: unknown,
+  replacements: ReadonlyArray<{ replace: string; with: string }>,
+): unknown {
+  if (!Array.isArray(list)) return list;
+  return list.map((item) => {
+    const str = String(item);
+    const key = extractSpellKey(str);
+    for (const rep of replacements) {
+      if (key === extractSpellKey(rep.replace)) {
+        return rep.with;
+      }
+    }
+    return item;
+  });
+}
+
+function removeSpellsFromList(list: unknown, toRemoveKeys: ReadonlySet<string>): unknown {
+  if (!Array.isArray(list)) return list;
+  return list.filter((item) => !toRemoveKeys.has(extractSpellKey(String(item))));
+}
+
+function applyWholeEntryModOp(
+  target: Record<string, unknown>,
+  op: Record<string, unknown>,
+  warnings: ImportWarning[],
+  entryName: string,
+  kind: CompendiumKind,
+): void {
+  const mode = typeof op.mode === 'string' ? op.mode : '';
+
+  switch (mode) {
+    case 'addSkills': {
+      if (op.skills && typeof op.skills === 'object' && !Array.isArray(op.skills)) {
+        const cur =
+          target.skill && typeof target.skill === 'object' && !Array.isArray(target.skill)
+            ? { ...(target.skill as Record<string, unknown>) }
+            : {};
+        for (const [sk, val] of Object.entries(op.skills as Record<string, unknown>)) {
+          if (typeof val === 'number') {
+            cur[sk] = val >= 0 ? `+${val}` : String(val);
+          } else if (typeof val === 'string') {
+            cur[sk] = val;
+          }
+        }
+        target.skill = cur;
+      }
+      return;
+    }
+    case 'addSpells': {
+      const sc = ensureSpellcasting0(target);
+      for (const flatKey of ['will', 'constant'] as const) {
+        if (op[flatKey] !== undefined) {
+          sc[flatKey] = mergeUniqueSpells(sc[flatKey], op[flatKey]);
+        }
+      }
+      if (op.spells && typeof op.spells === 'object' && !Array.isArray(op.spells)) {
+        const curSpells =
+          sc.spells && typeof sc.spells === 'object' && !Array.isArray(sc.spells)
+            ? { ...(sc.spells as Record<string, unknown>) }
+            : {};
+        for (const [lv, block] of Object.entries(op.spells as Record<string, unknown>)) {
+          if (!block || typeof block !== 'object') continue;
+          const b = block as Record<string, unknown>;
+          const prev =
+            curSpells[lv] && typeof curSpells[lv] === 'object'
+              ? { ...(curSpells[lv] as Record<string, unknown>) }
+              : {};
+          if (typeof b.slots === 'number') prev.slots = b.slots;
+          if (b.spells !== undefined) prev.spells = mergeUniqueSpells(prev.spells, b.spells);
+          curSpells[lv] = prev;
+        }
+        sc.spells = curSpells;
+      }
+      for (const freqKey of ['daily', 'rest', 'ritual', 'weekly', 'yearly', 'charges'] as const) {
+        if (op[freqKey] && typeof op[freqKey] === 'object' && !Array.isArray(op[freqKey])) {
+          const curMap =
+            sc[freqKey] && typeof sc[freqKey] === 'object' && !Array.isArray(sc[freqKey])
+              ? { ...(sc[freqKey] as Record<string, unknown>) }
+              : {};
+          for (const [slotKey, spellArr] of Object.entries(op[freqKey] as Record<string, unknown>)) {
+            curMap[slotKey] = mergeUniqueSpells(curMap[slotKey], spellArr);
+          }
+          sc[freqKey] = curMap;
+        }
+      }
+      return;
+    }
+    case 'replaceSpells': {
+      if (!Array.isArray(target.spellcasting) || !target.spellcasting[0] || typeof target.spellcasting[0] !== 'object') {
+        return;
+      }
+      const sc = target.spellcasting[0] as Record<string, unknown>;
+      const toRepArr = (val: unknown): Array<{ replace: string; with: string }> =>
+        asArray(val as Record<string, unknown> | Record<string, unknown>[])
+          .filter((r): r is { replace: string; with: string } => Boolean(r && typeof r.replace === 'string' && typeof r.with === 'string'));
+
+      if (op.will !== undefined) {
+        sc.will = applySpellReplacementsToList(sc.will, toRepArr(op.will));
+      }
+      if (op.constant !== undefined) {
+        sc.constant = applySpellReplacementsToList(sc.constant, toRepArr(op.constant));
+      }
+      if (op.spells && typeof op.spells === 'object' && !Array.isArray(op.spells) && sc.spells && typeof sc.spells === 'object') {
+        const curSpells = { ...(sc.spells as Record<string, unknown>) };
+        for (const [lv, reps] of Object.entries(op.spells as Record<string, unknown>)) {
+          const block = curSpells[lv];
+          if (block && typeof block === 'object') {
+            curSpells[lv] = {
+              ...(block as Record<string, unknown>),
+              spells: applySpellReplacementsToList((block as Record<string, unknown>).spells, toRepArr(reps)),
+            };
+          }
+        }
+        sc.spells = curSpells;
+      }
+      for (const freqKey of ['daily', 'rest', 'ritual', 'weekly', 'yearly', 'charges'] as const) {
+        if (op[freqKey] && typeof op[freqKey] === 'object' && sc[freqKey] && typeof sc[freqKey] === 'object') {
+          const curMap = { ...(sc[freqKey] as Record<string, unknown>) };
+          for (const [slotKey, reps] of Object.entries(op[freqKey] as Record<string, unknown>)) {
+            if (curMap[slotKey] !== undefined) {
+              curMap[slotKey] = applySpellReplacementsToList(curMap[slotKey], toRepArr(reps));
+            }
+          }
+          sc[freqKey] = curMap;
+        }
+      }
+      if (typeof op.replace === 'string' && typeof op.with === 'string') {
+        const flatRep = [{ replace: op.replace, with: op.with }];
+        if (sc.will) sc.will = applySpellReplacementsToList(sc.will, flatRep);
+        if (sc.constant) sc.constant = applySpellReplacementsToList(sc.constant, flatRep);
+        if (sc.spells && typeof sc.spells === 'object') {
+          for (const [lv, block] of Object.entries(sc.spells as Record<string, unknown>)) {
+            if (block && typeof block === 'object') {
+              (sc.spells as Record<string, unknown>)[lv] = {
+                ...(block as Record<string, unknown>),
+                spells: applySpellReplacementsToList((block as Record<string, unknown>).spells, flatRep),
+              };
+            }
+          }
+        }
+        for (const freqKey of ['daily', 'rest', 'ritual'] as const) {
+          if (sc[freqKey] && typeof sc[freqKey] === 'object') {
+            for (const [k, arr] of Object.entries(sc[freqKey] as Record<string, unknown>)) {
+              (sc[freqKey] as Record<string, unknown>)[k] = applySpellReplacementsToList(arr, flatRep);
+            }
+          }
+        }
+      }
+      return;
+    }
+    case 'removeSpells': {
+      if (!Array.isArray(target.spellcasting) || !target.spellcasting[0] || typeof target.spellcasting[0] !== 'object') {
+        return;
+      }
+      const sc = target.spellcasting[0] as Record<string, unknown>;
+      const toKeySet = (val: unknown): Set<string> =>
+        new Set(asArray(val as string | string[]).map((s) => extractSpellKey(String(s))).filter(Boolean));
+
+      if (op.will !== undefined) sc.will = removeSpellsFromList(sc.will, toKeySet(op.will));
+      if (op.constant !== undefined) sc.constant = removeSpellsFromList(sc.constant, toKeySet(op.constant));
+      if (op.spells && typeof op.spells === 'object' && !Array.isArray(op.spells) && sc.spells && typeof sc.spells === 'object') {
+        const curSpells = { ...(sc.spells as Record<string, unknown>) };
+        for (const [lv, arr] of Object.entries(op.spells as Record<string, unknown>)) {
+          const block = curSpells[lv];
+          if (block && typeof block === 'object') {
+            curSpells[lv] = {
+              ...(block as Record<string, unknown>),
+              spells: removeSpellsFromList((block as Record<string, unknown>).spells, toKeySet(arr)),
+            };
+          }
+        }
+        sc.spells = curSpells;
+      }
+      for (const freqKey of ['daily', 'rest', 'ritual', 'weekly', 'yearly', 'charges'] as const) {
+        if (op[freqKey] && typeof op[freqKey] === 'object' && !Array.isArray(op[freqKey]) && sc[freqKey] && typeof sc[freqKey] === 'object') {
+          const curMap = { ...(sc[freqKey] as Record<string, unknown>) };
+          for (const [slotKey, arr] of Object.entries(op[freqKey] as Record<string, unknown>)) {
+            if (curMap[slotKey] !== undefined) {
+              curMap[slotKey] = removeSpellsFromList(curMap[slotKey], toKeySet(arr));
+            }
+          }
+          sc[freqKey] = curMap;
+        }
+      }
+      const flatToRemove = Array.isArray(op.spells) ? op.spells : op.names ?? op.items;
+      if (flatToRemove !== undefined) {
+        const keys = toKeySet(flatToRemove);
+        if (sc.will) sc.will = removeSpellsFromList(sc.will, keys);
+        if (sc.constant) sc.constant = removeSpellsFromList(sc.constant, keys);
+        if (sc.spells && typeof sc.spells === 'object') {
+          for (const [lv, block] of Object.entries(sc.spells as Record<string, unknown>)) {
+            if (block && typeof block === 'object') {
+              (sc.spells as Record<string, unknown>)[lv] = {
+                ...(block as Record<string, unknown>),
+                spells: removeSpellsFromList((block as Record<string, unknown>).spells, keys),
+              };
+            }
+          }
+        }
+        for (const freqKey of ['daily', 'rest', 'ritual'] as const) {
+          if (sc[freqKey] && typeof sc[freqKey] === 'object') {
+            for (const [k, arr] of Object.entries(sc[freqKey] as Record<string, unknown>)) {
+              (sc[freqKey] as Record<string, unknown>)[k] = removeSpellsFromList(arr, keys);
+            }
+          }
+        }
+      }
+      return;
+    }
+    case 'setProp': {
+      if (typeof op.prop === 'string' && op.prop) {
+        setNestedProp(target, op.prop, op.value);
+      }
+      return;
+    }
+    case 'remove': {
+      const names = asArray(op.names ?? op.items).map((n) => String(n).toLowerCase()).filter(Boolean);
+      const nameSet = new Set(names);
+      for (const k of Object.keys(target)) {
+        if (nameSet.has(k.toLowerCase())) delete target[k];
+      }
+      return;
+    }
+    default: {
+      if (mode) {
+        warnings.push({
+          code: 'unsupported_mod',
+          kind,
+          entryName,
+          message: `Skipped unsupported whole-entry _mod._ mode "${mode}" on "${entryName}"`,
+        });
+      }
+    }
+  }
+}
+
 function applySingleModOp(
   target: Record<string, unknown>,
   prop: string,
@@ -506,6 +994,12 @@ function applySingleModOp(
   kind: CompendiumKind,
 ): void {
   const mode = typeof op.mode === 'string' ? op.mode : '';
+
+  // Whole-entry `_` ops (`addSkills`, `addSpells`, `replaceSpells`, `removeSpells`, `setProp`, `remove`)
+  if (prop === '_') {
+    applyWholeEntryModOp(target, op, warnings, entryName, kind);
+    return;
+  }
 
   // Wildcard `*` applies across all fields in target
   if (prop === '*') {
@@ -543,6 +1037,24 @@ function applySingleModOp(
       target[prop] = cur;
       return;
     }
+    case 'appendIfNotExistsArr': {
+      const cur = Array.isArray(target[prop]) ? [...(target[prop] as unknown[])] : [];
+      for (const rawItem of asArray(op.items)) {
+        const itemName = extractItemName(rawItem);
+        const exists = cur.some((existing) => {
+          if (typeof rawItem === 'string' && typeof existing === 'string') {
+            return existing.trim().toLowerCase() === rawItem.trim().toLowerCase();
+          }
+          if (itemName) return extractItemName(existing) === itemName;
+          return JSON.stringify(existing) === JSON.stringify(rawItem);
+        });
+        if (!exists) {
+          cur.push(deepClone(rawItem));
+        }
+      }
+      target[prop] = cur;
+      return;
+    }
     case 'prependArr': {
       const cur = Array.isArray(target[prop]) ? [...(target[prop] as unknown[])] : [];
       target[prop] = [...asArray(op.items).map(deepClone), ...cur];
@@ -562,6 +1074,42 @@ function applySingleModOp(
         asArray(op.names ?? op.items).map((n) => extractItemName(n)).filter(Boolean),
       );
       target[prop] = (target[prop] as unknown[]).filter((item) => !namesToRemove.has(extractItemName(item)));
+      return;
+    }
+    case 'remove': {
+      const namesToRemove = new Set(
+        asArray(op.names ?? op.items)
+          .map((n) => {
+            const extracted = extractItemName(n);
+            return extracted || (typeof n === 'string' ? n.trim().toLowerCase() : '');
+          })
+          .filter(Boolean),
+      );
+      if (Array.isArray(target[prop])) {
+        target[prop] = (target[prop] as unknown[]).filter((item) => {
+          const nm = extractItemName(item);
+          if (nm && namesToRemove.has(nm)) return false;
+          if (typeof item === 'string' && namesToRemove.has(item.trim().toLowerCase())) return false;
+          return true;
+        });
+      } else if (target[prop] && typeof target[prop] === 'object') {
+        const rec = { ...(target[prop] as Record<string, unknown>) };
+        for (const k of Object.keys(rec)) {
+          if (namesToRemove.has(k.toLowerCase())) delete rec[k];
+        }
+        target[prop] = rec;
+      }
+      return;
+    }
+    case 'setProp': {
+      if (typeof op.prop === 'string' && op.prop) {
+        if (!target[prop] || typeof target[prop] !== 'object' || Array.isArray(target[prop])) {
+          target[prop] = {};
+        }
+        setNestedProp(target[prop] as Record<string, unknown>, op.prop, op.value);
+      } else if (op.value !== undefined) {
+        target[prop] = deepClone(op.value);
+      }
       return;
     }
     case 'replaceArr':
@@ -667,15 +1215,41 @@ function applySingleModOp(
   }
 }
 
+function applyModBlock(
+  target: Record<string, unknown>,
+  modBlock: Record<string, unknown>,
+  warnings: ImportWarning[],
+  entryName: string,
+  kind: CompendiumKind,
+): void {
+  // Process `*` wildcard first, then specific fields, then whole-entry `_`
+  const propEntries = Object.entries(modBlock).sort(([a], [b]) => {
+    if (a === '*') return -1;
+    if (b === '*') return 1;
+    if (a === '_') return 1;
+    if (b === '_') return -1;
+    return 0;
+  });
+  for (const [prop, modVal] of propEntries) {
+    const ops = Array.isArray(modVal) ? modVal : [modVal];
+    for (const op of ops) {
+      if (op && typeof op === 'object') {
+        applySingleModOp(target, prop, op as Record<string, unknown>, warnings, entryName, kind);
+      }
+    }
+  }
+}
+
 /**
- * Resolves multi-hop `_copy` + `_mod` chains for a homogeneous array of raw 5etools objects.
- * Detects circular `_copy` chains cleanly without crashing or infinite recursion.
+ * Resolves multi-hop `_copy` + `_templates` + `_preserve` + `_mod` chains for a homogeneous array
+ * of raw 5etools objects. Detects circular `_copy` chains cleanly without crashing or infinite recursion.
  */
 export function resolveFiveEToolsCopies(
   rawItems: readonly Record<string, unknown>[],
   kind: CompendiumKind,
   warnings: ImportWarning[],
   externalBases: readonly Record<string, unknown>[] = [],
+  copyOpts?: { externalTemplates?: readonly Record<string, unknown>[] },
 ): Record<string, unknown>[] {
   const byExact = new Map<string, Record<string, unknown>>();
   const byName = new Map<string, Record<string, unknown>>();
@@ -686,6 +1260,16 @@ export function resolveFiveEToolsCopies(
     byExact.set(makeCopyKey(base.name, src), base);
     const nameKey = base.name.trim().toLowerCase();
     if (!byName.has(nameKey)) byName.set(nameKey, base);
+  }
+
+  const tplByExact = new Map<string, Record<string, unknown>>();
+  const tplByName = new Map<string, Record<string, unknown>>();
+  for (const tpl of copyOpts?.externalTemplates ?? []) {
+    if (typeof tpl.name !== 'string') continue;
+    const src = typeof tpl.source === 'string' ? tpl.source : '';
+    tplByExact.set(makeCopyKey(tpl.name, src), tpl);
+    const nameKey = tpl.name.trim().toLowerCase();
+    if (!tplByName.has(nameKey)) tplByName.set(nameKey, tpl);
   }
 
   const resolvedCache = new Map<Record<string, unknown>, Record<string, unknown> | null>();
@@ -754,19 +1338,63 @@ export function resolveFiveEToolsCopies(
 
     const merged = deepClone(resolvedBase);
 
+    // Strip meta fields unless explicitly preserved via `_copy._preserve`
+    const preserveSpec =
+      copySpec._preserve && typeof copySpec._preserve === 'object'
+        ? (copySpec._preserve as Record<string, unknown>)
+        : {};
+    if (!preserveSpec['*']) {
+      for (const metaKey of COPY_STRIPPED_META_FIELDS) {
+        if (!preserveSpec[metaKey]) {
+          delete merged[metaKey];
+        }
+      }
+    }
+
+    // Apply `_copy._templates` (`bestiary/template.json` monsterTemplate[]) before entry's own `_mod`
+    const templatesList = Array.isArray(copySpec._templates) ? copySpec._templates : [];
+    const shortName =
+      typeof raw.shortName === 'string' && raw.shortName.trim() ? raw.shortName.trim() : entryName;
+    for (const tplRef of templatesList) {
+      if (!tplRef || typeof tplRef !== 'object') continue;
+      const tRef = tplRef as Record<string, unknown>;
+      const tName = typeof tRef.name === 'string' ? tRef.name : '';
+      const tSource = typeof tRef.source === 'string' ? tRef.source : '';
+      const tpl =
+        tplByExact.get(makeCopyKey(tName, tSource)) ??
+        (tName ? tplByName.get(tName.trim().toLowerCase()) : undefined);
+      if (!tpl) {
+        warnings.push({
+          code: 'missing_copy_target',
+          kind,
+          entryName,
+          message: `Entry "${entryName}" references missing _template "${tName}" (${tSource || 'any source'})`,
+        });
+        continue;
+      }
+      const applyObj = tpl.apply;
+      if (applyObj && typeof applyObj === 'object') {
+        const expandedApply = replaceTemplatePlaceholders(
+          deepClone(applyObj),
+          entryName,
+          shortName,
+        ) as Record<string, unknown>;
+        if (expandedApply._root && typeof expandedApply._root === 'object') {
+          for (const [rk, rv] of Object.entries(expandedApply._root as Record<string, unknown>)) {
+            if (rv === null) delete merged[rk];
+            else merged[rk] = deepClone(rv);
+          }
+        }
+        if (expandedApply._mod && typeof expandedApply._mod === 'object') {
+          applyModBlock(merged, expandedApply._mod as Record<string, unknown>, warnings, entryName, kind);
+        }
+      }
+    }
+
     // Apply `_mod` rules before direct overrides (per 5etools spec)
     const modBlock = copySpec._mod as Record<string, unknown> | undefined;
     if (modBlock && typeof modBlock === 'object') {
-      // Process `*` wildcard first, then specific properties
-      const propEntries = Object.entries(modBlock).sort(([a], [b]) => (a === '*' ? -1 : b === '*' ? 1 : 0));
-      for (const [prop, modVal] of propEntries) {
-        const ops = Array.isArray(modVal) ? modVal : [modVal];
-        for (const op of ops) {
-          if (op && typeof op === 'object') {
-            applySingleModOp(merged, prop, op as Record<string, unknown>, warnings, entryName, kind);
-          }
-        }
-      }
+      applyModBlock(merged, modBlock, warnings, entryName, kind);
     }
 
     // Direct field overrides on `raw` win over copied base (except `_copy`)
@@ -1120,18 +1748,37 @@ function normalize5etoolsMonster(
         }
       }
     }
+    const perDay: Record<string, string[]> = {};
+    for (const freqField of ['daily', 'rest', 'ritual'] as const) {
+      const freqObj = sc[freqField];
+      if (freqObj && typeof freqObj === 'object' && !Array.isArray(freqObj)) {
+        for (const [freqKey, arr] of Object.entries(freqObj as Record<string, unknown>)) {
+          if (!Array.isArray(arr)) continue;
+          const label = freqField === 'daily' ? freqKey : `${freqField}:${freqKey}`;
+          const parsedSpells: string[] = [];
+          for (const sp of arr) {
+            const p = parseFiveEToolsString(String(sp));
+            parsedSpells.push(p.text);
+            for (const s of p.metadata.spells) pushUnique(allSpells, s);
+          }
+          if (parsedSpells.length > 0) perDay[label] = parsedSpells;
+        }
+      }
+    }
     spellcasting = {
       ability: scAb,
       saveDc: dcVal,
       attackBonus: atkVal,
       ...(Object.keys(slots).length > 0 ? { slots } : {}),
       ...(atWill.length > 0 ? { atWill } : {}),
+      ...(Object.keys(perDay).length > 0 ? { perDay } : {}),
       ...(spellsList.length > 0 ? { spells: spellsList } : {}),
     };
+    const perDayText = Object.entries(perDay).map(([k, list]) => `${k}: ${list.join(', ')}`);
     traits.push({
       id: slugifyCompendiumId(scName, 'spellcasting'),
       name: scName,
-      text: [header.text, ...atWill, ...spellsList].filter(Boolean).join(' '),
+      text: [header.text, ...atWill, ...spellsList, ...perDayText].filter(Boolean).join(' '),
     });
   }
 
@@ -1204,12 +1851,24 @@ function normalize5etoolsMonster(
     data: statblock as unknown as Record<string, unknown>,
   });
 
+  const monsterFacetTags: string[] = [];
+  if (Array.isArray(raw.environment)) {
+    for (const env of raw.environment) {
+      if (typeof env === 'string' && env.trim()) {
+        monsterFacetTags.push(`environment:${env.trim().toLowerCase()}`);
+      }
+    }
+  }
+  if (legendaryList.length > 0) monsterFacetTags.push('legendary');
+  if (spellcasting) monsterFacetTags.push('spellcaster');
+
   const entry: CompendiumEntry<MonsterStatblock> = {
     id,
     kind: 'monster',
     packId,
     name,
     source,
+    ...(monsterFacetTags.length > 0 ? { facetTags: normalizeFacetTags(monsterFacetTags) } : {}),
     summary,
     cr,
     creatureType,
@@ -1241,10 +1900,32 @@ function normalize5etoolsMonster(
   return entry;
 }
 
+interface SpellNormalizeContext {
+  spellSources?: FiveEToolsSpellSourcesMap;
+  excludedSources: ReadonlySet<string>;
+}
+
+function lookupSpellSourceEntry(
+  spellSources: FiveEToolsSpellSourcesMap | undefined,
+  source: string,
+  name: string,
+): FiveEToolsSpellSourceEntry | undefined {
+  if (!spellSources) return undefined;
+  const bySrc =
+    spellSources[source] ??
+    Object.entries(spellSources).find(([k]) => k.toLowerCase() === source.toLowerCase())?.[1];
+  if (!bySrc || typeof bySrc !== 'object') return undefined;
+  return (
+    bySrc[name] ??
+    Object.entries(bySrc).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1]
+  );
+}
+
 function normalize5etoolsSpell(
   raw: Record<string, unknown>,
   packId: string,
   warnings: ImportWarning[],
+  ctx?: SpellNormalizeContext,
 ): CompendiumEntry<CompendiumSpell> | null {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   const level = typeof raw.level === 'number' ? raw.level : -1;
@@ -1323,16 +2004,71 @@ function normalize5etoolsSpell(
 
   const ritual = Boolean(raw.meta && typeof raw.meta === 'object' && (raw.meta as Record<string, unknown>).ritual === true);
 
-  // Classes
+  // Classes & subclasses (from inline `raw.classes` AND `spells/sources.json`, filtering out excluded 2024 sources)
+  const excludedSources = ctx?.excludedSources ?? new Set<string>();
   const classes: string[] = [];
+  const subclasses: string[] = [];
+  const subclassTags: string[] = [];
+
+  const addClassRef = (ref: unknown): void => {
+    if (!ref || typeof ref !== 'object') return;
+    const r = ref as Record<string, unknown>;
+    const refName = typeof r.name === 'string' ? r.name.trim() : '';
+    if (!refName) return;
+    const refSrc = typeof r.source === 'string' ? r.source : undefined;
+    const defSrc = typeof r.definedInSource === 'string' ? r.definedInSource : undefined;
+    if (isSourceExcluded(refSrc, excludedSources) || isSourceExcluded(defSrc, excludedSources)) {
+      return;
+    }
+    pushUnique(classes, refName);
+  };
+
+  const addSubclassRef = (ref: unknown): void => {
+    if (!ref || typeof ref !== 'object') return;
+    const r = ref as Record<string, unknown>;
+    const cls = r.class as Record<string, unknown> | undefined;
+    const sub = r.subclass as Record<string, unknown> | undefined;
+    if (!cls || !sub) return;
+    const clsName = typeof cls.name === 'string' ? cls.name.trim() : '';
+    const subName = typeof sub.shortName === 'string' && sub.shortName.trim()
+      ? sub.shortName.trim()
+      : typeof sub.name === 'string'
+        ? sub.name.trim()
+        : '';
+    if (!clsName || !subName) return;
+    if (
+      isSourceExcluded(typeof cls.source === 'string' ? cls.source : undefined, excludedSources) ||
+      isSourceExcluded(typeof sub.source === 'string' ? sub.source : undefined, excludedSources)
+    ) {
+      return;
+    }
+    pushUnique(subclasses, `${clsName} (${subName})`);
+    pushUnique(subclassTags, `${clsName.toLowerCase()}:${subName.toLowerCase()}`);
+  };
+
   if (raw.classes && typeof raw.classes === 'object') {
     const cObj = raw.classes as Record<string, unknown>;
     if (Array.isArray(cObj.fromClassList)) {
-      for (const c of cObj.fromClassList) {
-        if (c && typeof c === 'object' && typeof (c as Record<string, unknown>).name === 'string') {
-          pushUnique(classes, (c as Record<string, unknown>).name as string);
-        }
-      }
+      for (const c of cObj.fromClassList) addClassRef(c);
+    }
+    if (Array.isArray(cObj.fromClassListVariant)) {
+      for (const c of cObj.fromClassListVariant) addClassRef(c);
+    }
+    if (Array.isArray(cObj.fromSubclass)) {
+      for (const s of cObj.fromSubclass) addSubclassRef(s);
+    }
+  }
+
+  const srcEntry = lookupSpellSourceEntry(ctx?.spellSources, source, name);
+  if (srcEntry) {
+    if (Array.isArray(srcEntry.class)) {
+      for (const c of srcEntry.class) addClassRef(c);
+    }
+    if (Array.isArray(srcEntry.classVariant)) {
+      for (const c of srcEntry.classVariant) addClassRef(c);
+    }
+    if (Array.isArray(srcEntry.subclass)) {
+      for (const s of srcEntry.subclass) addSubclassRef(s);
     }
   }
 
@@ -1356,6 +2092,7 @@ function normalize5etoolsSpell(
     concentration,
     ritual,
     classes,
+    ...(subclasses.length > 0 ? { subclasses } : {}),
     description: descParsed.text || name,
     ...(higherParsed?.text ? { higherLevel: higherParsed.text } : {}),
     ...(saveThrow ? { save: { ability: saveThrow } } : {}),
@@ -1366,7 +2103,11 @@ function normalize5etoolsSpell(
     source,
   };
 
-  const classTags = normalizeClassTags(classes);
+  const classTags = normalizeClassTags([...classes, ...subclassTags]);
+  const facetTags = normalizeFacetTags([
+    ...(concentration ? ['concentration'] : []),
+    ...(ritual ? ['ritual'] : []),
+  ]);
   const summary = formatCompendiumSummary({
     kind: 'spell',
     name,
@@ -1382,13 +2123,157 @@ function normalize5etoolsSpell(
     packId,
     name,
     source,
+    ...(facetTags.length > 0 ? { facetTags } : {}),
     summary,
     spellLevel: level,
     school,
     classTags,
-    searchText: [name, school, source, ...classes, data.description, data.higherLevel ?? ''].join(' '),
+    searchText: [name, school, source, ...classes, ...subclasses, data.description, data.higherLevel ?? ''].join(' '),
     data,
   };
+}
+
+const WEAPON_PROP_CODE_MAP: Readonly<Record<string, string>> = {
+  A: 'ammunition',
+  F: 'finesse',
+  H: 'heavy',
+  L: 'light',
+  LD: 'loading',
+  R: 'reach',
+  S: 'special',
+  T: 'thrown',
+  '2H': 'two-handed',
+  V: 'versatile',
+};
+
+function parseSignedInt(val: unknown): number | undefined {
+  if (typeof val === 'number' && Number.isFinite(val)) return Math.trunc(val);
+  if (typeof val === 'string') {
+    const parsed = Number.parseInt(val.trim(), 10);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function parseDiceTerms(formula: string): DiceTerm[] {
+  const out: DiceTerm[] = [];
+  const re = /([+-]?)\s*(\d+)d(\d+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(formula)) !== null) {
+    const sign = m[1] === '-' ? -1 : 1;
+    out.push({
+      count: sign * Number.parseInt(m[2]!, 10),
+      sides: Number.parseInt(m[3]!, 10),
+    });
+  }
+  return out;
+}
+
+function expandMagicVariantTemplateVars(node: unknown, vars: Record<string, unknown>): unknown {
+  if (typeof node === 'string') {
+    return node.replace(/\{=([a-zA-Z0-9_]+)\}/g, (_m, key: string) => {
+      const val = vars[key];
+      if (val === undefined || val === null) return '';
+      if (Array.isArray(val)) return val.map(String).join(', ');
+      return String(val);
+    });
+  }
+  if (Array.isArray(node)) {
+    return node.map((child) => expandMagicVariantTemplateVars(child, vars));
+  }
+  if (node && typeof node === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      out[k] = expandMagicVariantTemplateVars(v, vars);
+    }
+    return out;
+  }
+  return node;
+}
+
+function expandMagicVariantRaw(raw: Record<string, unknown>): Record<string, unknown> {
+  const inherits =
+    raw.inherits && typeof raw.inherits === 'object' && !Array.isArray(raw.inherits)
+      ? (deepClone(raw.inherits) as Record<string, unknown>)
+      : {};
+  const merged: Record<string, unknown> = { ...inherits };
+  for (const [k, v] of Object.entries(raw)) {
+    if (k === 'inherits' || k === 'entries') continue;
+    merged[k] = deepClone(v);
+  }
+  if (!merged.source && typeof inherits.source === 'string') {
+    merged.source = inherits.source;
+  }
+  const combinedEntries: unknown[] = [];
+  if (Array.isArray(raw.entries)) combinedEntries.push(...deepClone(raw.entries));
+  if (Array.isArray(inherits.entries)) combinedEntries.push(...deepClone(inherits.entries));
+  if (combinedEntries.length > 0) {
+    merged.entries = expandMagicVariantTemplateVars(combinedEntries, merged);
+  }
+  merged.__isMagicVariant = true;
+  if (raw.requires !== undefined || raw.excludes !== undefined) {
+    merged.__requiresFilter = raw.excludes !== undefined
+      ? { requires: deepClone(raw.requires), excludes: deepClone(raw.excludes) }
+      : deepClone(raw.requires);
+  }
+  return merged;
+}
+
+function inferCategoryFromRequires(requires: unknown): string | null {
+  const reqs = Array.isArray(requires) ? requires : requires && typeof requires === 'object' ? [requires] : [];
+  for (const r of reqs) {
+    if (!r || typeof r !== 'object') continue;
+    const rec = r as Record<string, unknown>;
+    if (rec.weapon || rec.sword || rec.axe || rec.bow || rec.net || rec.crossbow || rec.dmgType) return 'weapon';
+    if (rec.armor) return 'armor';
+    if (typeof rec.type === 'string') {
+      const t = rec.type.split('|')[0]!.toUpperCase();
+      if (t === 'M' || t === 'R') return 'weapon';
+      if (t === 'LA' || t === 'MA' || t === 'HA') return 'armor';
+      if (t === 'S') return 'shield';
+      if (t === 'RG') return 'ring';
+      if (t === 'RD') return 'rod';
+      if (t === 'WD') return 'wand';
+      if (t === 'ST') return 'staff';
+      if (t === 'P') return 'potion';
+      if (t === 'SC') return 'scroll';
+    }
+  }
+  return null;
+}
+
+function extractAttachedSpellNames(attachedSpells: unknown): Array<{ spell: string; consumes: 'pool' | 'nothing' }> {
+  const results: Array<{ spell: string; consumes: 'pool' | 'nothing' }> = [];
+  const seen = new Set<string>();
+
+  const pushSpell = (rawStr: string, consumes: 'pool' | 'nothing'): void => {
+    const clean = parseFiveEToolsString(rawStr).text.split('|')[0]!.trim();
+    const key = clean.toLowerCase();
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      results.push({ spell: clean, consumes });
+    }
+  };
+
+  if (Array.isArray(attachedSpells)) {
+    for (const s of attachedSpells) {
+      if (typeof s === 'string') pushSpell(s, 'pool');
+    }
+  } else if (attachedSpells && typeof attachedSpells === 'object') {
+    const walk = (node: unknown, consumes: 'pool' | 'nothing'): void => {
+      if (typeof node === 'string') {
+        pushSpell(node, consumes);
+      } else if (Array.isArray(node)) {
+        for (const item of node) walk(item, consumes);
+      } else if (node && typeof node === 'object') {
+        for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+          walk(v, k === 'will' ? 'nothing' : consumes);
+        }
+      }
+    };
+    walk(attachedSpells, 'pool');
+  }
+  return results;
 }
 
 function normalize5etoolsItem(
@@ -1406,38 +2291,322 @@ function normalize5etoolsItem(
   const rarity = normalizeRarity(typeof raw.rarity === 'string' ? raw.rarity : 'mundane') ?? 'mundane';
   const parsedDesc = parseFiveEToolsEntries(raw.entries ?? '');
 
+  const typeCode = typeof raw.type === 'string' ? raw.type.split('|')[0]!.toUpperCase() : '';
+
   let category = 'gear';
   if (raw.weapon || raw.dmg1) category = 'weapon';
+  else if (typeCode === 'S') category = 'shield';
   else if (raw.armor || raw.ac) category = 'armor';
   else if (raw.wondrous) category = 'wondrous';
-  else if (typeof raw.type === 'string') {
-    const t = raw.type.split('|')[0]!.toUpperCase();
-    if (t === 'M' || t === 'R') category = 'weapon';
-    else if (t === 'LA' || t === 'MA' || t === 'HA' || t === 'S') category = 'armor';
-    else if (t === 'P') category = 'potion';
-    else if (t === 'RG') category = 'ring';
-    else if (t === 'RD') category = 'rod';
-    else if (t === 'SC') category = 'scroll';
-    else if (t === 'ST') category = 'staff';
-    else if (t === 'WD') category = 'wand';
+  else if (typeCode) {
+    if (typeCode === 'M' || typeCode === 'R') category = 'weapon';
+    else if (typeCode === 'LA' || typeCode === 'MA' || typeCode === 'HA') category = 'armor';
+    else if (typeCode === 'P') category = 'potion';
+    else if (typeCode === 'RG') category = 'ring';
+    else if (typeCode === 'RD') category = 'rod';
+    else if (typeCode === 'SC') category = 'scroll';
+    else if (typeCode === 'ST') category = 'staff';
+    else if (typeCode === 'WD') category = 'wand';
+  }
+  if (category === 'gear' && raw.__requiresFilter !== undefined) {
+    const inferred = inferCategoryFromRequires(
+      (raw.__requiresFilter as Record<string, unknown>)?.requires ?? raw.__requiresFilter,
+    );
+    if (inferred) category = inferred;
   }
 
   const dmgTypeCode = typeof raw.dmgType === 'string' ? raw.dmgType.toUpperCase() : '';
+  const damageType = DAMAGE_CODE_MAP[dmgTypeCode];
+
+  // Weapon properties & range
+  const rawProps = Array.isArray(raw.property) ? raw.property : [];
+  const properties: string[] = [];
+  for (const p of rawProps) {
+    if (typeof p !== 'string') continue;
+    const code = p.split('|')[0]!.toUpperCase();
+    const mapped = WEAPON_PROP_CODE_MAP[code] ?? code.toLowerCase();
+    if (mapped) pushUnique(properties, mapped);
+  }
+
+  let parsedRange: { normal: number; long?: number } | undefined;
+  if (typeof raw.range === 'string') {
+    const rm = /(\d+)\s*(?:\/\s*(\d+))?/.exec(raw.range);
+    if (rm) {
+      const normal = Number.parseInt(rm[1]!, 10);
+      const long = rm[2] ? Number.parseInt(rm[2], 10) : undefined;
+      parsedRange = long !== undefined ? { normal, long } : { normal };
+    }
+  }
+
+  // Armor category & DEX cap
+  let armorCategory: string | undefined;
+  let dexBonus: boolean | undefined;
+  let maxDexBonus: number | null | undefined;
+  if (typeCode === 'LA') {
+    armorCategory = 'light';
+    dexBonus = true;
+    maxDexBonus = null;
+  } else if (typeCode === 'MA') {
+    armorCategory = 'medium';
+    dexBonus = true;
+    maxDexBonus = 2;
+  } else if (typeCode === 'HA') {
+    armorCategory = 'heavy';
+    dexBonus = false;
+    maxDexBonus = 0;
+  } else if (typeCode === 'S') {
+    armorCategory = 'shield';
+  }
+
+  // Build `@chadwick/core` Effect[] union
+  const effects: Effect[] = [];
+  const attuneWhen: EffectWhen[] = raw.reqAttune ? ['attuned'] : [];
+
+  const bonusAcVal = parseSignedInt(raw.bonusAc) ?? 0;
+  if (typeof raw.ac === 'number' && Number.isFinite(raw.ac)) {
+    if (typeCode === 'S') {
+      effects.push({ type: 'ac.bonus', value: raw.ac + bonusAcVal, when: ['held'] });
+    } else {
+      effects.push({
+        type: 'ac.base',
+        base: raw.ac,
+        dexCap: maxDexBonus === undefined ? null : maxDexBonus,
+        allowsShield: true,
+      });
+      if (bonusAcVal !== 0) {
+        effects.push({
+          type: 'ac.bonus',
+          value: bonusAcVal,
+          ...(attuneWhen.length > 0 ? { when: attuneWhen } : {}),
+        });
+      }
+    }
+  } else if (bonusAcVal !== 0) {
+    effects.push({
+      type: 'ac.bonus',
+      value: bonusAcVal,
+      ...(attuneWhen.length > 0 ? { when: attuneWhen } : {}),
+    });
+  }
+
+  const bonusSaveVal = parseSignedInt(raw.bonusSavingThrow);
+  if (bonusSaveVal !== undefined && bonusSaveVal !== 0) {
+    effects.push({ type: 'save.bonus', value: bonusSaveVal, deathSaves: false });
+  }
+
+  const bonusCheckVal = parseSignedInt(raw.bonusAbilityCheck);
+  if (bonusCheckVal !== undefined && bonusCheckVal !== 0) {
+    effects.push({ type: 'check.bonus', value: bonusCheckVal });
+  }
+
+  const bonusWeaponVal =
+    parseSignedInt(raw.bonusWeapon) ??
+    parseSignedInt(raw.bonusWeaponAttack) ??
+    parseSignedInt(raw.bonusWeaponDamage) ??
+    0;
+
+  if (raw.dmg1 || (category === 'weapon' && bonusWeaponVal !== 0)) {
+    const isRanged = typeCode === 'R' || (!properties.includes('thrown') && parsedRange !== undefined);
+    const isThrown = properties.includes('thrown') && parsedRange !== undefined;
+    const reachFt = properties.includes('reach') ? 10 : 5;
+    const atkRange: AttackRange = isThrown && parsedRange
+      ? { kind: 'thrown', reach: reachFt, normal: parsedRange.normal, long: parsedRange.long ?? parsedRange.normal }
+      : isRanged && parsedRange
+        ? { kind: 'ranged', normal: parsedRange.normal, long: parsedRange.long ?? parsedRange.normal }
+        : { kind: 'melee', reach: reachFt };
+
+    const dice = typeof raw.dmg1 === 'string' ? parseDiceTerms(raw.dmg1) : [];
+    const profile: AttackProfile = {
+      ability: properties.includes('finesse') ? 'finesse' : isRanged ? 'DEX' : 'STR',
+      magicBonus: bonusWeaponVal,
+      damage: dice,
+      damageType: damageType ?? 'slashing',
+      range: atkRange,
+      properties,
+      silvered: Boolean(raw.silver),
+      ammunition: properties.includes('ammunition')
+        ? (typeof raw.ammoType === 'string' ? slugifyCompendiumId(raw.ammoType, 'ammo') : 'arrows')
+        : null,
+    };
+    effects.push({ type: 'attack', profile });
+  }
+
+  // Damage resistance
+  if (raw.resist !== undefined) {
+    const resistList = asArray(raw.resist as unknown);
+    for (const r of resistList) {
+      if (typeof r === 'string') {
+        const low = r.trim().toLowerCase();
+        if (low === 'all' || VALID_DAMAGE_TYPES.has(low as DamageType)) {
+          effects.push({ type: 'resistance', damage: low as DamageType | 'all' });
+        }
+      } else if (r && typeof r === 'object') {
+        const rec = r as Record<string, unknown>;
+        for (const sub of asArray(rec.resist as unknown)) {
+          if (typeof sub === 'string') {
+            const low = sub.trim().toLowerCase();
+            if (low === 'all' || VALID_DAMAGE_TYPES.has(low as DamageType)) {
+              effects.push({ type: 'resistance', damage: low as DamageType | 'all' });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Speed (`modifySpeed` / `speed`)
+  const pushSpeedEffect = (mode: 'walk' | 'fly' | 'swim' | 'climb', value: number, hover?: boolean): void => {
+    if (!Number.isFinite(value) || value <= 0) return;
+    effects.push({
+      type: 'speed',
+      mode,
+      value,
+      ...(hover ? { hover: true } : {}),
+      ...(attuneWhen.length > 0 ? { when: attuneWhen } : {}),
+    });
+  };
+  if (raw.modifySpeed && typeof raw.modifySpeed === 'object') {
+    const ms = raw.modifySpeed as Record<string, unknown>;
+    const hoverFlag = Boolean(ms.hover || (ms.give && typeof ms.give === 'object' && (ms.give as Record<string, unknown>).hover));
+    for (const bucketKey of ['give', 'static'] as const) {
+      const bucket = ms[bucketKey];
+      if (bucket && typeof bucket === 'object') {
+        for (const mode of ['walk', 'fly', 'swim', 'climb'] as const) {
+          const val = (bucket as Record<string, unknown>)[mode];
+          if (typeof val === 'number') pushSpeedEffect(mode, val, mode === 'fly' ? hoverFlag : undefined);
+        }
+      }
+    }
+    if (ms.equal && typeof ms.equal === 'object') {
+      const eq = ms.equal as Record<string, unknown>;
+      for (const mode of ['fly', 'swim', 'climb'] as const) {
+        if (eq[mode] === 'walk') {
+          pushSpeedEffect(mode, 30, mode === 'fly' ? hoverFlag : undefined);
+        }
+      }
+    }
+  }
+  if (typeof raw.speed === 'number') {
+    pushSpeedEffect('walk', raw.speed);
+  } else if (raw.speed && typeof raw.speed === 'object') {
+    const sp = raw.speed as Record<string, unknown>;
+    const hover = Boolean(sp.canHover);
+    for (const mode of ['walk', 'fly', 'swim', 'climb'] as const) {
+      if (typeof sp[mode] === 'number') pushSpeedEffect(mode, sp[mode] as number, mode === 'fly' ? hover : undefined);
+    }
+  }
+
+  // Senses (`darkvision`, `senses`)
+  if (typeof raw.darkvision === 'number' && raw.darkvision > 0) {
+    effects.push({ type: 'sense', sense: 'darkvision', range: raw.darkvision });
+  }
+  if (Array.isArray(raw.senses)) {
+    for (const s of raw.senses) {
+      if (typeof s !== 'string') continue;
+      const sm = /(darkvision|blindsight|tremorsense|truesight)\s+(\d+)/i.exec(s);
+      if (sm) {
+        effects.push({
+          type: 'sense',
+          sense: sm[1]!.toLowerCase() as 'darkvision' | 'blindsight' | 'tremorsense' | 'truesight',
+          range: Number.parseInt(sm[2]!, 10),
+        });
+      }
+    }
+  }
+
+  // Attached spells
+  if (raw.attachedSpells !== undefined) {
+    for (const sp of extractAttachedSpellNames(raw.attachedSpells)) {
+      effects.push({
+        type: 'cast',
+        spell: sp.spell,
+        components: 'normal',
+        consumes: sp.consumes,
+      });
+    }
+  }
+
+  // Structured metadata outside `@chadwick/core` Effect[] union
+  const spellAttackBonus = parseSignedInt(raw.bonusSpellAttack);
+  const spellSaveDcBonus = parseSignedInt(raw.bonusSpellSaveDc);
+  const concentrationSaveBonus = parseSignedInt(raw.bonusSavingThrowConcentration);
+
+  let abilityOverride: Record<string, number> | undefined;
+  if (raw.ability && typeof raw.ability === 'object') {
+    const abObj = raw.ability as Record<string, unknown>;
+    const staticMap =
+      abObj.static && typeof abObj.static === 'object'
+        ? (abObj.static as Record<string, unknown>)
+        : abObj;
+    const parsedAb: Record<string, number> = {};
+    for (const [k, v] of Object.entries(staticMap)) {
+      const abKey = ABILITY_MAP[k.toLowerCase()];
+      if (abKey && typeof v === 'number' && Number.isFinite(v)) {
+        parsedAb[abKey] = v;
+      }
+    }
+    if (Object.keys(parsedAb).length > 0) abilityOverride = parsedAb;
+  }
+
+  let attunementRequirement: string | undefined;
+  if (typeof raw.reqAttune === 'string' && raw.reqAttune.trim()) {
+    attunementRequirement = raw.reqAttune.trim();
+  } else if (Array.isArray(raw.reqAttuneTags) && raw.reqAttuneTags.length > 0) {
+    const parts: string[] = [];
+    for (const tagObj of raw.reqAttuneTags) {
+      if (tagObj && typeof tagObj === 'object') {
+        for (const v of Object.values(tagObj as Record<string, unknown>)) {
+          if (typeof v === 'string' && v.trim()) parts.push(v.trim());
+        }
+      }
+    }
+    if (parts.length > 0) attunementRequirement = `by ${parts.join(' or ')}`;
+  }
+
+  const charges =
+    typeof raw.charges === 'number' && Number.isFinite(raw.charges) && raw.charges > 0
+      ? { max: raw.charges, recharge: typeof raw.recharge === 'string' && raw.recharge ? raw.recharge : 'dawn' }
+      : undefined;
+
+  const lootTables = Array.isArray(raw.lootTables)
+    ? raw.lootTables.map((t) => String(t)).filter(Boolean)
+    : undefined;
+
   const data: CompendiumItem = {
     id,
     name,
     category,
     rarity,
     ...(raw.reqAttune ? { attunement: raw.reqAttune === true ? true : String(raw.reqAttune) } : {}),
+    ...(attunementRequirement ? { attunementRequirement } : {}),
     ...(typeof raw.value === 'number' ? { costGp: Math.round((raw.value / 100) * 100) / 100 } : {}),
     ...(typeof raw.weight === 'number' ? { weight: raw.weight } : {}),
     ...(typeof raw.dmg1 === 'string' ? { damage: raw.dmg1 } : {}),
-    ...(DAMAGE_CODE_MAP[dmgTypeCode] ? { damageType: DAMAGE_CODE_MAP[dmgTypeCode] } : {}),
+    ...(damageType ? { damageType } : {}),
     ...(typeof raw.dmg2 === 'string' ? { versatileDamage: raw.dmg2 } : {}),
+    ...(properties.length > 0 ? { properties } : {}),
+    ...(parsedRange ? { range: parsedRange } : {}),
+    ...(armorCategory ? { armorCategory } : {}),
     ...(typeof raw.ac === 'number' ? { acBase: raw.ac } : {}),
+    ...(dexBonus !== undefined ? { dexBonus } : {}),
+    ...(maxDexBonus !== undefined ? { maxDexBonus } : {}),
+    ...(spellAttackBonus !== undefined ? { spellAttackBonus } : {}),
+    ...(spellSaveDcBonus !== undefined ? { spellSaveDcBonus } : {}),
+    ...(concentrationSaveBonus !== undefined ? { concentrationSaveBonus } : {}),
+    ...(abilityOverride ? { abilityOverride } : {}),
+    ...(charges ? { charges } : {}),
+    ...(raw.__requiresFilter !== undefined ? { requiresFilter: raw.__requiresFilter } : {}),
+    ...(lootTables && lootTables.length > 0 ? { lootTables } : {}),
+    ...(effects.length > 0 ? { effects } : {}),
     description: parsedDesc.text || `${name} (${rarity} ${category}).`,
     source,
   };
+
+  const facetTags = normalizeFacetTags([
+    category,
+    ...(raw.reqAttune ? ['attunement'] : []),
+    ...(raw.__isMagicVariant ? ['magic-variant'] : []),
+  ]);
 
   const summary = formatCompendiumSummary({
     kind: 'item',
@@ -1453,9 +2622,209 @@ function normalize5etoolsItem(
     packId,
     name,
     source,
+    ...(facetTags.length > 0 ? { facetTags } : {}),
     summary,
     rarity,
     searchText: [name, category, rarity, source, data.damage ?? '', data.damageType ?? '', data.description].join(' '),
+    data,
+  };
+}
+
+const OPTIONAL_FEATURE_FACET_MAP: Readonly<Record<string, string>> = {
+  EI: 'invocation',
+  MM: 'metamagic',
+  AI: 'infusion',
+  'FS:F': 'fighting-style',
+  'FS:P': 'fighting-style',
+  'FS:R': 'fighting-style',
+  'FS:B': 'fighting-style',
+  FS: 'fighting-style',
+  'MV:B': 'maneuver',
+  AS: 'arcane-shot',
+  ED: 'elemental-discipline',
+  PB: 'pact-boon',
+  RN: 'rune',
+  TT: 'trick-shot',
+};
+
+function inferOptionalFeatureClassName(codes: string[]): string {
+  for (const code of codes) {
+    const up = code.toUpperCase();
+    if (up === 'EI' || up === 'PB') return 'Warlock';
+    if (up === 'MM') return 'Sorcerer';
+    if (up === 'AI') return 'Artificer';
+    if (up === 'FS:F' || up === 'MV:B' || up === 'AS' || up === 'RN') return 'Fighter';
+    if (up === 'FS:P') return 'Paladin';
+    if (up === 'FS:R') return 'Ranger';
+    if (up === 'FS:B') return 'Bard';
+    if (up === 'ED') return 'Monk';
+  }
+  return 'Optional Feature';
+}
+
+function normalize5etoolsOptionalFeature(
+  raw: Record<string, unknown>,
+  packId: string,
+  warnings: ImportWarning[],
+): CompendiumEntry<CompendiumClassOption | CompendiumFeat> | null {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!name) {
+    warnings.push({ code: 'validation_failed', kind: 'feat', message: 'Optional feature missing valid name' });
+    return null;
+  }
+  const source = typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : '5etools';
+  const featureTypes = asArray(raw.featureType as string | string[]).map((f) => String(f).trim()).filter(Boolean);
+  const parsed = parseFiveEToolsEntries(raw.entries ?? '');
+  const brief = parsed.text || `${name} (${source}).`;
+
+  // Extract prerequisite level & pact if present
+  let minLevel: number | undefined;
+  let reqPact: string | undefined;
+  let prereqText: string | undefined;
+  if (Array.isArray(raw.prerequisite) && raw.prerequisite.length > 0) {
+    const p0 = raw.prerequisite[0] as Record<string, unknown>;
+    if (p0 && typeof p0 === 'object') {
+      if (typeof p0.level === 'number') minLevel = p0.level;
+      else if (p0.level && typeof p0.level === 'object' && typeof (p0.level as Record<string, unknown>).level === 'number') {
+        minLevel = (p0.level as Record<string, unknown>).level as number;
+      }
+      if (typeof p0.pact === 'string') reqPact = p0.pact;
+      if (typeof p0.otherSummary === 'object' && p0.otherSummary && typeof (p0.otherSummary as Record<string, unknown>).entry === 'string') {
+        prereqText = parseFiveEToolsString((p0.otherSummary as Record<string, unknown>).entry as string).text;
+      }
+    }
+  }
+
+  let optionKind: CompendiumClassOption['optionKind'] | null = null;
+  for (const ft of featureTypes) {
+    const up = ft.toUpperCase();
+    if (up === 'EI') {
+      optionKind = 'invocation';
+      break;
+    }
+    if (up === 'MM') {
+      optionKind = 'metamagic';
+      break;
+    }
+    if (up === 'AI') {
+      optionKind = 'infusion';
+      break;
+    }
+    if (up === 'FS' || up.startsWith('FS:')) {
+      optionKind = 'fighting_style';
+      break;
+    }
+  }
+
+  const className = inferOptionalFeatureClassName(featureTypes);
+  const facetTags = normalizeFacetTags([
+    'optional-feature',
+    ...featureTypes.map((ft) => OPTIONAL_FEATURE_FACET_MAP[ft.toUpperCase()] ?? slugifyCompendiumId(ft, 'opt')),
+  ]);
+
+  if (optionKind) {
+    const id = slugifyCompendiumId(name, optionKind);
+    const data: CompendiumClassOption = {
+      id,
+      name,
+      optionKind,
+      className,
+      ...(minLevel !== undefined ? { minLevel } : {}),
+      ...(reqPact ? { reqPact } : {}),
+      brief,
+      source,
+    };
+    return {
+      id,
+      kind: optionKind,
+      packId,
+      name,
+      source,
+      facetTags,
+      classTags: normalizeClassTags([className]),
+      summary: formatCompendiumSummary({ kind: optionKind, name, source, data: data as unknown as Record<string, unknown> }),
+      searchText: `${name} ${optionKind} ${className} ${source} ${brief}`,
+      data,
+    };
+  }
+
+  // Non-EI/MM/AI/FS optional features (MV:B, AS, ED, PB, RN, TT, etc.) -> `feat` with descriptive facetTags
+  const id = slugifyCompendiumId(name, 'feat');
+  const prerequisite =
+    prereqText ??
+    ([minLevel ? `Level ${minLevel}+` : '', reqPact ? `Pact of the ${reqPact}` : ''].filter(Boolean).join(', ') || undefined);
+  const data: CompendiumFeat = {
+    id,
+    name,
+    brief,
+    ...(prerequisite ? { prerequisite } : {}),
+    source,
+  };
+  return {
+    id,
+    kind: 'feat',
+    packId,
+    name,
+    source,
+    facetTags,
+    ...(className !== 'Optional Feature' ? { classTags: normalizeClassTags([className]) } : {}),
+    summary: formatCompendiumSummary({ kind: 'feat', name, source, data: data as unknown as Record<string, unknown> }),
+    searchText: `${name} ${facetTags.join(' ')} ${className} ${source} ${brief}`,
+    data,
+  };
+}
+
+function normalize5etoolsCondition(
+  raw: Record<string, unknown>,
+  packId: string,
+  warnings: ImportWarning[],
+): CompendiumEntry<CompendiumCondition> | null {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!name) {
+    warnings.push({ code: 'validation_failed', kind: 'condition', message: 'Condition missing valid name' });
+    return null;
+  }
+  const source = typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : '5etools';
+  const id = slugifyCompendiumId(name, 'condition');
+  const parsed = parseFiveEToolsEntries(raw.entries ?? '');
+  const description = parsed.text || `${name} condition (${source}).`;
+  const data: CompendiumCondition = { id, name, description, source };
+  return {
+    id,
+    kind: 'condition',
+    packId,
+    name,
+    source,
+    summary: formatCompendiumSummary({ kind: 'condition', name, source, data: data as unknown as Record<string, unknown> }),
+    searchText: `${name} condition ${source} ${description}`,
+    data,
+  };
+}
+
+function normalize5etoolsRule(
+  raw: Record<string, unknown>,
+  packId: string,
+  warnings: ImportWarning[],
+): CompendiumEntry<CompendiumRule> | null {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!name) {
+    warnings.push({ code: 'validation_failed', kind: 'rule', message: 'Rule missing valid name' });
+    return null;
+  }
+  const source = typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : '5etools';
+  const id = slugifyCompendiumId(name, 'rule');
+  const category = typeof raw.ruleType === 'string' ? raw.ruleType : 'Variant Rule';
+  const parsed = parseFiveEToolsEntries(raw.entries ?? '');
+  const description = parsed.text || `${name} rule (${source}).`;
+  const data: CompendiumRule = { id, name, category, description, source };
+  return {
+    id,
+    kind: 'rule',
+    packId,
+    name,
+    source,
+    summary: formatCompendiumSummary({ kind: 'rule', name, source, data: data as unknown as Record<string, unknown> }),
+    searchText: `${name} ${category} ${source} ${description}`,
     data,
   };
 }
@@ -1511,6 +2880,7 @@ function normalize5etoolsSubclass(raw: Record<string, unknown>, packId: string, 
     packId,
     name,
     source,
+    canonicalSlug: id,
     summary: formatCompendiumSummary({ kind: 'subclass', name, source, data: data as unknown as Record<string, unknown> }),
     classTags: normalizeClassTags([className, classId]),
     searchText: `${name} ${className} ${source} ${brief}`,
@@ -1611,6 +2981,90 @@ function normalize5etoolsBackground(raw: Record<string, unknown>, packId: string
 }
 
 // -----------------------------------------------------------------------------
+// Deterministic Reprint `id` Disambiguation & Canonical Slugs
+// -----------------------------------------------------------------------------
+
+const CORE_BOOK_PRIORITY: Readonly<Record<string, number>> = {
+  MM: 0,
+  PHB: 1,
+  DMG: 2,
+  SRD: 3,
+  'SRD 5.1': 3,
+  BASICRULES: 4,
+  'BASIC RULES': 4,
+};
+
+function disambiguateReprintEntries(
+  rawEntries: CompendiumEntry[],
+  sourceTierOverrides?: Readonly<Record<string, CompendiumSourceTier>>,
+): CompendiumEntry[] {
+  // Stamp sourceTier and canonicalSlug on every entry
+  const tagged = rawEntries.map((entry) => {
+    const sourceTier = entry.sourceTier ?? classifySourceTier(entry.source, sourceTierOverrides);
+    const canonicalSlug = entry.canonicalSlug ?? slugifyCompendiumId(entry.name, entry.kind);
+    return {
+      ...entry,
+      sourceTier,
+      canonicalSlug,
+    };
+  });
+
+  // Group by `(kind, canonicalSlug)`
+  const groups = new Map<string, CompendiumEntry[]>();
+  for (const entry of tagged) {
+    const key = `${entry.kind}:${entry.canonicalSlug}`;
+    let list = groups.get(key);
+    if (!list) {
+      list = [];
+      groups.set(key, list);
+    }
+    list.push(entry);
+  }
+
+  const finalEntries: CompendiumEntry[] = [];
+  const usedKeys = new Set<string>();
+
+  for (const group of groups.values()) {
+    group.sort((a, b) => {
+      const tDiff = (a.sourceTier ?? 3) - (b.sourceTier ?? 3);
+      if (tDiff !== 0) return tDiff;
+      const pA = CORE_BOOK_PRIORITY[a.source.toUpperCase()] ?? 5;
+      const pB = CORE_BOOK_PRIORITY[b.source.toUpperCase()] ?? 5;
+      if (pA !== pB) return pA - pB;
+      return a.source.toLowerCase().localeCompare(b.source.toLowerCase());
+    });
+
+    for (let i = 0; i < group.length; i++) {
+      const entry = group[i]!;
+      const canonical = entry.canonicalSlug!;
+      let assignedId = i === 0 ? canonical : `${canonical}--${slugifyCompendiumId(entry.source, 'src')}`;
+
+      if (usedKeys.has(`${entry.kind}:${assignedId}`)) {
+        let suffix = 2;
+        while (usedKeys.has(`${entry.kind}:${assignedId}--${suffix}`)) {
+          suffix++;
+        }
+        assignedId = `${assignedId}--${suffix}`;
+      }
+      usedKeys.add(`${entry.kind}:${assignedId}`);
+
+      const updatedData =
+        entry.data && typeof entry.data === 'object' && 'id' in entry.data
+          ? { ...(entry.data as Record<string, unknown>), id: assignedId }
+          : entry.data;
+
+      finalEntries.push({
+        ...entry,
+        id: assignedId,
+        data: updatedData,
+      });
+    }
+  }
+
+  return finalEntries;
+}
+
+// -----------------------------------------------------------------------------
 // Top-Level Deterministic 5etools Importer
 // -----------------------------------------------------------------------------
 
@@ -1626,6 +3080,21 @@ export function importFiveEToolsJson(
   const warnings: ImportWarning[] = [];
   const packId = opts.packId ?? '5etools-import';
   const packName = opts.packName ?? '5etools Imported Pack';
+  const edition: '2014' | 'all' = opts.edition ?? '2014';
+
+  const excludedSources = new Set<string>();
+  if (edition === '2014') {
+    for (const s of DEFAULT_2024_EXCLUDED_SOURCES) excludedSources.add(s);
+  }
+  if (opts.excludedSources) {
+    for (const s of opts.excludedSources) {
+      if (s.trim()) excludedSources.add(s.trim().toUpperCase());
+    }
+  }
+
+  const sourceTierOverrides: Record<string, CompendiumSourceTier> = {
+    ...(opts.sourceTiers ?? {}),
+  };
 
   let parsedPayload: unknown = payload;
   if (typeof payload === 'string') {
@@ -1644,6 +3113,7 @@ export function importFiveEToolsJson(
             sourceFormat: '5etools',
             campaignId: opts.campaignId ?? null,
             version: opts.version ?? '1.0.0',
+            contentHash: opts.contentHash ?? sha256Hex(`${packId}:empty`),
             entryCount: 0,
             importedAt: Date.now(),
           },
@@ -1662,6 +3132,39 @@ export function importFiveEToolsJson(
     (d): d is Record<string, unknown> => Boolean(d && typeof d === 'object' && !Array.isArray(d)),
   );
 
+  // Extract optional book/adventure metadata if passed inline
+  for (const doc of docs) {
+    if (Array.isArray(doc.book)) {
+      for (const b of doc.book) {
+        if (!b || typeof b !== 'object') continue;
+        const rec = b as Record<string, unknown>;
+        const id = typeof rec.id === 'string' ? rec.id.trim().toUpperCase() : '';
+        if (!id) continue;
+        const published = typeof rec.published === 'string' ? rec.published : '';
+        if (edition === '2014' && published >= '2024-09-01') {
+          excludedSources.add(id);
+        } else if (sourceTierOverrides[id] === undefined) {
+          sourceTierOverrides[id] = classifySourceTier(id) === 1 ? 1 : 2;
+        }
+      }
+    }
+    if (Array.isArray(doc.adventure)) {
+      for (const a of doc.adventure) {
+        if (!a || typeof a !== 'object') continue;
+        const rec = a as Record<string, unknown>;
+        const id = typeof rec.id === 'string' ? rec.id.trim().toUpperCase() : '';
+        if (!id) continue;
+        const published = typeof rec.published === 'string' ? rec.published : '';
+        if (edition === '2014' && published >= '2024-09-01') {
+          excludedSources.add(id);
+        } else if (sourceTierOverrides[id] === undefined) {
+          sourceTierOverrides[id] = 3;
+        }
+      }
+    }
+  }
+
+  const pooledTemplates: Record<string, unknown>[] = [...(opts.externalTemplates ?? [])];
   const buckets = {
     monster: [] as Record<string, unknown>[],
     spell: [] as Record<string, unknown>[],
@@ -1671,76 +3174,117 @@ export function importFiveEToolsJson(
     race: [] as Record<string, unknown>[],
     feat: [] as Record<string, unknown>[],
     background: [] as Record<string, unknown>[],
+    optionalfeature: [] as Record<string, unknown>[],
+    condition: [] as Record<string, unknown>[],
+    rule: [] as Record<string, unknown>[],
   };
 
-  const collect = (arr: unknown, target: Record<string, unknown>[]): void => {
+  let totalRaw = 0;
+
+  const collect = (
+    arr: unknown,
+    target: Record<string, unknown>[],
+    transform?: (rec: Record<string, unknown>) => Record<string, unknown>,
+  ): void => {
     if (!Array.isArray(arr)) return;
     for (const rec of arr) {
-      if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
-        target.push(rec as Record<string, unknown>);
-      } else {
+      totalRaw++;
+      if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
         warnings.push({ code: 'validation_failed', message: 'Skipped non-object entry in 5etools array' });
+        continue;
       }
+      const obj = rec as Record<string, unknown>;
+      if (isEntryExcludedByEdition(obj, edition, excludedSources)) {
+        continue;
+      }
+      target.push(transform ? transform(obj) : obj);
     }
   };
 
   for (const doc of docs) {
+    if (Array.isArray(doc.monsterTemplate)) {
+      for (const tpl of doc.monsterTemplate) {
+        if (tpl && typeof tpl === 'object' && !Array.isArray(tpl)) {
+          pooledTemplates.push(tpl as Record<string, unknown>);
+        }
+      }
+    }
     collect(doc.monster, buckets.monster);
     collect(doc.spell, buckets.spell);
     collect(doc.item, buckets.item);
     collect(doc.baseitem, buckets.item);
+    collect(doc.magicvariant, buckets.item, expandMagicVariantRaw);
     collect(doc.class, buckets.class);
     collect(doc.subclass, buckets.subclass);
     collect(doc.race, buckets.race);
     collect(doc.feat, buckets.feat);
     collect(doc.background, buckets.background);
+    collect(doc.optionalfeature, buckets.optionalfeature);
+    collect(doc.condition, buckets.condition);
+    collect(doc.disease, buckets.condition);
+    collect(doc.status, buckets.condition);
+    collect(doc.variantrule, buckets.rule);
   }
 
-  const totalRaw =
-    buckets.monster.length +
-    buckets.spell.length +
-    buckets.item.length +
-    buckets.class.length +
-    buckets.subclass.length +
-    buckets.race.length +
-    buckets.feat.length +
-    buckets.background.length;
+  const rawEntries: CompendiumEntry[] = [];
 
-  const dedupedEntries = new Map<string, CompendiumEntry>();
-  const countsByKind: Partial<Record<CompendiumKind, number>> = {};
+  const filterResolvedEdition = (resolved: Record<string, unknown>[]): Record<string, unknown>[] =>
+    resolved.filter((rec) => !isEntryExcludedByEdition(rec, edition, excludedSources));
 
-  const pushEntry = (entry: CompendiumEntry | null): void => {
-    if (!entry) return;
-    const key = `${entry.kind}:${entry.id}`;
-    if (!dedupedEntries.has(key)) {
-      countsByKind[entry.kind] = (countsByKind[entry.kind] ?? 0) + 1;
-    }
-    dedupedEntries.set(key, entry);
-  };
-
-  const processBucket = <K extends keyof typeof buckets, T>(
-    kind: K,
+  const processBucket = <T>(
+    bucketKey: keyof typeof buckets,
+    copyKind: CompendiumKind,
     normalizer: (raw: Record<string, unknown>, packId: string, warnings: ImportWarning[]) => CompendiumEntry<T> | null,
+    externalBaseList: readonly Record<string, unknown>[] = [],
   ): void => {
-    const rawList = buckets[kind];
+    const rawList = buckets[bucketKey];
     if (rawList.length === 0) return;
-    const resolved = resolveFiveEToolsCopies(rawList, kind, warnings, opts.externalBases?.[kind] ?? []);
+    const resolved = filterResolvedEdition(
+      resolveFiveEToolsCopies(rawList, copyKind, warnings, externalBaseList, {
+        externalTemplates: pooledTemplates,
+      }),
+    );
     for (const rec of resolved) {
-      pushEntry(normalizer(rec, packId, warnings) as CompendiumEntry | null);
+      const entry = normalizer(rec, packId, warnings);
+      if (entry) rawEntries.push(entry as CompendiumEntry);
     }
   };
 
-  processBucket('monster', normalize5etoolsMonster);
-  processBucket('spell', normalize5etoolsSpell);
-  processBucket('item', normalize5etoolsItem);
-  processBucket('class', normalize5etoolsClass);
-  processBucket('subclass', normalize5etoolsSubclass);
-  processBucket('race', normalize5etoolsRace);
-  processBucket('feat', normalize5etoolsFeat);
-  processBucket('background', normalize5etoolsBackground);
+  processBucket('monster', 'monster', normalize5etoolsMonster, opts.externalBases?.monster);
+  processBucket(
+    'spell',
+    'spell',
+    (rec, pid, w) => normalize5etoolsSpell(rec, pid, w, { spellSources: opts.spellSources, excludedSources }),
+    opts.externalBases?.spell,
+  );
+  processBucket('item', 'item', normalize5etoolsItem, opts.externalBases?.item);
+  processBucket('class', 'class', normalize5etoolsClass, opts.externalBases?.class);
+  processBucket('subclass', 'subclass', normalize5etoolsSubclass, opts.externalBases?.subclass);
+  processBucket('race', 'race', normalize5etoolsRace, opts.externalBases?.race);
+  processBucket('feat', 'feat', normalize5etoolsFeat, opts.externalBases?.feat);
+  processBucket('background', 'background', normalize5etoolsBackground, opts.externalBases?.background);
+  processBucket('optionalfeature', 'feat', normalize5etoolsOptionalFeature);
+  processBucket('condition', 'condition', normalize5etoolsCondition, opts.externalBases?.condition);
+  processBucket('rule', 'rule', normalize5etoolsRule, opts.externalBases?.rule);
 
-  const entries = [...dedupedEntries.values()];
+  const entries = disambiguateReprintEntries(rawEntries, sourceTierOverrides);
+
+  const countsByKind: Partial<Record<CompendiumKind, number>> = {};
+  for (const entry of entries) {
+    countsByKind[entry.kind] = (countsByKind[entry.kind] ?? 0) + 1;
+  }
+
   const skippedCount = Math.max(0, totalRaw - entries.length);
+  const version = opts.version ?? '1.0.0';
+  const contentHash =
+    opts.contentHash ??
+    sha256Hex(
+      JSON.stringify({
+        packId,
+        version,
+        entries: entries.map((e) => [e.kind, e.id, e.source, e.sourceTier, e.name]),
+      }),
+    );
 
   return {
     pack: {
@@ -1749,7 +3293,8 @@ export function importFiveEToolsJson(
         name: packName,
         sourceFormat: '5etools',
         campaignId: opts.campaignId ?? null,
-        version: opts.version ?? '1.0.0',
+        version,
+        contentHash,
         entryCount: entries.length,
         importedAt: Date.now(),
       },

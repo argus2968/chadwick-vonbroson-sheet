@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -12,9 +13,49 @@ const __dirname = path.dirname(__filename);
 
 export const REPO_ROOT = path.resolve(__dirname, '../..');
 export const SCREENSHOT_DIR =
-  process.env.E2E_SCREENSHOT_DIR || '/home/antigravity/.agents/teamwork/e2e_screenshots';
-export const CHROME_PATH =
-  process.env.PLAYWRIGHT_CHROME_PATH || process.env.CHROME_EXECUTABLE || '/usr/bin/google-chrome';
+  process.env.E2E_SCREENSHOT_DIR || path.join(os.tmpdir(), 'chadwick-v2-e2e-screenshots');
+
+export function resolveChromeExecutablePath() {
+  for (const envVar of [process.env.PLAYWRIGHT_CHROME_PATH, process.env.CHROME_EXECUTABLE]) {
+    const trimmed = envVar?.trim();
+    if (trimmed && existsSync(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  const candidates = [];
+  if (process.platform === 'win32') {
+    const pf = process.env.PROGRAMFILES;
+    const pf86 = process.env['PROGRAMFILES(X86)'];
+    const localAppData = process.env.LOCALAPPDATA;
+    if (pf) candidates.push(path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    if (pf86) candidates.push(path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    if (localAppData) candidates.push(path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    if (pf86) candidates.push(path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+  } else if (process.platform === 'darwin') {
+    candidates.push(
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      path.join(os.homedir(), 'Applications', 'Google Chrome.app', 'Contents/MacOS/Google Chrome'),
+      '/Applications/Chromium.app/Contents/MacOS/Chromium'
+    );
+  } else {
+    candidates.push(
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser'
+    );
+  }
+
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+export const CHROME_PATH = resolveChromeExecutablePath();
 
 export const CHROME_WEBGL_ARGS = Object.freeze([
   '--use-gl=angle',
@@ -377,12 +418,12 @@ export async function launchWebGlBrowser(opts = {}) {
   const pw = await loadPlaywright();
   const {
     headless = true,
-    executablePath = CHROME_PATH,
+    executablePath = resolveChromeExecutablePath(),
     extraArgs = [],
     slowMo = 0,
   } = opts;
   return pw.chromium.launch({
-    executablePath,
+    ...(executablePath ? { executablePath } : {}),
     headless,
     slowMo,
     args: [...CHROME_WEBGL_ARGS, ...extraArgs],
@@ -496,7 +537,7 @@ export async function createMockCloudflared(tmpDir, opts = {}) {
   } = opts;
 
   await ensureDir(tmpDir);
-  const binPath = path.join(tmpDir, filename);
+  const scriptPath = path.join(tmpDir, filename);
   const metaPath = path.join(tmpDir, `${filename}.meta.json`);
 
   const script = `#!/usr/bin/env node
@@ -524,19 +565,37 @@ setTimeout(() => {
   process.stderr.write('INF +--------------------------------------------------------------------------------------------+\\n');
 }, delayMs);
 const timer = setInterval(() => {}, 60_000);
+let shuttingDown = false;
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   clearInterval(timer);
   process.exit(0);
 }
+process.stdin.resume();
+process.stdin.on('end', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+process.on('SIGBREAK', shutdown);
 `;
 
-  await writeFile(binPath, script, 'utf8');
-  await chmod(binPath, 0o755);
+  await writeFile(scriptPath, script, 'utf8');
+  await chmod(scriptPath, 0o755).catch(() => {});
+
+  let binPath = scriptPath;
+  if (process.platform === 'win32') {
+    const cmdFilename = /\.mjs$/i.test(filename)
+      ? filename.replace(/\.mjs$/i, '.cmd')
+      : `${filename}.cmd`;
+    const cmdPath = path.join(tmpDir, cmdFilename);
+    const cmdWrapper = `@echo off\r\n"${process.execPath}" "%~dp0${filename}" %*\r\n`;
+    await writeFile(cmdPath, cmdWrapper, 'utf8');
+    binPath = cmdPath;
+  }
 
   return {
     binPath,
+    scriptPath,
     metaPath,
     url,
     async readMeta(timeoutMs = 5000) {
@@ -572,7 +631,22 @@ function resolveTsxImportSpecifier() {
 
 function signalChild(child, signal, killGroup = false) {
   if (!child || !child.pid) return;
-  if (killGroup && process.platform !== 'win32') {
+  if (process.platform === 'win32') {
+    if (killGroup || signal === 'SIGKILL') {
+      try {
+        execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      } catch {
+        // Ignore taskkill errors if process already exited
+      }
+    }
+    try {
+      child.kill(signal);
+    } catch {
+      // Ignore ESRCH if process already exited
+    }
+    return;
+  }
+  if (killGroup) {
     try {
       process.kill(-child.pid, signal);
       return;
@@ -633,6 +707,7 @@ export async function startServer(opts = {}) {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: process.platform !== 'win32',
+    windowsHide: true,
   });
 
   const stdoutChunks = [];
@@ -1169,6 +1244,7 @@ export async function createStdioMcpClient(opts = {}) {
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
     detached: process.platform !== 'win32',
+    windowsHide: true,
   });
 
   let nextId = 1;

@@ -153,3 +153,63 @@ CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
   tokenize = 'porter unicode61'
 );
 `;
+
+export const SQLITE_MIGRATION_V2_SQL = `
+ALTER TABLE compendium_packs ADD COLUMN content_hash TEXT;
+
+CREATE TABLE IF NOT EXISTS compendium_entries_v2 (
+  row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  pack_id TEXT NOT NULL REFERENCES compendium_packs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  source TEXT NOT NULL,
+  source_tier INTEGER NOT NULL DEFAULT 2,
+  facet_tags TEXT NOT NULL DEFAULT '',
+  canonical_slug TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL,
+  cr REAL,
+  creature_type TEXT,
+  spell_level INTEGER,
+  school TEXT,
+  class_tags TEXT,
+  rarity TEXT,
+  search_text TEXT NOT NULL,
+  data_json TEXT NOT NULL,
+  UNIQUE(kind, id, pack_id)
+);
+
+INSERT INTO compendium_entries_v2 (
+  id, kind, pack_id, name, source, summary,
+  cr, creature_type, spell_level, school, class_tags, rarity,
+  search_text, data_json
+)
+SELECT
+  id, kind, pack_id, name, source, summary,
+  cr, creature_type, spell_level, school, class_tags, rarity,
+  search_text, data_json
+FROM compendium_entries;
+
+DROP TABLE compendium_entries;
+ALTER TABLE compendium_entries_v2 RENAME TO compendium_entries;
+
+CREATE INDEX IF NOT EXISTS idx_comp_filters ON compendium_entries(kind, cr, spell_level, school, rarity, source);
+CREATE INDEX IF NOT EXISTS idx_comp_slug ON compendium_entries(kind, canonical_slug, source_tier);
+CREATE INDEX IF NOT EXISTS idx_comp_filters_v2 ON compendium_entries(kind, source_tier, cr, spell_level, school, rarity, source);
+CREATE INDEX IF NOT EXISTS idx_comp_pack ON compendium_entries(pack_id);
+
+DROP TABLE IF EXISTS compendium_fts;
+CREATE VIRTUAL TABLE compendium_fts USING fts5(
+  entry_key UNINDEXED,
+  kind UNINDEXED,
+  name,
+  summary,
+  source,
+  search_text,
+  tokenize = 'porter unicode61'
+);
+
+INSERT INTO compendium_fts (rowid, entry_key, kind, name, summary, source, search_text)
+SELECT row_id, kind || ':' || id || ':' || pack_id, kind, name, summary, source, search_text
+FROM compendium_entries;
+`;

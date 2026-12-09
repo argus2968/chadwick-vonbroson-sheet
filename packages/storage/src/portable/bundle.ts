@@ -9,6 +9,7 @@ import { compendiumPackBundleSchema } from '@chadwick/compendium';
 import type { CompendiumPackBundle } from '@chadwick/compendium';
 import { campaignSchema, characterSchema, parseCharacter } from '@chadwick/core';
 import type { Campaign, Character } from '@chadwick/core';
+import { unwrapCharacterParseResult } from '../repository';
 import type {
   CampaignRepository,
   CompendiumRepository,
@@ -152,7 +153,7 @@ export function exportHeroBundle(
   hero: Character,
   opts?: { heroId?: string; portraitUrl?: string | null; exportedAt?: number },
 ): PortableHeroBundle {
-  const checked = parseCharacter(hero);
+  const checked = unwrapCharacterParseResult(parseCharacter(hero), 'Invalid hero character');
   const portraitUrl = opts?.portraitUrl !== undefined ? opts.portraitUrl : checked.identity.portrait ?? null;
   return {
     kind: HERO_BUNDLE_KIND,
@@ -181,19 +182,21 @@ export function parseHeroBundle(input: unknown): BundleParseResult<PortableHeroB
     };
   }
   // Additional deep character invariant validation via core's `parseCharacter`
-  try {
-    const validatedHero = parseCharacter(parsed.data.hero);
+  const charRes = parseCharacter(parsed.data.hero);
+  if (!charRes.ok) {
     return {
-      ok: true,
-      bundle: {
-        ...parsed.data,
-        hero: validatedHero,
-      },
+      ok: false,
+      error: `Invalid hero character payload: ${charRes.errors.join('; ')}`,
+      issues: charRes.errors,
     };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `Invalid hero character payload: ${msg}`, issues: [msg] };
   }
+  return {
+    ok: true,
+    bundle: {
+      ...parsed.data,
+      hero: charRes.character,
+    },
+  };
 }
 
 /**

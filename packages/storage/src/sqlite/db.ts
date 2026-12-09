@@ -4,7 +4,7 @@
  * foreign keys, and NORMAL synchronous mode on open.
  */
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export type SqlParam = string | number | bigint | Uint8Array | null;
@@ -29,7 +29,7 @@ export interface SqlDb {
   close(): void;
 }
 
-export const DEFAULT_SQLITE_PATH = './data/table.sqlite';
+export const DEFAULT_SQLITE_PATH = resolve(process.cwd(), 'data', 'table.sqlite');
 
 class NodeSqliteDb implements SqlDb {
   readonly path: string;
@@ -38,11 +38,13 @@ class NodeSqliteDb implements SqlDb {
   private closed = false;
 
   constructor(dbPath: string) {
-    this.path = dbPath;
-    if (dbPath !== ':memory:' && !dbPath.startsWith('file::memory:')) {
-      mkdirSync(dirname(dbPath), { recursive: true });
+    const isMemoryOrUri = dbPath === ':memory:' || dbPath.startsWith('file:');
+    const resolvedPath = isMemoryOrUri ? dbPath : resolve(dbPath);
+    this.path = resolvedPath;
+    if (!isMemoryOrUri) {
+      mkdirSync(dirname(resolvedPath), { recursive: true });
     }
-    this.db = new DatabaseSync(dbPath);
+    this.db = new DatabaseSync(resolvedPath);
     this.db.exec('PRAGMA journal_mode = WAL;');
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec('PRAGMA synchronous = NORMAL;');
