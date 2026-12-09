@@ -4,9 +4,10 @@
  * 100% pure ES2023 TypeScript.
  */
 import { z } from 'zod';
+import { forgeCharacter } from '../character/model/catalog/expanded5e';
 import { characterSchema, itemSchema, parseCharacter } from '../character/model/schema';
 import { importJson } from '../character/store/persistence';
-import type { Character } from '../character/model/types';
+import type { AbilityKey, Character, ProfRank, SkillKey } from '../character/model/types';
 import { createEmptyWorldMemory } from '../memory/world';
 import type { Scene } from '../spatial/types';
 import {
@@ -429,6 +430,12 @@ const spatialEdgeSchema = z.object({
   gmNotes: z.string().optional(),
 });
 
+const preservedZoneGraphSchema = z.object({
+  zones: z.record(z.string(), spatialZoneSchema),
+  edges: z.array(spatialEdgeSchema),
+  combatantZones: z.record(z.string(), z.string()),
+});
+
 export const spatialStateSchema = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('theater'),
@@ -442,6 +449,7 @@ export const spatialStateSchema = z.discriminatedUnion('mode', [
         elevation: z.number(),
       }),
     ),
+    preservedZones: preservedZoneGraphSchema.optional(),
   }),
   z.object({
     mode: z.literal('zones'),
@@ -470,6 +478,7 @@ export const spatialStateSchema = z.discriminatedUnion('mode', [
         engagedWith: z.array(z.string()).optional(),
       }),
     ),
+    preservedZones: preservedZoneGraphSchema.optional(),
   }),
 ]);
 
@@ -1088,6 +1097,116 @@ export interface CreateCampaignOptions {
   homebrewPackId?: string;
 }
 
+function coercePartyMember(raw: unknown): Character | null {
+  const direct = parseCharacter(raw);
+  if (direct.ok) return direct.character;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const obj = raw as Record<string, unknown>;
+  const asLegacy = importJson(JSON.stringify(raw));
+  if (asLegacy.ok) return asLegacy.character;
+
+  const idObj =
+    obj.identity && typeof obj.identity === 'object' && !Array.isArray(obj.identity)
+      ? (obj.identity as Record<string, unknown>)
+      : {};
+  const name =
+    (typeof idObj.name === 'string' && idObj.name.trim()) ||
+    (typeof obj.name === 'string' && obj.name.trim()) ||
+    '';
+  if (!name) return null;
+
+  const rawClasses = Array.isArray(idObj.classes)
+    ? idObj.classes
+    : Array.isArray(obj.classes)
+      ? obj.classes
+      : [];
+  const classes = rawClasses
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+    .map((c) => ({
+      className:
+        (typeof c.className === 'string' && c.className.trim()) ||
+        (typeof c.name === 'string' && c.name.trim()) ||
+        'Fighter',
+      level: Math.max(1, Math.min(20, Math.round(Number(c.level) || 1))),
+      ...(typeof c.subclass === 'string' && c.subclass.trim() ? { subclass: c.subclass.trim() } : {}),
+    }));
+  if (classes.length === 0) {
+    const lv = typeof obj.level === 'number' && Number.isFinite(obj.level) ? Math.max(1, Math.min(20, Math.round(obj.level))) : 1;
+    classes.push({ className: 'Fighter', level: lv });
+  }
+
+  const abRaw =
+    obj.abilities && typeof obj.abilities === 'object' && !Array.isArray(obj.abilities)
+      ? (obj.abilities as Record<string, unknown>)
+      : {};
+  const abVal = (k: AbilityKey): number => {
+    const v = abRaw[k] ?? abRaw[k.toLowerCase()];
+    const n = typeof v === 'number' ? v : typeof v === 'object' && v !== null ? Number((v as { score?: unknown }).score) : NaN;
+    return Number.isFinite(n) ? Math.max(1, Math.min(30, Math.round(n))) : 10;
+  };
+  const abilities: Record<AbilityKey, number> = {
+    STR: abVal('STR'),
+    DEX: abVal('DEX'),
+    CON: abVal('CON'),
+    INT: abVal('INT'),
+    WIS: abVal('WIS'),
+    CHA: abVal('CHA'),
+  };
+
+  const profRaw =
+    obj.proficiencies && typeof obj.proficiencies === 'object' && !Array.isArray(obj.proficiencies)
+      ? (obj.proficiencies as Record<string, unknown>)
+      : {};
+  const skillRanks: Partial<Record<SkillKey, ProfRank>> = {};
+  if (profRaw.skills && typeof profRaw.skills === 'object' && !Array.isArray(profRaw.skills)) {
+    for (const [sk, r] of Object.entries(profRaw.skills as Record<string, unknown>)) {
+      const n = Number(r);
+      if (n === 1 || n === 2) skillRanks[sk as SkillKey] = n;
+    }
+  }
+
+  const forged = forgeCharacter({
+    name,
+    alignment: typeof idObj.alignment === 'string' ? idObj.alignment : undefined,
+    customRace: typeof idObj.race === 'string' && idObj.race.trim() ? idObj.race.trim() : 'Human',
+    customBackground: typeof idObj.background === 'string' && idObj.background.trim() ? idObj.background.trim() : 'Folk Hero',
+    classes,
+    abilities,
+    skillRanks,
+    walkSpeedOverride:
+      obj.speed && typeof obj.speed === 'object' && typeof (obj.speed as { walk?: unknown }).walk === 'number'
+        ? (obj.speed as { walk: number }).walk
+        : undefined,
+    portrait:
+      typeof obj.portraitUrl === 'string'
+        ? obj.portraitUrl
+        : typeof idObj.portrait === 'string'
+          ? idObj.portrait
+          : undefined,
+  });
+
+  const hpObj = obj.hp && typeof obj.hp === 'object' ? (obj.hp as Record<string, unknown>) : undefined;
+  if (hpObj) {
+    const maxHp = Math.max(1, Math.round(Number(hpObj.max) || forged.vitals.maxHp));
+    const curHp = Math.max(0, Math.min(maxHp, Math.round(hpObj.current !== undefined ? Number(hpObj.current) : maxHp)));
+    const temp = Math.max(0, Math.round(Number(hpObj.temp) || 0));
+    forged.vitals.maxHp = maxHp;
+    forged.vitals.hp = curHp;
+    forged.vitals.temp = temp;
+  }
+
+  if (Array.isArray(profRaw.saves)) {
+    const validSaves = profRaw.saves.filter((s): s is AbilityKey =>
+      typeof s === 'string' && ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].includes(s),
+    );
+    if (validSaves.length > 0) forged.proficiencies.saves = validSaves;
+  }
+
+  const check = parseCharacter(forged);
+  return check.ok ? check.character : null;
+}
+
 /** Creates a clean, Zod-valid Schema v4 `Campaign`. */
 export function createCampaign(opts: CreateCampaignOptions): Campaign {
   const now = opts.now ?? Date.now();
@@ -1097,6 +1216,13 @@ export function createCampaign(opts: CreateCampaignOptions): Campaign {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'campaign';
   const id = opts.id ?? `camp-${slug}-${now}`;
+
+  const party: Record<string, Character> = {};
+  if (opts.party) {
+    for (const [hid, heroVal] of Object.entries(opts.party)) {
+      party[hid] = coercePartyMember(heroVal) ?? heroVal;
+    }
+  }
 
   const defaultScene: Scene = opts.initialScene ?? {
     id: 'scene-opening',
@@ -1121,7 +1247,7 @@ export function createCampaign(opts: CreateCampaignOptions): Campaign {
     createdAt: now,
     updatedAt: now,
     settings: defaultCampaignSettings(opts.settings),
-    party: opts.party ? { ...opts.party } : {},
+    party,
     partyStash: { coins: emptyCoins(), items: [] },
     scenes: { [defaultScene.id]: defaultScene },
     activeSceneId: defaultScene.id,
@@ -1197,13 +1323,8 @@ export function migrateToCampaignV4(
       const migratedParty: Record<string, Character> = {};
       if (obj.party && typeof obj.party === 'object' && !Array.isArray(obj.party)) {
         for (const [hid, hVal] of Object.entries(obj.party as Record<string, unknown>)) {
-          const parsedHero = parseCharacter(hVal);
-          if (parsedHero.ok) {
-            migratedParty[hid] = parsedHero.character;
-          } else {
-            const leg = importJson(JSON.stringify(hVal));
-            if (leg.ok) migratedParty[hid] = leg.character;
-          }
+          const coerced = coercePartyMember(hVal);
+          if (coerced) migratedParty[hid] = coerced;
         }
       }
 

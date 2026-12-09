@@ -18,6 +18,10 @@ export function extractSearchTokens(raw: string): string[] {
   if (!raw) return [];
   const normalized = raw
     .normalize('NFKC')
+    // Strip FTS5 proximity syntax like `NEAR/3`
+    .replace(/\bNEAR\/\d+\b/gi, ' ')
+    // Strip standalone uppercase FTS5 operator keywords (`AND`, `OR`, `NOT`, `NEAR`)
+    .replace(/(?<![\p{L}\p{N}])(?:AND|OR|NOT|NEAR)(?![\p{L}\p{N}])/gu, ' ')
     // Strip possessive `'s` / `’s` when attached to a 2+ letter word
     .replace(/([\p{L}]{2,})['’]s\b/giu, '$1');
 

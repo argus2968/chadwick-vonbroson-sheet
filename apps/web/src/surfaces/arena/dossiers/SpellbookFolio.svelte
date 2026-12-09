@@ -54,9 +54,33 @@
     Boolean(hero?.classes?.some((c) => /wizard/i.test(c.name) || /wizard/i.test(c.id)) || /wizard|bladesinger/i.test(hero?.identity.classLabel ?? '')),
   );
 
+  const FALLBACK_RESERVE_SPELLS: Spell[] = [
+    {
+      id: 'scroll-magic-missile',
+      name: 'Magic Missile (Scroll)',
+      level: 1,
+      school: 'evocation',
+      known: false,
+      knownVia: 'Party Scroll Reserve',
+      castingTime: 'action',
+      concentration: false,
+      components: { v: true, s: true, m: false, material: null },
+      meta: '120 ft · V, S',
+      ck: null,
+      detail: 'You unleash three glowing darts of magical force from the party scroll reserve. Each dart hits a visible creature for 1d4+1 force damage.',
+      brief: '3 darts · automatic hit · 1d4+1 force each.',
+    },
+  ];
+
+  const baseSpells = $derived.by<Spell[]>(() => {
+    const owned = hero?.spells ?? [];
+    if (owned.length > 0) return owned;
+    return FALLBACK_RESERVE_SPELLS;
+  });
+
   const filteredSpells = $derived.by(() => {
     const q = search.trim().toLowerCase();
-    return (hero?.spells ?? []).filter((sp) => {
+    return baseSpells.filter((sp) => {
       if (levelFilter !== 'all' && sp.level !== levelFilter) return false;
       if (q && !sp.name.toLowerCase().includes(q) && !(sp.school ?? '').toLowerCase().includes(q)) return false;
       return true;
@@ -64,9 +88,9 @@
   });
 
   const selectedSpell = $derived<Spell | null>(
-    (hero?.spells ?? []).find((s) => s.id === selectedSpellId) ??
+    baseSpells.find((s) => s.id === selectedSpellId) ??
       filteredSpells[0] ??
-      hero?.spells[0] ??
+      baseSpells[0] ??
       null,
   );
 
@@ -110,7 +134,7 @@
       });
     }
 
-    if (slotPools.length === 0 && (!sp || sp.level > 0)) {
+    if (slotPools.length === 0 && (!sp || sp.level > 0) && (hero?.spells?.length ?? 0) > 0) {
       opts.push({
         key: 'slot-1',
         label: '1st-Lv Slot',
@@ -118,6 +142,16 @@
         available: false,
         slotLevel: 1,
         kind: 'slot',
+      });
+    }
+
+    if ((hero?.spells?.length ?? 0) === 0) {
+      opts.push({
+        key: 'scroll-reserve',
+        label: 'Spell Scroll (Reserve)',
+        detail: 'Party Scroll Ready',
+        available: true,
+        kind: 'scroll',
       });
     }
 
@@ -431,20 +465,21 @@
     justify-content: space-between;
     gap: 10px;
     padding: 8px 10px;
-    background: var(--slab-2);
+    background: var(--paper-2);
     border: 2px solid var(--arcane);
     box-shadow: var(--shadow-hard-sm);
+    color: var(--ink);
   }
 
   .sfolio__rack-stats {
     display: flex;
     gap: 10px;
     font: 700 12px/1 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .sfolio__rack-stats strong {
-    color: var(--arcane-hot, var(--signal));
+    color: var(--arcane-ink);
   }
 
   .sfolio__crystals {
@@ -459,18 +494,19 @@
     align-items: center;
     gap: 6px;
     padding: 4px 8px;
-    background: var(--slab);
+    background: var(--card);
+    color: var(--on-card);
     border: 1.5px solid var(--arcane);
     font: 700 11px/1 var(--font-m);
   }
 
   .scrystal[data-empty='true'] {
-    border-color: var(--slab-3);
-    opacity: 0.7;
+    border-color: var(--paper-3);
+    opacity: 0.72;
   }
 
   .scrystal__lv {
-    color: var(--arcane-hot, var(--signal));
+    color: var(--arcane-ink);
     font-weight: 800;
   }
 
@@ -483,11 +519,11 @@
     width: 8px;
     height: 11px;
     clip-path: polygon(50% 0, 100% 35%, 100% 65%, 50% 100%, 0 65%, 0 35%);
-    background: var(--slab-3);
+    background: var(--paper-3);
   }
 
   .scrystal__pip[data-filled='true'] {
-    background: var(--arcane-hot, var(--arcane));
+    background: var(--arcane);
   }
 
   .sfolio__spread {
@@ -499,8 +535,9 @@
 
   .sfolio__page {
     padding: 12px;
-    background: color-mix(in srgb, var(--slab-2) 94%, var(--ink-hard));
-    border: 2px solid var(--frame-metal, var(--slab-3));
+    background: var(--card);
+    color: var(--on-card);
+    border: 2px solid var(--frame-metal, var(--paper-3));
     box-shadow: var(--shadow-hard-sm);
     display: flex;
     flex-direction: column;
@@ -518,6 +555,7 @@
   .sfolio__page-head h4 {
     font: 900 13px/1 var(--font-d);
     text-transform: uppercase;
+    color: var(--on-card);
   }
 
   .sfolio__search {
@@ -532,9 +570,9 @@
 
   .sfolio__tab {
     padding: 3px 7px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab);
-    color: var(--cream-2);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 800 11px/1 var(--font-d);
   }
 
@@ -558,14 +596,14 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
-    background: var(--slab);
-    border: 1.5px solid var(--slab-3);
+    background: var(--paper-2);
+    border: 1.5px solid var(--paper-3);
     text-align: left;
   }
 
   .sfolio__row[data-selected='true'] {
-    border-color: var(--arcane-hot, var(--signal));
-    background: color-mix(in srgb, var(--arcane) 18%, var(--slab));
+    border-color: var(--arcane);
+    background: color-mix(in srgb, var(--arcane) 14%, var(--card));
   }
 
   .sfolio__lvbadge {
@@ -585,24 +623,25 @@
 
   .sfolio__row-txt strong {
     font: 800 12px/1.15 var(--font-d);
-    color: var(--cream);
+    color: var(--ink);
   }
 
   .sfolio__row-txt small {
     font: 600 11px/1.15 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .sfolio__kicker {
     font: 800 11px/1 var(--font-m);
     text-transform: uppercase;
-    color: var(--arcane-hot, var(--signal));
+    color: var(--arcane-ink);
   }
 
   .sfolio__spell-head h3 {
     margin-top: 3px;
     font: 900 18px/1.1 var(--font-d);
     text-transform: uppercase;
+    color: var(--on-card);
   }
 
   .sfolio__meta {
@@ -611,12 +650,12 @@
     flex-wrap: wrap;
     gap: 8px;
     font: 600 11px/1.2 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .sfolio__body {
     font: 500 12.5px/1.45 var(--font-b);
-    color: var(--cream);
+    color: var(--on-card);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -624,15 +663,16 @@
 
   .sfolio__upcast {
     padding: 6px 8px;
-    background: color-mix(in srgb, var(--arcane) 16%, var(--slab));
+    background: color-mix(in srgb, var(--arcane) 12%, var(--paper-2));
     border-left: 3px solid var(--arcane);
     font-size: 11.5px;
+    color: var(--ink);
   }
 
   .sfolio__cast-box {
     margin-top: auto;
     padding-top: 8px;
-    border-top: 1.5px solid var(--slab-3);
+    border-top: 1.5px solid var(--paper-3);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -649,28 +689,28 @@
     flex-direction: column;
     gap: 2px;
     padding: 5px 8px;
-    background: var(--slab);
-    border: 1.5px solid var(--slab-3);
+    background: var(--paper-2);
+    border: 1.5px solid var(--paper-3);
     text-align: left;
   }
 
   .sfolio__src[aria-checked='true'] {
     border-color: var(--signal);
-    background: color-mix(in srgb, var(--signal) 14%, var(--slab));
+    background: color-mix(in srgb, var(--signal) 18%, var(--card));
   }
 
   .sfolio__src[data-available='false'] {
-    opacity: 0.6;
+    opacity: 0.65;
   }
 
   .sfolio__src strong {
     font: 800 11.5px/1.1 var(--font-d);
-    color: var(--cream);
+    color: var(--ink);
   }
 
   .sfolio__src small {
     font: 600 11px/1.1 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .sfolio__seal {
@@ -678,14 +718,24 @@
     width: 100%;
   }
 
+  .sfolio__seal:disabled {
+    background: var(--paper-3);
+    background-image: none;
+    color: var(--ink-2);
+    border: 1.5px solid var(--ink-3);
+    box-shadow: none;
+    transform: none;
+    opacity: 1;
+  }
+
   .sfolio__feedback {
     font: 700 11.5px/1.3 var(--font-m);
-    color: var(--heal-hot, var(--signal));
+    color: var(--heal-ink);
   }
 
   .sfolio__empty {
     font: 500 12px/1.4 var(--font-b);
-    color: var(--cream-3);
+    color: var(--ink-2);
     padding: 8px 0;
   }
 

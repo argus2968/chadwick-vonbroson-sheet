@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type ProjectedCombatant } from '@chadwick/core';
+  import { ABILITY_KEYS, derivedOf, signed, type ProjectedCombatant, type ResourcePool } from '@chadwick/core';
   import {
     CLASS_CREST_IDS,
     mountReactivePortrait,
@@ -24,7 +24,57 @@
   let { client }: Props = $props();
 
   const hero = $derived(client.activeHero);
+  const heroDerived = $derived(hero ? derivedOf(hero) : null);
   const heroCombatant = $derived(client.activeHeroCombatant);
+
+  function maxOfPool(pool: ResourcePool): number {
+    return pool.max === 'pb' ? (heroDerived?.proficiencyBonus ?? 3) : pool.max;
+  }
+
+  const equippedLoadout = $derived.by(() => {
+    if (!hero) return [];
+    return hero.items
+      .filter((it) => 'slot' in it.loc)
+      .slice(0, 4);
+  });
+
+  const encounterOrder = $derived.by(() => {
+    const enc = client.campaignView?.encounter;
+    if (!enc) return null;
+    const activeId = enc.activeCombatantId ?? enc.order[enc.turnIndex]?.combatantId ?? null;
+    const entries = enc.order
+      .map((item) => enc.combatants[item.combatantId])
+      .filter((c): c is ProjectedCombatant => Boolean(c && !c.visibility?.hidden));
+    return { round: enc.round, activeId, entries };
+  });
+
+  const heroResourcePills = $derived.by(() => {
+    if (!hero) return [];
+    const pills: Array<{ id: string; label: string; cur: number; max: number; value: string; isPool: boolean }> = [];
+    for (const r of hero.resources) {
+      if (/^slots?-\d$/i.test(r.id) && r.cur === 0 && maxOfPool(r) === 0) continue;
+      const mx = maxOfPool(r);
+      pills.push({ id: r.id, label: r.name, cur: r.cur, max: mx, value: `${r.cur}/${mx}`, isPool: true });
+    }
+    if (heroDerived?.sneakAttack.dice) {
+      pills.push({ id: 'sneak', label: 'Sneak', cur: heroDerived.sneakAttack.dice, max: heroDerived.sneakAttack.dice, value: `${heroDerived.sneakAttack.dice}d6`, isPool: false });
+    }
+    if (hero.vitals.inspiration) {
+      pills.push({ id: 'insp', label: 'Heroic Insp', cur: 1, max: 1, value: 'READY', isPool: false });
+    }
+    return pills.slice(0, 5);
+  });
+
+  async function cyclePoolPip(poolId: string): Promise<void> {
+    if (!hero) return;
+    const pool = hero.resources.find((r) => r.id === poolId);
+    if (!pool) return;
+    sfx('click');
+    const mx = maxOfPool(pool);
+    const nextCur = pool.cur > 0 ? pool.cur - 1 : mx;
+    const nextResources = hero.resources.map((r) => (r.id === poolId ? { ...r, cur: nextCur } : r));
+    await client.updateActiveHero({ ...hero, resources: nextResources });
+  }
   const scene = $derived(client.activeScene);
   const enemies = $derived(client.visibleEnemies);
   const mood = $derived(client.stageMoodFlags);
@@ -193,21 +243,55 @@
 </script>
 
 <section class="stage-view" aria-label="Living Combat Stage">
-  <div class="zones" data-testid="stage-zones" role="region" aria-label="Spatial Zones">
-    {#each zones as z (z.id)}
-      <div class="zone-wrap" data-zone-id={z.id} role="region" aria-label={`Zone: ${z.name}`}>
-        <button
-          type="button"
-          class="zone-chip"
-          onclick={() => moveHeroToZone(z.id)}
-        >
-          <strong>{z.name}</strong>
-          {#if z.elevation !== 0}
-            <span>{z.elevation > 0 ? `+${z.elevation}ft` : `${z.elevation}ft`}</span>
-          {/if}
-        </button>
+  <div class="zones" data-testid="stage-zones" role="region" aria-label="Spatial Zones and Turn Order">
+    <div class="zones__row">
+      {#each zones as z (z.id)}
+        <div class="zone-wrap" data-zone-id={z.id} role="region" aria-label={`Zone: ${z.name}`}>
+          <button
+            type="button"
+            class="zone-chip"
+            onclick={() => moveHeroToZone(z.id)}
+          >
+            <strong>{z.name}</strong>
+            {#if z.elevation !== 0}
+              <span>{z.elevation > 0 ? `+${z.elevation}ft` : `${z.elevation}ft`}</span>
+            {/if}
+          </button>
+        </div>
+      {/each}
+    </div>
+
+    {#if encounterOrder && encounterOrder.entries.length > 0}
+      <div class="init-strip" role="group" aria-label="Round and initiative order">
+        <span class="init-strip__round">RND {encounterOrder.round}</span>
+        {#each encounterOrder.entries as c (c.id)}
+          {@const isActive = c.id === encounterOrder.activeId}
+          {@const isHero = c.side === 'party' || c.kind === 'pc'}
+          {@const isMine = isHero && (c.characterId === client.activeHeroKey || c.id === heroCombatant?.id)}
+          <button
+            type="button"
+            class="init-strip__chip"
+            data-active={isActive ? 'true' : 'false'}
+            data-side={isHero ? 'party' : 'hostile'}
+            data-selected={isMine ? 'true' : 'false'}
+            title={isHero ? `Switch active view to ${c.name}` : `Target ${c.name}`}
+            onclick={() => {
+              sfx('click');
+              if (isHero && c.characterId) {
+                client.selectActiveHero(c.characterId);
+              } else if (!isHero) {
+                client.targetedEnemyId = c.id;
+              }
+            }}
+          >
+            <span class="init-strip__name">{c.name.split(' ')[0]}</span>
+            {#if c.conditions.length > 0}
+              <span class="init-strip__cond">({c.conditions.length})</span>
+            {/if}
+          </button>
+        {/each}
       </div>
-    {/each}
+    {/if}
   </div>
 
   {#if client.arenaTab === 'explore' || client.arenaTab === 'social'}
@@ -253,6 +337,97 @@
           Edit Hero · Respec
         </button>
 
+        {#if hero && heroDerived}
+          <div class="hstand__vitals" data-testid="hero-vitals-strip" role="region" aria-label="Hero stats, loadout and checks">
+            {#if equippedLoadout.length > 0}
+              <div class="hvitals__gear">
+                {#each equippedLoadout as gear (gear.id)}
+                  <button
+                    type="button"
+                    class="hvitals__gchip"
+                    title={`Equipped: ${gear.name} — click to inspect Paper-Doll Inventory`}
+                    onclick={() => {
+                      sfx('click');
+                      client.activeCodex = 'inventory';
+                    }}
+                  >
+                    {gear.name}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+
+            <div class="hvitals__abs">
+              {#each ABILITY_KEYS as ab (ab)}
+                {@const row = heroDerived.abilities[ab]}
+                {@const sv = heroDerived.saves[ab]}
+                <div class="hvitals__ab">
+                  <button
+                    type="button"
+                    class="hvitals__ab-chk"
+                    data-ability={ab}
+                    aria-label={`Roll ${ab} Check (${signed(row.mod)})`}
+                    onclick={(e) => {
+                      void client.rollAbilityOrSkill('ability', ab, `${ab} Check`, row.mod, e.currentTarget as HTMLElement);
+                    }}
+                  >
+                    <span>{ab}</span>
+                    <strong>{row.score} ({signed(row.mod)})</strong>
+                  </button>
+                  <button
+                    type="button"
+                    class="hvitals__ab-sv"
+                    aria-label={`Roll ${ab} Save (${signed(sv.bonus.total)})`}
+                    onclick={(e) => {
+                      void client.rollAbilityOrSkill('save', ab, `${ab} Save`, sv.bonus.total, e.currentTarget as HTMLElement);
+                    }}
+                  >
+                    Sv {signed(sv.bonus.total)}{sv.proficient ? '•' : ''}
+                  </button>
+                </div>
+              {/each}
+            </div>
+
+            <div class="hvitals__passives">
+              <span>PP <b>{heroDerived.passives.perception.total}</b></span>
+              <span>PI <b>{heroDerived.passives.insight.total}</b></span>
+              <span>PInv <b>{heroDerived.passives.investigation.total}</b></span>
+              <span>SPD <b>{heroDerived.movement.walk}ft</b></span>
+              <span>PB <b>{signed(heroDerived.proficiencyBonus)}</b></span>
+            </div>
+
+            {#if heroResourcePills.length > 0}
+              <div class="hvitals__res">
+                {#each heroResourcePills as rp (rp.id)}
+                  {#if rp.isPool}
+                    <button
+                      type="button"
+                      class="hvitals__rpill hvitals__rpill--btn"
+                      title={`Click to spend/reset ${rp.label}`}
+                      onclick={() => void cyclePoolPip(rp.id)}
+                    >
+                      <span>{rp.label}</span>
+                      {#if rp.max <= 5}
+                        <span class="hvitals__pips" aria-label={rp.value}>
+                          {#each Array.from({ length: rp.max }, (_, idx) => idx) as idx (idx)}
+                            <i class="hvitals__pip" data-on={idx < rp.cur ? 'true' : 'false'}></i>
+                          {/each}
+                        </span>
+                      {:else}
+                        <b>{rp.value}</b>
+                      {/if}
+                    </button>
+                  {:else}
+                    <span class="hvitals__rpill">
+                      {rp.label} <b>{rp.value}</b>
+                    </span>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
+
         {#if heroCombatant?.conditions.length}
           <div class="standee-conds">
             {#each heroCombatant.conditions as cond (cond)}
@@ -290,6 +465,7 @@
       {#each enemies as enemy (enemy.id)}
         {@const band = enemyHpBand(enemy)}
         {@const isTargeted = client.targetedEnemyId === enemy.id}
+        {@const enemyHitPopups = client.damagePopups.filter((p) => p.targetId === enemy.id && !p.isHeal)}
         {@const artSvg = renderEnemyStandeeSvg({
           id: enemy.id,
           name: enemy.name,
@@ -306,6 +482,7 @@
           data-combatant-name={enemy.name}
           data-targeted={isTargeted ? 'true' : 'false'}
           data-hp-band={band}
+          data-impact-shake={enemyHitPopups.length > 0 ? 'true' : undefined}
           aria-pressed={isTargeted}
           use:tipTrigger={{ key: `combatant:${enemy.id}:ac`, slow: true }}
           onclick={() => {
@@ -325,7 +502,7 @@
             <strong class="estand__name">{enemy.name}</strong>
             <div class="estand__badges">
               <span class="estand__hp" data-band={band}>{enemyHpLabel(enemy)}</span>
-              {#if enemy.ac !== null}
+              {#if enemy.ac != null}
                 <span class="estand__ac">AC {enemy.ac.total}</span>
               {/if}
             </div>
@@ -348,7 +525,7 @@
               data-crit={pop.isCrit ? 'true' : undefined}
               role="status"
             >
-              -{pop.amount}{pop.isCrit ? '!' : ''}
+              {pop.isCrit ? `CRIT -${pop.amount}!` : `-${pop.amount}!`}
             </div>
           {/each}
         </button>
@@ -374,10 +551,71 @@
 
   .zones {
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    max-width: min(56vw, 720px);
+    pointer-events: auto;
+  }
+
+  .zones__row {
+    display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
-    pointer-events: auto;
+  }
+
+  .init-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: color-mix(in srgb, var(--slab) 90%, transparent);
+    border: 1.5px solid var(--frame-metal, var(--slab-3));
+    box-shadow: var(--shadow-hard-sm);
+  }
+
+  .init-strip__round {
+    padding: 2px 6px;
+    background: var(--signal);
+    color: var(--on-signal);
+    font: 900 11px/1 var(--font-m);
+    letter-spacing: 0.05em;
+  }
+
+  .init-strip__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border: 1px solid var(--slab-3);
+    background: var(--slab-2);
+    color: var(--cream-2);
+    font: 700 11px/1.1 var(--font-d);
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .init-strip__chip[data-side='hostile'] {
+    border-color: color-mix(in srgb, var(--offence) 55%, var(--slab-3));
+  }
+
+  .init-strip__chip[data-selected='true'] {
+    border-color: var(--heal-hot, var(--signal));
+    color: var(--cream);
+  }
+
+  .init-strip__chip[data-active='true'] {
+    background: var(--signal);
+    color: var(--on-signal);
+    border-color: var(--ink-hard);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--signal) 65%, transparent);
+  }
+
+  .init-strip__cond {
+    font: 700 11px/1 var(--font-m);
   }
 
   .zone-chip {
@@ -449,6 +687,156 @@
     transform: translateY(-1px);
     color: var(--signal);
     border-color: var(--signal);
+  }
+
+  .hstand__vitals {
+    width: clamp(224px, 19vw, 272px);
+    padding: 5px 6px;
+    background: color-mix(in srgb, var(--slab) 92%, transparent);
+    border: 2px solid var(--frame-metal, var(--ink-hard));
+    box-shadow: var(--shadow-hard-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .hvitals__gear {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .hvitals__gchip {
+    padding: 2px 6px;
+    background: var(--slab-2);
+    border: 1px solid var(--frame-metal, var(--slab-3));
+    color: var(--cream);
+    font: 700 11px/1.1 var(--font-d);
+    max-width: 120px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .hvitals__gchip:hover {
+    border-color: var(--signal);
+    color: var(--signal-hot, var(--signal));
+  }
+
+  .hvitals__abs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+
+  .hvitals__ab {
+    padding: 2px 3px;
+    background: var(--slab-2);
+    border: 1px solid var(--slab-3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    color: var(--cream);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hvitals__ab-chk,
+  .hvitals__ab-sv {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .hvitals__ab-chk:hover span,
+  .hvitals__ab-sv:hover {
+    color: var(--signal-hot, var(--signal));
+  }
+
+  .hvitals__ab-chk span {
+    font: 800 11px/1 var(--font-m);
+    color: var(--signal-hot, var(--signal));
+  }
+
+  .hvitals__ab-chk strong {
+    font: 800 11px/1.05 var(--font-m);
+    color: var(--cream);
+    white-space: nowrap;
+  }
+
+  .hvitals__ab-sv {
+    border-top: 1px solid var(--slab-3);
+    padding-top: 1px;
+    font: 700 11px/1.05 var(--font-m);
+    color: var(--cream-2);
+  }
+
+  .hvitals__passives {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 7px;
+    padding-top: 2px;
+    border-top: 1px solid var(--slab-3);
+    font: 600 11px/1.15 var(--font-m);
+    color: var(--cream-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hvitals__passives b {
+    color: var(--cream);
+  }
+
+  .hvitals__res {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .hvitals__rpill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 5px;
+    background: var(--slab-2);
+    border: 1px solid var(--slab-3);
+    font: 700 11px/1.1 var(--font-m);
+    color: var(--cream-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hvitals__rpill--btn {
+    cursor: pointer;
+  }
+
+  .hvitals__rpill--btn:hover {
+    border-color: var(--signal);
+  }
+
+  .hvitals__pips {
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  .hvitals__pip {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid var(--ink-hard);
+    background: var(--slab-3);
+  }
+
+  .hvitals__pip[data-on='true'] {
+    background: var(--heal-hot, var(--signal));
+  }
+
+  .hvitals__rpill b {
+    color: var(--heal-hot, var(--signal));
   }
 
   .hstand__frame {
@@ -547,6 +935,28 @@
 
   .estand:hover {
     transform: translateY(-4px);
+  }
+
+  .estand[data-impact-shake='true'] {
+    animation: standee-recoil 280ms cubic-bezier(0.2, 0.9, 0.3, 1) 45ms;
+  }
+
+  @keyframes standee-recoil {
+    0% {
+      transform: translateX(0) rotate(0deg);
+    }
+    20% {
+      transform: translateX(-7px) rotate(-2.5deg) scale(1.03);
+    }
+    45% {
+      transform: translateX(6px) rotate(2deg);
+    }
+    70% {
+      transform: translateX(-4px) rotate(-1deg);
+    }
+    100% {
+      transform: translateX(0) rotate(0deg);
+    }
   }
 
   .estand[data-targeted='true'] {
@@ -685,7 +1095,10 @@
 
   @media (max-height: 780px) and (min-width: 901px) {
     .stage-view {
-      padding: 10px 20px 196px;
+      padding: 8px 20px 186px;
+    }
+    .hstand__frame {
+      height: clamp(142px, 20vh, 184px);
     }
   }
 
@@ -724,6 +1137,7 @@
       justify-content: flex-start;
     }
     .zones {
+      max-width: 100%;
       gap: 4px;
     }
     .zone-chip {
@@ -738,7 +1152,7 @@
       gap: 8px;
     }
     .hero-cluster {
-      flex-direction: row;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 8px;
@@ -748,10 +1162,13 @@
       width: clamp(128px, 39vw, 152px);
       height: 152px;
     }
+    .hstand__vitals {
+      width: min(346px, calc(100vw - 24px));
+    }
     :global(.hero-orbs) {
-      max-width: 168px;
-      gap: 5px;
-      justify-content: flex-start;
+      max-width: 100%;
+      gap: 6px;
+      justify-content: center;
     }
     .enemy-cluster {
       justify-content: center;

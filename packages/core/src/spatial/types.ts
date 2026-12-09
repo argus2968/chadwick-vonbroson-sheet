@@ -75,11 +75,18 @@ export interface GridPlacement {
   engagedWith?: string[];
 }
 
+export interface PreservedZoneGraph {
+  zones: Record<string, SpatialZone>;
+  edges: SpatialEdge[];
+  combatantZones: Record<string, string>;
+}
+
 export type SpatialState =
   | {
       mode: 'theater';
       bands: Record<string, RangeBand>;
       positions: Record<string, TheaterPosition>;
+      preservedZones?: PreservedZoneGraph;
     }
   | {
       mode: 'zones';
@@ -91,6 +98,7 @@ export type SpatialState =
       mode: 'grid';
       gridMeta: { cellFeet: number; width: number; height: number };
       placements: Record<string, GridPlacement>;
+      preservedZones?: PreservedZoneGraph;
     };
 
 export type SceneMood = 'calm' | 'tavern' | 'tense' | 'combat' | 'dread' | 'stealth' | 'arcane' | 'triumph';

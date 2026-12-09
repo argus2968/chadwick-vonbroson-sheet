@@ -325,6 +325,40 @@ function errResult(message: string, extra?: Record<string, unknown>): McpToolRes
   };
 }
 
+function normalizeItemEffects(rawEffects: unknown): Item['effects'] {
+  if (!Array.isArray(rawEffects)) return [];
+  const out: Array<Record<string, unknown>> = [];
+  for (const raw of rawEffects) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const obj = raw as Record<string, unknown>;
+    const effectType =
+      typeof obj.type === 'string'
+        ? obj.type
+        : typeof obj.kind === 'string'
+          ? obj.kind
+          : undefined;
+    if (!effectType) continue;
+    const { kind: _droppedKind, ...rest } = obj;
+    out.push({
+      ...rest,
+      type: effectType,
+    });
+  }
+  return out as unknown as Item['effects'];
+}
+
+function normalizeLootAttunement(raw: unknown): Item['attunement'] {
+  if (raw === true) return { required: true, attuned: false };
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const obj = raw as Record<string, unknown>;
+    return {
+      required: Boolean(obj.required ?? true),
+      attuned: Boolean(obj.attuned ?? false),
+    };
+  }
+  return null;
+}
+
 function heroTotalLevel(hero: Campaign['party'][string]): number {
   const sum = hero.classes?.reduce((acc, c) => acc + Math.max(0, Math.floor(c.level)), 0) ?? 0;
   return Math.max(1, sum > 0 ? sum : hero.level ?? 1);
@@ -1136,7 +1170,21 @@ export class GmToolExecutor {
           actor,
         );
         if (!res.ok) return errResult(res.error);
-        return okResult({ ok: true, summary: res.summary, ...res.data });
+        const spawnedIds = Array.isArray(res.data?.spawnedIds)
+          ? (res.data.spawnedIds as string[])
+          : [];
+        return okResult({
+          ok: true,
+          summary: res.summary,
+          ...res.data,
+          ...(spawnedIds.length > 0
+            ? {
+                combatantId: spawnedIds[0],
+                id: spawnedIds[0],
+                spawned: spawnedIds.map((id) => ({ id })),
+              }
+            : {}),
+        });
       }
 
       case 'run_gm_batch': {
@@ -1294,12 +1342,17 @@ export class GmToolExecutor {
                 weight: typeof r.weight === 'number' ? r.weight : null,
                 weightSource: 'none',
                 rarity: (typeof r.rarity === 'string' ? r.rarity : 'mundane') as Item['rarity'],
-                attunement: null,
+                attunement: normalizeLootAttunement(r.attunement),
                 ck: null,
-                note: typeof r.note === 'string' ? r.note : null,
+                note:
+                  typeof r.note === 'string'
+                    ? r.note
+                    : typeof r.description === 'string'
+                      ? r.description
+                      : null,
                 source: typeof r.source === 'string' ? r.source : 'Loot',
                 loc: { carried: true },
-                effects: Array.isArray(r.effects) ? (r.effects as Item['effects']) : [],
+                effects: normalizeItemEffects(r.effects),
               });
             }
           }
@@ -1327,12 +1380,16 @@ export class GmToolExecutor {
               note: entry.summary,
               source: entry.source,
               loc: { carried: true },
-              effects: Array.isArray(data.effects) ? (data.effects as Item['effects']) : [],
+              effects: normalizeItemEffects(data.effects),
             });
           }
         }
 
         const targetHeroIds = (args.targetHeroIds as string[] | undefined) ?? (args.recipientHeroIds as string[] | undefined);
+        const toPartyStash =
+          typeof args.toPartyStash === 'boolean'
+            ? args.toPartyStash
+            : !(targetHeroIds && targetHeroIds.length > 0);
         const res = await this.backend.dispatchCommand(
           {
             type: 'loot:grant',
@@ -1341,7 +1398,7 @@ export class GmToolExecutor {
             ...(args.coins ? { coins: args.coins as Record<string, number> } : {}),
             ...(items.length > 0 ? { items } : {}),
             ...(targetHeroIds ? { targetHeroIds } : {}),
-            ...(typeof args.toPartyStash === 'boolean' ? { toPartyStash: args.toPartyStash } : {}),
+            toPartyStash,
             ...(typeof args.note === 'string' ? { note: args.note } : {}),
           },
           actor,
@@ -1387,7 +1444,21 @@ export class GmToolExecutor {
           actor,
         );
         if (!res.ok) return errResult(res.error);
-        return okResult({ ok: true, summary: res.summary, ...res.data });
+        const spawnedIds = Array.isArray(res.data?.spawnedIds)
+          ? (res.data.spawnedIds as string[])
+          : [];
+        return okResult({
+          ok: true,
+          summary: res.summary,
+          ...res.data,
+          ...(spawnedIds.length > 0
+            ? {
+                combatantId: spawnedIds[0],
+                id: spawnedIds[0],
+                spawned: spawnedIds.map((id) => ({ id })),
+              }
+            : {}),
+        });
       }
 
       case 'end': {
@@ -1459,7 +1530,21 @@ export class GmToolExecutor {
           actor,
         );
         if (!res.ok) return errResult(res.error);
-        return okResult({ ok: true, summary: res.summary, ...res.data });
+        const spawnedIds = Array.isArray(res.data?.spawnedIds)
+          ? (res.data.spawnedIds as string[])
+          : [];
+        return okResult({
+          ok: true,
+          summary: res.summary,
+          ...res.data,
+          ...(spawnedIds.length > 0
+            ? {
+                combatantId: spawnedIds[0],
+                id: spawnedIds[0],
+                spawned: spawnedIds.map((id) => ({ id })),
+              }
+            : {}),
+        });
       }
 
       case 'remove_combatant': {
@@ -1482,7 +1567,21 @@ export class GmToolExecutor {
           actor,
         );
         if (!res.ok) return errResult(res.error);
-        return okResult({ ok: true, summary: res.summary, ...res.data });
+        const spawnedIds = Array.isArray(res.data?.spawnedIds)
+          ? (res.data.spawnedIds as string[])
+          : [];
+        return okResult({
+          ok: true,
+          summary: res.summary,
+          ...res.data,
+          ...(spawnedIds.length > 0
+            ? {
+                combatantId: spawnedIds[0],
+                id: spawnedIds[0],
+                spawned: spawnedIds.map((id) => ({ id })),
+              }
+            : {}),
+        });
       }
 
       case 'set_initiative': {
@@ -1541,7 +1640,15 @@ export class GmToolExecutor {
 
       case 'set_visibility': {
         if (typeof args.combatantId !== 'string') return errResult('set_visibility requires `combatantId`.');
-        const vis = (args.visibility ?? {}) as Partial<CombatantVisibility>;
+        const vis: Partial<CombatantVisibility> = {
+          ...(typeof args.hidden === 'boolean' ? { hidden: args.hidden } : {}),
+          ...(typeof args.hpVisibility === 'string'
+            ? { hpVisibility: args.hpVisibility as CombatantVisibility['hpVisibility'] }
+            : {}),
+          ...(typeof args.acVisible === 'boolean' ? { acVisible: args.acVisible } : {}),
+          ...(args.nameAlias !== undefined ? { nameAlias: args.nameAlias as string | null } : {}),
+          ...((args.visibility ?? {}) as Partial<CombatantVisibility>),
+        };
         const res = await this.backend.dispatchCommand(
           { type: 'encounter:set_visibility', combatantId: args.combatantId, visibility: vis },
           actor,
@@ -1816,14 +1923,25 @@ export class GmToolExecutor {
   }
 
   private async executeMutateCombatant(args: Record<string, unknown>, actor: ActionActor): Promise<McpToolResult> {
-    const campaign = await this.backend.getCampaign();
+    let campaign = await this.backend.getCampaign();
     if (!campaign) return errResult('No active campaign found.');
-    const combatantId = String(args.combatantId);
-    const enc = campaign.encounter;
-    const existing = enc?.combatants[combatantId];
-    if (!enc || !existing) {
-      return errResult(`Combatant "${combatantId}" not found.`);
+    const requestedId = String(args.combatantId);
+    if (!campaign.encounter && campaign.party[requestedId]) {
+      const startOut = await this.backend.dispatchCommand(
+        { type: 'encounter:start', name: 'Combat', includeParty: true, rollInitiative: false },
+        actor,
+      );
+      if (!startOut.ok) return errResult(startOut.error);
+      campaign = startOut.campaign;
     }
+    const enc = campaign.encounter;
+    const existing =
+      enc?.combatants[requestedId] ??
+      (enc ? Object.values(enc.combatants).find((c) => c.characterId === requestedId) : undefined);
+    if (!enc || !existing) {
+      return errResult(`Combatant "${requestedId}" not found.`);
+    }
+    const combatantId = existing.id;
 
     const commands: CampaignCommand[] = [];
 

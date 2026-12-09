@@ -166,6 +166,30 @@ export function makeDmWarTableTermSource(getCampaign: () => Campaign | CampaignV
       };
     }
 
+    if (key === 'dm-compendium-buckets') {
+      return {
+        title: 'Context-Scoped Book Buckets',
+        tag: 'Core · Expanded · Settings · Collapsed Reprints',
+        body: 'Filter search results across <strong>Core</strong> (PHB/MM/DMG), <strong>Expanded</strong> (XGE/TCE/MPMM), and <strong>Settings</strong> (ERLW/VRGR/SCC). Canonical reprints collapse to one card with clickable edition pills, keeping {{dm-party-thresholds|Party XP Thresholds}} clean.',
+      };
+    }
+
+    if (key === 'dm-5etools-import') {
+      return {
+        title: '5etools & Homebrew Pack Dropzone',
+        tag: 'SQLite FTS5 + SHA-256 Deduplication',
+        body: 'Drop any 5etools monster, spell, item, or feat JSON file (or Chadwick Homebrew pack). Entries validate through Zod schemas and persist locally with SHA-256 deduplication for {{dm-cr-difficulty|Encounter Math}}.',
+      };
+    }
+
+    if (key === 'dm-world-visibility') {
+      return {
+        title: 'World Bible Party vs GM Visibility',
+        tag: 'Living World Memory · Wire Security',
+        body: '<strong>Party</strong> entries project to Player Lore dossiers and Relationship Graphs; <strong>GM Only</strong> entries and <em>GM Secrets</em> fields are stripped by {{dm-wire-visibility|Wire Security}} before leaving the server.',
+      };
+    }
+
     return base(key);
   };
 }

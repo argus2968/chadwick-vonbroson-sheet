@@ -324,7 +324,8 @@
     z-index: 10;
     flex: 1 1 auto;
     width: 100%;
-    min-height: calc(100dvh - 110px);
+    min-height: 0;
+    overflow-y: auto;
     padding: 8px 8px 168px;
     display: flex;
     flex-direction: column;

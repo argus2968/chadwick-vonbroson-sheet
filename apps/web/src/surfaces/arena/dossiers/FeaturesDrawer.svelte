@@ -145,9 +145,9 @@
   .fdraw__tab,
   .fdraw__pill {
     padding: 4px 9px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab-2);
-    color: var(--cream-2);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 800 11px/1 var(--font-d);
     text-transform: uppercase;
   }
@@ -171,7 +171,8 @@
   .fdraw__pool,
   .fdraw__note-card {
     padding: 8px 10px;
-    background: var(--slab-2);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
     border-left: 3px solid var(--signal);
     display: flex;
     flex-direction: column;
@@ -189,12 +190,13 @@
   .fdraw__note-card strong {
     font: 900 12.5px/1.2 var(--font-d);
     text-transform: uppercase;
+    color: var(--ink);
   }
 
   .fdraw__card span,
   .fdraw__pool small {
     font: 700 11px/1.2 var(--font-m);
-    color: var(--signal-hot, var(--signal));
+    color: var(--signal-ink);
   }
 
   .fdraw__card p,
@@ -202,7 +204,7 @@
   .fdraw__note-card li,
   .fdraw__note {
     font: 500 12px/1.4 var(--font-b);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .fdraw__pool {

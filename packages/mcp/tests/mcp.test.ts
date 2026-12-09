@@ -305,11 +305,34 @@ describe('@chadwick/mcp unit & integration', () => {
     expect(atk.isError).toBe(false);
     expect(typeof atk.structuredContent?.tacticalEcho).toBe('string');
 
-    // 9. grant_loot_or_xp + update_campaign_memory + undo_last_action
+    // 9. grant_loot_or_xp (including homebrew item with effects[].kind & attunement: true) + set_visibility + update_campaign_memory
+    const visSet = await executor.executeTool('manage_encounter', {
+      action: 'set_visibility',
+      combatantId: imp!.id,
+      hidden: false,
+      hpVisibility: 'exact',
+      acVisible: true,
+    });
+    expect(visSet.isError).toBe(false);
+    const campAfterVis = (await backend.getCampaign())!;
+    expect(campAfterVis.encounter?.combatants[imp!.id]?.visibility.hpVisibility).toBe('exact');
+    expect(campAfterVis.encounter?.combatants[imp!.id]?.visibility.acVisible).toBe(true);
+
     const loot = await executor.executeTool('grant_loot_or_xp', {
       xp: 150,
       coins: { gp: 25 },
-      items: ['Charred Signet Ring'],
+      items: [
+        'Charred Signet Ring',
+        {
+          id: 'hb-bulwark-shield',
+          name: 'Bulwark of the Tavern Hearth',
+          rarity: 'rare',
+          kind: 'shield',
+          attunement: true,
+          effects: [{ kind: 'ac.bonus', value: 2 }],
+          description: 'Oak-and-iron tavern buckler.',
+        },
+      ],
       toPartyStash: true,
     });
     expect(loot.isError).toBe(false);

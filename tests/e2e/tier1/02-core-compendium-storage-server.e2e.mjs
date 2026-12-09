@@ -578,10 +578,12 @@ export default defineSuite(
         await withLiveServer(async (server) => {
           const session = await createDemoSession(server, { joinHeroCount: 2 });
           const heroAId = session.heroIds[0];
+          const heroBId = session.heroIds[1];
           const heroAWs = await createWsSniffer(session.seats[heroAId].wsUrl);
+          const heroBWs = await createWsSniffer(session.seats[heroBId].wsUrl);
           const mcp = await createHttpMcpClient({ baseUrl: server.baseUrl, mcpToken: session.mcpBearerToken });
           try {
-            await heroAWs.waitForStateFull();
+            await Promise.all([heroAWs.waitForStateFull(), heroBWs.waitForStateFull()]);
             const enemy = Object.values(session.campaign.encounter?.combatants ?? {}).find(
               (c) => (c.kind === 'monster' || c.side === 'hostile' || c.side === 'enemy') && !c.visibility?.hidden
             );
@@ -608,13 +610,15 @@ export default defineSuite(
             const eligible = pushed.frame.eligibleReactions ?? pushed.frame.prompt?.eligibleReactions ?? [];
             assert.ok(Array.isArray(eligible) && eligible.length >= 1, `Expected >= 1 eligible party reaction, got: ${JSON.stringify(pushed.frame)}`);
 
-            const sinceRespond = heroAWs.mark();
-            heroAWs.send({
+            const reactorHeroId = eligible[0].heroId ?? eligible[0].combatantId ?? heroAId;
+            const reactorWs = reactorHeroId === heroBId ? heroBWs : heroAWs;
+            const sinceRespond = reactorWs.mark();
+            reactorWs.send({
               type: 'prompt:respond',
               promptId,
               response: { reaction: eligible[0].reactionName ?? eligible[0].id ?? 'accept', accept: true },
             });
-            const resolved = await heroAWs.waitForFrame((f) => f.type === 'state:patch', 6000, sinceRespond);
+            const resolved = await reactorWs.waitForFrame((f) => f.type === 'state:patch', 6000, sinceRespond);
             assert.equal(
               (resolved.frame.campaign.pendingPrompts ?? []).some((p) => p.id === promptId),
               false,
@@ -622,6 +626,7 @@ export default defineSuite(
             );
           } finally {
             await mcp.close();
+            await heroBWs.close();
             await heroAWs.close();
           }
         });

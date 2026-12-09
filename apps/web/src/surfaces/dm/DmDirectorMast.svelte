@@ -140,6 +140,8 @@
       Compendium
     </button>
 
+    <ThemeSwitcher compact={true} class="dm-mast__theme" />
+
     <button
       type="button"
       class="btn dm-mast__mobile-btn"
@@ -183,7 +185,6 @@
         Homebrew
       </button>
 
-      <ThemeSwitcher compact={true} class="dm-mast__theme" />
       <AudioPopover class="dm-mast__audio" />
 
       <button
@@ -380,9 +381,9 @@
     }
 
     .dm-mast__actions {
-      flex-wrap: nowrap;
-      justify-content: space-between;
-      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 5px;
     }
 
     .dm-mast__actions :global(.btn) {
@@ -390,6 +391,12 @@
       min-height: 44px;
       padding: 0 8px;
       font-size: 11px;
+    }
+
+    .dm-mast__actions :global(.dm-mast__theme .theme-sw__trigger) {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 8px;
     }
 
     .dm-mast__primary .key {
@@ -403,6 +410,7 @@
       min-width: 44px;
       height: 44px;
       flex: none;
+      margin-left: auto;
       font-size: 16px;
       font-weight: 900;
     }

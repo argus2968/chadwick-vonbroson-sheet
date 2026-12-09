@@ -163,7 +163,7 @@
     border: 1.5px solid var(--slab-3);
     background: var(--slab-2);
     color: var(--cream);
-    font: 800 10.5px/1 var(--font-d);
+    font: 800 11.5px/1 var(--font-d);
     letter-spacing: 0.05em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -215,7 +215,7 @@
     border: 1.5px solid var(--slab-3);
     background: var(--slab-2);
     color: var(--cream-2);
-    font: 700 10.5px/1 var(--font-m);
+    font: 700 11px/1 var(--font-m);
   }
 
   .apop__toggle[data-on='true'] {

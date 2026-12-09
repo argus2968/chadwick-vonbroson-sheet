@@ -119,6 +119,183 @@ function forgeFromMinimalSpec(opts: {
   return forgeCharacter(specWithOverrides);
 }
 
+const VALID_ITEM_KINDS = new Set([
+  'weapon',
+  'armor',
+  'shield',
+  'wondrous',
+  'ring',
+  'potion',
+  'scroll',
+  'tattoo',
+  'tool',
+  'gear',
+  'ammo',
+  'coin',
+  'container',
+  'clothing',
+  'mount',
+]);
+
+const VALID_ITEM_SLOTS = new Set([
+  'main-hand',
+  'off-hand',
+  'armor',
+  'cloak',
+  'neck',
+  'finger',
+  'feet',
+  'belt',
+  'pocket',
+  'worn',
+  'skin',
+]);
+
+const VALID_WEIGHT_SOURCES = new Set(['sheet', 'phb', 'split', 'user', 'none']);
+
+const VALID_RARITIES = new Set([
+  'mundane',
+  'common',
+  'uncommon',
+  'rare',
+  'very-rare',
+  'legendary',
+  'artifact',
+]);
+
+function normalizeItemKind(rawKind: unknown): string {
+  if (typeof rawKind !== 'string') return 'gear';
+  const low = rawKind.trim().toLowerCase();
+  if (VALID_ITEM_KINDS.has(low)) return low;
+  if (['cloak', 'neck', 'amulet', 'belt', 'boots', 'feet', 'gloves', 'bracers', 'helm', 'head', 'rod', 'staff', 'wand'].includes(low)) {
+    return 'wondrous';
+  }
+  return 'gear';
+}
+
+function normalizeItemSlot(rawSlot: unknown): string {
+  if (typeof rawSlot !== 'string') return 'worn';
+  const low = rawSlot.trim().toLowerCase();
+  if (VALID_ITEM_SLOTS.has(low)) return low;
+  if (low === 'ring' || low.startsWith('ring-') || low.startsWith('finger')) return 'finger';
+  if (low === 'main' || low === 'mainhand' || low === 'primary') return 'main-hand';
+  if (low === 'off' || low === 'offhand' || low === 'shield') return 'off-hand';
+  if (low === 'amulet' || low === 'collar') return 'neck';
+  if (low === 'boots' || low === 'shoes') return 'feet';
+  if (low === 'waist') return 'belt';
+  if (low === 'cape' || low === 'mantle' || low === 'shoulders') return 'cloak';
+  return 'worn';
+}
+
+function normalizeItemLoc(rawLoc: unknown, equippedHint: unknown): Record<string, unknown> {
+  const obj = asRecord(rawLoc);
+  if (obj) {
+    if (typeof obj.slot === 'string') {
+      return { slot: normalizeItemSlot(obj.slot) };
+    }
+    if (obj.carried === true) return { carried: true };
+    if (typeof obj.container === 'string') return { container: obj.container };
+    if (obj.stash === true) return { stash: true };
+    if (obj.unplaced === true) return { unplaced: true };
+  }
+  if (equippedHint === true) {
+    return { slot: 'worn' };
+  }
+  return { carried: true };
+}
+
+function normalizeItemEffects(rawEffects: unknown): unknown[] {
+  if (!Array.isArray(rawEffects)) return [];
+  const out: Array<Record<string, unknown>> = [];
+  for (const raw of rawEffects) {
+    const obj = asRecord(raw);
+    if (!obj) continue;
+    const effectType =
+      typeof obj.type === 'string'
+        ? obj.type
+        : typeof obj.kind === 'string'
+          ? obj.kind
+          : undefined;
+    if (!effectType) continue;
+    const { kind: _droppedKind, ...rest } = obj;
+    out.push({ ...rest, type: effectType });
+  }
+  return out;
+}
+
+function normalizeItemAttunement(raw: unknown): Record<string, unknown> | null {
+  if (raw === true) return { required: true, attuned: false };
+  const obj = asRecord(raw);
+  if (obj) {
+    return {
+      ...obj,
+      required: Boolean(obj.required ?? true),
+      attuned: Boolean(obj.attuned ?? false),
+    };
+  }
+  return null;
+}
+
+function normalizeSimplifiedItems(rawItems: unknown): unknown[] {
+  if (!Array.isArray(rawItems)) return [];
+  const out: Record<string, unknown>[] = [];
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const raw = rawItems[i];
+    if (typeof raw === 'string') {
+      out.push({
+        id: `item-${i + 1}`,
+        name: raw,
+        kind: 'gear',
+        qty: 1,
+        weight: null,
+        weightSource: 'none',
+        rarity: 'mundane',
+        attunement: null,
+        ck: null,
+        note: null,
+        source: 'Custom',
+        loc: { carried: true },
+        effects: [],
+      });
+      continue;
+    }
+    const obj = asRecord(raw);
+    if (!obj) continue;
+    const rawRarity = typeof obj.rarity === 'string' ? obj.rarity.trim().toLowerCase().replace(/\s+/g, '-') : 'mundane';
+    const rarity = VALID_RARITIES.has(rawRarity) ? rawRarity : 'mundane';
+    const rawWs = typeof obj.weightSource === 'string' ? obj.weightSource : 'none';
+    const weightSource = VALID_WEIGHT_SOURCES.has(rawWs) ? rawWs : 'none';
+    out.push({
+      id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `item-${i + 1}`,
+      name: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : `Item ${i + 1}`,
+      kind: normalizeItemKind(obj.kind),
+      qty: typeof obj.qty === 'number' && Number.isFinite(obj.qty) ? Math.max(0, obj.qty) : 1,
+      weight: typeof obj.weight === 'number' && Number.isFinite(obj.weight) ? obj.weight : null,
+      weightSource,
+      rarity,
+      attunement: normalizeItemAttunement(obj.attunement),
+      ck: typeof obj.ck === 'string' || obj.ck === null ? obj.ck : null,
+      note:
+        typeof obj.note === 'string'
+          ? obj.note
+          : typeof obj.description === 'string'
+            ? obj.description
+            : null,
+      source: typeof obj.source === 'string' ? obj.source : 'Custom',
+      loc: normalizeItemLoc(obj.loc, obj.equipped),
+      effects: normalizeItemEffects(obj.effects),
+      ...(obj.container !== undefined ? { container: obj.container } : {}),
+      ...(obj.storage !== undefined ? { storage: obj.storage } : {}),
+      ...(obj.coin !== undefined ? { coin: obj.coin } : {}),
+      ...(obj.image !== undefined ? { image: obj.image } : {}),
+      ...(obj.territory !== undefined ? { territory: obj.territory } : {}),
+      ...(obj.origin !== undefined ? { origin: obj.origin } : {}),
+      ...(obj.legacy !== undefined ? { legacy: obj.legacy } : {}),
+    });
+  }
+  return out;
+}
+
 function coerceSimplifiedHeroToCharacter(input: Record<string, unknown>): Character {
   const identityRaw = asRecord(input.identity) ?? {};
   const nameRaw =
@@ -221,9 +398,41 @@ function coerceSimplifiedHeroToCharacter(input: Record<string, unknown>): Charac
     },
   };
 
-  for (const optKey of ['proficiencies', 'items', 'spells', 'features', 'resources', 'notes'] as const) {
+  if (input.items !== undefined) {
+    const normalizedItems = normalizeSimplifiedItems(input.items);
+    const itemsCheck = parseCharacter({ ...merged, items: normalizedItems });
+    if (itemsCheck.ok) {
+      merged.items = itemsCheck.character.items;
+    }
+  }
+
+  const rawProfs = asRecord(input.proficiencies);
+  if (rawProfs) {
+    const mergedProfs = {
+      ...forged.proficiencies,
+      ...(Array.isArray(rawProfs.saves) ? { saves: rawProfs.saves } : {}),
+      ...(asRecord(rawProfs.skills)
+        ? { skills: { ...forged.proficiencies.skills, ...asRecord(rawProfs.skills) } }
+        : {}),
+      ...(Array.isArray(rawProfs.armor) ? { armor: rawProfs.armor } : {}),
+      ...(Array.isArray(rawProfs.weapons) ? { weapons: rawProfs.weapons } : {}),
+      ...(Array.isArray(rawProfs.tools) ? { tools: rawProfs.tools } : {}),
+      ...(Array.isArray(rawProfs.languages) ? { languages: rawProfs.languages } : {}),
+      ...(Array.isArray(rawProfs.tranceTools) ? { tranceTools: rawProfs.tranceTools } : {}),
+    };
+    const profsCheck = parseCharacter({ ...merged, proficiencies: mergedProfs });
+    if (profsCheck.ok) {
+      merged.proficiencies = profsCheck.character.proficiencies;
+    }
+  }
+
+  for (const optKey of ['spells', 'features', 'resources'] as const) {
     if (input[optKey] !== undefined) {
-      merged[optKey] = input[optKey];
+      const candidate = { ...merged, [optKey]: input[optKey] };
+      const check = parseCharacter(candidate);
+      if (check.ok) {
+        merged[optKey] = check.character[optKey];
+      }
     }
   }
 

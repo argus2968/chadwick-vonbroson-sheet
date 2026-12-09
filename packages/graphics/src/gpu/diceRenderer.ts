@@ -417,20 +417,20 @@ void main() {
   float celTone = 0.28 + bandMid * 0.38 + bandLit * 0.34;
 
   vec3 H1 = normalize(L1 + V);
-  float hardGlint = smoothstep(0.90, 0.94, max(dot(N, H1), 0.0));
-  float rimBand = smoothstep(0.50, 0.64, fresnel) * (0.45 + 0.55 * smoothstep(0.05, 0.45, ndl + ndl2));
+  float hardGlint = smoothstep(0.89, 0.94, max(dot(N, H1), 0.0));
+  float rimBand = smoothstep(0.46, 0.62, fresnel) * (0.48 + 0.52 * smoothstep(0.05, 0.45, ndl + ndl2));
 
   float tooth = (hash3(floor(vWorldPos * 26.0)) - 0.5) * 0.055;
 
-  float inkLine = smoothstep(0.076, 0.022, vEdge);
-  float bevelHi = smoothstep(0.155, 0.088, vEdge) * smoothstep(0.048, 0.088, vEdge);
-  float outerSilhouette = smoothstep(0.34, 0.16, ndv);
+  float inkLine = smoothstep(0.082, 0.022, vEdge);
+  float bevelHi = smoothstep(0.160, 0.090, vEdge) * smoothstep(0.048, 0.090, vEdge);
+  float outerSilhouette = smoothstep(0.36, 0.16, ndv);
 
   vec3 bodyCol;
   vec3 shadowCol;
   vec3 bevelCol;
   vec3 rimCol;
-  vec3 inkEdge = vec3(0.03, 0.025, 0.035);
+  vec3 inkEdge = vec3(0.0196, 0.0275, 0.0549); // #05070e hand-inked resin contour
 
   if (uTheme > 1.5 && uTheme < 2.5) {
     bodyCol = vec3(0.16, 0.145, 0.18);
@@ -513,11 +513,11 @@ void main() {
   float hLines = dieHatch(gl_FragCoord.xy, 6.0, deepShade * 0.82);
   lit = mix(lit, inkEdge, hLines * 0.55);
 
-  lit = mix(lit, mix(vec3(1.0, 0.98, 0.92), bevelCol, 0.4), hardGlint * 0.55);
-  lit = mix(lit, bevelCol, bevelHi * 0.82);
-  lit += rimCol * rimBand * 0.62;
+  lit = mix(lit, mix(vec3(1.0, 0.98, 0.92), bevelCol, 0.4), hardGlint * 0.62);
+  lit = mix(lit, bevelCol, bevelHi * 0.88);
+  lit += rimCol * rimBand * 0.72;
 
-  float heavyInk = clamp(inkLine * 0.90 + outerSilhouette * 0.74, 0.0, 0.96);
+  float heavyInk = clamp(inkLine * 0.92 + outerSilhouette * 0.78, 0.0, 0.96);
   lit = mix(lit, inkEdge, heavyInk);
 
   vec4 tex = texture(uAtlas, vUv);
@@ -754,21 +754,21 @@ export class SharedDiceEngine {
     const qFinal = mulQuat(qRest, qTarget);
 
     const u = Math.max(0, Math.min(1, p.progress));
-    const steppedU = u < 0.64 ? Math.floor(u * 26) / 26 : u;
-    const spinRem = Math.pow(1 - steppedU, 2.55);
+    const steppedU = u < 0.68 ? Math.floor(u * 28) / 28 : u;
+    const spinRem = Math.pow(1 - steppedU, 2.75);
     const ax: Vec3 = [
       Math.cos(p.seed * 1.7 + 0.4),
       Math.sin(p.seed * 2.3 + 1.1) * 0.85,
       Math.cos(p.seed * 3.1 + 2.0) * 0.45,
     ];
-    const totalSpin = (2.25 + (p.seed % 1) * 0.9) * Math.PI * 2;
+    const totalSpin = (2.45 + (p.seed % 1) * 0.95) * Math.PI * 2;
     const qSpin = axisAngleQuat(ax, spinRem * totalSpin);
     const qNow = mulQuat(qSpin, qFinal);
 
     let bounceH = 0;
-    if (u < 0.88) {
-      const bt = u / 0.88;
-      bounceH = Math.abs(Math.sin(bt * Math.PI * 2.5)) * Math.pow(1 - bt, 1.65) * 0.58;
+    if (u < 0.90) {
+      const bt = u / 0.90;
+      bounceH = Math.abs(Math.sin(bt * Math.PI * 2.75)) * Math.pow(1 - bt, 1.55) * 0.64;
     }
     const sc = (p.sides === 6 ? 1.04 : 0.98) + bounceH * 0.22;
     const ty = bounceH * 0.44 + 0.04;

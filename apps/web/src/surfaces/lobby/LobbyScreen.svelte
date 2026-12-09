@@ -62,6 +62,17 @@
     await client.loadMcpConfig();
   }
 
+  async function handleLaunchChadwickSolo(): Promise<void> {
+    if (busyAction) return;
+    busyAction = true;
+    sfx('card-play');
+    try {
+      await client.launchChadwickSolo();
+    } finally {
+      busyAction = false;
+    }
+  }
+
   async function handleLaunchTavernAmbush(surface: 'arena' | 'dm'): Promise<void> {
     if (busyAction) return;
     busyAction = true;
@@ -211,6 +222,20 @@
           >
             <span class="lobby__cta-sub">1-CLICK LIVE DEMO</span>
             <strong>{busyAction ? 'Staging Tavern…' : 'Launch Tavern Ambush'}</strong>
+          </button>
+
+          <button
+            type="button"
+            class="lobby__btn lobby__btn--chadwick"
+            data-testid="launch-chadwick-solo"
+            disabled={busyAction}
+            onclick={handleLaunchChadwickSolo}
+          >
+            <img src={chadwickPortrait} alt="" class="lobby__chadwick-thumb" />
+            <span class="lobby__chadwick-txt">
+              <small>SOLO LV 7</small>
+              <strong>Play Chadwick</strong>
+            </span>
           </button>
 
           <button
@@ -795,6 +820,41 @@
   .lobby__btn--dm {
     background: var(--defence);
     color: var(--on-defence);
+  }
+
+  .lobby__btn--chadwick {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 5px;
+    background: var(--arcane);
+    color: var(--on-arcane);
+    text-align: left;
+  }
+
+  .lobby__chadwick-thumb {
+    width: 34px;
+    height: 36px;
+    object-fit: cover;
+    object-position: 50% 15%;
+    border: 1.5px solid var(--frame-metal-hi, var(--ink-hard));
+    flex: none;
+  }
+
+  .lobby__chadwick-txt {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .lobby__chadwick-txt small {
+    font: 800 11px/1 var(--font-m);
+    color: var(--signal-hot, var(--signal));
+  }
+
+  .lobby__chadwick-txt strong {
+    font: 900 12.5px/1.05 var(--font-d);
+    letter-spacing: 0.04em;
   }
 
   .lobby__btn:hover {

@@ -14,8 +14,10 @@ import {
   markdownFileName,
   parseCharacterText,
   portableFileName,
+  projectCampaignForViewer,
   setBuilderPortraitResolver,
   type BuilderDraft,
+  type Campaign,
   type Character,
   type ImportFormat,
   type ImportSummary,
@@ -162,9 +164,16 @@ export async function forgeAndLaunchHero(
         body: JSON.stringify({ name: campName, party: { [heroId]: character } }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { campaign?: { id: string }; id?: string };
+        const data = (await res.json()) as { campaign?: Campaign; id?: string };
         const campId = data.campaign?.id ?? data.id;
         if (campId) {
+          const camp =
+            data.campaign ??
+            createCampaign({
+              id: campId,
+              name: campName,
+              party: { [heroId]: character },
+            });
           const roomRes = await fetch('/api/rooms', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -188,6 +197,11 @@ export async function forgeAndLaunchHero(
             if (joinRes.ok) {
               const j = (await joinRes.json()) as { seatCode?: string; token?: string };
               const seatTok = j.seatCode ?? j.token ?? room.gmToken;
+              // Prime campaignView synchronously BEFORE navigate() flips surface='arena'
+              // so frame-0 PlayerArena / CommandMast never falls back to AC 10 while WS connects.
+              client.rawCampaign = camp;
+              client.campaignView = projectCampaignForViewer(camp, { role: 'player', heroId });
+              client.activeHeroId = heroId;
               client.navigate(
                 `/play/${encodeURIComponent(room.roomCode)}?token=${encodeURIComponent(seatTok)}&heroId=${encodeURIComponent(heroId)}`,
               );

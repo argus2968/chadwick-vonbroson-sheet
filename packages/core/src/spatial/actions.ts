@@ -10,6 +10,7 @@ import type { Combatant } from '../combat/combatant';
 import { RANGE_BAND_ORDER } from './types';
 import type {
   GridPlacement,
+  PreservedZoneGraph,
   RangeBand,
   SpatialCover,
   SpatialEdge,
@@ -191,7 +192,7 @@ export function unlinkSpatialZones(spatial: SpatialState, edgeId: string): Spati
   };
 }
 
-/** Smoothly switches between `'theater' | 'zones' | 'grid'` while preserving combatant cover, elevation & engagements. */
+/** Smoothly switches between `'theater' | 'zones' | 'grid'` while preserving combatant cover, elevation, engagements & zone graph. */
 export function switchSpatialMode(
   spatial: SpatialState,
   targetMode: SpatialState['mode'],
@@ -203,18 +204,32 @@ export function switchSpatialMode(
   const ids = new Set<string>();
   const meta = new Map<string, { cover: SpatialCover; elevation: number; engagedWith: string[] }>();
 
-  if (spatial.mode === 'theater') {
+  let preservedZones: PreservedZoneGraph | undefined;
+  if (spatial.mode === 'zones') {
+    const combatantZones: Record<string, string> = {};
+    for (const [id, p] of Object.entries(spatial.placements)) {
+      combatantZones[id] = p.zoneId;
+      ids.add(id);
+      meta.set(id, { cover: p.cover, elevation: p.elevation, engagedWith: [...p.engagedWith] });
+    }
+    preservedZones = {
+      zones: JSON.parse(JSON.stringify(spatial.zones)) as Record<string, SpatialZone>,
+      edges: JSON.parse(JSON.stringify(spatial.edges)) as SpatialEdge[],
+      combatantZones,
+    };
+  } else if (spatial.mode === 'theater') {
+    preservedZones = spatial.preservedZones
+      ? (JSON.parse(JSON.stringify(spatial.preservedZones)) as PreservedZoneGraph)
+      : undefined;
     for (const [id, p] of Object.entries(spatial.positions)) {
       ids.add(id);
       meta.set(id, { cover: p.cover, elevation: p.elevation, engagedWith: [...p.engagedWith] });
     }
     for (const id of Object.keys(spatial.bands)) ids.add(id);
-  } else if (spatial.mode === 'zones') {
-    for (const [id, p] of Object.entries(spatial.placements)) {
-      ids.add(id);
-      meta.set(id, { cover: p.cover, elevation: p.elevation, engagedWith: [...p.engagedWith] });
-    }
   } else {
+    preservedZones = spatial.preservedZones
+      ? (JSON.parse(JSON.stringify(spatial.preservedZones)) as PreservedZoneGraph)
+      : undefined;
     for (const [id, p] of Object.entries(spatial.placements)) {
       ids.add(id);
       meta.set(id, { cover: p.cover ?? 'none', elevation: p.elevation ?? 0, engagedWith: [...(p.engagedWith ?? [])] });
@@ -230,10 +245,38 @@ export function switchSpatialMode(
       bands[id] = band;
       positions[id] = { band, engagedWith: m.engagedWith, cover: m.cover, elevation: m.elevation };
     }
-    return { mode: 'theater', bands, positions };
+    return {
+      mode: 'theater',
+      bands,
+      positions,
+      ...(preservedZones ? { preservedZones } : {}),
+    };
   }
 
   if (targetMode === 'zones') {
+    if (!opts?.defaultZone && preservedZones && Object.keys(preservedZones.zones).length > 0) {
+      const firstZoneId = Object.keys(preservedZones.zones)[0]!;
+      const placements: Record<string, ZonePlacement> = {};
+      for (const id of ids) {
+        const prevZoneId = preservedZones.combatantZones[id];
+        const zoneId = prevZoneId && preservedZones.zones[prevZoneId] ? prevZoneId : firstZoneId;
+        const zone = preservedZones.zones[zoneId]!;
+        const m = meta.get(id) ?? { cover: zone.defaultCover ?? ('none' as const), elevation: zone.elevation, engagedWith: [] };
+        placements[id] = {
+          zoneId,
+          engagedWith: m.engagedWith,
+          cover: m.cover,
+          elevation: m.elevation,
+        };
+      }
+      return {
+        mode: 'zones',
+        zones: preservedZones.zones,
+        edges: preservedZones.edges,
+        placements,
+      };
+    }
+
     const defaultZone: SpatialZone = opts?.defaultZone ?? {
       id: 'zone-main',
       name: 'Main Area',
@@ -275,7 +318,12 @@ export function switchSpatialMode(
     };
     idx += 1;
   }
-  return { mode: 'grid', gridMeta, placements };
+  return {
+    mode: 'grid',
+    gridMeta,
+    placements,
+    ...(preservedZones ? { preservedZones } : {}),
+  };
 }
 
 /** Moves a combatant to a zone in `'zones'` mode, enforcing locked edges, hazards, difficult terrain, and OAs. */
@@ -675,6 +723,15 @@ export function applySpatialMove(
   req: SpatialMoveRequest,
   context?: SpatialContext,
 ): SpatialMoveResult {
+  if (!req || typeof req !== 'object' || typeof (req as { kind?: unknown }).kind !== 'string') {
+    return {
+      ok: false,
+      spatial,
+      opportunityAttackProvokers: [],
+      warnings: [],
+      error: 'Malformed spatial move request.',
+    };
+  }
   switch (req.kind) {
     case 'move_to_zone':
       return moveToZone(spatial, req.combatantId, req.zoneId, { override: req.override, context });
@@ -732,5 +789,13 @@ export function applySpatialMove(
       };
       return { ok: true, spatial: next, opportunityAttackProvokers: [], warnings: [] };
     }
+    default:
+      return {
+        ok: false,
+        spatial,
+        opportunityAttackProvokers: [],
+        warnings: [],
+        error: `Unsupported spatial move kind "${String((req as { kind?: unknown }).kind)}".`,
+      };
   }
 }

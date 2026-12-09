@@ -78,7 +78,9 @@
   function resolveSlotItem(uiSlot: string): Item | null {
     if (!hero) return null;
     if (uiSlot === 'ring-1' || uiSlot === 'ring-2') {
-      const rings = hero.items.filter((i) => isEquippedSlot(i) === 'finger');
+      const rings = hero.items.filter(
+        (i) => isEquippedSlot(i) === 'finger' || (isEquippedSlot(i) as string) === 'ring-1',
+      );
       return uiSlot === 'ring-1' ? (rings[0] ?? null) : (rings[1] ?? null);
     }
     const direct = hero.items.find((i) => itemBelongsToUiSlot(i, uiSlot));
@@ -220,10 +222,11 @@
     await commitHero({ ...hero, items: nextItems });
   }
 
+  const rawAttunedCount = $derived(
+    hero?.items.filter((i) => Boolean(i.attunement?.attuned)).length ?? 0,
+  );
   const attunedCount = $derived(
-    heroDerived?.attunement.count ??
-      hero?.items.filter((i) => i.attunement?.required && i.attunement.attuned).length ??
-      0,
+    Math.max(heroDerived?.attunement.count ?? 0, rawAttunedCount),
   );
 
   async function toggleAttunement(item: Item): Promise<void> {
@@ -257,6 +260,21 @@
       heroId,
       commandName: 'useItem',
       args: { itemId: item.id },
+    });
+  }
+
+  const stashItems = $derived(client.campaignView?.partyStash?.items ?? []);
+
+  async function claimStashItem(item: Item): Promise<void> {
+    const heroId = client.activeHeroKey;
+    if (!heroId) return;
+    sfx('coin');
+    await client.dispatch({
+      type: 'loot:transfer',
+      from: 'party_stash',
+      to: heroId,
+      itemId: item.id,
+      qty: item.qty,
     });
   }
 
@@ -450,42 +468,69 @@
   </div>
 
   <div class="pdoll__satchel" data-testid="inventory-satchel-grid">
-    {#each filteredItems as item (item.id)}
-      <div class="sitem" data-equipped={isEquippedSlot(item) !== null ? 'true' : 'false'}>
-        <button
-          type="button"
-          class="sitem__main"
-          onclick={() => {
-            sfx('click');
-            selectedItemId = item.id;
-          }}
-        >
-          <strong>{item.name}{item.qty > 1 ? ` ×${item.qty}` : ''}</strong>
-          <small>
-            {isEquippedSlot(item) ? `Equipped (${isEquippedSlot(item)})` : 'In Pack'}
-            {#if item.attunement?.required}
-              · {item.attunement.attuned ? 'Attuned' : 'Requires Attunement'}
-            {/if}
-          </small>
-        </button>
-        <div class="sitem__acts">
-          <button type="button" class="sitem__btn" onclick={() => toggleItemEquip(item)}>
-            {isEquippedSlot(item) ? 'Stow' : 'Equip'}
+    {#if filteredItems.length === 0}
+      <p class="pdoll__satchel-empty">No matching pack items in this filter.</p>
+    {:else}
+      {#each filteredItems as item (item.id)}
+        <div class="sitem" data-equipped={isEquippedSlot(item) !== null ? 'true' : 'false'}>
+          <button
+            type="button"
+            class="sitem__main"
+            onclick={() => {
+              sfx('click');
+              selectedItemId = item.id;
+            }}
+          >
+            <strong>{item.name}{item.qty > 1 ? ` ×${item.qty}` : ''}</strong>
+            <small>
+              {isEquippedSlot(item) ? `Equipped (${isEquippedSlot(item)})` : 'In Pack'}
+              {#if item.attunement?.required}
+                · {item.attunement.attuned ? 'Attuned' : 'Requires Attunement'}
+              {/if}
+            </small>
           </button>
-          {#if item.attunement?.required}
-            <button
-              type="button"
-              class="sitem__btn sitem__btn--att"
-              data-testid={`attune-toggle-${item.id}`}
-              onclick={() => toggleAttunement(item)}
-            >
-              {item.attunement.attuned ? 'Unattune' : 'Attune'}
+          <div class="sitem__acts">
+            <button type="button" class="sitem__btn" onclick={() => toggleItemEquip(item)}>
+              {isEquippedSlot(item) ? 'Stow' : 'Equip'}
             </button>
-          {/if}
+            {#if item.attunement?.required}
+              <button
+                type="button"
+                class="sitem__btn sitem__btn--att"
+                data-testid={`attune-toggle-${item.id}`}
+                onclick={() => toggleAttunement(item)}
+              >
+                {item.attunement.attuned ? 'Unattune' : 'Attune'}
+              </button>
+            {/if}
+          </div>
         </div>
-      </div>
-    {/each}
+      {/each}
+    {/if}
   </div>
+
+  {#if stashItems.length > 0}
+    <section class="pdoll__stash" data-testid="inventory-party-stash" aria-label="Party Stash">
+      <header class="pdoll__stash-head">
+        <strong>Party Stash ({stashItems.length})</strong>
+      </header>
+      <div class="pdoll__satchel">
+        {#each stashItems as item (item.id)}
+          <div class="sitem">
+            <div class="sitem__main">
+              <strong>{item.name}{item.qty > 1 ? ` ×${item.qty}` : ''}</strong>
+              <small>Shared Party Loot</small>
+            </div>
+            <div class="sitem__acts">
+              <button type="button" class="sitem__btn" onclick={() => claimStashItem(item)}>
+                Claim
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -502,8 +547,9 @@
     justify-content: space-between;
     gap: 8px;
     padding: 8px 10px;
-    background: var(--slab-2);
-    border: 1.5px solid var(--slab-3);
+    background: var(--paper-2);
+    border: 1.5px solid var(--paper-3);
+    color: var(--ink);
   }
 
   .pdoll__attune {
@@ -514,7 +560,7 @@
 
   .pdoll__top-lab {
     font: 800 11px/1 var(--font-m);
-    color: var(--arcane-hot, var(--signal));
+    color: var(--arcane-ink);
   }
 
   .pdoll__gems {
@@ -527,12 +573,12 @@
     height: 14px;
     transform: rotate(45deg);
     border: 2px solid var(--ink-hard);
-    background: var(--slab);
+    background: var(--paper-3);
   }
 
   .pdoll__gem[data-attuned='true'] {
-    background: var(--arcane-hot, var(--arcane));
-    box-shadow: 0 0 8px color-mix(in srgb, var(--arcane) 70%, transparent);
+    background: var(--arcane);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--arcane) 55%, transparent);
   }
 
   .pdoll__load {
@@ -540,11 +586,11 @@
     flex-wrap: wrap;
     gap: 10px;
     font: 700 11.5px/1 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .pdoll__load strong {
-    color: var(--cream);
+    color: var(--ink);
   }
 
   .pdoll__stage {
@@ -566,30 +612,30 @@
     flex-direction: column;
     gap: 2px;
     padding: 6px 8px;
-    background: var(--slab-2);
-    border: 1.5px solid var(--slab-3);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
     text-align: left;
     min-width: 0;
   }
 
   .pslot[data-equipped='true'] {
     border-color: var(--signal);
-    background: color-mix(in srgb, var(--signal) 12%, var(--slab-2));
+    background: color-mix(in srgb, var(--signal) 15%, var(--card));
   }
 
   .pslot[data-selected='true'] {
-    box-shadow: 0 0 0 2px var(--arcane-hot, var(--signal));
+    box-shadow: 0 0 0 2px var(--arcane);
   }
 
   .pslot__kicker {
     font: 800 11px/1 var(--font-m);
     text-transform: uppercase;
-    color: var(--cream-3);
+    color: var(--ink-2);
   }
 
   .pslot__name {
     font: 800 11.5px/1.15 var(--font-d);
-    color: var(--cream);
+    color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -599,8 +645,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    border: 2.5px solid var(--frame-metal-hi, var(--ink-hard));
-    background: var(--slab-2);
+    border: 2.5px solid var(--frame-metal, var(--ink-hard));
+    background: var(--card);
     box-shadow: var(--shadow-hard-md);
     overflow: hidden;
   }
@@ -623,7 +669,7 @@
   .pdoll__plate {
     width: 100%;
     padding: 5px 6px;
-    background: var(--slab);
+    background: var(--paper-2);
     border-top: 2px solid var(--frame-metal);
     text-align: center;
     display: flex;
@@ -634,12 +680,12 @@
   .pdoll__plate strong {
     font: 900 11.5px/1.1 var(--font-d);
     text-transform: uppercase;
-    color: var(--cream);
+    color: var(--ink);
   }
 
   .pdoll__plate span {
     font: 700 11px/1 var(--font-m);
-    color: var(--signal-hot, var(--signal));
+    color: var(--signal-ink);
   }
 
   .pdoll__inspect {
@@ -649,7 +695,8 @@
     justify-content: space-between;
     gap: 8px;
     padding: 8px 10px;
-    background: var(--slab-2);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
     border-left: 3px solid var(--signal);
   }
 
@@ -664,16 +711,17 @@
   .pdoll__inspect-info strong {
     font: 900 13px/1.15 var(--font-d);
     text-transform: uppercase;
+    color: var(--ink);
   }
 
   .pdoll__inspect-info span {
     font: 700 11px/1.2 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .pdoll__inspect-info p {
     font: 500 11.5px/1.3 var(--font-b);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .pdoll__inspect-btns {
@@ -687,14 +735,14 @@
     flex-wrap: wrap;
     gap: 10px;
     padding: 6px 10px;
-    background: var(--slab-2);
-    border: 1px solid var(--slab-3);
+    background: var(--paper-2);
+    border: 1px solid var(--paper-3);
     font: 700 11.5px/1 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .pdoll__coins b {
-    color: var(--signal-hot, var(--signal));
+    color: var(--signal-ink);
   }
 
   .pdoll__filters {
@@ -705,9 +753,9 @@
 
   .pdoll__filter {
     padding: 4px 8px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab-2);
-    color: var(--cream-2);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 800 11px/1 var(--font-d);
     text-transform: uppercase;
   }
@@ -715,12 +763,24 @@
   .pdoll__filter[aria-pressed='true'] {
     background: var(--signal);
     color: var(--on-signal);
+    border-color: var(--ink-hard);
   }
 
   .pdoll__satchel {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 6px;
+    min-height: 56px;
+  }
+
+  .pdoll__satchel-empty {
+    grid-column: 1 / -1;
+    padding: 14px 10px;
+    background: var(--paper-2);
+    border: 1.5px dashed var(--paper-3);
+    font: 600 12px/1.3 var(--font-b);
+    color: var(--ink-2);
+    text-align: center;
   }
 
   .sitem {
@@ -729,8 +789,8 @@
     justify-content: space-between;
     gap: 6px;
     padding: 6px 8px;
-    background: var(--slab-2);
-    border: 1.5px solid var(--slab-3);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
   }
 
   .sitem[data-equipped='true'] {
@@ -748,12 +808,12 @@
 
   .sitem__main strong {
     font: 800 12px/1.15 var(--font-d);
-    color: var(--cream);
+    color: var(--ink);
   }
 
   .sitem__main small {
     font: 600 11px/1.15 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .sitem__acts {
@@ -765,16 +825,31 @@
   .sitem__btn {
     min-height: 26px;
     padding: 0 7px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab);
-    color: var(--cream);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 800 11px/1 var(--font-d);
     text-transform: uppercase;
   }
 
   .sitem__btn--att {
     border-color: var(--arcane);
-    color: var(--arcane-hot, var(--cream));
+    color: var(--arcane-ink);
+  }
+
+  .pdoll__stash {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1.5px solid var(--paper-3);
+  }
+
+  .pdoll__stash-head strong {
+    font: 800 11.5px/1 var(--font-d);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink);
   }
 
   @media (max-width: 640px) {

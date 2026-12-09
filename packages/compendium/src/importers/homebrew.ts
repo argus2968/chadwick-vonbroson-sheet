@@ -3,7 +3,14 @@
  * Genuine DMG 2014 (pp. 274–278) Monster CR Calculator (`estimateMonsterCr`).
  */
 import { z } from 'zod';
-import type { MonsterStatblock, StatblockActionInput } from '@chadwick/core';
+import type {
+  AbilityKey,
+  CreatureSize,
+  DamageType,
+  Effect,
+  MonsterStatblock,
+  StatblockActionInput,
+} from '@chadwick/core';
 import { STANDARD_CR_LADDER, xpForCr } from '../encounter/balancer';
 import { formatCompendiumSummary, formatCrLabel } from '../search/summary';
 import {
@@ -504,8 +511,211 @@ export interface HomebrewPackFile {
   };
 }
 
+const SIZE_ALIAS_MAP: Readonly<Record<string, CreatureSize>> = {
+  t: 'tiny',
+  tiny: 'tiny',
+  s: 'small',
+  small: 'small',
+  m: 'medium',
+  med: 'medium',
+  medium: 'medium',
+  l: 'large',
+  lg: 'large',
+  large: 'large',
+  h: 'huge',
+  huge: 'huge',
+  g: 'gargantuan',
+  garg: 'gargantuan',
+  gargantuan: 'gargantuan',
+};
+
+function normalizeMonsterSize(rawSize: unknown): unknown {
+  if (rawSize === undefined) return undefined;
+  if (typeof rawSize !== 'string') return rawSize;
+  const mapped = SIZE_ALIAS_MAP[rawSize.trim().toLowerCase()];
+  return mapped ?? rawSize;
+}
+
+function parseRechargeSpec(rawRecharge: unknown): { min: number; max: number; ready: boolean } | undefined {
+  if (!rawRecharge) return undefined;
+  if (typeof rawRecharge === 'object' && 'min' in rawRecharge && 'max' in rawRecharge) {
+    const rec = rawRecharge as { min: number; max: number; ready?: boolean };
+    return { min: rec.min, max: rec.max, ready: rec.ready ?? true };
+  }
+  if (typeof rawRecharge === 'string') {
+    const m = /(\d+)(?:\s*[-–]\s*(\d+))?/.exec(rawRecharge.trim());
+    if (m) {
+      const min = Number.parseInt(m[1]!, 10);
+      const max = m[2] ? Number.parseInt(m[2], 10) : 6;
+      return { min, max, ready: true };
+    }
+  }
+  if (typeof rawRecharge === 'number' && Number.isFinite(rawRecharge)) {
+    return { min: Math.trunc(rawRecharge), max: 6, ready: true };
+  }
+  return undefined;
+}
+
+function normalizeHomebrewMonsterAction(rawAct: unknown): unknown {
+  if (!rawAct || typeof rawAct !== 'object' || Array.isArray(rawAct)) return rawAct;
+  const act = rawAct as Record<string, unknown>;
+  const name = typeof act.name === 'string' && act.name.trim() ? act.name.trim() : 'Action';
+  const id = typeof act.id === 'string' && act.id.trim() ? act.id.trim() : slugifyCompendiumId(name, 'action');
+
+  const damage = Array.isArray(act.damage)
+    ? act.damage
+    : typeof act.damage === 'string' && act.damage.trim()
+      ? [
+          {
+            formula: act.damage.trim(),
+            damageType: (typeof act.damageType === 'string' && act.damageType.trim()
+              ? act.damageType.trim().toLowerCase()
+              : 'bludgeoning') as DamageType,
+          },
+        ]
+      : undefined;
+
+  const save =
+    act.save && typeof act.save === 'object'
+      ? act.save
+      : typeof act.saveDc === 'number'
+        ? {
+            ability: (typeof act.saveAbility === 'string' ? act.saveAbility.trim().toUpperCase() : 'DEX') as AbilityKey,
+            dc: act.saveDc,
+            halfOnSuccess: typeof act.halfOnSuccess === 'boolean' ? act.halfOnSuccess : true,
+          }
+        : undefined;
+
+  const recharge = parseRechargeSpec(act.recharge);
+
+  const kind: StatblockActionInput['kind'] =
+    typeof act.kind === 'string'
+      ? (act.kind as StatblockActionInput['kind'])
+      : /^multiattack$/i.test(name)
+        ? 'multiattack'
+        : save
+          ? 'save'
+          : act.toHit !== undefined
+            ? 'melee'
+            : 'utility';
+
+  const out: Record<string, unknown> = {
+    ...act,
+    id,
+    name,
+    kind,
+  };
+  if (damage !== undefined) out.damage = damage;
+  if (save !== undefined) out.save = save;
+  if (recharge !== undefined) out.recharge = recharge;
+  return out;
+}
+
+function normalizeHomebrewMonsterInput(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const rec = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...rec };
+
+  if (rec.size !== undefined) {
+    out.size = normalizeMonsterSize(rec.size);
+  }
+  if (out.creatureType === undefined && typeof rec.type === 'string' && rec.type.trim()) {
+    out.creatureType = rec.type.trim();
+  }
+  if (out.hitDice === undefined && typeof rec.hpFormula === 'string' && rec.hpFormula.trim()) {
+    out.hitDice = rec.hpFormula.trim();
+  }
+  if (Array.isArray(rec.actions)) {
+    out.actions = rec.actions.map(normalizeHomebrewMonsterAction);
+  }
+  if (out.legendaryActions === undefined && typeof rec.legendaryActionsPerRound === 'number') {
+    out.legendaryActions = { perRound: rec.legendaryActionsPerRound, actions: [] };
+  }
+  return out;
+}
+
+function normalizeHomebrewItemInput(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const rec = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...rec };
+  if (out.category === undefined && typeof rec.kind === 'string' && rec.kind.trim()) {
+    out.category = rec.kind.trim();
+  }
+  if (Array.isArray(rec.effects)) {
+    out.effects = rec.effects.map((eff) => {
+      if (!eff || typeof eff !== 'object' || Array.isArray(eff)) return eff;
+      const e = eff as Record<string, unknown>;
+      if (e.type === undefined && typeof e.kind === 'string') {
+        const { kind, ...rest } = e;
+        return { type: kind, ...rest } as unknown as Effect;
+      }
+      return eff;
+    });
+  }
+  return out;
+}
+
+function normalizeHomebrewPackEnvelope(
+  raw: unknown,
+  opts?: { campaignId?: string | null; packId?: string; packName?: string },
+): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const rec = raw as Record<string, unknown>;
+
+  const hasEntriesObj = Boolean(rec.entries && typeof rec.entries === 'object' && !Array.isArray(rec.entries));
+  const hasTopLevelBuckets =
+    Array.isArray(rec.monsters) ||
+    Array.isArray(rec.spells) ||
+    Array.isArray(rec.items) ||
+    Array.isArray(rec.subclasses) ||
+    Array.isArray(rec.rules);
+
+  if (!hasEntriesObj && !hasTopLevelBuckets) {
+    return raw;
+  }
+
+  const rawEntries = hasEntriesObj
+    ? (rec.entries as Record<string, unknown>)
+    : {
+        ...(Array.isArray(rec.monsters) ? { monsters: rec.monsters } : {}),
+        ...(Array.isArray(rec.spells) ? { spells: rec.spells } : {}),
+        ...(Array.isArray(rec.items) ? { items: rec.items } : {}),
+        ...(Array.isArray(rec.subclasses) ? { subclasses: rec.subclasses } : {}),
+        ...(Array.isArray(rec.rules) ? { rules: rec.rules } : {}),
+      };
+
+  const resolvedName =
+    (typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim() : undefined) ??
+    (typeof rec.packName === 'string' && rec.packName.trim() ? rec.packName.trim() : undefined) ??
+    (opts?.packName && opts.packName.trim() ? opts.packName.trim() : undefined) ??
+    (opts?.packId && opts.packId.trim() ? opts.packId.trim() : undefined) ??
+    'Homebrew Pack';
+
+  const resolvedPackId =
+    (typeof rec.packId === 'string' && rec.packId.trim() ? rec.packId.trim() : undefined) ??
+    (opts?.packId && opts.packId.trim() ? opts.packId.trim() : undefined) ??
+    slugifyCompendiumId(resolvedName, 'homebrew');
+
+  return {
+    ...rec,
+    format: rec.format === undefined ? HOMEBREW_PACK_FORMAT : rec.format,
+    schemaVersion: rec.schemaVersion === undefined ? HOMEBREW_PACK_SCHEMA_VERSION : rec.schemaVersion,
+    packId: resolvedPackId,
+    name: resolvedName,
+    entries: {
+      ...rawEntries,
+      ...(Array.isArray(rawEntries.monsters)
+        ? { monsters: rawEntries.monsters.map(normalizeHomebrewMonsterInput) }
+        : {}),
+      ...(Array.isArray(rawEntries.items)
+        ? { items: rawEntries.items.map(normalizeHomebrewItemInput) }
+        : {}),
+    },
+  };
+}
+
 export type HomebrewImportResult =
-  | { ok: true; bundle: CompendiumPackBundle; warnings: string[] }
+  | { ok: true; bundle: CompendiumPackBundle; importedCount: number; skippedCount: number; warnings: string[] }
   | { ok: false; error: string; issues: string[] };
 
 /**
@@ -514,7 +724,7 @@ export type HomebrewImportResult =
  */
 export function importHomebrewPack(
   rawInput: unknown,
-  opts?: { campaignId?: string | null; packId?: string },
+  opts?: { campaignId?: string | null; packId?: string; packName?: string },
 ): HomebrewImportResult {
   let parsedJson: unknown = rawInput;
   if (typeof rawInput === 'string') {
@@ -529,7 +739,8 @@ export function importHomebrewPack(
     }
   }
 
-  const parsed = homebrewPackFileSchema.safeParse(parsedJson);
+  const normalizedInput = normalizeHomebrewPackEnvelope(parsedJson, opts);
+  const parsed = homebrewPackFileSchema.safeParse(normalizedInput);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`);
     return {
@@ -585,6 +796,8 @@ export function importHomebrewPack(
       packId,
       name: data.name,
       source,
+      sourceTier: 0,
+      canonicalSlug: slugifyCompendiumId(data.name, 'monster'),
       summary,
       cr,
       creatureType: data.creatureType.toLowerCase(),
@@ -619,6 +832,8 @@ export function importHomebrewPack(
       packId,
       name: data.name,
       source,
+      sourceTier: 0,
+      canonicalSlug: slugifyCompendiumId(data.name, 'spell'),
       summary,
       spellLevel: data.level,
       school,
@@ -651,6 +866,8 @@ export function importHomebrewPack(
       packId,
       name: data.name,
       source,
+      sourceTier: 0,
+      canonicalSlug: slugifyCompendiumId(data.name, 'item'),
       summary,
       rarity,
       searchText: [data.name, data.category, rarity, data.description].join(' '),
@@ -680,6 +897,8 @@ export function importHomebrewPack(
       packId,
       name: data.name,
       source,
+      sourceTier: 0,
+      canonicalSlug: slugifyCompendiumId(`${data.className}-${data.name}`, 'subclass'),
       summary,
       classTags: normalizeClassTags([data.className, classId]),
       searchText: [data.name, data.className, data.brief, ...(data.features ?? []).map((f) => `${f.name} ${f.summary}`)].join(' '),
@@ -707,6 +926,8 @@ export function importHomebrewPack(
       packId,
       name: data.name,
       source,
+      sourceTier: 0,
+      canonicalSlug: slugifyCompendiumId(data.name, 'rule'),
       summary,
       searchText: [data.name, data.category ?? '', data.description].join(' '),
       data: data as unknown as Record<string, unknown>,
@@ -715,6 +936,8 @@ export function importHomebrewPack(
 
   return {
     ok: true,
+    importedCount: entries.length,
+    skippedCount: 0,
     warnings,
     bundle: {
       pack: {

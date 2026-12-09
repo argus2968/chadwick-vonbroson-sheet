@@ -221,10 +221,17 @@ function toWireView(view: CampaignView): Record<string, unknown> {
     const combatantsOut: Record<string, unknown> = {};
     for (const [cid, c] of Object.entries(view.encounter.combatants)) {
       const base: Record<string, unknown> = { ...c };
+      if (base.ac === null || base.ac === undefined) {
+        delete base.ac;
+      }
       if (c.hpView.mode === 'exact') {
         base.hp = c.hpView.cur;
         base.maxHp = c.hpView.max;
         base.tempHp = c.hpView.temp;
+      } else {
+        delete base.hp;
+        delete base.maxHp;
+        delete base.tempHp;
       }
       combatantsOut[cid] = base;
     }
@@ -237,6 +244,7 @@ function toWireView(view: CampaignView): Record<string, unknown> {
 
   return {
     ...view,
+    pendingPrompts: view.pendingPrompts.filter((p) => p.status === 'open'),
     party: partyOut,
     ...(encounterOut ? { encounter: encounterOut } : {}),
   };
@@ -246,6 +254,301 @@ function asRecord(val: unknown): Record<string, unknown> | undefined {
   return val && typeof val === 'object' && !Array.isArray(val)
     ? (val as Record<string, unknown>)
     : undefined;
+}
+
+function slugifySimple(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'custom';
+}
+
+function sanitizeSpatialForPublicExport(
+  spatial: Campaign['scenes'][string]['spatial'],
+  hiddenIds: ReadonlySet<string>,
+): Campaign['scenes'][string]['spatial'] {
+  const sanitizePreserved = (
+    preserved: NonNullable<Extract<Campaign['scenes'][string]['spatial'], { mode: 'theater' }>['preservedZones']>,
+  ) => {
+    const strippedZones = new Set<string>();
+    const zones: typeof preserved.zones = {};
+    for (const [zid, zone] of Object.entries(preserved.zones)) {
+      if (zone.visibility === 'gm') {
+        strippedZones.add(zid);
+        continue;
+      }
+      const { gmNotes: _ignoredZoneNotes, ...restZone } = zone;
+      zones[zid] = restZone;
+    }
+    const edges = preserved.edges
+      .filter((e) => !e.hidden && !strippedZones.has(e.fromZoneId) && !strippedZones.has(e.toZoneId))
+      .map(({ gmNotes: _ignoredEdgeNotes, ...restEdge }) => restEdge);
+    const combatantZones: Record<string, string> = {};
+    for (const [cid, zid] of Object.entries(preserved.combatantZones)) {
+      if (!hiddenIds.has(cid) && !strippedZones.has(zid)) {
+        combatantZones[cid] = zid;
+      }
+    }
+    return { zones, edges, combatantZones };
+  };
+
+  if (spatial.mode === 'theater') {
+    const bands: typeof spatial.bands = {};
+    const positions: typeof spatial.positions = {};
+    for (const [cid, band] of Object.entries(spatial.bands)) {
+      if (!hiddenIds.has(cid)) bands[cid] = band;
+    }
+    for (const [cid, pos] of Object.entries(spatial.positions)) {
+      if (hiddenIds.has(cid)) continue;
+      positions[cid] = {
+        ...pos,
+        engagedWith: pos.engagedWith.filter((id) => !hiddenIds.has(id)),
+      };
+    }
+    return {
+      ...spatial,
+      bands,
+      positions,
+      ...(spatial.preservedZones ? { preservedZones: sanitizePreserved(spatial.preservedZones) } : {}),
+    };
+  }
+
+  if (spatial.mode === 'zones') {
+    const strippedZones = new Set<string>();
+    const zones: typeof spatial.zones = {};
+    for (const [zid, zone] of Object.entries(spatial.zones)) {
+      if (zone.visibility === 'gm') {
+        strippedZones.add(zid);
+        continue;
+      }
+      const { gmNotes: _ignoredZoneNotes, ...restZone } = zone;
+      zones[zid] = restZone;
+    }
+    const edges = spatial.edges
+      .filter((e) => !e.hidden && !strippedZones.has(e.fromZoneId) && !strippedZones.has(e.toZoneId))
+      .map(({ gmNotes: _ignoredEdgeNotes, ...restEdge }) => restEdge);
+    const placements: typeof spatial.placements = {};
+    for (const [cid, pl] of Object.entries(spatial.placements)) {
+      if (hiddenIds.has(cid) || strippedZones.has(pl.zoneId)) continue;
+      placements[cid] = {
+        ...pl,
+        engagedWith: pl.engagedWith.filter((id) => !hiddenIds.has(id)),
+      };
+    }
+    return { ...spatial, zones, edges, placements };
+  }
+
+  const placements: typeof spatial.placements = {};
+  for (const [cid, pl] of Object.entries(spatial.placements)) {
+    if (hiddenIds.has(cid)) continue;
+    placements[cid] = {
+      ...pl,
+      ...(pl.engagedWith ? { engagedWith: pl.engagedWith.filter((id) => !hiddenIds.has(id)) } : {}),
+    };
+  }
+  return {
+    ...spatial,
+    placements,
+    ...(spatial.preservedZones ? { preservedZones: sanitizePreserved(spatial.preservedZones) } : {}),
+  };
+}
+
+function sanitizeCampaignForPublicExport(campaign: Campaign): Campaign {
+  const hiddenIds = new Set<string>();
+  const hiddenNames: string[] = [];
+  if (campaign.encounter) {
+    for (const [cid, c] of Object.entries(campaign.encounter.combatants)) {
+      if (c.visibility.hidden) {
+        hiddenIds.add(cid);
+        if (c.name) hiddenNames.push(c.name);
+      }
+    }
+  }
+
+  const strippedZoneIds = new Set<string>();
+  const strippedSceneIds = new Set<string>();
+  for (const [sid, sc] of Object.entries(campaign.scenes)) {
+    if (sc.visibility === 'gm' && sid !== campaign.activeSceneId) {
+      strippedSceneIds.add(sid);
+    }
+    if (sc.spatial.mode === 'zones') {
+      for (const [zid, z] of Object.entries(sc.spatial.zones)) {
+        if (z.visibility === 'gm') strippedZoneIds.add(zid);
+      }
+    } else if (sc.spatial.preservedZones) {
+      for (const [zid, z] of Object.entries(sc.spatial.preservedZones.zones)) {
+        if (z.visibility === 'gm') strippedZoneIds.add(zid);
+      }
+    }
+  }
+
+  const safeScenes: Campaign['scenes'] = {};
+  for (const [sid, sc] of Object.entries(campaign.scenes)) {
+    if (sc.visibility === 'gm' && sid !== campaign.activeSceneId) continue;
+    const { gmNotes: _ignored, ...restScene } = sc;
+    safeScenes[sid] = {
+      ...restScene,
+      spatial: sanitizeSpatialForPublicExport(restScene.spatial, hiddenIds),
+    };
+  }
+
+  let safeEncounter = campaign.encounter;
+  if (safeEncounter) {
+    const safeCombatants: typeof safeEncounter.combatants = {};
+    const keptIds = new Set<string>();
+    for (const [cid, c] of Object.entries(safeEncounter.combatants)) {
+      if (c.visibility.hidden) continue;
+      keptIds.add(cid);
+      const { gmNotes: _ignored, ...restCombatant } = c;
+      safeCombatants[cid] = restCombatant;
+    }
+    const { gmNotes: _ignoredEncNotes, ...restEncounter } = safeEncounter;
+    safeEncounter = {
+      ...restEncounter,
+      combatants: safeCombatants,
+      order: safeEncounter.order.filter((e) => e.isLairAction || keptIds.has(e.combatantId)),
+      timedEffects: safeEncounter.timedEffects.filter((eff) => eff.visibility !== 'gm'),
+    };
+  }
+
+  const strippedMemoryIds = new Set<string>();
+  for (const map of [
+    campaign.worldMemory.npcs,
+    campaign.worldMemory.factions,
+    campaign.worldMemory.locations,
+    campaign.worldMemory.quests,
+    campaign.worldMemory.recaps,
+    campaign.worldMemory.rulings,
+  ]) {
+    for (const [k, v] of Object.entries(map)) {
+      if (v.visibility === 'gm') strippedMemoryIds.add(k);
+    }
+  }
+
+  const filterMemoryMap = <T extends { visibility: string; gmSecrets?: string; gmNotes?: string }>(
+    rec: Record<string, T>,
+    transform?: (item: T) => T,
+  ): Record<string, T> => {
+    const out: Record<string, T> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (v.visibility === 'gm') continue;
+      const { gmSecrets: _ignoredSecrets, gmNotes: _ignoredNotes, ...rest } = v;
+      const cleaned = rest as T;
+      out[k] = transform ? transform(cleaned) : cleaned;
+    }
+    return out;
+  };
+
+  const hasSensitiveCommandPayload = (node: unknown, depth = 0): boolean => {
+    if (depth > 12 || node === null || node === undefined || typeof node !== 'object') return false;
+    if (Array.isArray(node)) {
+      return node.some((item) => hasSensitiveCommandPayload(item, depth + 1));
+    }
+    const rec = node as Record<string, unknown>;
+    if (
+      (rec.gmNotes !== undefined && rec.gmNotes !== null && rec.gmNotes !== '') ||
+      (rec.gmSecrets !== undefined && rec.gmSecrets !== null && rec.gmSecrets !== '') ||
+      rec.visibility === 'gm' ||
+      rec.visibility === 'whisper' ||
+      rec.hidden === true
+    ) {
+      return true;
+    }
+    for (const idField of ['combatantId', 'attackerId', 'targetId', 'sourceId'] as const) {
+      if (typeof rec[idField] === 'string' && hiddenIds.has(rec[idField] as string)) return true;
+    }
+    if (Array.isArray(rec.targetIds) && rec.targetIds.some((id) => typeof id === 'string' && hiddenIds.has(id))) {
+      return true;
+    }
+    for (const zoneField of ['zoneId', 'fromZoneId', 'toZoneId'] as const) {
+      if (typeof rec[zoneField] === 'string' && strippedZoneIds.has(rec[zoneField] as string)) return true;
+    }
+    for (const memField of ['npcId', 'locationId', 'factionId'] as const) {
+      if (typeof rec[memField] === 'string' && strippedMemoryIds.has(rec[memField] as string)) return true;
+    }
+    if (typeof rec.sceneId === 'string' && strippedSceneIds.has(rec.sceneId)) return true;
+    for (const val of Object.values(rec)) {
+      if (val && typeof val === 'object' && hasSensitiveCommandPayload(val, depth + 1)) return true;
+    }
+    return false;
+  };
+
+  const safeEventLog: Campaign['eventLog'] = [];
+  for (const ev of campaign.eventLog) {
+    if (ev.visibility !== 'party') continue;
+    const cmdType = ev.command.type;
+    if (
+      cmdType.startsWith('memory:') ||
+      cmdType.startsWith('homebrew:') ||
+      cmdType.startsWith('co_dm:') ||
+      cmdType === 'combat:roll_secret_check' ||
+      cmdType === 'encounter:set_visibility'
+    ) {
+      continue;
+    }
+    if (ev.emittedEvents.length > 0 && ev.emittedEvents.every((e) => e.visibility !== 'party')) continue;
+    if (hasSensitiveCommandPayload(ev.command)) continue;
+
+    const projectedEmitted = ev.emittedEvents
+      .filter((e) => e.visibility === 'party')
+      .map((e) => projectDomainEventForViewer(e, { role: 'player' }, campaign))
+      .filter((e): e is CampaignDomainEvent => e !== null);
+    if (ev.emittedEvents.length > 0 && projectedEmitted.length === 0) continue;
+
+    let safeSummary = ev.publicSummary ?? cmdType;
+    if (hiddenNames.some((n) => n && safeSummary.includes(n))) {
+      safeSummary = cmdType;
+    }
+    safeEventLog.push({
+      id: ev.id,
+      seq: ev.seq,
+      at: ev.at,
+      actor: ev.actor.role === 'player' ? ev.actor : { role: ev.actor.role },
+      visibility: 'party',
+      summary: safeSummary,
+      ...(ev.publicSummary !== undefined && safeSummary === ev.publicSummary ? { publicSummary: safeSummary } : {}),
+      command: { type: 'chronicle:narrate', visibility: 'party', text: safeSummary },
+      emittedEvents: projectedEmitted,
+      forwardPatches: [],
+      inversePatches: [],
+    });
+  }
+
+  return {
+    ...campaign,
+    scenes: safeScenes,
+    encounter: safeEncounter,
+    pendingPrompts: campaign.pendingPrompts.filter((p) => p.visibility !== 'gm'),
+    pendingAiActions: [],
+    chronicle: campaign.chronicle.filter((ch) => ch.visibility === 'party'),
+    worldMemory: {
+      npcs: filterMemoryMap(campaign.worldMemory.npcs, (npc) => ({
+        ...npc,
+        ...(npc.factionIds ? { factionIds: npc.factionIds.filter((fid) => !strippedMemoryIds.has(fid)) } : {}),
+        ...(npc.locationId !== undefined
+          ? { locationId: npc.locationId && !strippedMemoryIds.has(npc.locationId) ? npc.locationId : null }
+          : {}),
+        ...(npc.combatantId !== undefined
+          ? { combatantId: npc.combatantId && !hiddenIds.has(npc.combatantId) ? npc.combatantId : null }
+          : {}),
+      })),
+      factions: filterMemoryMap(campaign.worldMemory.factions),
+      locations: filterMemoryMap(campaign.worldMemory.locations),
+      quests: filterMemoryMap(campaign.worldMemory.quests, (q) => ({
+        ...q,
+        objectives: q.objectives.filter((o) => o.visibility !== 'gm').map((o) => ({ ...o })),
+      })),
+      recaps: filterMemoryMap(campaign.worldMemory.recaps),
+      rulings: filterMemoryMap(campaign.worldMemory.rulings),
+      relationships: campaign.worldMemory.relationships
+        .filter(
+          (r) => r.visibility !== 'gm' && !strippedMemoryIds.has(r.fromId) && !strippedMemoryIds.has(r.toId),
+        )
+        .map(({ gmNotes: _ignoredRelNotes, ...r }) => r),
+    },
+    eventLog: safeEventLog,
+    undoCursor: 0,
+  };
 }
 
 function normalizeClientCommand(rawCommand: unknown): {
@@ -354,22 +657,88 @@ function normalizeClientCommand(rawCommand: unknown): {
     }
     case 'mutate_combatant': {
       const combatantId = typeof args.combatantId === 'string' ? args.combatantId : '';
-      const kind = typeof args.kind === 'string' ? args.kind : 'hp';
+      if (!combatantId) {
+        return { error: 'mutate_combatant requires combatantId.' };
+      }
+      const rawDamage = asRecord(args.damage);
+      const allowOverride = Boolean(args.allowOverride ?? args.override);
       return {
         command: {
-          type: 'combat:mutate_combatant',
+          type: 'combatant:mutate',
           combatantId,
-          mutation: {
-            kind,
-            ...args,
-          },
+          ...(rawDamage && typeof rawDamage.amount === 'number'
+            ? {
+                damage: {
+                  amount: Number(rawDamage.amount),
+                  damageType: String(rawDamage.damageType ?? rawDamage.type ?? 'bludgeoning'),
+                  ...(typeof rawDamage.isMagical === 'boolean' ? { isMagical: rawDamage.isMagical } : {}),
+                  ...(typeof rawDamage.isSilvered === 'boolean' ? { isSilvered: rawDamage.isSilvered } : {}),
+                  ...(typeof rawDamage.isAdamantine === 'boolean' ? { isAdamantine: rawDamage.isAdamantine } : {}),
+                  ...(typeof rawDamage.isCrit === 'boolean' ? { isCrit: rawDamage.isCrit } : {}),
+                  ...(typeof rawDamage.nonLethal === 'boolean' ? { nonLethal: rawDamage.nonLethal } : {}),
+                },
+              }
+            : {}),
+          ...(typeof args.heal === 'number' ? { heal: args.heal } : {}),
+          ...(typeof args.tempHp === 'number' ? { tempHp: args.tempHp } : {}),
+          ...(typeof args.replaceTempHp === 'boolean' ? { replaceTempHp: args.replaceTempHp } : {}),
+          ...(typeof args.setHp === 'number' ? { setHp: args.setHp } : {}),
+          ...(typeof args.setMaxHp === 'number' ? { setMaxHp: args.setMaxHp } : {}),
+          ...(Array.isArray(args.addConditions) ? { addConditions: args.addConditions } : {}),
+          ...(Array.isArray(args.removeConditions) ? { removeConditions: args.removeConditions } : {}),
+          ...(typeof args.cover === 'string' ? { cover: args.cover } : {}),
+          ...(typeof args.exhaustion === 'number' ? { exhaustion: args.exhaustion } : {}),
+          ...(args.concentration !== undefined ? { concentration: args.concentration } : {}),
+          ...(args.rest === 'short' || args.rest === 'long' ? { rest: args.rest } : {}),
+          ...(asRecord(args.slotAdjust) ? { slotAdjust: args.slotAdjust } : {}),
+          ...(typeof args.spendLegendary === 'string' ? { spendLegendary: args.spendLegendary } : {}),
+          ...(typeof args.spendRecharge === 'string' ? { spendRecharge: args.spendRecharge } : {}),
+          ...(typeof args.restoreRecharge === 'string' ? { restoreRecharge: args.restoreRecharge } : {}),
+          ...(args.gmNotes !== undefined ? { gmNotes: args.gmNotes } : {}),
+          ...(allowOverride ? { allowOverride: true } : {}),
         } as unknown as CampaignCommand,
       };
     }
     case 'manage_encounter': {
-      const op = typeof args.operation === 'string' ? args.operation : 'next_turn';
-      if (op === 'next_turn') return { command: { type: 'encounter:advance_turn' } };
-      if (op === 'end_encounter') return { command: { type: 'encounter:end' } };
+      const op =
+        typeof args.action === 'string'
+          ? args.action
+          : typeof args.operation === 'string'
+            ? args.operation
+            : 'next_turn';
+      if (op === 'start') {
+        return {
+          command: {
+            type: 'encounter:start',
+            name: typeof args.name === 'string' ? args.name : 'Encounter',
+          },
+        };
+      }
+      if (op === 'spawn') {
+        return {
+          command: {
+            type: 'encounter:spawn',
+            statblock: asRecord(args.statblock) ?? asRecord(args.customMonster) ?? {
+              id: slugifySimple(String(args.monsterName ?? 'monster')),
+              name: String(args.monsterName ?? 'Monster'),
+              size: 'medium',
+              creatureType: 'monstrosity',
+              ac: 12,
+              hp: 10,
+              hitDice: '2d8',
+              cr: 1,
+              xp: 200,
+              abilities: { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 },
+              speed: { walk: 30 },
+              actions: [],
+              traits: [],
+            },
+            count: typeof args.count === 'number' ? args.count : 1,
+          } as unknown as CampaignCommand,
+        };
+      }
+      if (op === 'next_turn' || op === 'advance_turn') return { command: { type: 'encounter:advance_turn' } };
+      if (op === 'end' || op === 'end_encounter') return { command: { type: 'encounter:end' } };
       if (op === 'roll_initiative') return { command: { type: 'encounter:roll_initiative' } };
       return { command: { type: 'encounter:advance_turn' } };
     }
@@ -442,13 +811,25 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     campaign: Campaign,
     events: CampaignDomainEvent[],
     reqId?: string,
+    warnings: DispatchOutcome['warnings'] = [],
   ): void => {
     const prevChronicleLen = prevCampaign.chronicle.length;
     const newChronicleEntries = campaign.chronicle.slice(prevChronicleLen);
     const newChronicleIds = new Set(newChronicleEntries.map((c) => c.id));
+    const allGmOnly = events.length > 0 && events.every((e) => e.visibility === 'gm');
+    const sceneChanged =
+      prevCampaign.activeSceneId !== campaign.activeSceneId ||
+      prevCampaign.scenes[prevCampaign.activeSceneId]?.title !== campaign.scenes[campaign.activeSceneId]?.title ||
+      prevCampaign.scenes[prevCampaign.activeSceneId]?.mood !== campaign.scenes[campaign.activeSceneId]?.mood ||
+      events.some((e) => e.kind.startsWith('scene:'));
 
     for (const client of wsClients) {
       if (client.campaignId !== campaign.id || client.ws.readyState !== WebSocket.OPEN) continue;
+
+      if (allGmOnly && client.viewer.role !== 'gm') {
+        // Strictly withhold GM-only actions (secret checks, GM-only notes, etc.) from player sockets!
+        continue;
+      }
 
       const projectedView = projectCampaignForViewer(campaign, client.viewer);
       const wireState = toWireView(projectedView);
@@ -459,9 +840,26 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
           campaign: wireState,
           state: wireState,
           patch: wireState,
+          warnings,
           seq: campaign.updatedAt,
         }),
       );
+
+      if (sceneChanged) {
+        const activeScene = projectedView.scenes[projectedView.activeSceneId];
+        if (activeScene) {
+          client.ws.send(
+            JSON.stringify({
+              type: 'cinema:scene',
+              title: activeScene.title,
+              subtitle: activeScene.subtitle ?? '',
+              mood: activeScene.mood,
+              lightingTemp: activeScene.lightingTemp,
+              scene: activeScene,
+            }),
+          );
+        }
+      }
 
       for (const ch of projectedView.chronicle) {
         if (!newChronicleIds.has(ch.id)) continue;
@@ -497,11 +895,14 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               }),
             );
           }
+        } else if (projectedEvent.kind === 'combat:secret_check') {
+          if (client.viewer.role === 'gm') {
+            client.ws.send(JSON.stringify({ type: 'dice:broadcast', event: projectedEvent, payload: projectedEvent }));
+          }
         } else if (
           projectedEvent.kind === 'combat:check' ||
           projectedEvent.kind === 'combat:attack' ||
-          projectedEvent.kind === 'combat:damage' ||
-          projectedEvent.kind === 'combat:secret_check'
+          projectedEvent.kind === 'combat:damage'
         ) {
           client.ws.send(JSON.stringify({ type: 'dice:broadcast', event: projectedEvent, payload: projectedEvent }));
         }
@@ -532,7 +933,19 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     const outcome = dispatchAction(current, actor, command, rng);
     if (outcome.ok) {
       await repo.saveCampaign(outcome.campaign);
-      broadcastCampaignOutcome(current, outcome.campaign, outcome.events, reqId);
+      const effectiveWarnings = [...outcome.warnings];
+      if (
+        effectiveWarnings.length === 0 &&
+        'allowOverride' in command &&
+        (command as { allowOverride?: boolean }).allowOverride
+      ) {
+        effectiveWarnings.push({
+          code: 'gm-override',
+          text: 'GM override applied.',
+          severity: 'warning',
+        });
+      }
+      broadcastCampaignOutcome(current, outcome.campaign, outcome.events, reqId, effectiveWarnings);
     }
     return outcome;
   };
@@ -1010,6 +1423,27 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
 
       const baseUrl = getPublicBaseUrl();
       const mcpUrl = `${baseUrl}/mcp`;
+      const httpBlock = {
+        type: 'streamable-http',
+        url: mcpUrl,
+        headers: {
+          Authorization: `Bearer ${room.mcpBearerToken}`,
+        },
+      };
+      const stdioBlock = {
+        command: 'chadwick-mcp',
+        args: ['--server-url', localUrl, '--token', room.mcpBearerToken],
+        env: {
+          CHADWICK_SERVER_URL: localUrl,
+          CHADWICK_MCP_TOKEN: room.mcpBearerToken,
+        },
+      };
+      const remoteEntry = {
+        url: mcpUrl,
+        headers: {
+          Authorization: `Bearer ${room.mcpBearerToken}`,
+        },
+      };
       sendJson(res, 200, {
         ok: true,
         roomCode: room.roomCode,
@@ -1020,24 +1454,30 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
         bearerToken: room.mcpBearerToken,
         stdioCommand: 'chadwick-mcp',
         stdioArgs: ['--server-url', localUrl, '--token', room.mcpBearerToken],
+        stdio: stdioBlock,
+        http: httpBlock,
+        clients: {
+          claudeDesktop: { mcpServers: { 'chadwick-table': stdioBlock } },
+          claudeCode: {
+            command: `claude mcp add --transport http chadwick-table ${mcpUrl} --header "Authorization: Bearer ${room.mcpBearerToken}"`,
+            mcpServers: { 'chadwick-table': httpBlock },
+          },
+          chatgptCodex: {
+            url: mcpUrl,
+            headers: { Authorization: `Bearer ${room.mcpBearerToken}` },
+          },
+          antigravity: {
+            mcpServers: { 'chadwick-table': remoteEntry },
+          },
+        },
         claudeDesktopConfig: {
           mcpServers: {
-            'chadwick-table': {
-              url: mcpUrl,
-              headers: {
-                Authorization: `Bearer ${room.mcpBearerToken}`,
-              },
-            },
+            'chadwick-table': remoteEntry,
           },
         },
         cursorConfig: {
           mcpServers: {
-            'chadwick-table': {
-              url: mcpUrl,
-              headers: {
-                Authorization: `Bearer ${room.mcpBearerToken}`,
-              },
-            },
+            'chadwick-table': remoteEntry,
           },
         },
       });
@@ -1141,11 +1581,17 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
       const requestedSettings = asRecord(bodyObj?.settings);
       const requestedAutoApprove =
         typeof requestedSettings?.aiAutoApprove === 'boolean' ? requestedSettings.aiAutoApprove : true;
-      const settingsOut = dispatchAction(baseDemo, { role: 'gm' }, {
-        type: 'campaign:update_settings',
-        patch: { aiAutoApprove: requestedAutoApprove },
-      });
-      const campaign = settingsOut.ok ? settingsOut.campaign : baseDemo;
+      const customName =
+        typeof bodyObj?.name === 'string' && bodyObj.name.trim() ? bodyObj.name.trim() : baseDemo.name;
+      const campaign: Campaign = {
+        ...baseDemo,
+        name: customName,
+        settings: {
+          ...baseDemo.settings,
+          ...(requestedSettings as Partial<Campaign['settings']> | undefined),
+          aiAutoApprove: requestedAutoApprove,
+        },
+      };
       await repo.saveCampaign(campaign);
       sendJson(res, 201, { ok: true, id: campaign.id, campaign });
       return;
@@ -1219,13 +1665,35 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
       let partyMap: Record<string, Character> | undefined;
       if (Array.isArray(bodyObj.party)) {
         partyMap = {};
-        bodyObj.party.forEach((char, idx) => {
-          const id = `hero_${idx + 1}`;
-          partyMap![id] = char as Character;
-        });
+        for (let idx = 0; idx < bodyObj.party.length; idx += 1) {
+          const rawChar = bodyObj.party[idx];
+          const rec = asRecord(rawChar);
+          const idHint =
+            (rec && typeof rec.id === 'string' && rec.id.trim()) || `hero_${idx + 1}`;
+          const norm = normalizeHeroInput(rawChar, idHint);
+          if (!norm.ok) {
+            sendJson(res, 400, { ok: false, error: `Invalid party hero '${idHint}': ${norm.error}` });
+            return;
+          }
+          partyMap[norm.value.id] = norm.value.character;
+        }
       } else if (asRecord(bodyObj.party)) {
-        partyMap = bodyObj.party as Record<string, Character>;
+        partyMap = {};
+        for (const [idKey, rawChar] of Object.entries(asRecord(bodyObj.party)!)) {
+          const norm = normalizeHeroInput(rawChar, idKey);
+          if (!norm.ok) {
+            sendJson(res, 400, { ok: false, error: `Invalid party hero '${idKey}': ${norm.error}` });
+            return;
+          }
+          partyMap[idKey] = norm.value.character;
+        }
       }
+
+      const requestedSettings = asRecord(bodyObj.settings);
+      const settingsWithAutoApprove = {
+        aiAutoApprove: true,
+        ...(requestedSettings ?? {}),
+      } as Partial<Campaign['settings']>;
 
       const campaign = createCampaign({
         id: typeof bodyObj.id === 'string' && bodyObj.id.trim() ? bodyObj.id.trim() : `camp_${randomUUID().slice(0, 8)}`,
@@ -1233,7 +1701,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
         now: Date.now(),
         party: partyMap,
         initialScene: asRecord(bodyObj.initialScene) as Parameters<typeof createCampaign>[0]['initialScene'],
-        settings: asRecord(bodyObj.settings) as Partial<Campaign['settings']> | undefined,
+        settings: settingsWithAutoApprove,
       });
       await repo.saveCampaign(campaign);
       sendJson(res, 201, { ok: true, id: campaign.id, campaign });
@@ -1248,7 +1716,12 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
         sendJson(res, 404, { ok: false, error: `Campaign '${cid}' not found` });
         return;
       }
-      const bundle = exportCampaignBundle(campaign);
+      const rooms = await repo.listRoomsForCampaign(cid);
+      const activeRooms = rooms.filter((r) => r.active);
+      const gmToken = extractGmToken(req, url);
+      const hasGmAuth = activeRooms.length === 0 || activeRooms.some((r) => gmToken && r.gmToken === gmToken);
+      const exportTarget = hasGmAuth ? campaign : sanitizeCampaignForPublicExport(campaign);
+      const bundle = exportCampaignBundle(exportTarget);
       sendJson(res, 200, bundle);
       return;
     }
@@ -1261,6 +1734,19 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
         if (!campaign) {
           sendJson(res, 404, { ok: false, error: `Campaign '${cid}' not found` });
           return;
+        }
+        const rooms = await repo.listRoomsForCampaign(cid);
+        const activeRooms = rooms.filter((r) => r.active);
+        if (activeRooms.length > 0) {
+          const gmToken = extractGmToken(req, url);
+          if (!gmToken) {
+            sendJson(res, 401, { ok: false, error: 'Unauthorized: GM token required for hosted room campaign.' });
+            return;
+          }
+          if (!activeRooms.some((r) => r.gmToken === gmToken)) {
+            sendJson(res, 403, { ok: false, error: 'Forbidden: invalid GM token.' });
+            return;
+          }
         }
         sendJson(res, 200, { ok: true, id: campaign.id, campaign });
         return;
@@ -1409,7 +1895,28 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
             return;
           }
 
-          heroId = requestedHeroId ?? normalized.value.id;
+          if (requestedHeroId) {
+            const seatForHero = seats.find((s) => s.role === 'player' && s.heroId === requestedHeroId);
+            if (seatForHero?.claimedAt != null) {
+              sendJson(res, 409, {
+                ok: false,
+                error: `Seat for hero '${requestedHeroId}' is already claimed. Provide seatCode to reconnect.`,
+              });
+              return;
+            }
+            heroId = requestedHeroId;
+          } else {
+            let candidateId = normalized.value.id;
+            const takenIds = new Set([
+              ...Object.keys(campaign.party),
+              ...seats.filter((s) => s.role === 'player' && s.heroId).map((s) => s.heroId!),
+            ]);
+            while (takenIds.has(candidateId)) {
+              candidateId = `${normalized.value.id}_${randomUUID().slice(0, 4)}`;
+            }
+            heroId = candidateId;
+          }
+
           const heroCmd: CampaignCommand = campaign.party[heroId]
             ? { type: 'party:update_hero', heroId, character: normalized.value.character }
             : { type: 'party:add_hero', heroId, character: normalized.value.character, addToEncounter: true };
@@ -1443,6 +1950,13 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
         }
 
         const existingSeat = seats.find((s) => s.role === 'player' && s.heroId === heroId);
+        if (requestedHeroId && existingSeat?.claimedAt != null) {
+          sendJson(res, 409, {
+            ok: false,
+            error: `Seat for hero '${heroId}' is already claimed. Provide seatCode to reconnect.`,
+          });
+          return;
+        }
         resolvedSeatCode = existingSeat?.seatCode ?? `seat_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
         await repo.upsertSeat({
           seatCode: resolvedSeatCode,
@@ -1572,6 +2086,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
       try {
         let importedBundle;
         let warnings: string[] = [];
+        let skippedCount = 0;
 
         const dataObj = asRecord(rawData);
         const looksFiveETools =
@@ -1588,6 +2103,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
             packName,
           });
           importedBundle = result.pack;
+          skippedCount = result.skippedCount;
           warnings = result.warnings.map((w) => w.message);
         } else {
           const result = importHomebrewPack(rawData, {
@@ -1611,6 +2127,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
             ok: false,
             error: 'No valid compendium entries found in import payload.',
             warnings,
+            skippedCount,
           });
           return;
         }
@@ -1621,6 +2138,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
           ok: true,
           packId,
           importedCount: importedBundle.entries.length,
+          skippedCount,
           entries: importedBundle.entries.map((e) => ({ kind: e.kind, id: e.id, name: e.name })),
           warnings,
         });
@@ -1678,7 +2196,14 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
   const wss = new WebSocketServer({ noServer: true });
 
   httpServer.on('upgrade', (req, socket, head) => {
-    const reqUrl = new URL(req.url ?? '/', localUrl);
+    let reqUrl: URL;
+    try {
+      reqUrl = new URL(req.url ?? '/', localUrl);
+    } catch {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     if (reqUrl.pathname !== '/ws') {
       socket.destroy();
       return;
@@ -1691,57 +2216,66 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
 
   wss.on('connection', (ws, req) => {
     void (async () => {
-      const reqUrl = new URL(req.url ?? '/', localUrl);
-      const roomCode = (reqUrl.searchParams.get('room') ?? reqUrl.searchParams.get('roomCode') ?? '').trim();
-      const token = (reqUrl.searchParams.get('token') ?? '').trim();
+      try {
+        let reqUrl: URL;
+        try {
+          reqUrl = new URL(req.url ?? '/', localUrl);
+        } catch {
+          ws.close(1008, 'Malformed upgrade URL');
+          return;
+        }
+        const roomCode = (reqUrl.searchParams.get('room') ?? reqUrl.searchParams.get('roomCode') ?? '').trim();
+        const token = (reqUrl.searchParams.get('token') ?? '').trim();
 
-      if (!roomCode || !token) {
-        ws.close(4401, 'Unauthorized: missing room or token');
-        return;
-      }
+        if (!roomCode || !token) {
+          ws.close(4401, 'Unauthorized: missing room or token');
+          return;
+        }
 
-      const resolved = await resolveRoomViewer(roomCode, token);
-      if (!resolved) {
-        ws.close(4401, 'Unauthorized: invalid room or token');
-        return;
-      }
+        const resolved = await resolveRoomViewer(roomCode, token);
+        if (!resolved) {
+          ws.close(4401, 'Unauthorized: invalid room or token');
+          return;
+        }
 
-      const campaign = await repo.getCampaign(resolved.room.campaignId);
-      if (!campaign) {
-        ws.close(4401, 'Campaign not found');
-        return;
-      }
+        const campaign = await repo.getCampaign(resolved.room.campaignId);
+        if (!campaign) {
+          ws.close(4401, 'Campaign not found');
+          return;
+        }
 
-      const session: WsClientSession = {
-        ws,
-        roomCode: resolved.room.roomCode,
-        campaignId: campaign.id,
-        viewer: resolved.viewer,
-        actor: resolved.actor,
-      };
-      wsClients.add(session);
+        const session: WsClientSession = {
+          ws,
+          roomCode: resolved.room.roomCode,
+          campaignId: campaign.id,
+          viewer: resolved.viewer,
+          actor: resolved.actor,
+        };
+        wsClients.add(session);
 
-      ws.on('close', () => {
-        wsClients.delete(session);
-      });
+        ws.on('close', () => {
+          wsClients.delete(session);
+        });
 
-      const initialProjected = projectCampaignForViewer(campaign, resolved.viewer);
-      const initialWire = toWireView(initialProjected);
-      ws.send(
-        JSON.stringify({
-          type: 'state:full',
-          campaign: initialWire,
-          state: initialWire,
-          seq: campaign.updatedAt,
-          role: resolved.viewer.role,
-          ...(resolved.viewer.role === 'player' && resolved.viewer.heroId
-            ? { heroId: resolved.viewer.heroId }
-            : {}),
-        }),
-      );
+        const initialProjected = projectCampaignForViewer(campaign, resolved.viewer);
+        const initialWire = toWireView(initialProjected);
+        ws.send(
+          JSON.stringify({
+            type: 'state:full',
+            campaign: initialWire,
+            state: initialWire,
+            seq: campaign.updatedAt,
+            viewer: resolved.viewer,
+            role: resolved.viewer.role,
+            ...(resolved.viewer.role === 'player' && resolved.viewer.heroId
+              ? { heroId: resolved.viewer.heroId }
+              : {}),
+          }),
+        );
 
-      ws.on('message', (data) => {
-        void (async () => {
+        ws.on('message', (data) => {
+          void (async () => {
+            try {
           let msg: Record<string, unknown>;
           try {
             const parsed = JSON.parse(data.toString());
@@ -1852,6 +2386,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
 
             let finalCommand: CampaignCommand;
             let customRng: (() => number) | undefined;
+            let effectiveActor: ActionActor = resolved.actor;
 
             if (cmdObj) {
               const normalized = normalizeClientCommand(cmdObj);
@@ -1878,10 +2413,16 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               }
             } else {
               const respObj = asRecord(msg.response);
-              const responderHeroId =
+              let responderHeroId =
                 typeof msg.responderHeroId === 'string' && msg.responderHeroId.trim()
                   ? msg.responderHeroId.trim()
                   : defaultHeroId;
+
+              const actorHeroId = resolved.actor.role === 'player' ? resolved.actor.heroId : undefined;
+              const eligiblePool =
+                actorHeroId !== undefined
+                  ? targetPrompt.eligibleReactions.filter((r) => r.heroId === actorHeroId)
+                  : targetPrompt.eligibleReactions;
 
               let reactionId =
                 typeof msg.reactionId === 'string' && msg.reactionId.trim() ? msg.reactionId.trim() : undefined;
@@ -1889,13 +2430,28 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
                 (typeof respObj?.reaction === 'string' && respObj.reaction) ||
                 (typeof msg.reaction === 'string' && msg.reaction) ||
                 undefined;
-              if (!reactionId && reactionHint) {
-                const matched = targetPrompt.eligibleReactions.find(
+              let matchedReaction = reactionId
+                ? eligiblePool.find((r) => r.reactionId === reactionId)
+                : undefined;
+              if (!matchedReaction && reactionHint) {
+                matchedReaction = eligiblePool.find(
                   (r) =>
                     r.reactionId.toLowerCase() === reactionHint.toLowerCase() ||
                     r.reactionName.toLowerCase().includes(reactionHint.toLowerCase()),
                 );
-                reactionId = matched?.reactionId;
+                if (matchedReaction) {
+                  reactionId = matchedReaction.reactionId;
+                } else if (resolved.actor.role === 'player') {
+                  // Preserve explicitly named reaction so core rejects cross-hero / ineligible reaction cleanly without spending another hero's slot.
+                  const otherHeroMatch = targetPrompt.eligibleReactions.find(
+                    (r) =>
+                      r.reactionId.toLowerCase() === reactionHint.toLowerCase() ||
+                      r.reactionName.toLowerCase().includes(reactionHint.toLowerCase()),
+                  );
+                  if (otherHeroMatch) {
+                    reactionId = otherHeroMatch.reactionId;
+                  }
+                }
               }
 
               let action: 'reaction' | 'pass' | 'roll' | 'choose';
@@ -1913,10 +2469,25 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               } else if (targetPrompt.kind === 'choice') {
                 action = 'choose';
               } else {
-                if (!reactionId) {
-                  reactionId = targetPrompt.eligibleReactions[0]?.reactionId;
+                if (!matchedReaction && !reactionId) {
+                  matchedReaction =
+                    eligiblePool.find((r) => r.heroId === responderHeroId) ??
+                    eligiblePool[0];
+                  reactionId = matchedReaction?.reactionId;
                 }
                 action = reactionId ? 'reaction' : 'pass';
+              }
+
+              // Strictly forbid players from acting on another hero's behalf; only GM sockets may route across party heroes.
+              if (
+                resolved.actor.role === 'gm' &&
+                !msg.responderHeroId &&
+                respObj &&
+                action === 'reaction' &&
+                matchedReaction?.heroId &&
+                current.party[matchedReaction.heroId]
+              ) {
+                responderHeroId = matchedReaction.heroId;
               }
 
               const respondCmd: Extract<CampaignCommand, { type: 'prompt:respond' }> = {
@@ -1944,7 +2515,7 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
             const outcome = await dispatchAndPersist(
               session.campaignId,
               finalCommand,
-              resolved.actor,
+              effectiveActor,
               customRng,
               reqId,
             );
@@ -1964,18 +2535,25 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
           }
 
           if (msgType === 'dice:launch') {
+            const visibility = msg.visibility === 'gm' ? 'gm' : 'party';
             const payload = {
               type: 'dice:broadcast',
               from: resolved.viewer.role === 'gm' ? 'GM' : resolved.viewer.heroId ?? 'Player',
+              ...(typeof msg.rollerId === 'string' ? { rollerId: msg.rollerId } : {}),
+              ...(msg.seed !== undefined ? { seed: msg.seed } : {}),
+              ...(msg.originNormalized !== undefined ? { originNormalized: msg.originNormalized } : {}),
+              ...(msg.rollSpec !== undefined ? { rollSpec: msg.rollSpec } : {}),
+              ...(msg.results !== undefined ? { results: msg.results } : {}),
+              visibility,
               formula: typeof msg.formula === 'string' ? msg.formula : undefined,
               result: msg.result,
               label: typeof msg.label === 'string' ? msg.label : undefined,
             };
             const rawOut = JSON.stringify(payload);
             for (const client of wsClients) {
-              if (client.campaignId === session.campaignId && client.ws.readyState === WebSocket.OPEN) {
-                client.ws.send(rawOut);
-              }
+              if (client.campaignId !== session.campaignId || client.ws.readyState !== WebSocket.OPEN) continue;
+              if (visibility === 'gm' && client.viewer.role !== 'gm') continue;
+              client.ws.send(rawOut);
             }
             return;
           }
@@ -1994,20 +2572,35 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               return;
             }
 
+            let effectiveRng = normalized.rng;
+            if (!effectiveRng && Array.isArray(msg.rngSamples)) {
+              const rawSamples = msg.rngSamples.slice(0, 16);
+              if (
+                rawSamples.length > 0 &&
+                rawSamples.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 1)
+              ) {
+                const samples = rawSamples as number[];
+                let idx = 0;
+                effectiveRng = () => (idx < samples.length ? samples[idx++]! : Math.random());
+              }
+            }
+
             const outcome = await dispatchAndPersist(
               session.campaignId,
               normalized.command,
               resolved.actor,
-              normalized.rng,
+              effectiveRng,
               reqId,
             );
             if (!outcome.ok) {
+              const errMsg = outcome.error ?? 'Command rejected';
+              const isForbidden = /forbidden|only gm|players may not|players cannot|unauthorized/i.test(errMsg);
               ws.send(
                 JSON.stringify({
                   type: 'error',
                   ...(reqId ? { reqId } : {}),
-                  code: 'FORBIDDEN_OR_INVALID',
-                  message: outcome.error ?? 'Command rejected',
+                  code: isForbidden ? 'FORBIDDEN' : 'INVALID_COMMAND',
+                  message: errMsg,
                 }),
               );
               return;
@@ -2024,8 +2617,28 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
               message: `Unsupported WS message type '${msgType}'`,
             }),
           );
-        })();
-      });
+            } catch (err) {
+              try {
+                ws.send(
+                  JSON.stringify({
+                    type: 'error',
+                    code: 'INTERNAL_ERROR',
+                    message: err instanceof Error ? err.message : 'Invalid WS request',
+                  }),
+                );
+              } catch {
+                // ignore closed socket
+              }
+            }
+          })();
+        });
+      } catch {
+        try {
+          ws.close(1011, 'Connection setup failed');
+        } catch {
+          // ignore
+        }
+      }
     })();
   });
 

@@ -234,29 +234,29 @@ export function mountStageDie(
     launchAnim = shellEl.animate(
       [
         {
-          transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.42) rotate(${spinDir * 44}deg)`,
-          opacity: 0.15,
+          transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.55) rotate(${spinDir * 52}deg)`,
+          opacity: 0.25,
           offset: 0,
         },
         {
-          transform: `translate3d(${(dx * 0.62).toFixed(1)}px, ${(dy * 0.62 - arcLift).toFixed(1)}px, 0) scale(1.18) rotate(${spinDir * 22}deg)`,
+          transform: `translate3d(${(dx * 0.60).toFixed(1)}px, ${(dy * 0.60 - arcLift).toFixed(1)}px, 0) scale(1.16) rotate(${spinDir * 24}deg)`,
           opacity: 1,
-          offset: 0.34,
+          offset: 0.32,
         },
         {
-          transform: `translate3d(${(dx * 0.28).toFixed(1)}px, ${(dy * 0.28 + 6).toFixed(1)}px, 0) scale(1.06, 0.92) rotate(${spinDir * -10}deg)`,
+          transform: `translate3d(${(dx * 0.26).toFixed(1)}px, ${(dy * 0.26 + 7).toFixed(1)}px, 0) scale(1.08, 0.91) rotate(${spinDir * -12}deg)`,
           opacity: 1,
-          offset: 0.56,
+          offset: 0.54,
         },
         {
-          transform: `translate3d(${(dx * 0.11).toFixed(1)}px, ${(dy * 0.11 - arcLift * 0.28).toFixed(1)}px, 0) scale(1.05) rotate(${spinDir * 7}deg)`,
+          transform: `translate3d(${(dx * 0.10).toFixed(1)}px, ${(dy * 0.10 - arcLift * 0.30).toFixed(1)}px, 0) scale(1.06) rotate(${spinDir * 8}deg)`,
           opacity: 1,
-          offset: 0.74,
+          offset: 0.72,
         },
         {
-          transform: `translate3d(${(dx * 0.025).toFixed(1)}px, 2px, 0) scale(1.03, 0.96) rotate(${spinDir * -3}deg)`,
+          transform: `translate3d(${(dx * 0.025).toFixed(1)}px, 3px, 0) scale(1.04, 0.95) rotate(${spinDir * -4}deg)`,
           opacity: 1,
-          offset: 0.89,
+          offset: 0.88,
         },
         {
           transform: 'translate3d(0, 0, 0) scale(1) rotate(0deg)',

@@ -53,6 +53,65 @@ import { makeLegacyDefaultState, normalizeLegacyState } from './defaults';
 import { parseBagText, parseProfText, parseRingText, parseRulings, parseScrollText, slug } from './parse';
 import type { LegacyGear, LegacyState } from './types';
 
+/** Validates structural types on imported legacy saves before normalizing defaults (rejects corrupt payloads cleanly). */
+export function validateLegacyImportShape(raw: unknown): string[] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return ['Legacy save must be a JSON object.'];
+  }
+  const o = raw as Record<string, unknown>;
+  const errors: string[] = [];
+  const isPlainObj = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === 'object' && !Array.isArray(v);
+  const isNumericLike = (v: unknown): boolean =>
+    (typeof v === 'number' && Number.isFinite(v)) ||
+    (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
+
+  if (o.charName !== undefined && (typeof o.charName !== 'string' || !o.charName.trim())) {
+    errors.push('charName must be a non-empty string.');
+  }
+  if (o.abilities !== undefined) {
+    if (!isPlainObj(o.abilities)) {
+      errors.push('abilities must be an object.');
+    } else {
+      for (const [k, v] of Object.entries(o.abilities)) {
+        if (!isNumericLike(v)) {
+          errors.push(`abilities.${k} must be a number.`);
+        }
+      }
+    }
+  }
+  for (const numField of ['level', 'hp', 'maxHp', 'temp', 'tempHp'] as const) {
+    if (o[numField] !== undefined && !isNumericLike(o[numField])) {
+      errors.push(`${numField} must be a number.`);
+    }
+  }
+  for (const arrField of ['gear', 'attacks', 'feats', 'consumables', 'features', 'cantrips', 'spellsLv1'] as const) {
+    if (o[arrField] !== undefined && !Array.isArray(o[arrField])) {
+      errors.push(`${arrField} must be an array.`);
+    }
+  }
+  if (o.skills !== undefined && !Array.isArray(o.skills) && !isPlainObj(o.skills)) {
+    errors.push('skills must be an array or skill-rank map.');
+  }
+  for (const objField of [
+    'coins',
+    'saveProf',
+    'hdMax',
+    'hdCur',
+    'combat',
+    'trackers',
+    'details',
+    'pegasus',
+    'supplies',
+    'scrolls',
+  ] as const) {
+    if (o[objField] !== undefined && !isPlainObj(o[objField])) {
+      errors.push(`${objField} must be an object.`);
+    }
+  }
+  return errors;
+}
+
 /** True for anything that looks like an old-sheet save rather than a version-3 Character. */
 export function isLegacyState(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
@@ -583,7 +642,7 @@ function convertAttacks(s: LegacyState, notes: string[]): AttackEntry[] {
       custom: {
         stat: stat === 'SAVE' ? 'SAVE' : ((ABILITY_KEYS as string[]).includes(stat) ? (stat as AbilityKey) : 'DEX'),
         bonus: num(a.bonus),
-        damage: a.dmg ?? '1d8',
+        damage: a.dmg ?? (a as unknown as { damage?: string }).damage ?? '1d8',
       },
       legacy: { from: `attacks:${a.id ?? idx}` },
     });

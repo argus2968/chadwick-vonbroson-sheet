@@ -6,7 +6,7 @@
  * - `chadwick_vonbroson_solo_v1`     the old sheet's saved game. Read only: never written, never deleted.
  * - `chadwick_vonbroson_v3_rejected` a v3 save that failed validation, kept so nothing is lost
  */
-import { isLegacyState, migrateLegacyState } from '../../legacy/migrate';
+import { isLegacyState, migrateLegacyState, validateLegacyImportShape } from '../../legacy/migrate';
 import { LEGACY_STORAGE_KEY } from '../../legacy/types';
 import { characterSchema, parseCharacter } from '../model/schema';
 import { makeDefaultCharacter } from '../model/seed';
@@ -155,6 +155,8 @@ export function importJson(text: string): ImportResult {
     return { ok: false, errors: [`Not valid JSON: ${(e as Error).message}`] };
   }
   if (isLegacyState(data)) {
+    const shapeErrors = validateLegacyImportShape(data);
+    if (shapeErrors.length > 0) return { ok: false, errors: shapeErrors };
     const check = parseCharacter(migrateLegacyState(data));
     return check.ok ? { ok: true, character: upgraded(check.character), from: 'legacy' } : { ok: false, errors: check.errors };
   }

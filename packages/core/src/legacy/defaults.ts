@@ -165,7 +165,14 @@ export function normalizeLegacyState(input: unknown): LegacyState {
   c._updatedAt = Number(p._updatedAt) || 0;
   c.abilities = Object.assign({}, def.abilities, obj(p.abilities)) as LegacyState['abilities'];
   c.saveProf = Object.assign({}, def.saveProf, obj(p.saveProf)) as LegacyState['saveProf'];
-  c.coins = Object.assign({}, def.coins, obj(p.coins)) as LegacyState['coins'];
+  const pCoins = obj(p.coins);
+  const mappedCoins: Record<string, number> = {};
+  for (const d of ['CP', 'SP', 'EP', 'GP', 'PP'] as const) {
+    const lower = d.toLowerCase();
+    if (pCoins[d] !== undefined) mappedCoins[d] = Number(pCoins[d]) || 0;
+    else if (pCoins[lower] !== undefined) mappedCoins[d] = Number(pCoins[lower]) || 0;
+  }
+  c.coins = Object.assign({}, def.coins, mappedCoins) as LegacyState['coins'];
   c.details = Object.assign({}, def.details, obj(p.details)) as LegacyState['details'];
   c.pegasus = Object.assign({}, def.pegasus, obj(p.pegasus)) as LegacyState['pegasus'];
   c.supplies = Object.assign({}, def.supplies, obj(p.supplies)) as LegacyState['supplies'];
@@ -219,13 +226,36 @@ export function normalizeLegacyState(input: unknown): LegacyState {
   }
 
   if (!Array.isArray(c.attacks)) c.attacks = clone(def.attacks);
+  c.attacks = c.attacks
+    .map((rawAtk) => {
+      if (typeof rawAtk === 'string') return { name: rawAtk };
+      if (rawAtk && typeof rawAtk === 'object' && !Array.isArray(rawAtk)) {
+        const rec = rawAtk as unknown as Record<string, unknown>;
+        if (rec.dmg === undefined && typeof rec.damage === 'string') {
+          rec.dmg = rec.damage;
+        }
+        return rawAtk;
+      }
+      return null;
+    })
+    .filter((a): a is NonNullable<typeof a> => a !== null);
   for (const a of c.attacks) {
     const d = def.attacks.find((x) => x.id === a.id);
     if (d && !a.ck) a.ck = d.ck;
   }
 
   if (!Array.isArray(c.gear)) c.gear = clone(def.gear);
-  c.gear.forEach((g, idx) => {
+  const normalizedGear: LegacyGear[] = [];
+  c.gear.forEach((rawGear, idx) => {
+    const wasString = typeof rawGear === 'string';
+    let g: LegacyGear;
+    if (wasString) {
+      g = { name: rawGear, ck: inferGearCk(rawGear), qty: 1, equipped: true };
+    } else if (rawGear && typeof rawGear === 'object' && !Array.isArray(rawGear)) {
+      g = rawGear;
+    } else {
+      return;
+    }
     if (g.id === 'g-broom' || g.ck === 'broom-of-flying' || /broom of flying/i.test(g.name || '')) {
       g.id = 'g-boots';
       g.ck = 'shadow-step-boots';
@@ -233,7 +263,7 @@ export function normalizeLegacyState(input: unknown): LegacyState {
       g.wt = 2;
       g.note = "Uncommon · 30' Fly (Hover), 0 attune";
     }
-    if (!g.ck) g.ck = inferGearCk(g.name) || def.gear[idx]?.ck || '';
+    if (!g.ck) g.ck = inferGearCk(g.name) || (wasString ? '' : def.gear[idx]?.ck || '');
     const d = def.gear.find((x) => x.ck === g.ck);
     if (d) {
       if (!g.id) g.id = d.id;
@@ -243,7 +273,9 @@ export function normalizeLegacyState(input: unknown): LegacyState {
       if (g.dexCap === undefined) g.dexCap = d.dexCap;
       if (g.acBonus == null) g.acBonus = d.acBonus;
     }
+    normalizedGear.push(g);
   });
+  c.gear = normalizedGear;
 
   if (
     typeof c.sessionNotes === 'string' &&
@@ -253,12 +285,27 @@ export function normalizeLegacyState(input: unknown): LegacyState {
     c.sessionNotes = def.sessionNotes;
   }
   if (!Array.isArray(c.feats) || !c.feats.length) c.feats = clone(def.feats);
+  else {
+    c.feats = c.feats
+      .map((x) => (typeof x === 'string' ? { name: x } : x && typeof x === 'object' && !Array.isArray(x) ? x : null))
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }
   if (!Array.isArray(c.consumables)) c.consumables = clone(def.consumables);
+  else {
+    c.consumables = c.consumables
+      .map((x) => (typeof x === 'string' ? { name: x } : x && typeof x === 'object' && !Array.isArray(x) ? x : null))
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }
   for (const cs of c.consumables) {
     const d = def.consumables.find((x) => x.id === cs.id);
     if (d && !cs.ck) cs.ck = d.ck;
   }
   if (!Array.isArray(c.features)) c.features = clone(def.features);
+  else {
+    c.features = c.features
+      .map((x) => (typeof x === 'string' ? { name: x } : x && typeof x === 'object' && !Array.isArray(x) ? x : null))
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }
   c.features = c.features.filter((f) => !['f-ea', 'f-wc', 'f-gift'].includes(f.id ?? ''));
   for (const f of c.features) {
     const d = def.features.find((x) => x.id === f.id);
@@ -268,11 +315,33 @@ export function normalizeLegacyState(input: unknown): LegacyState {
     }
   }
   if (!Array.isArray(c.cantrips)) c.cantrips = clone(def.cantrips);
+  else {
+    c.cantrips = c.cantrips
+      .map((x) => (typeof x === 'string' ? { name: x } : x && typeof x === 'object' && !Array.isArray(x) ? x : null))
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }
   for (const ct of c.cantrips) {
     const d = def.cantrips.find((x) => x.id === ct.id);
     if (d && !ct.ck) ct.ck = d.ck;
   }
   if (!Array.isArray(c.spellsLv1)) c.spellsLv1 = clone(def.spellsLv1);
-  if (!Array.isArray(c.skills)) c.skills = clone(def.skills);
+  else {
+    c.spellsLv1 = c.spellsLv1
+      .map((x) => (typeof x === 'string' ? { name: x } : x && typeof x === 'object' && !Array.isArray(x) ? x : null))
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }
+  if (!Array.isArray(c.skills)) {
+    const skillMap = obj(p.skills);
+    const clonedSkills = clone(def.skills);
+    if (Object.keys(skillMap).length > 0) {
+      for (const sk of clonedSkills) {
+        const normKey = sk.name.toLowerCase().replace(/\s+/g, '-');
+        const altKey = sk.name.toLowerCase().replace(/\s+/g, '_');
+        const val = skillMap[sk.name] ?? skillMap[sk.name.toLowerCase()] ?? skillMap[normKey] ?? skillMap[altKey];
+        if (val !== undefined) sk.rank = Number(val) || 0;
+      }
+    }
+    c.skills = clonedSkills;
+  }
   return c;
 }

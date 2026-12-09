@@ -967,6 +967,8 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     );
     const passAck = await heroAWs.waitFor((m) => m.type === 'ack' && m.reqId === 'heroA_pass');
     expect(passAck.type).toBe('ack');
+    const passPatch = await heroAWs.waitFor((m) => m.type === 'state:patch' && m.reqId === 'heroA_pass');
+    expect(((passPatch.campaign as { pendingPrompts?: Array<{ id: string }> }).pendingPrompts ?? []).some((p) => p.id === prompt1Id)).toBe(false);
 
     // 2. Push prompt #2 -> matching eligible hero responds using `command` wrapper (`tableClient.svelte.ts` shape)
     await pushPrompt(3);
@@ -978,6 +980,20 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     const elig = prompt2.eligibleReactions[0];
     const responderHero = elig?.heroId && elig.heroId === heroB ? heroB : heroA;
     const responderClient = responderHero === heroB ? heroBWs : heroAWs;
+
+    // P0-4: Player A cannot spend Player B's reaction via legacy `{ response: { reaction, accept: true } }` without responderHeroId
+    if (elig?.heroId === heroB) {
+      heroAWs.ws.send(
+        JSON.stringify({
+          type: 'prompt:respond',
+          reqId: 'p04_cross_reaction',
+          promptId: prompt2.id,
+          response: { reaction: 'Silvery Barbs', accept: true },
+        }),
+      );
+      const p04Err = await heroAWs.waitFor((m) => m.type === 'error' && m.reqId === 'p04_cross_reaction');
+      expect(p04Err.type).toBe('error');
+    }
 
     responderClient.ws.send(
       JSON.stringify({
@@ -999,5 +1015,464 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
 
     heroAWs.ws.close();
     heroBWs.ws.close();
+  });
+
+  it('enforces P0-1 crash hardening, P0-2 seat hijack/campaign secret protection, and Track 4 E2E contracts', async () => {
+    const srv = await createChadwickServer({ port: 0, sqlitePath: makeTempDbPath() });
+    ACTIVE_SERVERS.push(srv);
+
+    // 1. P0-1: malformed HTTP upgrade URL does not crash server
+    const net = await import('node:net');
+    await new Promise<void>((resolve) => {
+      const sock = net.createConnection({ port: srv.port, host: '127.0.0.1' }, () => {
+        sock.write('GET /ws?bad=%ZZ HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+      });
+      sock.on('close', () => resolve());
+      sock.on('error', () => resolve());
+      setTimeout(() => {
+        sock.destroy();
+        resolve();
+      }, 500);
+    });
+    expect((await fetch(`${srv.url}/api/health`)).status).toBe(200);
+
+    // 2. Demo custom name preserves `undoCursor === 0` and `aiAutoApprove === true` (T1-E3, T2-E1, T2-E2)
+    const demoRes = await fetch(`${srv.url}/api/campaigns/demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Portable Bundle Source' }),
+    });
+    const demoJson = (await demoRes.json()) as { id: string; campaign: Campaign };
+    expect(demoJson.campaign.name).toBe('Portable Bundle Source');
+    expect(demoJson.campaign.undoCursor).toBe(0);
+    expect(demoJson.campaign.eventLog).toHaveLength(0);
+    expect(demoJson.campaign.settings.aiAutoApprove).toBe(true);
+
+    // Inject GM canary into scene for P0-2 export redaction check
+    const campWithSecret = await srv.repo.getCampaign(demoJson.id);
+    expect(campWithSecret).toBeTruthy();
+    campWithSecret!.scenes[campWithSecret!.activeSceneId]!.gmNotes = 'EXPORT_GM_SECRET_881';
+    await srv.repo.saveCampaign(campWithSecret!);
+
+    const roomRes = await fetch(`${srv.url}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ campaignId: demoJson.id }),
+    });
+    const room = (await roomRes.json()) as {
+      roomCode: string;
+      gmToken: string;
+      mcpBearerToken: string;
+      seatCodes: Record<string, string>;
+    };
+    const heroIds = Object.keys(demoJson.campaign.party);
+    const heroA = heroIds[0]!;
+    const heroB = heroIds[1]!;
+
+    // 3. P0-2: /api/campaigns/:id requires GM token when active room exists; /export redacts secrets without GM token
+    expect((await fetch(`${srv.url}/api/campaigns/${demoJson.id}`)).status).toBe(401);
+    expect(
+      (await fetch(`${srv.url}/api/campaigns/${demoJson.id}`, { headers: { Authorization: 'Bearer wrong' } })).status,
+    ).toBe(403);
+    expect(
+      (await fetch(`${srv.url}/api/campaigns/${demoJson.id}`, { headers: { Authorization: `Bearer ${room.gmToken}` } })).status,
+    ).toBe(200);
+
+    const publicExportText = await (await fetch(`${srv.url}/api/campaigns/${demoJson.id}/export`)).text();
+    expect(publicExportText).not.toContain('EXPORT_GM_SECRET_881');
+    const gmExportText = await (
+      await fetch(`${srv.url}/api/campaigns/${demoJson.id}/export`, {
+        headers: { Authorization: `Bearer ${room.gmToken}` },
+      })
+    ).text();
+    expect(gmExportText).toContain('EXPORT_GM_SECRET_881');
+
+    // 4. P0-2: claimed seat cannot be hijacked via bare { heroId } without seatCode (409)
+    const firstClaim = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: 'Alice', heroId: heroA }),
+    });
+    expect(firstClaim.status).toBe(200);
+    const hijackAttempt = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: 'Mallory', heroId: heroA }),
+    });
+    expect(hijackAttempt.status).toBe(409);
+
+    // P0-2b: importRawText alongside already-claimed heroId without seatCode MUST reject 409 without overwriting hero!
+    const hijackImportAttempt = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        playerName: 'Mallory',
+        heroId: heroA,
+        importRawText: 'Mallory Spoof\nLevel 1 Fighter\nSTR 8 DEX 8 CON 8 INT 8 WIS 8 CHA 8\nHP 5/5 AC 9',
+      }),
+    });
+    expect(hijackImportAttempt.status).toBe(409);
+    const campAfterHijack = await srv.repo.getCampaign(demoJson.id);
+    expect(campAfterHijack?.party[heroA]?.identity.name).not.toContain('Mallory');
+
+    // 5. T1-F7: /api/mcp/config includes stdio, http, and all 4 clients
+    const mcpCfg = (await (
+      await fetch(`${srv.url}/api/mcp/config?roomCode=${room.roomCode}`, {
+        headers: { Authorization: `Bearer ${room.gmToken}` },
+      })
+    ).json()) as {
+      stdio: unknown;
+      http: unknown;
+      clients: Record<string, unknown>;
+    };
+    expect(mcpCfg.stdio).toBeDefined();
+    expect(mcpCfg.http).toBeDefined();
+    for (const k of ['claudeDesktop', 'claudeCode', 'chatgptCodex', 'antigravity']) {
+      expect(mcpCfg.clients[k]).toBeDefined();
+    }
+
+    // 6. T1-F5 (`viewer`), T1-C2 (`mutate_combatant`), T1-C7 (`warnings`), T1-F4 (`dice:launch` fields), T2-F3 (secret check 0 player frames)
+    const wsBase = srv.url.replace('http', 'ws');
+    const gmWs = await connectWs(`${wsBase}/ws?room=${room.roomCode}&token=${room.gmToken}`);
+    const p1Ws = await connectWs(`${wsBase}/ws?room=${room.roomCode}&token=${room.seatCodes[heroA]!}`);
+    const p2Ws = await connectWs(`${wsBase}/ws?room=${room.roomCode}&token=${room.seatCodes[heroB]!}`);
+
+    const gmFull = await gmWs.waitFor((m) => m.type === 'state:full');
+    const p1Full = await p1Ws.waitFor((m) => m.type === 'state:full');
+    await p2Ws.waitFor((m) => m.type === 'state:full');
+    expect((gmFull.viewer as { role?: string })?.role).toBe('gm');
+    expect((p1Full.viewer as { role?: string; heroId?: string })?.role).toBe('player');
+    expect((p1Full.viewer as { heroId?: string })?.heroId).toBe(heroA);
+
+    // T1-C2 + T1-C7 override warning
+    const p1BeforeDmg = p1Ws.messages.length;
+    gmWs.ws.send(
+      JSON.stringify({
+        type: 'command',
+        reqId: 'c7_override',
+        command: {
+          name: 'mutate_combatant',
+          args: { combatantId: heroA, override: true, slotAdjust: { level: 1, delta: -10 }, note: 'Surge' },
+        },
+      }),
+    );
+    const c7Patch = await gmWs.waitFor((m) => m.type === 'state:patch' && m.reqId === 'c7_override');
+    expect(Array.isArray(c7Patch.warnings) && (c7Patch.warnings as unknown[]).length >= 1).toBe(true);
+
+    // T1-F4 dice:launch preserves seed, rollSpec, results, originNormalized
+    p1Ws.ws.send(
+      JSON.stringify({
+        type: 'dice:launch',
+        rollerId: heroA,
+        seed: 424242,
+        originNormalized: { x: 0.42, y: 0.84 },
+        rollSpec: { label: 'Rapier', formula: '1d20+8' },
+        results: { d20: 17, total: 25 },
+        visibility: 'party',
+      }),
+    );
+    const bDice = await p2Ws.waitFor((m) => m.type === 'dice:broadcast' && m.seed === 424242);
+    expect((bDice.results as { total?: number })?.total).toBe(25);
+    expect(bDice.rollerId).toBe(heroA);
+
+    // T1-G4 + T2-F3 + T2-J4 via /mcp
+    const initRes = await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't4', version: '1' } },
+      }),
+    });
+    const sid = initRes.headers.get('mcp-session-id')!;
+    await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+        'Mcp-Session-Id': sid,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+
+    const callMcp = async (id: number, name: string, args: Record<string, unknown>) => {
+      const r = await fetch(`${srv.url}/mcp`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${room.mcpBearerToken}`,
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json',
+          'Mcp-Session-Id': sid,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+      });
+      expect(r.status).toBe(200);
+      return await r.text();
+    };
+
+    // T1-G4: set_scene emits cinema:scene with title
+    await callMcp(2, 'manage_scene_and_space', { action: 'set_scene', title: 'Lantern-Lit Cellar Vault', mood: 'eerie' });
+    const sceneFrame = await p1Ws.waitFor((m) => m.type === 'cinema:scene' && typeof m.title === 'string' && m.title.includes('Cellar Vault'));
+    expect(sceneFrame.title).toContain('Cellar Vault');
+
+    // T2-J4: spawn returns combatantId
+    const spText = await callMcp(3, 'manage_encounter', {
+      action: 'spawn',
+      customMonster: { name: 'Shadow Stalker', hp: 33, maxHp: 33, ac: 15, hidden: false, hpVisibility: 'bloodied', acVisible: false },
+    });
+    expect(spText).toContain('combatantId');
+
+    // T2-F3: roll_secret_check produces ZERO frames on p1Ws
+    const p1CountBeforeSecret = p1Ws.messages.length;
+    await callMcp(4, 'roll_secret_check', { skill: 'perception', dc: 14, label: 'SECRET_TRACK4_CHECK' });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(p1Ws.messages.length).toBe(p1CountBeforeSecret);
+    expect(p1BeforeDmg).toBeGreaterThanOrEqual(1);
+
+    // T2-F2: hidden AC bloodied monster never exposes ac: null
+    const latestP1Patch = [...p1Ws.messages].reverse().find((m) => m.type === 'state:patch') as {
+      campaign: { encounter: { combatants: Record<string, Record<string, unknown>> } };
+    };
+    const stalker = Object.values(latestP1Patch.campaign.encounter.combatants).find((c) =>
+      String(c.name).includes('Shadow Stalker'),
+    );
+    expect(stalker).toBeDefined();
+    expect(stalker?.hp).toBeUndefined();
+    expect(stalker?.ac).toBeUndefined();
+
+    // W03 style unhosted POST /api/campaigns with simplified Schema v3 hero + mutate without active encounter
+    const v3Hero = {
+      id: 'w03-hero',
+      name: 'Torvald',
+      identity: { name: 'Torvald', race: 'Goliath', background: 'Outlander', alignment: 'CG', classes: [{ name: 'Barbarian', level: 4 }] },
+      abilities: { STR: 18, DEX: 14, CON: 16, INT: 8, WIS: 12, CHA: 10 },
+      hp: { current: 45, max: 45, temp: 0 },
+      speed: { walk: 30 },
+    };
+    const w03CampRes = await fetch(`${srv.url}/api/campaigns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'W03 Sim', party: { [v3Hero.id]: v3Hero } }),
+    });
+    expect(w03CampRes.status).toBe(201);
+    const w03Camp = (await w03CampRes.json()) as { id: string };
+    const w03Room = (await (
+      await fetch(`${srv.url}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaignId: w03Camp.id }),
+      })
+    ).json()) as { mcpBearerToken: string };
+    const w03Init = await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${w03Room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'w03', version: '1' } },
+      }),
+    });
+    const w03Sid = w03Init.headers.get('mcp-session-id')!;
+    await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${w03Room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+        'Mcp-Session-Id': w03Sid,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+    const w03Mut = await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${w03Room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+        'Mcp-Session-Id': w03Sid,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'mutate_combatant', arguments: { combatantId: v3Hero.id, damage: { amount: 5, type: 'slashing' } } },
+      }),
+    });
+    expect(w03Mut.status).toBe(200);
+    expect(await w03Mut.text()).not.toContain('"isError":true');
+
+    gmWs.ws.close();
+    p1Ws.ws.close();
+    p2Ws.ws.close();
+  });
+
+  it('GET /api/campaigns/:id/export strips eventLog commands/patches and GM secrets on active rooms while preserving GM export', async () => {
+    const srv = await createChadwickServer({ port: 0, sqlitePath: makeTempDbPath() });
+    ACTIVE_SERVERS.push(srv);
+    const demoRes = await fetch(`${srv.url}/api/campaigns/demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aiAutoApprove: true }),
+    });
+    expect(demoRes.status).toBe(201);
+    const campaign = (await demoRes.json()) as { id: string; activeSceneId: string };
+
+    const roomRes = await fetch(`${srv.url}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ campaignId: campaign.id }),
+    });
+    expect(roomRes.status).toBe(201);
+    const room = (await roomRes.json()) as { gmToken: string; mcpBearerToken: string };
+
+    const initRes = await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'export-audit', version: '1' } },
+      }),
+    });
+    expect(initRes.status).toBe(200);
+    const sid = initRes.headers.get('mcp-session-id')!;
+    await fetch(`${srv.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${room.mcpBearerToken}`,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+        'Mcp-Session-Id': sid,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+
+    const callMcp = async (id: number, name: string, args: Record<string, unknown>) => {
+      const res = await fetch(`${srv.url}/mcp`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${room.mcpBearerToken}`,
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json',
+          'Mcp-Session-Id': sid,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+      });
+      expect(res.status).toBe(200);
+      const txt = await res.text();
+      expect(txt).not.toContain('"isError":true');
+    };
+
+    const sceneNoteCanary = 'EXPORT_SCENE_GM_NOTE_CANARY_101';
+    const hiddenMonsterCanary = 'EXPORT_HIDDEN_MONSTER_CANARY_202';
+    const hiddenMonsterNoteCanary = 'EXPORT_HIDDEN_MONSTER_NOTE_CANARY_203';
+    const secretNpcCanary = 'EXPORT_SECRET_NPC_CANARY_303';
+    const secretNpcSecretsCanary = 'EXPORT_SECRET_NPC_SECRETS_CANARY_304';
+
+    await callMcp(2, 'manage_scene_and_space', {
+      action: 'set_scene',
+      sceneId: 'scene-export-audit',
+      title: 'Public Tavern Scene',
+      gmNotes: sceneNoteCanary,
+    });
+    await callMcp(3, 'manage_encounter', {
+      action: 'spawn',
+      gmNotes: hiddenMonsterNoteCanary,
+      customMonster: {
+        name: hiddenMonsterCanary,
+        hidden: true,
+      },
+    });
+    await callMcp(4, 'update_campaign_memory', {
+      op: 'upsert',
+      kind: 'npc',
+      name: secretNpcCanary,
+      visibility: 'gm',
+      gmSecrets: secretNpcSecretsCanary,
+    });
+    await callMcp(5, 'narrate', {
+      speaker: 'Innkeeper',
+      mood: 'tense',
+      visibility: 'party',
+      text: 'PUBLIC_EXPORT_LOG_MARKER_404',
+    });
+
+    // Unauthenticated export returns 200 sanitized bundle keeping party-visible eventLog stubs (zero patches/secrets) while dropping GM/hidden entries
+    const publicExportRes = await fetch(`${srv.url}/api/campaigns/${campaign.id}/export`);
+    expect(publicExportRes.status).toBe(200);
+    const publicExportText = await publicExportRes.text();
+    for (const canary of [
+      sceneNoteCanary,
+      hiddenMonsterCanary,
+      hiddenMonsterNoteCanary,
+      secretNpcCanary,
+      secretNpcSecretsCanary,
+      'SECRET:',
+    ]) {
+      expect(publicExportText).not.toContain(canary);
+    }
+    expect(publicExportText).toContain('PUBLIC_EXPORT_LOG_MARKER_404');
+    const publicBundle = JSON.parse(publicExportText) as {
+      campaign: {
+        eventLog: Array<{
+          visibility: string;
+          forwardPatches: unknown[];
+          inversePatches: unknown[];
+          command: { type: string };
+        }>;
+        undoCursor: number;
+        pendingAiActions: unknown[];
+      };
+    };
+    expect(publicBundle.campaign.eventLog).toHaveLength(1);
+    expect(publicBundle.campaign.eventLog[0]!.visibility).toBe('party');
+    expect(publicBundle.campaign.eventLog[0]!.forwardPatches).toEqual([]);
+    expect(publicBundle.campaign.eventLog[0]!.inversePatches).toEqual([]);
+    expect(publicBundle.campaign.eventLog[0]!.command.type).toBe('chronicle:narrate');
+    expect(publicBundle.campaign.undoCursor).toBe(0);
+    expect(publicBundle.campaign.pendingAiActions).toEqual([]);
+
+    // Authenticated GM export (?token=...) preserves full eventLog & GM secrets (checked before reimport!)
+    const gmExportRes = await fetch(
+      `${srv.url}/api/campaigns/${campaign.id}/export?token=${encodeURIComponent(room.gmToken)}`,
+    );
+    expect(gmExportRes.status).toBe(200);
+    const gmExportText = await gmExportRes.text();
+    for (const canary of [
+      sceneNoteCanary,
+      hiddenMonsterCanary,
+      hiddenMonsterNoteCanary,
+      secretNpcCanary,
+      secretNpcSecretsCanary,
+    ]) {
+      expect(gmExportText).toContain(canary);
+    }
+    const gmBundle = JSON.parse(gmExportText) as { campaign: { eventLog: unknown[] } };
+    expect(gmBundle.campaign.eventLog.length).toBeGreaterThanOrEqual(4);
+
+    // Sanitized export remains valid for CampaignSchema round-trip import
+    const reimportRes = await fetch(`${srv.url}/api/campaigns/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: publicExportText,
+    });
+    expect(reimportRes.status).toBe(201);
   });
 });

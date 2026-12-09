@@ -204,22 +204,22 @@ void main() {
   if (across > 0.98) discard;
 
   if (vColor.r < -0.1) {
-    float sa = smoothstep(0.96, 0.80, across) * vColor.a * 0.82;
+    float sa = smoothstep(0.98, 0.78, across) * vColor.a * 0.90;
     if (sa < 0.01) discard;
-    vec3 shCol = vec3(0.025, 0.024, 0.038);
+    vec3 shCol = vec3(0.0196, 0.0275, 0.0549); // #05070e pitch-black cast shadow
     outColor = vec4(shCol * sa, sa);
     return;
   }
 
-  float outerMask = smoothstep(0.96, 0.84, across);
-  float fillMask = smoothstep(0.68, 0.56, across);
-  float coreMask = smoothstep(0.28, 0.18, across);
+  float outerMask = smoothstep(0.98, 0.84, across);
+  float fillMask = smoothstep(0.66, 0.52, across);
+  float coreMask = smoothstep(0.32, 0.16, across);
 
-  vec3 inkCol = vec3(0.03, 0.028, 0.042);
-  vec3 hiCol = mix(vec3(1.0, 0.98, 0.90), vec3(1.0, 0.95, 0.82), uLightSkin);
+  vec3 inkCol = vec3(0.0196, 0.0275, 0.0549); // #05070e pitch-black ink contour
+  vec3 hiCol = mix(vec3(1.0, 0.98, 0.88), vec3(1.0, 0.96, 0.80), uLightSkin);
 
   vec3 col = mix(inkCol, vColor.rgb, fillMask);
-  col = mix(col, hiCol, coreMask * 0.88);
+  col = mix(col, hiCol, coreMask * 0.92);
 
   float a = outerMask * vColor.a;
   if (a < 0.01) discard;
@@ -420,6 +420,36 @@ function crescentSlashPoints(
     const a = startAng + sweepAng * t;
     pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry });
   }
+  return pts;
+}
+
+/** Confident stepped comic lightning bolt (crisp geometric elbows, zero messy thin jitter). */
+function steppedBoltPoints(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  amp: number,
+  steps = 7,
+  phase = 1,
+): { x: number; y: number }[] {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / len;
+  const ny = dx / len;
+  const pts: { x: number; y: number }[] = [{ x: x0, y: y0 }];
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const env = Math.sin(t * Math.PI);
+    const dir = (i % 2 === 0 ? 1 : -1) * phase;
+    const offset = amp * env * dir * (0.72 + ((i * 37) % 5) * 0.08);
+    pts.push({
+      x: x0 + dx * t + nx * offset,
+      y: y0 + dy * t + ny * offset,
+    });
+  }
+  pts.push({ x: x1, y: y1 });
   return pts;
 }
 
@@ -815,119 +845,136 @@ export function mountGpuFxStage(
     }
 
     if (cmd.kind === 'melee' || cmd.kind === 'crit') {
+      const isCrit = cmd.kind === 'crit';
+      // 1) Bold Standee-to-Standee cleave thrust
       ribbons.push({
-        pts: arcPoints(from.x, from.y, to.x, to.y, 48, 16, 0),
+        pts: arcPoints(from.x, from.y, to.x, to.y, 52, 18, 0),
         age: 0,
-        life: 0.36,
-        width: cmd.kind === 'crit' ? 15 : 10,
+        life: isCrit ? 0.42 : 0.36,
+        width: isCrit ? 22 : 16,
         r: pal.primary[0],
         g: pal.primary[1],
         b: pal.primary[2],
-        headSpeed: 4.8,
+        headSpeed: 5.2,
       });
+      // 2) Sweeping Hades crimson-and-gold crescent cleave through target standee
       ribbons.push({
-        pts: crescentSlashPoints(to.x, to.y, cmd.kind === 'crit' ? 92 : 68, cmd.kind === 'crit' ? 56 : 42, -2.35, 2.5, 16),
-        age: -0.04,
-        life: 0.34,
-        width: cmd.kind === 'crit' ? 20 : 12,
+        pts: crescentSlashPoints(to.x, to.y, isCrit ? 104 : 74, isCrit ? 64 : 46, -2.4, 2.65, 18),
+        age: -0.035,
+        life: 0.38,
+        width: isCrit ? 26 : 18,
         r: pal.secondary[0],
         g: pal.secondary[1],
         b: pal.secondary[2],
-        headSpeed: 6.5,
+        headSpeed: 6.8,
       });
+      // 3) Crisp counter-diagonal finishing cut
       ribbons.push({
-        pts: arcPoints(to.x - 64, to.y + 38, to.x + 68, to.y - 42, 16, 12, 0),
-        age: -0.075,
-        life: 0.32,
-        width: cmd.kind === 'crit' ? 16 : 9,
+        pts: arcPoints(to.x - 72, to.y + 44, to.x + 76, to.y - 46, 18, 14, 0),
+        age: -0.07,
+        life: 0.34,
+        width: isCrit ? 20 : 14,
         r: pal.primary[0],
         g: pal.primary[1],
         b: pal.primary[2],
-        headSpeed: 7.2,
+        headSpeed: 7.4,
       });
-      if (cmd.kind === 'crit') {
+      if (isCrit) {
+        // Crit showstopper: blazing golden X-cleave!
         ribbons.push({
-          pts: arcPoints(to.x - 68, to.y - 42, to.x + 72, to.y + 44, -14, 12, 0),
-          age: -0.11,
-          life: 0.38,
-          width: 18,
+          pts: arcPoints(to.x - 78, to.y - 46, to.x + 82, to.y + 50, -16, 14, 0),
+          age: -0.105,
+          life: 0.42,
+          width: 24,
           r: 1.0,
           g: 0.90,
-          b: 0.44,
-          headSpeed: 7.5,
+          b: 0.38,
+          headSpeed: 7.8,
         });
       }
     } else if (cmd.kind === 'thunder') {
-      const mainBolt = arcPoints(from.x, from.y, to.x, to.y, 34, 18, 22);
+      // Bold stepped comic zigzag bolts with thick #05070e ink halos & cyan/gold cores
+      const mainBolt = steppedBoltPoints(from.x, from.y, to.x, to.y, 26, 7, 1);
       ribbons.push({
         pts: mainBolt,
         age: 0,
-        life: 0.44,
-        width: 14,
+        life: 0.46,
+        width: 19,
         r: pal.primary[0],
         g: pal.primary[1],
         b: pal.primary[2],
-        headSpeed: 7.5,
+        headSpeed: 7.8,
       });
       ribbons.push({
-        pts: arcPoints(from.x, from.y, to.x, to.y, -18, 16, 26),
+        pts: steppedBoltPoints(from.x, from.y, to.x, to.y, 18, 6, -1),
         age: -0.025,
-        life: 0.38,
-        width: 8,
+        life: 0.40,
+        width: 11,
         r: pal.secondary[0],
         g: pal.secondary[1],
         b: pal.secondary[2],
-        headSpeed: 8.2,
+        headSpeed: 8.4,
       });
-      const midA = mainBolt[Math.floor(mainBolt.length * 0.45)]!;
+      const midA = mainBolt[Math.floor(mainBolt.length * 0.42)]!;
       const midB = mainBolt[Math.floor(mainBolt.length * 0.72)]!;
       ribbons.push({
-        pts: arcPoints(midA.x, midA.y, midA.x + 78, midA.y - 54, 12, 8, 14),
+        pts: steppedBoltPoints(midA.x, midA.y, midA.x + 86, midA.y - 58, 14, 4, 1),
         age: -0.04,
-        life: 0.3,
-        width: 5.5,
+        life: 0.32,
+        width: 8.5,
         r: pal.secondary[0],
         g: pal.secondary[1],
         b: pal.secondary[2],
-        headSpeed: 9.0,
-      });
-      ribbons.push({
-        pts: arcPoints(midB.x, midB.y, midB.x - 68, midB.y + 46, -10, 8, 14),
-        age: -0.06,
-        life: 0.28,
-        width: 5.0,
-        r: pal.primary[0],
-        g: pal.primary[1],
-        b: pal.primary[2],
         headSpeed: 9.2,
       });
-    } else if (cmd.kind === 'fire') {
       ribbons.push({
-        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 84, 24, 0, 2.3, 24),
-        age: 0,
-        life: 0.52,
-        width: 14,
+        pts: steppedBoltPoints(midB.x, midB.y, midB.x - 74, midB.y + 52, 12, 4, -1),
+        age: -0.06,
+        life: 0.30,
+        width: 7.5,
         r: pal.primary[0],
         g: pal.primary[1],
         b: pal.primary[2],
-        headSpeed: 4.0,
+        headSpeed: 9.4,
+      });
+    } else if (cmd.kind === 'fire') {
+      // Roaring billowing ember ribbons & multi-layered flame crests
+      ribbons.push({
+        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 88, 28, 0, 2.3, 24),
+        age: 0,
+        life: 0.54,
+        width: 18,
+        r: pal.primary[0],
+        g: pal.primary[1],
+        b: pal.primary[2],
+        headSpeed: 4.2,
       });
       ribbons.push({
-        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 78, 22, Math.PI, 2.3, 24),
+        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 82, 24, Math.PI, 2.3, 24),
         age: -0.03,
-        life: 0.48,
-        width: 9,
+        life: 0.50,
+        width: 12,
         r: pal.secondary[0],
         g: pal.secondary[1],
         b: pal.secondary[2],
-        headSpeed: 4.2,
+        headSpeed: 4.4,
+      });
+      ribbons.push({
+        pts: crescentSlashPoints(to.x, to.y - 10, 68, 52, -2.9, 2.7, 14),
+        age: -0.08,
+        life: 0.42,
+        width: 16,
+        r: pal.secondary[0],
+        g: pal.secondary[1],
+        b: pal.secondary[2],
+        headSpeed: 5.5,
       });
       if (cmd.chainTo) {
         ribbons.push({
-          pts: spiralArcPoints(to.x, to.y, cmd.chainTo.x, cmd.chainTo.y, 58, 16, 0.4, 1.8, 18),
+          pts: spiralArcPoints(to.x, to.y, cmd.chainTo.x, cmd.chainTo.y, 58, 18, 0.4, 1.8, 18),
           age: -0.13,
           life: 0.46,
-          width: 12,
+          width: 14,
           r: pal.primary[0],
           g: pal.primary[1],
           b: pal.primary[2],
@@ -938,37 +985,107 @@ export function mountGpuFxStage(
           y: cmd.chainTo.y,
           age: -0.18,
           life: 0.54,
-          maxR: 118 * scale,
+          maxR: 128 * scale,
           r: pal.primary[0],
           g: pal.primary[1],
           b: pal.primary[2],
           style: pal.ringStyle,
         });
-        spawnBurst(cmd.chainTo.x, cmd.chainTo.y, 38, pal.primary, pal.secondary, {
-          speed: 230,
-          size: 12,
-          life: 0.68,
-          gravity: -145,
+        spawnBurst(cmd.chainTo.x, cmd.chainTo.y, 42, pal.primary, pal.secondary, {
+          speed: 245,
+          size: 13,
+          life: 0.70,
+          gravity: -155,
           shape: 0,
-          spread: 20,
+          spread: 22,
         });
       }
-    } else if (cmd.kind === 'psychic' || cmd.kind === 'arcane') {
+    } else if (cmd.kind === 'shield') {
+      // Hextech cobalt-and-gold hexagonal ward barrier shards framing the defended standee
+      for (let k = 0; k < 6; k++) {
+        const a0 = (k * Math.PI) / 3 - Math.PI / 6;
+        const a1 = a0 + Math.PI / 3;
+        const rad = 74 * scale;
+        ribbons.push({
+          pts: [
+            { x: to.x + Math.cos(a0) * rad, y: to.y + Math.sin(a0) * rad },
+            { x: to.x + Math.cos(a1) * rad, y: to.y + Math.sin(a1) * rad },
+          ],
+          age: -k * 0.022,
+          life: 0.54,
+          width: 11,
+          r: k % 2 === 0 ? pal.primary[0] : pal.secondary[0],
+          g: k % 2 === 0 ? pal.primary[1] : pal.secondary[1],
+          b: k % 2 === 0 ? pal.primary[2] : pal.secondary[2],
+          headSpeed: 6.0,
+        });
+      }
+    } else if (cmd.kind === 'heal') {
+      // Shimmering emerald & amber restoration ribbons rising gracefully
+      for (let k = -1; k <= 1; k++) {
+        ribbons.push({
+          pts: spiralArcPoints(to.x + k * 28, to.y + 72, to.x + k * 14, to.y - 84, 18, 16, k * 1.4, 1.5, 18),
+          age: -Math.abs(k) * 0.04,
+          life: 0.62,
+          width: k === 0 ? 14 : 10,
+          r: k === 0 ? pal.secondary[0] : pal.primary[0],
+          g: k === 0 ? pal.secondary[1] : pal.primary[1],
+          b: k === 0 ? pal.secondary[2] : pal.primary[2],
+          headSpeed: 3.6,
+        });
+      }
+    } else if (cmd.kind === 'psychic') {
+      // Fracturing violet-magenta starburst shards + twin helical mind-sliver ribbons
       ribbons.push({
-        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 18, 0, 1.8, 22),
+        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 20, 0, 1.9, 22),
         age: 0,
-        life: 0.46,
-        width: 11,
+        life: 0.48,
+        width: 15,
         r: pal.primary[0],
         g: pal.primary[1],
         b: pal.primary[2],
-        headSpeed: 4.6,
+        headSpeed: 4.8,
       });
       ribbons.push({
-        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 14, Math.PI, 1.8, 20),
+        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 16, Math.PI, 1.9, 20),
         age: -0.04,
-        life: 0.42,
-        width: 6.5,
+        life: 0.44,
+        width: 9.5,
+        r: pal.secondary[0],
+        g: pal.secondary[1],
+        b: pal.secondary[2],
+        headSpeed: 5.2,
+      });
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2 + 0.35;
+        ribbons.push({
+          pts: arcPoints(to.x + Math.cos(a) * 18, to.y + Math.sin(a) * 18, to.x + Math.cos(a) * 86, to.y + Math.sin(a) * 86, 8, 8, 0),
+          age: -0.05 - k * 0.015,
+          life: 0.36,
+          width: 10,
+          r: k % 2 === 0 ? pal.primary[0] : pal.secondary[0],
+          g: k % 2 === 0 ? pal.primary[1] : pal.secondary[1],
+          b: k % 2 === 0 ? pal.primary[2] : pal.secondary[2],
+          headSpeed: 7.5,
+        });
+      }
+    } else if (cmd.kind === 'arcane') {
+      // Bold stepped arcane glyph bolt + Hextech spiral conduit
+      ribbons.push({
+        pts: steppedBoltPoints(from.x, from.y, to.x, to.y, 20, 6, 1),
+        age: 0,
+        life: 0.46,
+        width: 15,
+        r: pal.primary[0],
+        g: pal.primary[1],
+        b: pal.primary[2],
+        headSpeed: 6.2,
+      });
+      ribbons.push({
+        pts: spiralArcPoints(from.x, from.y, to.x, to.y, 68, 16, Math.PI, 1.8, 20),
+        age: -0.035,
+        life: 0.44,
+        width: 9,
         r: pal.secondary[0],
         g: pal.secondary[1],
         b: pal.secondary[2],
@@ -1175,7 +1292,7 @@ export function mountGpuFxStage(
         const segCount = Math.max(1, Math.floor((pts.length - 1) * head));
         const wNow = rb.width * (1 - prog * 0.28);
 
-        emitStrip(pts, segCount, wNow * 1.08, 5, 6, -1, 0, 0, alpha);
+        emitStrip(pts, segCount, wNow * 1.18, 6, 7, -1, 0, 0, alpha);
         emitStrip(pts, segCount, wNow, 0, 0, rb.r, rb.g, rb.b, alpha);
       }
 

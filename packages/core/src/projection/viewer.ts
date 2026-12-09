@@ -12,6 +12,7 @@
  */
 import { derive } from '../character/engine/derive';
 import type { AbilityKey, Character, ConditionId, SkillKey } from '../character/model/types';
+import type { RuleWarning } from '../character/store/commands';
 import type { AuditableValue } from '../combat/auditable';
 import { effectiveMaxHp } from '../combat/combatant';
 import type {
@@ -140,6 +141,7 @@ export interface ProjectedEventLogEntry {
   at: number;
   actorLabel: string;
   summary: string;
+  warnings?: RuleWarning[];
   emittedEvents: CampaignDomainEvent[];
 }
 
@@ -329,6 +331,51 @@ function projectCombatant(c: Combatant, isGm: boolean, hiddenIds: ReadonlySet<st
   };
 }
 
+function projectPreservedZones(
+  preserved: NonNullable<Extract<SpatialState, { mode: 'theater' }>['preservedZones']>,
+  hiddenIds: ReadonlySet<string>,
+): NonNullable<Extract<SpatialState, { mode: 'theater' }>['preservedZones']> {
+  const strippedZones = new Set<string>();
+  const zones: Extract<SpatialState, { mode: 'zones' }>['zones'] = {};
+  for (const [zid, zone] of Object.entries(preserved.zones)) {
+    if (zone.visibility === 'gm') {
+      strippedZones.add(zid);
+      continue;
+    }
+    zones[zid] = {
+      id: zone.id,
+      name: zone.name,
+      ...(zone.description !== undefined ? { description: zone.description } : {}),
+      elevation: zone.elevation,
+      terrain: zone.terrain,
+      light: zone.light,
+      ...(zone.defaultCover !== undefined ? { defaultCover: zone.defaultCover } : {}),
+      ...(zone.hazard ? { hazard: { ...zone.hazard } } : {}),
+      ...(zone.pos ? { pos: { ...zone.pos } } : {}),
+      visibility: zone.visibility,
+    };
+  }
+  const edges = preserved.edges
+    .filter((e) => !e.hidden && !strippedZones.has(e.fromZoneId) && !strippedZones.has(e.toZoneId))
+    .map((e) => ({
+      id: e.id,
+      fromZoneId: e.fromZoneId,
+      toZoneId: e.toZoneId,
+      kind: e.kind,
+      bidirectional: e.bidirectional,
+      ...(e.label !== undefined ? { label: e.label } : {}),
+      ...(e.dc !== undefined ? { dc: e.dc } : {}),
+      ...(e.hazard ? { hazard: { ...e.hazard } } : {}),
+    }));
+  const combatantZones: Record<string, string> = {};
+  for (const [cid, zid] of Object.entries(preserved.combatantZones)) {
+    if (!hiddenIds.has(cid) && !strippedZones.has(zid)) {
+      combatantZones[cid] = zid;
+    }
+  }
+  return { zones, edges, combatantZones };
+}
+
 function projectSpatial(spatial: SpatialState, isGm: boolean, hiddenIds: ReadonlySet<string>): SpatialState {
   if (isGm) return JSON.parse(JSON.stringify(spatial)) as SpatialState;
 
@@ -347,7 +394,12 @@ function projectSpatial(spatial: SpatialState, isGm: boolean, hiddenIds: Readonl
         elevation: pos.elevation,
       };
     }
-    return { mode: 'theater', bands, positions };
+    return {
+      mode: 'theater',
+      bands,
+      positions,
+      ...(spatial.preservedZones ? { preservedZones: projectPreservedZones(spatial.preservedZones, hiddenIds) } : {}),
+    };
   }
 
   if (spatial.mode === 'zones') {
@@ -409,7 +461,12 @@ function projectSpatial(spatial: SpatialState, isGm: boolean, hiddenIds: Readonl
       ...(pl.engagedWith ? { engagedWith: pl.engagedWith.filter((id) => !hiddenIds.has(id)) } : {}),
     };
   }
-  return { mode: 'grid', gridMeta: { ...spatial.gridMeta }, placements };
+  return {
+    mode: 'grid',
+    gridMeta: { ...spatial.gridMeta },
+    placements,
+    ...(spatial.preservedZones ? { preservedZones: projectPreservedZones(spatial.preservedZones, hiddenIds) } : {}),
+  };
 }
 
 function projectWorldMemory(
@@ -1155,6 +1212,7 @@ export function projectCampaignForViewer(campaign: Campaign, viewer: ViewerRole)
       at: ev.at,
       actorLabel: actorLabelOf(ev.actor),
       summary: isGm ? ev.summary : (ev.publicSummary ?? 'Action resolved.'),
+      ...(ev.warnings && ev.warnings.length > 0 ? { warnings: ev.warnings.map((w) => ({ ...w })) } : {}),
       emittedEvents: projectedEvents,
     });
   }

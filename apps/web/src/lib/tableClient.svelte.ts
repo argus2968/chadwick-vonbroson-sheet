@@ -20,7 +20,9 @@ import {
   createInitialDraft,
   draftToForgeSpec,
   forgeCharacter,
+  type AbilityKey,
   type ActionActor,
+  type SkillKey,
   type Campaign,
   type CampaignCommand,
   type CampaignDomainEvent,
@@ -188,6 +190,7 @@ export interface ArenaCardDef {
   itemId?: string;
   skillKey?: string;
   saveAbility?: 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA';
+  saveDc?: number;
   tooltipKey?: string;
   spent?: boolean;
   kind: 'attack' | 'spell' | 'feature' | 'item' | 'skill';
@@ -250,9 +253,9 @@ export class TableClient {
   wsStatus = $state<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
   lastError = $state<string | null>(null);
 
-  // Campaign State
-  rawCampaign = $state<Campaign | null>(null);
-  campaignView = $state<CampaignView | null>(null);
+  // Campaign State (use $state.raw so immutable Immer trees & IndexedDB structuredClone never hit Svelte Proxy errors)
+  rawCampaign = $state.raw<Campaign | null>(null);
+  campaignView = $state.raw<CampaignView | null>(null);
   savedCampaigns = $state<CampaignSummary[]>([]);
   heroVault = $state<HeroVaultRecord[]>([]);
   pendingAiActions = $state<PendingAiAction[]>([]);
@@ -295,7 +298,10 @@ export class TableClient {
   private wsRetryCount = 0;
   private wsManualClose = false;
   private seenChronicleIds = new Set<string>();
+  private seenAttackEventAt = new Map<string, number>();
+  private hasAppliedInitialView = false;
   private lastLocalAttackAt = 0;
+  private lastPopupAt = 0;
   private critTimer: number | null = null;
   private sceneTimer: number | null = null;
   private initialized = false;
@@ -447,11 +453,21 @@ export class TableClient {
           this.roomCode = decodeURIComponent(playMatch[1]!);
           this.token = url.searchParams.get('token');
           this.activeHeroId = url.searchParams.get('heroId');
+          if (this.roomCode && this.token && !this.isSoloMode) {
+            this.connectWs({
+              roomCode: this.roomCode,
+              token: this.token,
+              heroId: this.activeHeroId ?? undefined,
+            });
+          }
         } else if (dmMatch) {
           this.surface = 'dm';
           this.roomCode = decodeURIComponent(dmMatch[1]!);
           this.token = url.searchParams.get('token');
           this.activeHeroId = null;
+          if (this.roomCode && this.token && !this.isSoloMode) {
+            this.connectWs({ roomCode: this.roomCode, token: this.token });
+          }
         } else if (joinMatch) {
           this.surface = 'join';
           this.roomCode = decodeURIComponent(joinMatch[1]!);
@@ -537,11 +553,16 @@ export class TableClient {
       const code = decodeURIComponent(playMatch[1]!);
       const tok = url.searchParams.get('token');
       const hid = url.searchParams.get('heroId');
+      const alreadyConnected =
+        this.ws &&
+        (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) &&
+        this.roomCode === code &&
+        this.token === tok;
       this.surface = 'arena';
       this.roomCode = code;
       this.token = tok;
       this.activeHeroId = hid;
-      if (tok) {
+      if (tok && !alreadyConnected) {
         this.connectWs({ roomCode: code, token: tok, heroId: hid ?? undefined });
       }
       return;
@@ -550,11 +571,16 @@ export class TableClient {
     if (dmMatch) {
       const code = decodeURIComponent(dmMatch[1]!);
       const tok = url.searchParams.get('token');
+      const alreadyConnected =
+        this.ws &&
+        (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) &&
+        this.roomCode === code &&
+        this.token === tok;
       this.surface = 'dm';
       this.roomCode = code;
       this.token = tok;
       this.activeHeroId = null;
-      if (tok) {
+      if (tok && !alreadyConnected) {
         this.connectWs({ roomCode: code, token: tok });
       }
       return;
@@ -633,6 +659,15 @@ export class TableClient {
     }
   }
 
+  selectActiveHero(heroId: string): void {
+    const party = this.campaignView?.party;
+    if (!party || !party[heroId]) return;
+    this.activeHeroId = heroId;
+    this.localCloakOverride = null;
+    this.localHiddenOverride = null;
+    this.localAdvOverride = null;
+  }
+
   cycleActiveHero(delta = 1): void {
     const party = this.campaignView?.party;
     if (!party) return;
@@ -670,8 +705,22 @@ export class TableClient {
     this.applyCampaignView(view);
   }
 
-  private applyCampaignView(view: CampaignView): void {
-    const prevChronicleLen = this.seenChronicleIds.size;
+  private applyCampaignView(rawView: CampaignView): void {
+    const suppressInitialBeats = !this.hasAppliedInitialView;
+    const view: CampaignView = rawView.encounter?.combatants
+      ? {
+          ...rawView,
+          encounter: {
+            ...rawView.encounter,
+            combatants: Object.fromEntries(
+              Object.entries(rawView.encounter.combatants).map(([id, c]) => [
+                id,
+                c.ac === undefined ? { ...c, ac: null } : c,
+              ]),
+            ),
+          },
+        }
+      : rawView;
     this.campaignView = view;
     if (view.viewer.role === 'player' && view.viewer.heroId && !this.activeHeroId) {
       this.activeHeroId = view.viewer.heroId;
@@ -717,11 +766,14 @@ export class TableClient {
     for (const entry of view.chronicle ?? []) {
       if (this.seenChronicleIds.has(entry.id)) continue;
       this.seenChronicleIds.add(entry.id);
-      if (prevChronicleLen === 0) continue; // don't auto-pop historic beats on initial load
+      const isHistoricSeed =
+        suppressInitialBeats &&
+        (entry.at <= (view.createdAt ?? 0) + 1000 || Date.now() - entry.at > 15_000);
+      if (isHistoricSeed) continue; // don't auto-pop historic beats on initial load, but DO pop fresh live narrations!
       if (entry.kind === 'npc_dialogue' && entry.visibility === 'party') {
         this.showHadesDialogue({
           id: entry.id,
-          speaker: entry.speaker ?? 'Narrator',
+          speaker: (entry.speaker ?? '').trim() || 'Narrator',
           npcId: entry.npcId,
           mood: entry.mood ?? 'calm',
           text: entry.text,
@@ -729,20 +781,26 @@ export class TableClient {
       } else if (entry.kind === 'whisper') {
         this.whisperClue = {
           id: entry.id,
-          speaker: entry.speaker ?? 'Whisper',
+          speaker: (entry.speaker ?? '').trim() || 'Whisper',
           mood: entry.mood ?? 'secretive',
           text: entry.text,
         };
       } else if (entry.kind === 'scene_shift') {
+        const sceneTitle =
+          (entry.speaker ?? '').trim() ||
+          view.scenes[view.activeSceneId]?.title?.trim() ||
+          entry.text.trim() ||
+          'Scene';
         this.showSceneBanner({
           id: entry.id,
-          title: entry.speaker ?? view.scenes[view.activeSceneId]?.title ?? 'Scene',
-          subtitle: entry.text,
+          title: sceneTitle,
+          subtitle: entry.text && entry.text.trim() !== sceneTitle ? entry.text : undefined,
           mood: view.stageMood?.sceneMood ?? 'tense',
           lightingTemp: view.stageMood?.lightingTemp ?? 'warm',
         });
       }
     }
+    this.hasAppliedInitialView = true;
     // Keep targeted enemy valid
     const enemies = Object.values(view.encounter?.combatants ?? {}).filter((c) => c.side !== 'party' && c.kind !== 'pc');
     if (enemies.length > 0 && (!this.targetedEnemyId || !enemies.some((e) => e.id === this.targetedEnemyId))) {
@@ -757,6 +815,7 @@ export class TableClient {
       const camp = await idb.getCampaign(id);
       if (!camp) return false;
       this.seenChronicleIds.clear();
+      this.hasAppliedInitialView = false;
       this.isSoloMode = true;
       this.activeHeroId = Object.keys(camp.party ?? {})[0] ?? null;
       this.updateFromRawCampaign(camp, { role: 'player', ...(this.activeHeroId ? { heroId: this.activeHeroId } : {}) });
@@ -812,7 +871,10 @@ export class TableClient {
 
           if (room && camp?.id) {
             this.saveHostSession(room);
+            this.seenChronicleIds.clear();
+            this.hasAppliedInitialView = false;
             if (target === 'dm') {
+              this.updateFromRawCampaign(camp, { role: 'gm' });
               const dmUrl = `/dm/${encodeURIComponent(room.roomCode)}?token=${encodeURIComponent(room.gmToken)}`;
               this.navigate(dmUrl);
               return;
@@ -828,6 +890,8 @@ export class TableClient {
                 const j = (await joinRes.json()) as { seatCode?: string; token?: string; heroId?: string };
                 const seatTok = j.seatCode ?? j.token ?? room.gmToken;
                 const hid = j.heroId ?? firstHeroId;
+                this.activeHeroId = hid;
+                this.updateFromRawCampaign(camp, { role: 'player', heroId: hid });
                 this.navigate(
                   `/play/${encodeURIComponent(room.roomCode)}?token=${encodeURIComponent(seatTok)}&heroId=${encodeURIComponent(hid)}`,
                 );
@@ -853,6 +917,7 @@ export class TableClient {
     }
     this.isSoloMode = true;
     this.seenChronicleIds.clear();
+    this.hasAppliedInitialView = false;
     this.activeHeroId = Object.keys(campaign.party)[0] ?? null;
     this.setActiveSoloCampaignId(campaign.id);
     this.surface = target;
@@ -860,6 +925,40 @@ export class TableClient {
       campaign,
       target === 'dm' ? { role: 'gm' } : { role: 'player', ...(this.activeHeroId ? { heroId: this.activeHeroId } : {}) },
     );
+  }
+
+  async launchChadwickSolo(): Promise<void> {
+    const base = createTavernAmbushCampaign({
+      now: Date.now(),
+      campaignId: `camp-chadwick-${Date.now().toString(36)}`,
+    });
+    const chadwick = makeDefaultCharacter();
+    chadwick.identity = { ...chadwick.identity, portrait: chadwickPortrait };
+    const outcome = dispatchAction(base, { role: 'gm', name: 'Solo Table' }, {
+      type: 'party:add_hero',
+      heroId: 'chadwick',
+      character: chadwick,
+      addToEncounter: true,
+    });
+    const campaign = outcome.ok ? outcome.campaign : base;
+    const idb = this.getIdb();
+    if (idb) {
+      await idb.saveCampaign(campaign);
+      this.savedCampaigns = await idb.listCampaigns();
+    }
+    this.isSoloMode = true;
+    this.seenChronicleIds.clear();
+    this.hasAppliedInitialView = false;
+    this.activeHeroId = campaign.party['chadwick'] ? 'chadwick' : Object.keys(campaign.party)[0] ?? null;
+    this.setActiveSoloCampaignId(campaign.id);
+    this.surface = 'arena';
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/?mode=solo');
+    }
+    this.updateFromRawCampaign(campaign, {
+      role: 'player',
+      ...(this.activeHeroId ? { heroId: this.activeHeroId } : {}),
+    });
   }
 
   async createNewCampaign(name: string): Promise<void> {
@@ -1333,7 +1432,10 @@ export class TableClient {
     if (type === 'state:full') {
       const camp = (msg.campaign ?? msg.view ?? msg.state) as CampaignView | undefined;
       if (camp) {
-        this.seenChronicleIds.clear();
+        if (!this.campaignView || camp.id !== this.campaignView.id) {
+          this.seenChronicleIds.clear();
+          this.hasAppliedInitialView = false;
+        }
         this.applyCampaignView(camp);
       }
       return;
@@ -1360,28 +1462,25 @@ export class TableClient {
     }
 
     if (type === 'dice:broadcast') {
-      if (Date.now() - this.lastLocalAttackAt < 2500) return;
-      const rollerId = String(msg.rollerId ?? msg.from ?? '');
-      if (rollerId && (rollerId === this.activeHeroKey || rollerId === this.activeHeroCombatant?.id)) {
+      const ev = (msg.event ?? msg.payload) as (Record<string, unknown> & { kind?: string }) | undefined;
+      if (ev && typeof ev === 'object' && ev.kind === 'combat:attack') {
+        this.handleAttackEvent(ev as unknown as CombatAttackEvent);
         return;
       }
 
-      const ev = (msg.event ?? msg.payload) as (Record<string, unknown> & { kind?: string }) | undefined;
-      if (ev && typeof ev === 'object' && ev.kind === 'combat:attack') {
-        const atkId = String(ev.attackerId ?? '');
-        if (atkId && (atkId === this.activeHeroKey || atkId === this.activeHeroCombatant?.id)) {
-          return;
+      if (ev && typeof ev === 'object' && ev.kind === 'combat:damage') {
+        if (Date.now() - this.lastPopupAt > 250) {
+          const targetId = String(ev.targetId ?? '');
+          const dmg = typeof ev.damagePopped === 'number' ? ev.damagePopped : Number(ev.damagePopped ?? 0);
+          if (targetId && dmg > 0) {
+            this.spawnDamagePopup(targetId, dmg, ev.damageType as DamageType | undefined, Boolean(ev.hitStop));
+          }
         }
-        this.handleAttackEvent(ev as unknown as CombatAttackEvent, true);
         return;
       }
 
       if (ev && typeof ev === 'object' && (ev.kind === 'combat:check' || ev.kind === 'combat:save' || ev.kind === 'combat:secret_check')) {
         if (ev.visibility === 'gm' && this.surface !== 'dm') return;
-        const cid = String(ev.combatantId ?? '');
-        if (cid && (cid === this.activeHeroKey || cid === this.activeHeroCombatant?.id)) {
-          return;
-        }
         const d20s = Array.isArray(ev.d20s) ? (ev.d20s as number[]) : undefined;
         const keptD20 = typeof ev.keptD20 === 'number' ? ev.keptD20 : d20s?.[0] ?? 10;
         const bonus = typeof ev.bonus === 'number' ? ev.bonus : 0;
@@ -1429,22 +1528,36 @@ export class TableClient {
     }
 
     if (type === 'cinema:dialogue') {
+      const entryObj = (msg.entry ?? msg.payload) as Record<string, unknown> | undefined;
       this.showHadesDialogue({
-        id: String(msg.entryId ?? makeUuid('dlg')),
-        speaker: String(msg.speaker ?? 'Speaker'),
-        npcId: msg.npcId ? String(msg.npcId) : undefined,
-        mood: String(msg.mood ?? 'calm'),
-        text: String(msg.text ?? ''),
+        id: String(msg.entryId ?? entryObj?.id ?? makeUuid('dlg')),
+        speaker: String(msg.speaker ?? entryObj?.speaker ?? 'Speaker'),
+        npcId: msg.npcId ? String(msg.npcId) : entryObj?.npcId ? String(entryObj.npcId) : undefined,
+        mood: String(msg.mood ?? entryObj?.mood ?? 'calm'),
+        text: String(msg.text ?? entryObj?.text ?? ''),
         portraitUrl: msg.portraitUrl ? String(msg.portraitUrl) : null,
       });
       return;
     }
 
     if (type === 'cinema:scene') {
+      const entryObj = (msg.entry ?? msg.payload) as Record<string, unknown> | undefined;
+      const rawTitle =
+        String(msg.title ?? '').trim() ||
+        String(entryObj?.speaker ?? '').trim() ||
+        String(msg.text ?? entryObj?.text ?? '').trim() ||
+        this.activeScene?.title?.trim() ||
+        'New Scene';
+      const rawText = String(msg.text ?? entryObj?.text ?? '').trim();
+      const rawSub = msg.subtitle
+        ? String(msg.subtitle)
+        : rawText && rawText !== rawTitle
+          ? rawText
+          : undefined;
       this.showSceneBanner({
-        id: String(msg.sceneId ?? makeUuid('scn')),
-        title: String(msg.title ?? 'New Scene'),
-        subtitle: msg.subtitle ? String(msg.subtitle) : undefined,
+        id: String(msg.sceneId ?? entryObj?.id ?? makeUuid('scn')),
+        title: rawTitle,
+        subtitle: rawSub,
         mood: (msg.mood as SceneMood) ?? 'tense',
         lightingTemp: (msg.lightingTemp as LightingTemp) ?? 'warm',
       });
@@ -1530,9 +1643,26 @@ export class TableClient {
   }
 
   async dispatch(cmd: CampaignCommand): Promise<boolean> {
+    if (cmd.type === 'combat:resolve_attack' || cmd.type === 'combat:resolve_check') {
+      // Clear any previous roll ceremony synchronously so stale Roll Damage Anyway buttons
+      // never race an in-flight attack/check roundtrip.
+      this.rollCeremony = null;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN && !this.isSoloMode) {
       const reqId = makeUuid('req');
-      this.ws.send(JSON.stringify({ type: 'command', reqId, command: cmd }));
+      const needsRng = cmd.type === 'combat:resolve_attack' || cmd.type === 'combat:resolve_check';
+      const clampSample = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.min(0.999999, n)) : 0.5);
+      const rngSamples = needsRng
+        ? Array.from({ length: 6 }, () => clampSample(Math.random()))
+        : undefined;
+      this.ws.send(
+        JSON.stringify({
+          type: 'command',
+          reqId,
+          command: cmd,
+          ...(rngSamples ? { rngSamples } : {}),
+        }),
+      );
       return true;
     }
 
@@ -1566,22 +1696,16 @@ export class TableClient {
   // ---------------------------------------------------------------------------
 
   private processDomainEvents(events: readonly CampaignDomainEvent[]): void {
-    const recentlyResolvedLocally = Date.now() - this.lastLocalAttackAt < 1500;
     for (const ev of events) {
       if (ev.kind === 'combat:attack') {
-        if (
-          recentlyResolvedLocally &&
-          this.ws &&
-          !this.isSoloMode &&
-          (ev.attackerId === this.activeHeroCombatant?.id || ev.attackerId === this.activeHeroKey)
-        ) {
-          continue;
-        }
         this.handleAttackEvent(ev);
       } else if (ev.kind === 'combat:check') {
         this.handleCheckEvent(ev);
       } else if (ev.kind === 'combat:damage') {
-        this.spawnDamagePopup(ev.targetId, ev.damagePopped, ev.damageType, ev.hitStop);
+        if (Date.now() - this.lastPopupAt > 250) {
+          this.lastPopupAt = Date.now();
+          this.spawnDamagePopup(ev.targetId, ev.damagePopped, ev.damageType, ev.hitStop);
+        }
         if (ev.targetId === this.activeHeroCombatant?.id) {
           gpuBus.pulsePortrait({ kind: ev.cloakSnapped ? 'cloak-snap' : 'hit' });
         }
@@ -1630,7 +1754,32 @@ export class TableClient {
     return { from: heroPt, to: targetPt };
   }
 
-  private handleAttackEvent(ev: CombatAttackEvent, isRemote = false): void {
+  private shouldDedupeAttackEvent(ev: CombatAttackEvent): boolean {
+    const now = Date.now();
+    for (const [k, ts] of this.seenAttackEventAt) {
+      if (now - ts > 1500) this.seenAttackEventAt.delete(k);
+    }
+    const key = `${ev.attackerId}:${ev.targetId}:${ev.attackName}:${ev.keptD20}:${ev.attackTotal}:${ev.damagePopped}`;
+    const prev = this.seenAttackEventAt.get(key);
+    if (prev !== undefined && now - prev < 400) {
+      return true;
+    }
+    if (
+      this.rollCeremony &&
+      now - this.rollCeremony.ts < 400 &&
+      this.rollCeremony.label === ev.attackName &&
+      this.rollCeremony.keptD20 === ev.keptD20 &&
+      this.rollCeremony.total === ev.attackTotal
+    ) {
+      this.seenAttackEventAt.set(key, now);
+      return true;
+    }
+    this.seenAttackEventAt.set(key, now);
+    return false;
+  }
+
+  private handleAttackEvent(ev: CombatAttackEvent): void {
+    if (this.shouldDedupeAttackEvent(ev)) return;
     const verdict: RollCeremonyState['verdict'] = ev.isCrit
       ? 'crit'
       : ev.isNat1
@@ -1695,21 +1844,8 @@ export class TableClient {
     }
 
     if (ev.isHit && ev.damagePopped > 0) {
+      this.lastPopupAt = Date.now();
       this.spawnDamagePopup(ev.targetId, ev.damagePopped, ev.damageType, ev.isCrit);
-    }
-
-    if (!isRemote && this.ws && this.ws.readyState === WebSocket.OPEN && !this.isSoloMode) {
-      this.ws.send(
-        JSON.stringify({
-          type: 'dice:launch',
-          rollerId: ev.attackerId,
-          seed: ev.seed ?? Math.floor(Math.random() * 1_000_000),
-          originNormalized: ev.originNormalized ?? { x: 0.5, y: 0.85 },
-          rollSpec: { label: ev.attackName, formula: `1d20+${ev.toHitBonus}` },
-          results: { d20: ev.keptD20, d20s: ev.d20s, total: ev.attackTotal, bonus: ev.toHitBonus },
-          visibility: 'party',
-        }),
-      );
     }
   }
 
@@ -1759,26 +1895,72 @@ export class TableClient {
     const hero = this.activeHero;
     if (!hero || !heroCombatant) return;
 
+    if (card.spent) {
+      this.pushWarning({
+        code: 'economy-override',
+        text: `${card.name} overrides spent ${card.lane} economy this turn.`,
+        severity: 'info',
+      });
+    }
+
     const targetId = explicitTargetId ?? this.targetedEnemyId ?? this.visibleEnemies[0]?.id ?? null;
 
-    if (card.kind === 'attack' || card.kind === 'spell') {
-      if (!targetId && card.territory !== 'heal' && card.territory !== 'defence') {
-        this.pushWarning({ code: 'no-target', text: 'Select or summon a target on stage first.', severity: 'warning' });
-        return;
-      }
-
+    if (card.kind === 'item' && card.itemId) {
+      this.rollCeremony = null;
+      this.lastLocalAttackAt = Date.now();
+      const pt = standeeCenterOf(heroCombatant.id) ?? centerOf('[data-testid="hero-standee"]');
       if (card.territory === 'heal') {
-        this.lastLocalAttackAt = Date.now();
+        const healRoll = rollDiceFormula(card.damageFormula || '2d4+2', Math.random);
+        await this.dispatch({
+          type: 'combatant:mutate',
+          combatantId: heroCombatant.id,
+          heal: healRoll.total,
+        });
+        gpuBus.fireFx({ kind: 'heal', from: pt, to: pt, hitStopMs: 0 });
+        sfx('heal-chime');
+        this.rollCeremony = {
+          id: makeUuid('item-heal'),
+          label: card.name,
+          sides: 4,
+          d20s: healRoll.rolls.length ? healRoll.rolls : [healRoll.total],
+          keptD20: healRoll.rolls[0] ?? healRoll.total,
+          bonus: healRoll.flat,
+          total: healRoll.total,
+          verdict: 'save-pass',
+          stampText: `HEAL +${healRoll.total}`,
+          chips: [{ id: 'flat', label: 'Bonus', value: healRoll.flat, tone: 'add' }],
+          canRollDamageAnyway: false,
+          ts: Date.now(),
+        };
+      } else {
+        gpuBus.fireFx({ kind: 'arcane', from: pt, to: pt, hitStopMs: 0 });
+      }
+      const hid = this.activeHeroKey;
+      if (hid) {
+        await this.dispatch({
+          type: 'party:character_command',
+          heroId: hid,
+          commandName: 'useItem',
+          args: { itemId: card.itemId },
+        });
+      }
+      return;
+    }
+
+    if (card.kind === 'feature') {
+      this.lastLocalAttackAt = Date.now();
+      const pt = standeeCenterOf(heroCombatant.id) ?? centerOf('[data-testid="hero-standee"]');
+      if (card.territory === 'heal') {
         const healRoll = rollDiceFormula(card.damageFormula || '1d10+5', Math.random);
         await this.dispatch({
           type: 'combatant:mutate',
           combatantId: heroCombatant.id,
           heal: healRoll.total,
         });
-        const pt = standeeCenterOf(heroCombatant.id) ?? centerOf('[data-testid="hero-standee"]');
         gpuBus.fireFx({ kind: 'heal', from: pt, to: pt, hitStopMs: 0 });
+        sfx('heal-chime');
         this.rollCeremony = {
-          id: makeUuid('heal'),
+          id: makeUuid('feat-heal'),
           label: card.name,
           sides: 10,
           d20s: healRoll.rolls.length ? healRoll.rolls : [healRoll.total],
@@ -1793,8 +1975,52 @@ export class TableClient {
         };
         return;
       }
+      gpuBus.fireFx({ kind: card.territory === 'defence' ? 'shield' : 'arcane', from: pt, to: pt, hitStopMs: 0 });
+      if (card.territory === 'defence') gpuBus.pulsePortrait({ kind: 'ward' });
+      await this.dispatch({
+        type: 'chronicle:narrate',
+        text: `${hero.identity.name} activates ${card.name} (${card.kicker}).`,
+        visibility: 'party',
+        kind: 'system',
+      });
+      return;
+    }
 
-      if (card.territory === 'defence' && !card.hitBonus) {
+    if (card.kind === 'attack' || card.kind === 'spell') {
+      if (!targetId && card.territory !== 'heal' && card.territory !== 'defence') {
+        this.pushWarning({ code: 'no-target', text: 'Select or summon a target on stage first.', severity: 'warning' });
+        return;
+      }
+
+      if (card.territory === 'heal') {
+        this.lastLocalAttackAt = Date.now();
+        const healRoll = rollDiceFormula(card.damageFormula || '1d8+3', Math.random);
+        await this.dispatch({
+          type: 'combatant:mutate',
+          combatantId: heroCombatant.id,
+          heal: healRoll.total,
+        });
+        const pt = standeeCenterOf(heroCombatant.id) ?? centerOf('[data-testid="hero-standee"]');
+        gpuBus.fireFx({ kind: 'heal', from: pt, to: pt, hitStopMs: 0 });
+        sfx('heal-chime');
+        this.rollCeremony = {
+          id: makeUuid('heal'),
+          label: card.name,
+          sides: 8,
+          d20s: healRoll.rolls.length ? healRoll.rolls : [healRoll.total],
+          keptD20: healRoll.rolls[0] ?? healRoll.total,
+          bonus: healRoll.flat,
+          total: healRoll.total,
+          verdict: 'save-pass',
+          stampText: `HEAL +${healRoll.total}`,
+          chips: [{ id: 'flat', label: 'Bonus', value: healRoll.flat, tone: 'add' }],
+          canRollDamageAnyway: false,
+          ts: Date.now(),
+        };
+        return;
+      }
+
+      if (card.territory === 'defence' && !card.hitBonus && !card.saveDc) {
         const pt = standeeCenterOf(heroCombatant.id) ?? centerOf('[data-testid="hero-standee"]');
         gpuBus.fireFx({ kind: 'shield', from: pt, to: pt, hitStopMs: 0 });
         gpuBus.pulsePortrait({ kind: 'ward' });
@@ -1807,79 +2033,50 @@ export class TableClient {
         return;
       }
 
-      // Attack roll (also works cleanly in Live WS mode or Solo mode!)
+      if (card.saveDc && targetId) {
+        this.lastLocalAttackAt = Date.now();
+        const dmgRoll = rollDiceFormula(card.damageFormula || '2d8', Math.random);
+        const dmgType: DamageType = card.damageType ?? 'force';
+        const vfxSig: CombatVfxSignature =
+          dmgType === 'fire' ? 'fire' : dmgType === 'thunder' || dmgType === 'lightning' ? 'thunder' : dmgType === 'psychic' ? 'psychic' : 'arcane';
+        const { from, to } = this.resolveStageEndpoints(heroCombatant.id, targetId);
+        gpuBus.fireFx({ kind: vfxSig, from, to, fromStandeeId: heroCombatant.id, toStandeeId: targetId, hitStopMs: 0 });
+        this.spawnDamagePopup(targetId, dmgRoll.total, dmgType, false);
+        this.rollCeremony = {
+          id: makeUuid('save-spell'),
+          label: card.name,
+          sides: 20,
+          d20s: dmgRoll.rolls.length ? dmgRoll.rolls : [dmgRoll.total],
+          keptD20: dmgRoll.rolls[0] ?? dmgRoll.total,
+          bonus: 0,
+          total: dmgRoll.total,
+          targetId,
+          verdict: 'hit',
+          stampText: `DC ${card.saveDc} ${card.saveAbility ?? 'DEX'}`,
+          subText: `${dmgRoll.total} ${dmgType}`,
+          damagePopped: dmgRoll.total,
+          damageFormula: card.damageFormula || '2d8',
+          damageType: dmgType,
+          vfxSignature: vfxSig,
+          chips: [{ id: 'save-dc', label: `${card.saveAbility ?? 'DEX'} DC`, value: card.saveDc, tone: 'add' }],
+          canRollDamageAnyway: false,
+          ts: Date.now(),
+        };
+        await this.dispatch({
+          type: 'combatant:mutate',
+          combatantId: targetId,
+          damage: { amount: dmgRoll.total, damageType: dmgType },
+        });
+        return;
+      }
+
+      // Authoritative engine attack roll (Live WS server resolves AC & broadcasts combat:attack to all peers; Solo resolves locally)
       const mode = this.stageMoodFlags.adv ? 'advantage' : 'normal';
       const toHitBonus = card.hitBonus ?? 5;
       const damageFormula = card.damageFormula || '1d8+3';
       const damageType: DamageType = card.damageType ?? 'slashing';
 
-      if (this.ws && this.ws.readyState === WebSocket.OPEN && !this.isSoloMode) {
-        // Compute immediate local responsive roll + dispatch authoritative command
-        const d20A = Math.floor(Math.random() * 20) + 1;
-        const d20B = mode === 'advantage' ? Math.floor(Math.random() * 20) + 1 : d20A;
-        const keptD20 = mode === 'advantage' ? Math.max(d20A, d20B) : d20A;
-        const attackTotal = keptD20 + toHitBonus;
-        const target = this.visibleEnemies.find((e) => e.id === targetId);
-        const targetAc = target?.ac?.total;
-        const isNat1 = keptD20 === 1;
-        const isCrit = keptD20 === 20;
-        const isHit = !isNat1 && (isCrit || (targetAc !== undefined ? attackTotal >= targetAc : keptD20 >= 10));
-        const dmg = isHit ? rollDiceFormula(damageFormula, Math.random) : { total: 0, rolls: [], flat: 0, formula: damageFormula, breakdown: [] };
-        const totalDmg = isCrit ? dmg.total + dmg.rolls.reduce((s, r) => s + r, 0) : dmg.total;
-        const vfxSig: CombatVfxSignature =
-          damageType === 'fire'
-            ? 'fire'
-            : damageType === 'thunder' || damageType === 'lightning'
-              ? 'thunder'
-              : damageType === 'psychic'
-                ? 'psychic'
-                : card.kind === 'spell'
-                  ? 'arcane'
-                  : 'melee';
-
-        this.lastLocalAttackAt = Date.now();
-        this.handleAttackEvent({
-          kind: 'combat:attack',
-          visibility: 'party',
-          attackerId: heroCombatant.id,
-          attackerName: hero.identity.name,
-          targetId: targetId!,
-          targetIds: [targetId!],
-          attackName: card.name,
-          vfxSignature: isHit ? (isCrit ? 'crit' : vfxSig) : 'miss',
-          rollMode: mode,
-          d20s: mode === 'advantage' ? [d20A, d20B] : [d20A],
-          keptD20,
-          toHitBonus,
-          attackTotal,
-          ...(targetAc !== undefined ? { targetAc } : {}),
-          isHit,
-          isCrit,
-          isMiss: !isHit,
-          isNat1,
-          damagePopped: totalDmg,
-          damageType,
-          hitStop: isCrit,
-          reactionTriggers: [],
-        });
-
-        if (isHit) {
-          await this.dispatch({
-            type: 'combat:resolve_attack',
-            attackerId: heroCombatant.id,
-            targetId: targetId!,
-            ...(card.actionId ? { actionId: card.actionId } : {}),
-            attackName: card.name,
-            attackKind: card.kind === 'spell' ? 'spell' : 'melee',
-            toHitBonus,
-            damageFormula,
-            damageType,
-            mode,
-          });
-        }
-        return;
-      }
-
+      this.rollCeremony = null;
       this.lastLocalAttackAt = Date.now();
       await this.dispatch({
         type: 'combat:resolve_attack',
@@ -1976,6 +2173,31 @@ export class TableClient {
     sfx(isCrit ? 'crit-boom' : 'die-bounce');
   }
 
+  async rollAbilityOrSkill(
+    kind: 'ability' | 'skill' | 'save',
+    key: string,
+    label: string,
+    bonus: number,
+    sourceEl?: HTMLElement | null,
+  ): Promise<void> {
+    if (sourceEl) setRollOriginFromEl(sourceEl, `${kind}-${key}`);
+    const heroCombatant = this.activeHeroCombatant;
+    const mode = this.stageMoodFlags.adv ? 'advantage' : 'normal';
+    if (heroCombatant) {
+      this.lastLocalAttackAt = Date.now();
+      sfx('die-bounce');
+      const ok = await this.dispatch({
+        type: 'combat:resolve_check',
+        combatantId: heroCombatant.id,
+        checkKind: kind,
+        ...(kind === 'skill' ? { skill: key as SkillKey } : { ability: key as AbilityKey }),
+        mode,
+      });
+      if (ok) return;
+    }
+    this.rollManualDie(20, bonus, label, sourceEl);
+  }
+
   async simulateIncomingAttack(): Promise<void> {
     const heroId = this.activeHeroKey;
     const hero = this.activeHero;
@@ -2032,7 +2254,7 @@ export class TableClient {
     }
 
     const baseAc = heroCombatant.ac?.total ?? derivedOf(hero).ac.total.total;
-    await this.dispatch({
+    const soloPromptCmd: CampaignCommand = {
       type: 'prompt:push',
       prompt: {
         kind: 'incoming_attack',
@@ -2077,13 +2299,26 @@ export class TableClient {
         targetName: hero.identity.name,
         attackName: 'Corsair Sabre',
         attackKind: 'melee',
-        attackRoll: baseAc + 2,
+        attackRoll: Math.max(20, baseAc + 5),
         toHitBonus: 5,
         isCrit: false,
         pendingDamage: 8,
         damageType: 'slashing',
       },
-    });
+    };
+    if (this.rawCampaign) {
+      const outcome = dispatchAction(this.rawCampaign, { role: 'gm', name: 'Solo Simulator' }, soloPromptCmd);
+      if (!outcome.ok) {
+        this.pushWarning({ code: 'strike-sim-failed', text: outcome.error, severity: 'warning' });
+        return;
+      }
+      this.updateFromRawCampaign(outcome.campaign);
+      this.processDomainEvents(outcome.events);
+      const idb = this.getIdb();
+      if (idb) {
+        await idb.saveCampaign(outcome.campaign).catch(() => {});
+      }
+    }
   }
 
   private resolveViewerHeroId(): string {

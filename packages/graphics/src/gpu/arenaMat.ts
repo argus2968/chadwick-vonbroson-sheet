@@ -375,6 +375,17 @@ function moodProfile(
   return { rgb, mix, drift };
 }
 
+function detectSoftwareRenderer(gl: WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const unmasked = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    const renderer = String(gl.getParameter(gl.RENDERER) ?? '');
+    return /SwiftShader|llvmpipe|Software|Subzero|Basic Render/i.test(`${unmasked} ${renderer}`);
+  } catch {
+    return false;
+  }
+}
+
 export function mountArenaMat(
   canvas: HTMLCanvasElement,
   getState: () => ArenaMatState,
@@ -417,6 +428,9 @@ export function mountArenaMat(
       dispose() {},
     };
   }
+
+  const isSoftwareRenderer = detectSoftwareRenderer(gl);
+  const dprCap = isSoftwareRenderer ? 0.5 : 1.5;
 
   const prog = compileProgram(gl, FULLSCREEN_VERT, MAT_FRAG);
   if (!prog) {
@@ -472,7 +486,7 @@ export function mountArenaMat(
     if (typeof document !== 'undefined' && document.hidden) return;
 
     const staticNow = isStatic();
-    const { w, h } = syncCanvasSize(canvas, 1.5);
+    const { w, h } = syncCanvasSize(canvas, dprCap);
     gl.viewport(0, 0, w, h);
 
     const acc = accentRgbOf(st.accent);
@@ -573,12 +587,12 @@ export function mountArenaMat(
     const hot =
       Boolean(st.active) ||
       now - pulseStart < 1.5 ||
-      now - lastMoveAt < 0.35 ||
+      (!isSoftwareRenderer && now - lastMoveAt < 0.35) ||
       Math.abs((st.unseen ? 1 : 0) - smoothUnseen) > 0.005 ||
       Math.abs((st.concentrating ? 1 : 0) - smoothConc) > 0.005 ||
       Math.abs((st.danger ? 1 : 0) - smoothDanger) > 0.005 ||
       Math.abs((st.advantage ? 1 : 0) - smoothAdv) > 0.005;
-    const minGap = hot ? 14 : 42;
+    const minGap = isSoftwareRenderer ? (hot ? 120 : 250) : (hot ? 14 : 42);
     if (ts - lastDrawTs >= minGap) {
       lastDrawTs = ts;
       renderFrame();

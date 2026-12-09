@@ -207,7 +207,8 @@
 
   .lvlwiz__summary {
     padding: 8px 10px;
-    background: var(--slab-2);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
     border-left: 3px solid var(--signal);
     display: flex;
     flex-direction: column;
@@ -217,11 +218,12 @@
   .lvlwiz__summary strong {
     font: 900 13.5px/1.15 var(--font-d);
     text-transform: uppercase;
+    color: var(--ink);
   }
 
   .lvlwiz__summary span {
     font: 700 11.5px/1.2 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .lvlwiz__grid {
@@ -235,7 +237,7 @@
     flex-direction: column;
     gap: 4px;
     font: 700 11px/1.2 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .lvlwiz__row {
@@ -245,15 +247,16 @@
 
   .lvlwiz__pill {
     padding: 4px 8px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab-2);
-    color: var(--cream-2);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 800 11px/1 var(--font-d);
   }
 
   .lvlwiz__pill[aria-pressed='true'] {
     background: var(--signal);
     color: var(--on-signal);
+    border-color: var(--ink-hard);
   }
 
   .lvlwiz__road {
@@ -261,13 +264,13 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px;
-    background: var(--slab-2);
-    border: 1.5px solid var(--slab-3);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
   }
 
   .lvlwiz__road-title {
     font: 900 11px/1 var(--font-m);
-    color: var(--signal-hot, var(--signal));
+    color: var(--signal-ink);
   }
 
   .lvlwiz__road-list {
@@ -283,25 +286,25 @@
     align-items: center;
     gap: 6px;
     padding: 3px 6px;
-    background: var(--slab);
-    border: 1px solid var(--slab-3);
+    background: var(--paper-2);
+    border: 1px solid var(--paper-3);
     font: 600 11px/1.2 var(--font-b);
-    color: var(--cream-3);
+    color: var(--ink-2);
   }
 
   .lvlwiz__mile[data-active='true'] {
     border-color: var(--heal);
-    color: var(--cream);
+    color: var(--ink);
   }
 
   .lvlwiz__mile b {
     font-family: var(--font-m);
-    color: var(--signal-hot, var(--signal));
+    color: var(--signal-ink);
   }
 
   .lvlwiz__status {
     font: 700 12px/1.3 var(--font-m);
-    color: var(--heal-hot, var(--signal));
+    color: var(--heal-ink);
   }
 
   .lvlwiz__acts {

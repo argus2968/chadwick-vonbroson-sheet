@@ -259,20 +259,6 @@
       {/if}
     </div>
 
-    <button
-      type="button"
-      class="mast__btn mast__mobile-btn"
-      data-testid="mast-mobile-menu"
-      aria-expanded={mobileMenuOpen}
-      aria-label="More arena controls"
-      onclick={() => {
-        sfx('click');
-        mobileMenuOpen = !mobileMenuOpen;
-      }}
-    >
-      ⋯
-    </button>
-
     <div class="mast__secondary" data-open={mobileMenuOpen ? 'true' : 'false'}>
       <div class="mast__tabs mast__ord-1" role="tablist" aria-label="Arena mode">
         <button
@@ -356,9 +342,24 @@
         Export
       </button>
 
-      <ThemeSwitcher compact={true} class="mast__theme mast__ord-9" />
       <AudioPopover class="mast__audio mast__ord-10" />
     </div>
+
+    <ThemeSwitcher compact={true} class="mast__theme mast__ord-9" />
+
+    <button
+      type="button"
+      class="mast__btn mast__mobile-btn"
+      data-testid="mast-mobile-menu"
+      aria-expanded={mobileMenuOpen}
+      aria-label="More arena controls"
+      onclick={() => {
+        sfx('click');
+        mobileMenuOpen = !mobileMenuOpen;
+      }}
+    >
+      ⋯
+    </button>
   </div>
 </header>
 
@@ -703,9 +704,9 @@
   @media (max-width: 640px) {
     .mast {
       flex: 0 0 auto;
-      padding: 4px 8px;
-      gap: 4px 6px;
-      max-height: 112px;
+      padding: 4px 12px 6px 10px;
+      gap: 5px 6px;
+      max-height: none;
     }
     .mast__identity {
       gap: 6px;
@@ -713,7 +714,7 @@
       min-width: 0;
     }
     .mast__name-block {
-      max-width: 110px;
+      max-width: 102px;
     }
     .mast__hero {
       font-size: 12px;
@@ -722,30 +723,31 @@
       font-size: 11px;
     }
     .mast__hp-wrap {
-      width: 96px;
+      width: 88px;
     }
     .mast :global(.rscale.mast__hp-scale) {
-      min-width: 88px;
+      min-width: 82px;
     }
     .mast__crests {
-      gap: 4px;
+      gap: 3px;
+      flex-shrink: 0;
+      padding-right: 4px;
     }
     .mast__crest-group :global(.fn) {
       display: none;
     }
     .mast__ac,
     .mast__init {
-      width: 38px;
-      height: 40px;
+      width: 34px;
+      height: 34px;
       margin-bottom: 0;
       padding-bottom: 0;
     }
-    .mast__ac-val,
-    .mast__init-val {
-      font-size: 13px;
+    .mast__ac-val {
+      font-size: 12.5px;
     }
     .mast__init-val {
-      font-size: 12px;
+      font-size: 11px;
       line-height: 0.9;
     }
     .mast__crest-lab {
@@ -754,9 +756,9 @@
     }
     .mast__controls {
       width: 100%;
-      flex-wrap: nowrap;
-      justify-content: space-between;
-      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 5px;
     }
     .mast__ord-1,
     .mast__ord-2,
@@ -772,25 +774,36 @@
     }
     .mast__controls > .mast__btn,
     .mast__codex-wrap {
-      flex: 1 1 auto;
+      flex: 0 0 auto;
     }
     .mast__codex-wrap .mast__btn {
-      width: 100%;
+      width: auto;
     }
     .mast__controls > .mast__btn,
     .mast__codex-wrap .mast__btn {
       min-width: 44px;
       min-height: 44px;
-      padding: 0 5px;
+      padding: 0 8px;
       font-size: 11px;
+      white-space: nowrap;
+    }
+    :global(.mast__theme) {
+      flex: 0 0 auto;
+    }
+    :global(.mast__theme .theme-sw__trigger) {
+      min-height: 44px;
+      padding: 0 8px;
+      font-size: 11px;
+      white-space: nowrap;
     }
     .mast__mobile-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex: 0 0 44px;
+      flex: 0 0 auto;
       min-width: 44px;
       min-height: 44px;
+      padding: 0 8px;
       font-size: 16px;
     }
     .mast__secondary {

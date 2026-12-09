@@ -150,6 +150,10 @@ export const manageEncounterSchema = z.object({
       acVisible: z.boolean().optional(),
     })
     .optional(),
+  hidden: z.boolean().optional(),
+  hpVisibility: z.enum(['exact', 'bloodied', 'hidden']).optional(),
+  acVisible: z.boolean().optional(),
+  nameAlias: z.string().nullable().optional(),
   customMonster: z.record(z.string(), z.unknown()).optional(),
 });
 

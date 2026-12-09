@@ -93,16 +93,33 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 22px;
+    height: 24px;
     padding: 0 8px;
     border: 1.5px solid transparent;
     background: var(--slab-2);
     color: var(--cream);
-    font: 800 10.5px/1 var(--font-d);
+    font: 800 11.5px/1 var(--font-d);
     letter-spacing: 0.05em;
     text-transform: uppercase;
     white-space: nowrap;
     transition: transform 80ms ease;
+  }
+
+  @media (max-width: 640px) {
+    .theme-sw[data-compact='true'] .theme-sw__list {
+      position: fixed;
+      top: auto;
+      right: 8px;
+      left: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+      padding: 6px;
+      gap: 6px;
+    }
+    .theme-sw[data-compact='true'] .theme-sw__pill {
+      min-height: 36px;
+      padding: 0 10px;
+    }
   }
 
   .theme-sw__pill:hover,

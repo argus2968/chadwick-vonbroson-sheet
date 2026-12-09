@@ -177,10 +177,11 @@
 
   .dm-init__cards {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    overflow-x: auto;
-    overflow-y: visible;
+    row-gap: 5px;
+    column-gap: 6px;
+    overflow: visible;
     padding: 2px 4px;
     flex: 1 1 auto;
     min-width: 0;
@@ -194,13 +195,14 @@
   .dm-init__card {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 7px;
+    gap: 5px;
+    padding: 3px 6px;
     background: var(--slab-2);
     color: var(--cream);
     border: 2px solid var(--ink-hard);
     box-shadow: 2px 2px 0 var(--ink-hard);
     flex: none;
+    max-width: 100%;
     transform: skewX(-6deg);
   }
 
@@ -242,7 +244,7 @@
   }
 
   .dm-init__name {
-    max-width: 156px;
+    max-width: 140px;
     font: 800 11.5px/1.1 var(--font-d);
     text-transform: uppercase;
     letter-spacing: 0.02em;

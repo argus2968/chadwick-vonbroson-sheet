@@ -141,9 +141,9 @@
 
   .psheet__tab {
     padding: 4px 9px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab-2);
-    color: var(--cream-2);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 800 11px/1 var(--font-d);
     text-transform: uppercase;
   }
@@ -162,8 +162,8 @@
 
   .psheet__box {
     padding: 10px;
-    background: var(--slab-2);
-    border: 1.5px solid var(--slab-3);
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -172,13 +172,13 @@
   .psheet__box strong {
     font: 900 12.5px/1.15 var(--font-d);
     text-transform: uppercase;
-    color: var(--signal-hot, var(--signal));
+    color: var(--signal-ink);
   }
 
   .psheet__box p,
   .psheet__box li {
     font: 500 12px/1.35 var(--font-b);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .psheet__abs,
@@ -187,11 +187,11 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 4px 8px;
     font: 600 11.5px/1.25 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .psheet__abs b,
   .psheet__skills b {
-    color: var(--cream);
+    color: var(--ink);
   }
 </style>

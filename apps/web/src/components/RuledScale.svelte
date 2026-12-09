@@ -49,7 +49,8 @@
     for (let v = step; v < span; v += step) raw.push(v);
     const every = [1, 2, 5, 10, 20, 50, 100].find((n) => Math.floor(raw.length / n) + 1 <= 8) ?? 100;
     const thinned = raw.filter((_, i) => i % every === 0);
-    const minGap = Math.max(2, Math.round(span * 0.12));
+    const minGap =
+      span >= 100 ? Math.round(span * 0.22) : Math.max(2, Math.round(span * 0.14));
     while (thinned.length > 1 && span - thinned[thinned.length - 1]! <= minGap) {
       thinned.pop();
     }

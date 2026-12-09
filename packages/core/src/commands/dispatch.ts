@@ -283,17 +283,33 @@ function syncHeroToCombatant(draft: Draft<Campaign>, heroId: string): void {
  * the exact same `'Target not found.'` error as a nonexistent ID!
  */
 function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignCommand): string | null {
+  if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd) || typeof (cmd as { type?: unknown }).type !== 'string') {
+    return 'Malformed command: expected an object with a string "type".';
+  }
+  if (!actor || typeof actor !== 'object' || typeof (actor as { role?: unknown }).role !== 'string') {
+    return 'Malformed actor: expected an object with a valid "role".';
+  }
   if (actor.role === 'gm' || actor.role === 'ai-gm' || actor.role === 'system') {
     return null;
+  }
+  if (actor.role !== 'player' || typeof actor.heroId !== 'string' || !actor.heroId) {
+    return 'Forbidden: invalid actor.';
   }
 
   const heroId = actor.heroId;
   switch (cmd.type) {
     case 'party:character_command':
     case 'party:update_hero':
+      if (typeof cmd.heroId !== 'string') return 'Malformed command: heroId must be a string.';
       return cmd.heroId === heroId ? null : 'Forbidden: players may only modify their own hero.';
 
     case 'combat:resolve_attack': {
+      if (typeof cmd.attackerId !== 'string' || typeof cmd.targetId !== 'string') {
+        return 'Malformed combat:resolve_attack command: attackerId and targetId must be strings.';
+      }
+      if (cmd.extraTargetIds !== undefined && !Array.isArray(cmd.extraTargetIds)) {
+        return 'Malformed combat:resolve_attack command: extraTargetIds must be an array.';
+      }
       const enc = campaign.encounter;
       if (!enc) return 'No active encounter.';
       const attacker = enc.combatants[cmd.attackerId];
@@ -302,6 +318,7 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
       }
       const allTargets = [cmd.targetId, ...(cmd.extraTargetIds ?? [])];
       for (const tid of allTargets) {
+        if (typeof tid !== 'string') return 'Target not found.';
         const tgt = enc.combatants[tid];
         // Oracle defense: identical message for hidden vs nonexistent IDs!
         if (!tgt || tgt.visibility.hidden) {
@@ -312,6 +329,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     }
 
     case 'combat:resolve_check': {
+      if (typeof cmd.combatantId !== 'string') {
+        return 'Malformed combat:resolve_check command: combatantId must be a string.';
+      }
       const enc = campaign.encounter;
       if (!enc) return 'No active encounter.';
       const subject = enc.combatants[cmd.combatantId];
@@ -319,6 +339,7 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
         return 'Forbidden: players may only roll checks for their own hero.';
       }
       if (cmd.targetId !== undefined) {
+        if (typeof cmd.targetId !== 'string') return 'Target not found.';
         const tgt = enc.combatants[cmd.targetId];
         if (!tgt || tgt.visibility.hidden) {
           return 'Target not found.';
@@ -328,6 +349,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     }
 
     case 'prompt:respond': {
+      if (typeof cmd.responderHeroId !== 'string' || typeof cmd.promptId !== 'string') {
+        return 'Malformed prompt:respond command: responderHeroId and promptId must be strings.';
+      }
       if (cmd.responderHeroId !== heroId) {
         return 'Forbidden: players may only respond for their own hero.';
       }
@@ -349,6 +373,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     }
 
     case 'spatial:move_combatant': {
+      if (!cmd.move || typeof cmd.move !== 'object' || Array.isArray(cmd.move) || typeof cmd.move.combatantId !== 'string') {
+        return 'Malformed spatial:move_combatant command: missing move object.';
+      }
       const enc = campaign.encounter;
       const subject = enc?.combatants[cmd.move.combatantId];
       if (subject ? !isCombatantOwnedByHero(subject, heroId) : cmd.move.combatantId !== heroId) {
@@ -358,12 +385,14 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
         return 'Forbidden: players cannot override locked spatial boundaries.';
       }
       if (cmd.sceneId !== undefined) {
+        if (typeof cmd.sceneId !== 'string') return 'Scene not found.';
         const scene = campaign.scenes[cmd.sceneId];
         if (!scene || (scene.visibility === 'gm' && cmd.sceneId !== campaign.activeSceneId)) {
           return 'Scene not found.';
         }
       }
       if ('targetCombatantId' in cmd.move && cmd.move.targetCombatantId) {
+        if (typeof cmd.move.targetCombatantId !== 'string') return 'Target not found.';
         const tgt = enc?.combatants[cmd.move.targetCombatantId];
         if (!tgt || tgt.visibility.hidden) {
           return 'Target not found.';
@@ -384,6 +413,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     }
 
     case 'loot:transfer': {
+      if (typeof cmd.from !== 'string' || typeof cmd.to !== 'string') {
+        return 'Malformed loot:transfer command: from and to must be strings.';
+      }
       const validFrom = cmd.from === 'party_stash' || cmd.from === heroId;
       const validTo = cmd.to === 'party_stash' || cmd.to === heroId;
       return validFrom && validTo
@@ -392,6 +424,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     }
 
     case 'combatant:mutate': {
+      if (typeof cmd.combatantId !== 'string') {
+        return 'Malformed combatant:mutate command: combatantId must be a string.';
+      }
       if (!campaign.settings.allowPlayerOverrides) {
         return 'Forbidden: direct combatant overrides are disabled by GM settings.';
       }
@@ -406,6 +441,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     }
 
     case 'chronicle:narrate': {
+      if (typeof cmd.text !== 'string') {
+        return 'Malformed chronicle:narrate command: text must be a string.';
+      }
       if ((cmd.visibility ?? 'party') !== 'party') {
         return 'Forbidden: players may only post party-visible messages.';
       }
@@ -452,6 +490,9 @@ function authorizeCommand(campaign: Campaign, actor: ActionActor, cmd: CampaignC
     case 'campaign:undo':
     case 'campaign:redo':
       return `Forbidden: command "${cmd.type}" requires GM privileges.`;
+
+    default:
+      return `Unknown command type "${String((cmd as { type?: unknown }).type)}".`;
   }
 }
 
@@ -792,8 +833,17 @@ function executeCommandInDraft(
   cmd: CampaignCommand,
   bag: ExecutionBag,
 ): string | null {
+  if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd) || typeof (cmd as { type?: unknown }).type !== 'string') {
+    return 'Malformed command: expected an object with a string "type".';
+  }
   switch (cmd.type) {
     case 'chronicle:narrate': {
+      if (typeof cmd.text !== 'string') {
+        return 'chronicle:narrate requires a string "text".';
+      }
+      if (cmd.recipientHeroIds !== undefined && !Array.isArray(cmd.recipientHeroIds)) {
+        return 'chronicle:narrate recipientHeroIds must be an array.';
+      }
       const visibility: ChronicleVisibility = cmd.visibility ?? 'party';
       if (visibility === 'whisper' && (!cmd.recipientHeroIds || cmd.recipientHeroIds.length === 0)) {
         return 'Whisper narration requires at least one recipientHeroId.';
@@ -866,6 +916,9 @@ function executeCommandInDraft(
     }
 
     case 'batch:execute': {
+      if (!Array.isArray(cmd.commands)) {
+        return 'batch:execute requires a "commands" array.';
+      }
       for (const sub of cmd.commands) {
         const err = executeCommandInDraft(draft, sub, bag);
         if (err) return err;
@@ -880,6 +933,15 @@ function executeCommandInDraft(
     }
 
     case 'co_dm:enqueue': {
+      if (
+        typeof cmd.toolName !== 'string' ||
+        typeof cmd.summary !== 'string' ||
+        !cmd.args ||
+        typeof cmd.args !== 'object' ||
+        Array.isArray(cmd.args)
+      ) {
+        return 'co_dm:enqueue requires toolName, summary, and args object.';
+      }
       const actionId = cmd.id ?? bag.nextId('aid');
       draft.pendingAiActions.push({
         id: actionId,
@@ -904,6 +966,9 @@ function executeCommandInDraft(
     }
 
     case 'co_dm:resolve': {
+      if (typeof cmd.actionId !== 'string') {
+        return 'co_dm:resolve requires a string actionId.';
+      }
       const item = draft.pendingAiActions.find((a) => a.id === cmd.actionId);
       if (!item) return `Pending AI action "${cmd.actionId}" not found.`;
       item.decidedAt = bag.now;
@@ -932,6 +997,9 @@ function executeCommandInDraft(
     }
 
     case 'encounter:start': {
+      if (typeof cmd.name !== 'string') {
+        return 'encounter:start requires a string name.';
+      }
       const combatants: Combatant[] = [];
       if (cmd.includeParty !== false) {
         for (const [heroId, heroDraft] of Object.entries(draft.party)) {
@@ -987,6 +1055,9 @@ function executeCommandInDraft(
       for (let i = 0; i < count; i++) {
         let baseCombatant: Combatant;
         if (cmd.combatant) {
+          if (typeof cmd.combatant !== 'object' || Array.isArray(cmd.combatant) || typeof cmd.combatant.id !== 'string') {
+            return 'encounter:spawn invalid combatant object.';
+          }
           baseCombatant = JSON.parse(JSON.stringify(cmd.combatant)) as Combatant;
           if (count > 1 || enc.combatants[baseCombatant.id]) {
             const baseId = baseCombatant.id;
@@ -996,6 +1067,9 @@ function executeCommandInDraft(
             baseCombatant.name = `${cmd.namePrefix ?? baseCombatant.name} ${suffix}`;
           }
         } else if (cmd.statblock) {
+          if (typeof cmd.statblock !== 'object' || Array.isArray(cmd.statblock) || typeof cmd.statblock.id !== 'string') {
+            return 'encounter:spawn invalid statblock object.';
+          }
           const baseName = cmd.namePrefix ?? cmd.statblock.name;
           const existingSame = Object.values(enc.combatants).filter(
             (c) => c.statblockId === cmd.statblock!.id || c.name.startsWith(baseName),
@@ -1139,6 +1213,9 @@ function executeCommandInDraft(
 
     case 'encounter:set_visibility': {
       if (!draft.encounter) return 'No active encounter.';
+      if (typeof cmd.combatantId !== 'string' || !cmd.visibility || typeof cmd.visibility !== 'object') {
+        return 'encounter:set_visibility requires combatantId and visibility object.';
+      }
       const c = draft.encounter.combatants[cmd.combatantId];
       if (!c) return `Combatant "${cmd.combatantId}" not found.`;
       if (cmd.visibility.hidden !== undefined) {
@@ -1154,6 +1231,9 @@ function executeCommandInDraft(
 
     case 'encounter:add_timed_effect': {
       if (!draft.encounter) return 'No active encounter.';
+      if (!cmd.effect || typeof cmd.effect !== 'object' || typeof cmd.effect.targetId !== 'string') {
+        return 'encounter:add_timed_effect requires a valid effect object.';
+      }
       const enc = current(draft.encounter) as NonNullable<Campaign['encounter']>;
       const effect: EncounterTimedEffect = {
         ...cmd.effect,
@@ -1203,6 +1283,12 @@ function executeCommandInDraft(
 
     case 'combat:resolve_attack': {
       if (!draft.encounter) return 'No active encounter.';
+      if (typeof cmd.attackerId !== 'string' || typeof cmd.targetId !== 'string') {
+        return 'combat:resolve_attack requires attackerId and targetId.';
+      }
+      if (cmd.extraTargetIds !== undefined && !Array.isArray(cmd.extraTargetIds)) {
+        return 'combat:resolve_attack extraTargetIds must be an array.';
+      }
       const enc0 = current(draft.encounter) as NonNullable<Campaign['encounter']>;
       const attacker = enc0.combatants[cmd.attackerId];
       if (!attacker) return `Attacker "${cmd.attackerId}" not found.`;
@@ -1487,6 +1573,9 @@ function executeCommandInDraft(
 
     case 'combat:resolve_check': {
       if (!draft.encounter) return 'No active encounter.';
+      if (typeof cmd.combatantId !== 'string' || typeof cmd.checkKind !== 'string') {
+        return 'combat:resolve_check requires combatantId and checkKind.';
+      }
       const enc = current(draft.encounter) as NonNullable<Campaign['encounter']>;
       const subject = enc.combatants[cmd.combatantId];
       if (!subject) return `Combatant "${cmd.combatantId}" not found.`;
@@ -1585,11 +1674,15 @@ function executeCommandInDraft(
         bonus = effectiveSave(subject, ab).total;
         label = `${ab} Saving Throw`;
       } else if (cmd.checkKind === 'skill' && cmd.skill) {
-        bonus = subject.skills[cmd.skill].total;
+        const skEntry = subject.skills[cmd.skill];
+        if (!skEntry) return `Unknown skill "${String(cmd.skill)}".`;
+        bonus = skEntry.total;
         label = `${cmd.skill} Check`;
       } else {
         const ab: AbilityKey = cmd.ability ?? 'STR';
-        bonus = subject.abilities[ab].mod;
+        const abEntry = subject.abilities[ab];
+        if (!abEntry) return `Unknown ability "${String(ab)}".`;
+        bonus = abEntry.mod;
         label = `${ab} Ability Check`;
       }
 
@@ -1721,6 +1814,40 @@ function executeCommandInDraft(
 
     case 'combatant:mutate': {
       if (!draft.encounter) return 'No active encounter.';
+      if (typeof cmd.combatantId !== 'string') {
+        return 'combatant:mutate requires combatantId.';
+      }
+      if (cmd.addConditions !== undefined && !Array.isArray(cmd.addConditions)) {
+        return 'combatant:mutate addConditions must be an array.';
+      }
+      if (cmd.removeConditions !== undefined && !Array.isArray(cmd.removeConditions)) {
+        return 'combatant:mutate removeConditions must be an array.';
+      }
+      if (
+        cmd.damage !== undefined &&
+        cmd.damage !== null &&
+        (typeof cmd.damage !== 'object' || Array.isArray(cmd.damage) || typeof cmd.damage.amount !== 'number')
+      ) {
+        return 'combatant:mutate damage must be an object with numeric amount.';
+      }
+      if (
+        cmd.slotAdjust !== undefined &&
+        (typeof cmd.slotAdjust !== 'object' ||
+          cmd.slotAdjust === null ||
+          typeof cmd.slotAdjust.level !== 'number' ||
+          typeof cmd.slotAdjust.delta !== 'number')
+      ) {
+        return 'combatant:mutate slotAdjust must be { level, delta }.';
+      }
+      if (
+        cmd.concentration !== undefined &&
+        cmd.concentration !== null &&
+        (typeof cmd.concentration !== 'object' ||
+          typeof cmd.concentration.spellId !== 'string' ||
+          typeof cmd.concentration.spellName !== 'string')
+      ) {
+        return 'combatant:mutate concentration must be null or { spellId, spellName }.';
+      }
       const rawBefore = draft.encounter.combatants[cmd.combatantId];
       if (!rawBefore) return `Combatant "${cmd.combatantId}" not found.`;
       let c = current(rawBefore) as Combatant;
@@ -1771,13 +1898,21 @@ function executeCommandInDraft(
         const key = String(cmd.slotAdjust.level);
         const slot = c.spellcasting.slots[key];
         if (slot) {
+          const rawNext = slot.cur + cmd.slotAdjust.delta;
+          if (rawNext < 0 || rawNext > slot.max) {
+            bag.warnings.push({
+              code: 'slot-adjust-clamped',
+              text: `${c.name} level ${key} spell slot adjustment (${cmd.slotAdjust.delta}) clamped to ${Math.max(0, Math.min(slot.max, rawNext))}/${slot.max}${cmd.allowOverride ? ' (override)' : ''}.`,
+              severity: 'warning',
+            });
+          }
           c = {
             ...c,
             spellcasting: {
               ...c.spellcasting,
               slots: {
                 ...c.spellcasting.slots,
-                [key]: { cur: Math.max(0, Math.min(slot.max, slot.cur + cmd.slotAdjust.delta)), max: slot.max },
+                [key]: { cur: Math.max(0, Math.min(slot.max, rawNext)), max: slot.max },
               },
             },
           };
@@ -1857,6 +1992,13 @@ function executeCommandInDraft(
       }
 
       syncCombatantToHero(draft, c);
+      if (cmd.allowOverride && !bag.warnings.some((w) => w.severity === 'warning')) {
+        bag.warnings.push({
+          code: 'gm-combatant-override',
+          text: `GM rule override applied to ${c.name}.`,
+          severity: 'warning',
+        });
+      }
       const mutVis: ChronicleVisibility = cmd.gmNotes !== undefined && !cmd.damage && cmd.heal === undefined ? 'gm' : vis;
       bag.visibility = mergeVisibility(bag.visibility, mutVis);
       bag.summaries.push(`Updated combatant ${c.name} (HP ${c.hp}/${effectiveMaxHp(c)}).`);
@@ -1867,12 +2009,18 @@ function executeCommandInDraft(
     }
 
     case 'prompt:push': {
+      if (!cmd.prompt || typeof cmd.prompt !== 'object' || typeof cmd.prompt.kind !== 'string' || typeof cmd.prompt.title !== 'string') {
+        return 'prompt:push requires a valid prompt object.';
+      }
       const promptId = cmd.prompt.id ?? bag.nextId('prm');
       const fullPrompt = {
         ...cmd.prompt,
         id: promptId,
         createdAt: bag.now,
         status: 'open' as const,
+        targetHeroIds: Array.isArray(cmd.prompt.targetHeroIds) ? cmd.prompt.targetHeroIds : [],
+        targetCombatantIds: Array.isArray(cmd.prompt.targetCombatantIds) ? cmd.prompt.targetCombatantIds : [],
+        eligibleReactions: Array.isArray(cmd.prompt.eligibleReactions) ? cmd.prompt.eligibleReactions : [],
         responses: [],
       } as TablePrompt;
       draft.pendingPrompts.push(fullPrompt as Draft<TablePrompt>);
@@ -1922,6 +2070,9 @@ function executeCommandInDraft(
     }
 
     case 'prompt:respond': {
+      if (typeof cmd.promptId !== 'string' || typeof cmd.responderHeroId !== 'string') {
+        return 'prompt:respond requires promptId and responderHeroId.';
+      }
       const p = draft.pendingPrompts.find((x) => x.id === cmd.promptId);
       if (!p) return `Prompt "${cmd.promptId}" not found.`;
       if (p.status !== 'open') return `Prompt "${cmd.promptId}" is already ${p.status}.`;
@@ -2412,6 +2563,9 @@ function executeCommandInDraft(
     }
 
     case 'scene:create': {
+      if (!cmd.scene || typeof cmd.scene !== 'object' || typeof cmd.scene.id !== 'string') {
+        return 'scene:create requires a valid scene object with id.';
+      }
       draft.scenes[cmd.scene.id] = JSON.parse(JSON.stringify(cmd.scene));
       if (cmd.setActive) {
         draft.activeSceneId = cmd.scene.id;
@@ -2463,6 +2617,9 @@ function executeCommandInDraft(
     }
 
     case 'scene:update': {
+      if (typeof cmd.sceneId !== 'string' || !cmd.patch || typeof cmd.patch !== 'object') {
+        return 'scene:update requires sceneId and patch object.';
+      }
       const scene = draft.scenes[cmd.sceneId];
       if (!scene) return `Scene "${cmd.sceneId}" not found.`;
       if (cmd.patch.title !== undefined) scene.title = cmd.patch.title;
@@ -2484,6 +2641,9 @@ function executeCommandInDraft(
     }
 
     case 'spatial:set_mode': {
+      if (cmd.mode !== 'theater' && cmd.mode !== 'zones' && cmd.mode !== 'grid') {
+        return `Invalid spatial mode "${String((cmd as { mode?: unknown }).mode)}".`;
+      }
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const switched = switchSpatialMode(current(scene.spatial), cmd.mode);
@@ -2495,6 +2655,9 @@ function executeCommandInDraft(
     }
 
     case 'spatial:upsert_zone': {
+      if (!cmd.zone || typeof cmd.zone !== 'object' || typeof cmd.zone.id !== 'string') {
+        return 'spatial:upsert_zone requires a valid zone object with id.';
+      }
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const nextSp = addSpatialZone(current(scene.spatial), cmd.zone);
@@ -2519,6 +2682,14 @@ function executeCommandInDraft(
     }
 
     case 'spatial:link_zones': {
+      if (
+        !cmd.edge ||
+        typeof cmd.edge !== 'object' ||
+        typeof cmd.edge.fromZoneId !== 'string' ||
+        typeof cmd.edge.toZoneId !== 'string'
+      ) {
+        return 'spatial:link_zones requires a valid edge object.';
+      }
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const nextSp = linkSpatialZones(current(scene.spatial), cmd.edge);
@@ -2543,6 +2714,15 @@ function executeCommandInDraft(
     }
 
     case 'spatial:move_combatant': {
+      if (
+        !cmd.move ||
+        typeof cmd.move !== 'object' ||
+        Array.isArray(cmd.move) ||
+        typeof cmd.move.kind !== 'string' ||
+        typeof cmd.move.combatantId !== 'string'
+      ) {
+        return 'spatial:move_combatant requires a valid move object with kind and combatantId.';
+      }
       const scene = draft.scenes[cmd.sceneId ?? draft.activeSceneId];
       if (!scene) return 'Target scene not found.';
       const plainCombatants = draft.encounter
@@ -2595,6 +2775,15 @@ function executeCommandInDraft(
     }
 
     case 'loot:grant': {
+      if (cmd.targetHeroIds !== undefined && !Array.isArray(cmd.targetHeroIds)) {
+        return 'loot:grant targetHeroIds must be an array.';
+      }
+      if (cmd.items !== undefined && !Array.isArray(cmd.items)) {
+        return 'loot:grant items must be an array.';
+      }
+      if (cmd.coins !== undefined && (typeof cmd.coins !== 'object' || cmd.coins === null || Array.isArray(cmd.coins))) {
+        return 'loot:grant coins must be an object.';
+      }
       const targetIds =
         cmd.targetHeroIds && cmd.targetHeroIds.length > 0 ? cmd.targetHeroIds : Object.keys(draft.party);
       const itemNames: string[] = [];
@@ -2664,6 +2853,12 @@ function executeCommandInDraft(
     }
 
     case 'loot:transfer': {
+      if (typeof cmd.from !== 'string' || typeof cmd.to !== 'string') {
+        return 'loot:transfer requires from and to strings.';
+      }
+      if (cmd.coins !== undefined && (typeof cmd.coins !== 'object' || cmd.coins === null || Array.isArray(cmd.coins))) {
+        return 'loot:transfer coins must be an object.';
+      }
       const denoms: Denomination[] = ['cp', 'sp', 'ep', 'gp', 'pp'];
       if (cmd.coins) {
         for (const d of denoms) {
@@ -2728,6 +2923,9 @@ function executeCommandInDraft(
     }
 
     case 'memory:upsert': {
+      if (!cmd.entity || typeof cmd.entity !== 'object' || !cmd.entity.record || typeof cmd.entity.record !== 'object') {
+        return 'memory:upsert requires entity with record.';
+      }
       const nextMem = upsertMemoryEntity(current(draft.worldMemory), cmd.entity);
       draft.worldMemory = nextMem as Draft<typeof nextMem>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.entity.record.visibility);
@@ -2760,6 +2958,9 @@ function executeCommandInDraft(
     }
 
     case 'memory:upsert_relationship': {
+      if (!cmd.relationship || typeof cmd.relationship !== 'object') {
+        return 'memory:upsert_relationship requires relationship object.';
+      }
       const nextMem = upsertMemoryRelationship(current(draft.worldMemory), cmd.relationship);
       draft.worldMemory = nextMem as Draft<typeof nextMem>;
       bag.visibility = mergeVisibility(bag.visibility, cmd.relationship.visibility);
@@ -2787,6 +2988,7 @@ function executeCommandInDraft(
     }
 
     case 'party:add_hero': {
+      if (typeof cmd.heroId !== 'string' || !cmd.heroId) return 'party:add_hero requires heroId.';
       const parsed = parseCharacter(cmd.character);
       if (!parsed.ok) return `Invalid character: ${parsed.errors[0] ?? 'validation failed'}`;
       draft.party[cmd.heroId] = parsed.character as Draft<Character>;
@@ -2825,6 +3027,7 @@ function executeCommandInDraft(
     }
 
     case 'party:update_hero': {
+      if (typeof cmd.heroId !== 'string' || !cmd.heroId) return 'party:update_hero requires heroId.';
       const parsed = parseCharacter(cmd.character);
       if (!parsed.ok) return `Invalid character: ${parsed.errors[0] ?? 'validation failed'}`;
       draft.party[cmd.heroId] = parsed.character as Draft<Character>;
@@ -2836,6 +3039,9 @@ function executeCommandInDraft(
     }
 
     case 'party:character_command': {
+      if (typeof cmd.heroId !== 'string' || typeof cmd.commandName !== 'string') {
+        return 'party:character_command requires heroId and commandName.';
+      }
       const heroDraft = draft.party[cmd.heroId];
       if (!heroDraft) return `Hero "${cmd.heroId}" not found.`;
       const built = buildCommand(cmd.commandName, cmd.args);
@@ -2854,6 +3060,9 @@ function executeCommandInDraft(
     }
 
     case 'campaign:update_settings': {
+      if (!cmd.patch || typeof cmd.patch !== 'object' || Array.isArray(cmd.patch)) {
+        return 'campaign:update_settings requires patch object.';
+      }
       Object.assign(draft.settings, cmd.patch);
       bag.visibility = mergeVisibility(bag.visibility, 'party');
       bag.summaries.push('Updated campaign settings.');
@@ -2864,6 +3073,9 @@ function executeCommandInDraft(
     case 'campaign:undo':
     case 'campaign:redo':
       return 'Undo/Redo is handled at dispatch root.';
+
+    default:
+      return `Unknown command type "${String((cmd as { type?: unknown }).type)}".`;
   }
 }
 

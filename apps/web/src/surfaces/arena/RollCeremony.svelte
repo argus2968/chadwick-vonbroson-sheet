@@ -190,11 +190,11 @@
 <style>
   .rceremony {
     position: fixed;
-    left: 43.2%;
+    left: 43.7%;
     top: 41%;
     transform: translate(-50%, -50%);
     z-index: 24;
-    max-width: min(312px, calc(100vw - 24px));
+    max-width: min(278px, calc(100vw - 24px));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -216,16 +216,21 @@
     pointer-events: auto;
   }
 
+  .rceremony__row :global(.sdie[data-die-role='primary']) {
+    width: clamp(108px, 8vw, 124px) !important;
+    height: clamp(108px, 8vw, 124px) !important;
+  }
+
   .rceremony__readout {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    flex: 0 1 164px;
+    flex: 0 1 148px;
     min-width: 0;
     gap: 6px;
-    max-width: 168px;
-    padding-right: 10px;
+    max-width: 150px;
+    padding-right: 8px;
     pointer-events: none;
   }
 
@@ -235,6 +240,22 @@
 
   .rceremony__fates {
     pointer-events: auto;
+  }
+
+  .rceremony__fates :global([data-testid='fate-trigger']) {
+    box-shadow: 0 0 10px color-mix(in srgb, var(--signal) 48%, transparent), var(--shadow-hard-sm);
+    animation: fate-halo 1.6s ease-in-out infinite alternate;
+  }
+
+  @keyframes fate-halo {
+    from {
+      box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 36%, transparent), var(--shadow-hard-sm);
+      transform: translateY(0);
+    }
+    to {
+      box-shadow: 0 0 14px color-mix(in srgb, var(--signal-hot, var(--signal)) 72%, transparent), var(--shadow-hard-md);
+      transform: translateY(-2px);
+    }
   }
 
   .rceremony__close {

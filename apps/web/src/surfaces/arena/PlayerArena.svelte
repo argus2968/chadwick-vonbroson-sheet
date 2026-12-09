@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { derivedOf, previewRest, signed } from '@chadwick/core';
+  import { ABILITY_KEYS, SKILLS, derivedOf, previewRest, signed } from '@chadwick/core';
   import { sfx, type ArenaMatState } from '@chadwick/graphics';
   import ArenaMat from '../../components/ArenaMat.svelte';
   import CritSplash from '../../components/CritSplash.svelte';
@@ -280,19 +280,88 @@
           <button type="button" class="btn" data-tone="heal" onclick={saveSplitEdit}>Save Changes</button>
         {:else}
           <div class="stat-pills">
-            {#each ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as ab (ab)}
-              {@const row = heroDerived.abilities[ab as keyof typeof heroDerived.abilities]}
-              {@const sv = heroDerived.saves[ab as keyof typeof heroDerived.saves]}
+            {#each ABILITY_KEYS as ab (ab)}
+              {@const row = heroDerived.abilities[ab]}
+              {@const sv = heroDerived.saves[ab]}
               <div class="stat-pill">
-                <span>{ab}</span>
-                <strong>{row.score} ({signed(row.mod)})</strong>
-                <small>Save {signed(sv.bonus.total)}</small>
+                <button
+                  type="button"
+                  class="stat-pill__roll"
+                  onclick={(e) => {
+                    void client.rollAbilityOrSkill('ability', ab, `${ab} Check`, row.mod, e.currentTarget as HTMLElement);
+                  }}
+                >
+                  <span>{ab}</span>
+                  <strong>{row.score} ({signed(row.mod)})</strong>
+                </button>
+                <button
+                  type="button"
+                  class="stat-pill__save"
+                  onclick={(e) => {
+                    void client.rollAbilityOrSkill('save', ab, `${ab} Save`, sv.bonus.total, e.currentTarget as HTMLElement);
+                  }}
+                >
+                  Save {signed(sv.bonus.total)}{sv.proficient ? ' ★' : ''}
+                </button>
               </div>
             {/each}
           </div>
+
           <p class="cdrawer__note">
-            AC {heroDerived.ac.total.total} · PB {signed(heroDerived.proficiencyBonus)} · Speed {heroDerived.movement.walk} ft · Passive Perc {heroDerived.passives.perception.total}
+            AC {heroDerived.ac.total.total} · PB {signed(heroDerived.proficiencyBonus)} · Speed {heroDerived.movement.walk} ft · PP {heroDerived.passives.perception.total} · PI {heroDerived.passives.insight.total} · PInv {heroDerived.passives.investigation.total}
           </p>
+
+          {#if heroDerived.attacks.length > 0}
+            <div class="qsec">
+              <strong class="qsec__title">Weapons &amp; Attacks</strong>
+              <ul class="qsec__atks">
+                {#each heroDerived.attacks as atk (atk.id)}
+                  {@const dmgTxt = atk.damage.terms.map((t) => `${t.dice.count}d${t.dice.sides}`).join('+') + (atk.damage.flat.total ? signed(atk.damage.flat.total) : '')}
+                  <li>
+                    <span>{atk.name}</span>
+                    <b>{atk.toHit ? `${signed(atk.toHit.total)} to hit` : 'Save'} · {dmgTxt}</b>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+
+          <div class="qsec">
+            <strong class="qsec__title">All 18 Skills (Click to Roll)</strong>
+            <div class="qsec__skills">
+              {#each SKILLS as sk (sk.key)}
+                {@const ds = heroDerived.skills[sk.key]}
+                <button
+                  type="button"
+                  class="qskill"
+                  data-prof={ds.rank > 0 ? 'true' : 'false'}
+                  onclick={(e) => {
+                    void client.rollAbilityOrSkill('skill', sk.key, sk.name, ds.bonus.total, e.currentTarget as HTMLElement);
+                  }}
+                >
+                  <span>{sk.name}{ds.rank === 2 ? ' ◆' : ds.rank === 1 ? ' •' : ''}</span>
+                  <b>{signed(ds.bonus.total)}</b>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          {#if hero.resources.length > 0}
+            <div class="qsec">
+              <strong class="qsec__title">Class Resources</strong>
+              <div class="qsec__res">
+                {#each hero.resources as r (r.id)}
+                  <span>{r.name}: <b>{r.cur}/{r.max === 'pb' ? heroDerived.proficiencyBonus : r.max}</b></span>
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+          {#if hero.proficiencies?.languages?.length}
+            <p class="cdrawer__note">
+              Languages: {hero.proficiencies.languages.join(', ')}
+            </p>
+          {/if}
         {/if}
       </div>
     </div>
@@ -474,8 +543,8 @@
     width: min(560px, 100%);
     max-height: calc(100dvh - 92px);
     overflow-y: auto;
-    background: var(--slab);
-    color: var(--cream);
+    background: var(--paper);
+    color: var(--ink);
     border: 2.5px solid var(--frame-metal, var(--ink-hard));
     box-shadow: var(--shadow-hard-lg);
     padding: 16px;
@@ -500,7 +569,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1.5px solid var(--slab-3);
+    border-bottom: 1.5px solid var(--paper-3);
     padding-bottom: 8px;
   }
 
@@ -513,14 +582,15 @@
   .cdrawer__head h3 {
     font: 900 15px/1.1 var(--font-d);
     text-transform: uppercase;
+    color: var(--ink);
   }
 
   .cdrawer__close {
     width: 28px;
     height: 28px;
-    border: 1.5px solid var(--slab-3);
-    background: var(--slab-2);
-    color: var(--cream);
+    border: 1.5px solid var(--paper-3);
+    background: var(--paper-2);
+    color: var(--ink);
     font: 700 16px/1 var(--font-m);
   }
 
@@ -532,7 +602,7 @@
 
   .cdrawer__note {
     font: 500 13px/1.4 var(--font-b);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .cdrawer__actions {
@@ -548,23 +618,118 @@
   }
 
   .stat-pill {
-    padding: 6px 8px;
-    background: var(--slab-2);
-    border: 1.5px solid var(--slab-3);
+    padding: 4px 6px;
+    background: var(--card);
+    border: 1.5px solid var(--paper-3);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     font: 700 12px/1.2 var(--font-m);
+    color: var(--on-card);
   }
 
-  .stat-pill span {
-    font-size: 11px;
-    color: var(--signal-hot, var(--signal));
+  .stat-pill__roll,
+  .stat-pill__save {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    cursor: pointer;
   }
 
-  .stat-pill small {
+  .stat-pill__roll span {
     font-size: 11px;
-    color: var(--cream-2);
+    color: var(--signal-ink);
+  }
+
+  .stat-pill__save {
+    padding-top: 2px;
+    border-top: 1px solid var(--paper-3);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+
+  .stat-pill__roll:hover,
+  .stat-pill__save:hover {
+    color: var(--signal-ink);
+  }
+
+  .qsec {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .qsec__title {
+    font: 900 11px/1 var(--font-m);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--signal-ink);
+  }
+
+  .qsec__atks {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .qsec__atks li {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    background: var(--card);
+    border: 1px solid var(--paper-3);
+    font: 600 11.5px/1.2 var(--font-m);
+  }
+
+  .qsec__skills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .qskill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px 6px;
+    background: var(--card);
+    border: 1px solid var(--paper-3);
+    font: 600 11px/1.15 var(--font-m);
+    color: var(--ink-2);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .qskill[data-prof='true'] {
+    border-color: var(--signal);
+    color: var(--ink);
+  }
+
+  .qskill:hover {
+    border-color: var(--signal);
+  }
+
+  .qskill b {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .qsec__res {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 7px;
+    background: var(--card);
+    border: 1px solid var(--paper-3);
+    font: 600 11px/1.25 var(--font-m);
+    color: var(--ink-2);
+  }
+
+  .qsec__res b {
+    color: var(--ink);
   }
 
   .qedit__field {
@@ -572,7 +737,7 @@
     flex-direction: column;
     gap: 4px;
     font: 700 11px/1.2 var(--font-m);
-    color: var(--cream-2);
+    color: var(--ink-2);
   }
 
   .qedit__ta {

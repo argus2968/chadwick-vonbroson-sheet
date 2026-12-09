@@ -12,10 +12,9 @@
 
   const reactionPrompt = $derived(client.activeReactionPrompt);
   const actionPrompt = $derived(client.activeActionPrompt);
-  const latestBeat = $derived.by(() => {
-    const list = client.campaignView?.chronicle ?? [];
-    return list.length > 0 ? list[list.length - 1]! : null;
-  });
+  const chronicleList = $derived(client.campaignView?.chronicle ?? []);
+  const latestBeat = $derived(chronicleList.length > 0 ? chronicleList[chronicleList.length - 1]! : null);
+  const recentChronicle = $derived([...chronicleList].slice(-20).reverse());
 
   const reactionPartition = $derived.by(() => {
     const p = reactionPrompt;
@@ -169,7 +168,7 @@
     role="status"
   >
     <div class="sbanner__plate">
-      <strong>{client.sceneBanner.title}</strong>
+      <strong>{client.sceneBanner.title || 'Active Scene'}</strong>
       {#if client.sceneBanner.subtitle}
         <span>{client.sceneBanner.subtitle}</span>
       {/if}
@@ -216,7 +215,7 @@
   </div>
 {/if}
 
-<!-- Compact Comic Chronicle Ticker -->
+<!-- Compact Comic Chronicle Ticker & Expandable History -->
 {#if latestBeat}
   <div class="cchron" data-testid="comic-chronicle">
     <ComicCaption
@@ -224,6 +223,48 @@
       text={latestBeat.text}
       tone="plain"
     />
+    <button
+      type="button"
+      class="cchron__hist-btn"
+      data-testid="chronicle-history-btn"
+      aria-expanded={client.chronicleOpen}
+      onclick={() => {
+        sfx('click');
+        client.chronicleOpen = !client.chronicleOpen;
+      }}
+    >
+      {client.chronicleOpen ? 'Hide Log' : `History (${chronicleList.length})`}
+    </button>
+  </div>
+{/if}
+
+{#if client.chronicleOpen}
+  <div class="cchron-drawer" data-testid="chronicle-drawer" role="dialog" tabindex="-1" aria-label="Combat Chronicle Log">
+    <header class="cchron-drawer__head">
+      <strong>Combat Chronicle ({chronicleList.length})</strong>
+      <button
+        type="button"
+        class="cchron-drawer__close"
+        aria-label="Close chronicle log"
+        onclick={() => {
+          sfx('click');
+          client.chronicleOpen = false;
+        }}
+      >
+        ×
+      </button>
+    </header>
+    <ul class="cchron-drawer__list">
+      {#each recentChronicle as beat (beat.id)}
+        <li class="cchron-drawer__item" data-kind={beat.kind}>
+          <div class="cchron-drawer__meta">
+            <b>{beat.speaker ?? beat.kind}</b>
+            <span>{beat.kind.replace('_', ' ')}</span>
+          </div>
+          <p>{beat.text}</p>
+        </li>
+      {/each}
+    </ul>
   </div>
 {/if}
 
@@ -381,6 +422,7 @@
   }
 
   .sbanner__plate {
+    pointer-events: none;
     padding: 10px 32px;
     background: var(--slab);
     color: var(--cream);
@@ -392,6 +434,20 @@
     flex-direction: column;
     align-items: center;
     gap: 2px;
+    animation: banner-ink-wipe 280ms cubic-bezier(0.18, 0.92, 0.28, 1.04) both;
+  }
+
+  @keyframes banner-ink-wipe {
+    0% {
+      opacity: 0;
+      clip-path: inset(0 100% 0 0);
+      transform: rotate(var(--sys-angle, -12deg)) translateX(-28px) scaleX(0.92);
+    }
+    100% {
+      opacity: 1;
+      clip-path: inset(0 0 0 0);
+      transform: rotate(var(--sys-angle, -12deg)) translateX(0) scaleX(1);
+    }
   }
 
   .sbanner__plate strong {
@@ -418,6 +474,18 @@
   .hdlg-wrap :global(.hdlg) {
     gap: 8px;
     max-width: 100%;
+    animation: hades-bust-slam 260ms cubic-bezier(0.18, 0.95, 0.3, 1.1) both;
+  }
+
+  @keyframes hades-bust-slam {
+    0% {
+      opacity: 0;
+      transform: translate(-36px, 16px) skewX(-12deg) scale(0.94);
+    }
+    100% {
+      opacity: 1;
+      transform: translate(0, 0) skewX(0deg) scale(1);
+    }
   }
 
   .hdlg-wrap :global(.hades-bust),
@@ -533,7 +601,111 @@
     z-index: 29;
     width: fit-content;
     max-width: min(300px, calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
     pointer-events: none;
+  }
+
+  .cchron__hist-btn {
+    pointer-events: auto;
+    padding: 2px 8px;
+    border: 1.5px solid var(--frame-metal, var(--ink-hard));
+    background: var(--slab);
+    color: var(--signal-hot, var(--signal));
+    font: 800 11px/1.1 var(--font-m);
+    text-transform: uppercase;
+    box-shadow: var(--shadow-hard-sm);
+    cursor: pointer;
+  }
+
+  .cchron__hist-btn:hover {
+    border-color: var(--signal);
+    color: var(--cream);
+  }
+
+  .cchron-drawer {
+    position: fixed;
+    right: 16px;
+    bottom: 112px;
+    z-index: 48;
+    width: min(348px, calc(100vw - 24px));
+    max-height: min(420px, calc(100dvh - 180px));
+    background: var(--slab);
+    color: var(--cream);
+    border: 2px solid var(--frame-metal, var(--ink-hard));
+    box-shadow: var(--shadow-hard-lg);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .cchron-drawer__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--slab-3);
+  }
+
+  .cchron-drawer__head strong {
+    font: 900 12.5px/1 var(--font-d);
+    text-transform: uppercase;
+    color: var(--signal-hot, var(--signal));
+  }
+
+  .cchron-drawer__close {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--slab-3);
+    background: var(--slab-2);
+    color: var(--cream);
+    font: 700 15px/1 var(--font-m);
+  }
+
+  .cchron-drawer__list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .cchron-drawer__item {
+    padding: 6px 8px;
+    background: var(--slab-2);
+    border-left: 3px solid var(--signal);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cchron-drawer__item[data-kind='whisper'] {
+    border-left-color: var(--arcane);
+  }
+
+  .cchron-drawer__meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font: 800 11px/1.1 var(--font-m);
+  }
+
+  .cchron-drawer__meta b {
+    color: var(--cream);
+    text-transform: uppercase;
+  }
+
+  .cchron-drawer__meta span {
+    color: var(--signal-hot, var(--signal));
+    text-transform: uppercase;
+  }
+
+  .cchron-drawer__item p {
+    font: 500 12px/1.35 var(--font-b);
+    color: var(--cream-2);
   }
 
   .cchron :global(.ccaption) {

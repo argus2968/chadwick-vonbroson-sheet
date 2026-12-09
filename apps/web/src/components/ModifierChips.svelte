@@ -54,6 +54,23 @@
     box-shadow: 2px 2px 0 var(--ink-hard, #07080e);
     font: 700 11.5px/1 var(--font-m);
     transform: translateY(calc(var(--chip-idx, 0) * -1px));
+    animation: chip-fly-slam 260ms cubic-bezier(0.2, 0.95, 0.3, 1.12) both;
+    animation-delay: calc(var(--chip-idx, 0) * 55ms);
+  }
+
+  @keyframes chip-fly-slam {
+    0% {
+      opacity: 0;
+      transform: translate(-26px, -18px) rotate(-10deg) scale(1.22);
+    }
+    70% {
+      opacity: 1;
+      transform: translate(3px, 2px) rotate(2deg) scale(0.95);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(calc(var(--chip-idx, 0) * -1px)) rotate(0deg) scale(1);
+    }
   }
 
   .mchip[data-mod-state='flying'] {
