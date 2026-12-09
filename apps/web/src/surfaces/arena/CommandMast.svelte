@@ -237,6 +237,17 @@
           <button
             type="button"
             role="menuitem"
+            data-testid="spotlight-open-btn"
+            onclick={() => {
+              codexMenuOpen = false;
+              client.spotlightOpen = true;
+            }}
+          >
+            Compendium Search [⌘K]
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             onclick={() => {
               codexMenuOpen = false;
               client.openLobby();
@@ -733,8 +744,13 @@
     .mast__init-val {
       font-size: 13px;
     }
+    .mast__init-val {
+      font-size: 12px;
+      line-height: 0.9;
+    }
     .mast__crest-lab {
       font-size: 11px;
+      line-height: 0.9;
     }
     .mast__controls {
       width: 100%;

@@ -1,12 +1,19 @@
 <script lang="ts">
-  import { derivedOf, signed } from '@chadwick/core';
+  import { derivedOf, previewRest, signed } from '@chadwick/core';
   import { sfx, type ArenaMatState } from '@chadwick/graphics';
   import ArenaMat from '../../components/ArenaMat.svelte';
   import CritSplash from '../../components/CritSplash.svelte';
   import FxLayer from '../../components/FxLayer.svelte';
+  import SpotlightSearch from '../../components/SpotlightSearch.svelte';
   import type { CodexDrawerId, TableClient } from '../../lib/tableClient.svelte';
   import BoonHand from './BoonHand.svelte';
   import CommandMast from './CommandMast.svelte';
+  import FeaturesDrawer from './dossiers/FeaturesDrawer.svelte';
+  import InventoryPaperDoll from './dossiers/InventoryPaperDoll.svelte';
+  import JournalDrawer from './dossiers/JournalDrawer.svelte';
+  import LevelUpModal from './dossiers/LevelUpModal.svelte';
+  import PrintSheetModal from './dossiers/PrintSheetModal.svelte';
+  import SpellbookFolio from './dossiers/SpellbookFolio.svelte';
   import HadesCinema from './HadesCinema.svelte';
   import RollCeremony from './RollCeremony.svelte';
   import StageArena from './StageArena.svelte';
@@ -41,9 +48,50 @@
     client.activeCodex = client.activeCodex === id ? null : id;
   }
 
+  let splitEditMode = $state(false);
+  let editName = $state('');
+  let editHp = $state(0);
+  let editNotes = $state('');
+
+  const shortRestPreview = $derived(hero ? previewRest(hero, 'short') : null);
+  const longRestPreview = $derived(hero ? previewRest(hero, 'long') : null);
+
+  function openSplitEdit(): void {
+    if (!hero) return;
+    editName = hero.identity.name;
+    editHp = hero.vitals.hp;
+    editNotes = hero.campaign.combatNotes ?? '';
+    client.splitSheetOpen = true;
+    splitEditMode = true;
+  }
+
+  async function saveSplitEdit(): Promise<void> {
+    if (!hero) return;
+    sfx('click');
+    const maxHp = heroDerived?.hp.effectiveMax ?? hero.vitals.maxHp;
+    const clampedHp = Math.max(0, Math.min(maxHp, Math.round(Number(editHp) || 0)));
+    await client.updateActiveHero({
+      ...hero,
+      identity: { ...hero.identity, name: editName.trim() || hero.identity.name },
+      vitals: { ...hero.vitals, hp: clampedHp },
+      campaign: { ...hero.campaign, combatNotes: editNotes },
+    });
+    splitEditMode = false;
+  }
+
   function onArenaKey(e: KeyboardEvent): void {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      client.spotlightOpen = !client.spotlightOpen;
+      return;
+    }
+
     if (isEditableTarget(e.target)) return;
     if (e.key === 'Escape') {
+      if (client.spotlightOpen) {
+        client.spotlightOpen = false;
+        return;
+      }
       if (client.levelUpOpen) {
         client.levelUpOpen = false;
         return;
@@ -61,15 +109,39 @@
         return;
       }
       if (client.splitSheetOpen) {
+        splitEditMode = false;
         client.splitSheetOpen = false;
         return;
       }
       return;
     }
 
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'BracketRight' || e.key === ']')) {
+      e.preventDefault();
+      client.cycleActiveHero(1);
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'BracketLeft' || e.key === '[')) {
+      e.preventDefault();
+      client.cycleActiveHero(-1);
+      return;
+    }
+
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'F2') {
+      e.preventDefault();
+      if (splitEditMode) {
+        splitEditMode = false;
+      } else {
+        openSplitEdit();
+      }
+      return;
+    }
     const k = e.key.toLowerCase();
-    if (k === 'p') {
+    if (k === '/') {
+      e.preventDefault();
+      client.spotlightOpen = true;
+    } else if (k === 'p') {
       e.preventDefault();
       client.dicePadOpen = !client.dicePadOpen;
     } else if (k === 'd') {
@@ -78,7 +150,7 @@
     } else if (k === 'i') {
       e.preventDefault();
       toggleCodex('inventory');
-    } else if (k === 's') {
+    } else if (k === 's' || k === 'k') {
       e.preventDefault();
       toggleCodex('spellbook');
     } else if (k === 'f') {
@@ -99,8 +171,6 @@
       client.arenaTab = 'explore';
     } else if (e.key === '3') {
       client.arenaTab = 'social';
-    } else if (e.key === 'Tab') {
-      // Allow toggle via "'" or explicit button; keep Tab accessible for keyboard users unless handled
     } else if (e.key === "'") {
       e.preventDefault();
       client.splitSheetOpen = !client.splitSheetOpen;
@@ -108,15 +178,40 @@
   }
 
   async function takeRest(kind: 'short' | 'long'): Promise<void> {
+    const heroId = client.activeHeroKey;
     const cid = client.activeHeroCombatant?.id;
-    if (!cid) return;
     sfx('heal-chime');
-    await client.dispatch({
-      type: 'combatant:mutate',
-      combatantId: cid,
-      rest: kind,
-    });
+    if (heroId && client.isSoloMode) {
+      await client.dispatch({
+        type: 'party:character_command',
+        heroId,
+        commandName: kind === 'short' ? 'shortRest' : 'longRest',
+      });
+    } else if (cid) {
+      await client.dispatch({
+        type: 'combatant:mutate',
+        combatantId: cid,
+        rest: kind,
+      });
+    }
     client.restOpen = false;
+  }
+
+  async function spendHitDie(): Promise<void> {
+    if (!hero || !heroDerived) return;
+    const pool = heroDerived.hitDice.pools.find((p) => p.cur > 0);
+    if (!pool) return;
+    const roll = Math.floor(Math.random() * pool.sides) + 1;
+    const con = heroDerived.abilities.CON.mod;
+    const healAmt = Math.max(1, roll + con);
+    sfx('heal-chime');
+    const nextHd = { ...hero.vitals.hitDice, [pool.die]: Math.max(0, pool.cur - 1) };
+    const nextHp = Math.min(heroDerived.hp.effectiveMax, hero.vitals.hp + healAmt);
+    await client.updateActiveHero({
+      ...hero,
+      vitals: { ...hero.vitals, hp: nextHp, hitDice: nextHd },
+    });
+    client.rollManualDie(pool.sides, con, `Hit Die (d${pool.sides})`);
   }
 </script>
 
@@ -156,24 +251,49 @@
     subtitle={client.critSplash.subtitle}
   />
 
-  <!-- Layer 5: Split Sheet, Codex Drawers, Rest & Level-Up Hooks (M6 expands Inventory/Spellbook dossiers) -->
+  <!-- Layer 5: Split Sheet, Codex Dossiers, Rest, Level-Up & Spotlight Search -->
   {#if client.splitSheetOpen && hero && heroDerived}
     <div class="cdrawer cdrawer--split" role="dialog" tabindex="-1" aria-label="Quick Character Sheet">
       <header class="cdrawer__head">
         <h3>{hero.identity.name} · Quick Sheet</h3>
-        <button type="button" class="cdrawer__close" onclick={() => (client.splitSheetOpen = false)}>×</button>
+        <div class="cdrawer__head-acts">
+          <button type="button" class="btn" data-size="sm" onclick={() => (splitEditMode ? (splitEditMode = false) : openSplitEdit())}>
+            {splitEditMode ? 'Cancel' : 'Edit [F2]'}
+          </button>
+          <button type="button" class="cdrawer__close" onclick={() => { splitEditMode = false; client.splitSheetOpen = false; }}>×</button>
+        </div>
       </header>
       <div class="cdrawer__body">
-        <div class="stat-pills">
-          {#each ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as ab (ab)}
-            {@const row = heroDerived.abilities[ab as keyof typeof heroDerived.abilities]}
-            <div class="stat-pill">
-              <span>{ab}</span>
-              <strong>{row.score} ({signed(row.mod)})</strong>
-            </div>
-          {/each}
-        </div>
-        <p class="cdrawer__note">Proficiency Bonus: {signed(heroDerived.proficiencyBonus)} · Speed: {heroDerived.movement.walk} ft</p>
+        {#if splitEditMode}
+          <label class="qedit__field">
+            <span>Hero Name</span>
+            <input class="field" bind:value={editName} />
+          </label>
+          <label class="qedit__field">
+            <span>Current HP (Max {heroDerived.hp.effectiveMax})</span>
+            <input class="field" type="number" min="0" max={heroDerived.hp.effectiveMax} bind:value={editHp} />
+          </label>
+          <label class="qedit__field">
+            <span>Combat Notes</span>
+            <textarea class="field qedit__ta" rows="3" bind:value={editNotes}></textarea>
+          </label>
+          <button type="button" class="btn" data-tone="heal" onclick={saveSplitEdit}>Save Changes</button>
+        {:else}
+          <div class="stat-pills">
+            {#each ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as ab (ab)}
+              {@const row = heroDerived.abilities[ab as keyof typeof heroDerived.abilities]}
+              {@const sv = heroDerived.saves[ab as keyof typeof heroDerived.saves]}
+              <div class="stat-pill">
+                <span>{ab}</span>
+                <strong>{row.score} ({signed(row.mod)})</strong>
+                <small>Save {signed(sv.bonus.total)}</small>
+              </div>
+            {/each}
+          </div>
+          <p class="cdrawer__note">
+            AC {heroDerived.ac.total.total} · PB {signed(heroDerived.proficiencyBonus)} · Speed {heroDerived.movement.walk} ft · Passive Perc {heroDerived.passives.perception.total}
+          </p>
+        {/if}
       </div>
     </div>
   {/if}
@@ -188,6 +308,7 @@
     >
       <div
         class="cdrawer"
+        class:cdrawer--wide={client.activeCodex === 'inventory' || client.activeCodex === 'spellbook' || client.activeCodex === 'sheet'}
         data-testid={`codex-drawer-${client.activeCodex}`}
         role="dialog"
         tabindex="-1"
@@ -199,8 +320,18 @@
           <button type="button" class="cdrawer__close" onclick={() => (client.activeCodex = null)}>×</button>
         </header>
         <div class="cdrawer__body">
-          {#if client.activeCodex === 'levels'}
-            <p class="cdrawer__note">{hero?.identity.classLabel ?? 'Hero'} · Milestone / XP Progression</p>
+          {#if client.activeCodex === 'inventory'}
+            <InventoryPaperDoll {client} />
+          {:else if client.activeCodex === 'spellbook'}
+            <SpellbookFolio {client} />
+          {:else if client.activeCodex === 'features'}
+            <FeaturesDrawer {client} />
+          {:else if client.activeCodex === 'journal'}
+            <JournalDrawer {client} />
+          {:else if client.activeCodex === 'sheet'}
+            <PrintSheetModal {client} />
+          {:else if client.activeCodex === 'levels'}
+            <p class="cdrawer__note">{hero?.identity.classLabel ?? 'Hero'} · Lv {heroDerived?.level ?? 1} · Milestone / XP Progression</p>
             <button
               type="button"
               class="btn"
@@ -213,31 +344,6 @@
             >
               Open Level-Up Wizard
             </button>
-          {:else if client.activeCodex === 'features' && hero}
-            <ul class="codex-list">
-              {#each hero.features as feat (feat.id)}
-                <li>
-                  <strong>{feat.name}</strong>
-                  <span>{feat.brief || feat.source.label}</span>
-                </li>
-              {/each}
-            </ul>
-          {:else if client.activeCodex === 'journal'}
-            <ul class="codex-list">
-              {#each Object.values(client.campaignView?.worldMemory.quests ?? {}) as q (q.id)}
-                <li>
-                  <strong>{q.title}</strong>
-                  <span>{q.summary}</span>
-                </li>
-              {/each}
-            </ul>
-          {:else if client.activeCodex === 'sheet' && hero}
-            <p class="cdrawer__note">{hero.identity.name} · {hero.identity.race} · {hero.identity.alignment}</p>
-            <button type="button" class="btn" onclick={() => client.exportCampaignJson()}>
-              Export .campaign.json
-            </button>
-          {:else}
-            <p class="cdrawer__note">Full {client.activeCodex} dossier ready for M6 expansion.</p>
           {/if}
         </div>
       </div>
@@ -265,7 +371,26 @@
           <button type="button" class="cdrawer__close" onclick={() => (client.restOpen = false)}>×</button>
         </header>
         <div class="cdrawer__body">
-          <p class="cdrawer__note">Recover Hit Points, Hit Dice, and Short/Long Rest pools.</p>
+          {#if hero && heroDerived}
+            <div class="rest-box">
+              <strong>Hit Dice: {heroDerived.hitDice.currentText}</strong>
+              <button type="button" class="btn" data-size="sm" data-tone="heal" onclick={spendHitDie}>
+                Spend &amp; Roll Hit Die
+              </button>
+            </div>
+            {#if shortRestPreview}
+              <p class="cdrawer__note">
+                <strong>Short Rest:</strong> {shortRestPreview.pools.length} short-rest pool(s) restore{shortRestPreview.ends.length ? `; ends ${shortRestPreview.ends.join(', ')}` : ''}.
+              </p>
+            {/if}
+            {#if longRestPreview}
+              <p class="cdrawer__note">
+                <strong>Long Rest:</strong> HP {longRestPreview.hp.from} → {longRestPreview.hp.to}/{longRestPreview.hp.max}; {longRestPreview.pools.length} pool(s) restore.
+              </p>
+            {/if}
+          {:else}
+            <p class="cdrawer__note">Recover Hit Points, Hit Dice, and Short/Long Rest pools.</p>
+          {/if}
           <div class="cdrawer__actions">
             <button type="button" class="btn" data-tone="heal" onclick={() => takeRest('short')}>Short Rest (1 hr)</button>
             <button type="button" class="btn" data-tone="arcane" onclick={() => takeRest('long')}>Long Rest (8 hr)</button>
@@ -284,7 +409,7 @@
       }}
     >
       <div
-        class="cdrawer"
+        class="cdrawer cdrawer--wide"
         data-testid="level-up-wizard"
         role="dialog"
         tabindex="-1"
@@ -296,15 +421,13 @@
           <button type="button" class="cdrawer__close" onclick={() => (client.levelUpOpen = false)}>×</button>
         </header>
         <div class="cdrawer__body">
-          <p class="cdrawer__note">
-            Current Build: <strong>{hero?.identity.classLabel ?? 'Lv 5 Hero'}</strong>.
-            Advance class level, ASI/Feat, or spells when milestone granted.
-          </p>
-          <button type="button" class="btn" onclick={() => (client.levelUpOpen = false)}>Done</button>
+          <LevelUpModal {client} onclose={() => (client.levelUpOpen = false)} />
         </div>
       </div>
     </div>
   {/if}
+
+  <SpotlightSearch open={client.spotlightOpen} onclose={() => (client.spotlightOpen = false)} />
 </main>
 
 <style>
@@ -336,17 +459,20 @@
 
   .cdrawer-backdrop {
     position: fixed;
-    inset: 0;
+    top: 62px;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 54;
     background: var(--veil-1);
     display: grid;
-    place-items: center;
-    padding: 16px;
+    place-items: start center;
+    padding: 12px 16px 16px;
   }
 
   .cdrawer {
     width: min(560px, 100%);
-    max-height: 82dvh;
+    max-height: calc(100dvh - 92px);
     overflow-y: auto;
     background: var(--slab);
     color: var(--cream);
@@ -356,6 +482,10 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .cdrawer--wide {
+    width: min(820px, 100%);
   }
 
   .cdrawer--split {
@@ -372,6 +502,12 @@
     justify-content: space-between;
     border-bottom: 1.5px solid var(--slab-3);
     padding-bottom: 8px;
+  }
+
+  .cdrawer__head-acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .cdrawer__head h3 {
@@ -426,26 +562,32 @@
     color: var(--signal-hot, var(--signal));
   }
 
-  .codex-list {
-    display: grid;
-    gap: 6px;
+  .stat-pill small {
+    font-size: 11px;
+    color: var(--cream-2);
   }
 
-  .codex-list li {
+  .qedit__field {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 8px;
-    background: var(--slab-2);
-    border-left: 3px solid var(--signal);
-  }
-
-  .codex-list strong {
-    font: 800 12.5px/1.2 var(--font-d);
-  }
-
-  .codex-list span {
-    font: 500 12px/1.3 var(--font-b);
+    gap: 4px;
+    font: 700 11px/1.2 var(--font-m);
     color: var(--cream-2);
+  }
+
+  .qedit__ta {
+    height: auto;
+    padding: 6px;
+  }
+
+  .rest-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--slab-2);
+    border: 1.5px solid var(--slab-3);
+    font: 700 12px/1.2 var(--font-m);
   }
 </style>

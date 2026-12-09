@@ -1,150 +1,61 @@
-# CLAUDE.md — Chadwick VonBroson (solo D&D 5e character sheet)
+# CLAUDE.md — Chadwick V2 Workspace Guide & Guardrails
 
-Interactive character sheet, printable PDF and AI DM Markdown export for **Chadwick VonBroson**
-(player: **Charlie**), who plays solo with an AI DM. Rebuild started 2026-12-06 on branch `rebuild`.
-The old single-file sheet is `legacy/index.html` (unchanged; still what `main` serves on GitHub Pages
-until Charlie switches).
+This repository is **Chadwick V2**, a universal 2014 D&D 5e (RAW) multiplayer tabletop platform, living campaign engine, SQLite FTS5 compendium, and MCP AI-GM server.
 
-**Milestone 3 is being built (started 2026-12-06, evening): read `docs/HANDOFF.md` first.** It has
-the goal in Charlie's words, what is running, and what is left. The acceptance list is
-`docs/design/BRIEF-M3.md`.
+Read [`docs/V2_MASTER_BUILD_SPEC.md`](docs/V2_MASTER_BUILD_SPEC.md) and [`docs/reference/`](docs/reference/) before making architectural or visual changes.
 
-Read first: `docs/ARCHITECTURE.md` (model, store, engine contract, parity testing),
-`docs/design/DESIGN.md` (visual language), `tests/oracle/README.md` (what the old sheet's recorded
-outputs cover).
+---
 
-## Chadwick is the vertical slice, not the product (Charlie, 2026-12-06)
+## Monorepo Workspace Architecture (7 Workspace Packages)
 
-"Chadwick is ONLY the vertical-slice prototype. What we are actually building next is a complete,
-AAA GoTY-quality, AI-native D&D 5e Character System — a full D&D Beyond killer with zero paywalls,
-zero locked content, 100% free access to all books/content, and first-class homebrew." His full
-message is the addendum in `docs/design/BRIEF-M3.md`; the design consequences are the first section
-of `docs/ARCHITECTURE.md`. What the slice has to grow into "without a rewrite":
+| Package | Responsibility |
+|---|---|
+| `packages/core` (`@chadwick/core`) | Pure ES2023 TypeScript 5e rules engine (`character/engine/`), schema-v4 `Campaign` root (`campaign/`), unified `Combatant`, encounter/duration clocks, `SpatialState` (`theater` \| `zones` \| `grid` seam), `WorldMemory`, two-way prompts & cooperative reactions, append-only event log Undo/Redo, and GM-vs-player role projections. Zero Node/DOM/storage dependencies. |
+| `packages/compendium` (`@chadwick/compendium`) | Pure-TS catalog across 14 `CompendiumKind` categories, builtin SRD/player packs, DMG 2014 CR calculator (`estimateMonsterCr`), encounter difficulty balancer, compact `~25`-token summary formatter, zero-token 5etools 2014 importer (`_copy`/`_mod`/`_templates`/`_preserve`), and `chadwick.homebrew` schema importer/exporter. |
+| `packages/storage` (`@chadwick/storage`) | Unified `CampaignRepository` over an 11-table **SQLite WAL + FTS5** host database (`packages/storage/src/sqlite/`), **IndexedDB** browser-solo fallback (`indexeddb/`), and portable `.campaign.json` / `.hero.json` bundles. |
+| `packages/graphics` (`@chadwick/graphics`) | Framework-agnostic WebGL2 NPR 3D dice (`diceRenderer.ts`, `rollOrigin.ts`), scene-reactive stage shader (`arenaMat.ts`, `gpuFxStage.ts`, `reactivePortrait.ts`), 2D ink combat VFX (`fx/`), sculpted SVG art (`art/`), and the **deferred zero-`AudioContext` typed audio facade** (`audio/index.ts`). |
+| `packages/mcp` (`@chadwick/mcp`) | First-class MCP server (`stdio` CLI + Streamable HTTP) exposing 17 GM tools, 3 resources (`table://briefing`, `table://scene`, `table://party`), and 1 prompt (`master_ai_gm_director`) with 2025–2026 `annotations`, `structuredContent`, `tacticalEcho`, `recoveryHints`, and Co-DM gate integration. |
+| `packages/server` (`@chadwick/server`) | Authoritative Node HTTP + WebSocket live table server (`:4173`), strict per-socket GM-vs-player projection filtering, `/mcp` Streamable HTTP with Bearer auth & DNS-rebinding `Origin` guard, `CoDmQueueManager`, QR room/seat invites, `CloudflaredTunnelController` + `PUBLIC_BASE_URL` hook, and static PWA serving. |
+| `apps/web` (`@chadwick/web`) | **Svelte 5 (`runes: true`) + Vite 8 + PWA** frontend (Start Menu & Lobby, Dual-Mode 5e Character Studio, Player Arena with *Hades*-style NPC Dialogue Stage & 3D dice, Full DM Console). Uses scoped `<style>` per component, self-hosted `@fontsource*` fonts, and 4 palette themes (`dark`, `grimoire`, `paper`, `vellum`). |
 
-1. A universal level 1 to 20 builder and upkeep: any class, subclass, race, background, spell
-   list, inventory, multiclass and homebrew.
-2. A direct two-way AI DM link "via a live command/state bridge (MCP / REST / WebSocket)". A player
-   uses the visual builder, describes the character to the AI, or uploads a sheet and the AI builds
-   it; "both the AI DM and the player can adjust anything live during play."
-3. Configurable rulesets with non-blocking guardrails: "when a player or AI manually overrides a
-   stat, proficiency, attunement cap, slot, or rule, it never blocks them — it allows the override
-   and surfaces a clean, non-blocking rule warning explaining what bends RAW."
-4. A reactive audio engine: "a real event- and state-reactive audio system (ready for `Master` /
-   `SFX & Foley` / `Adaptive Music Stems` buses, ElevenLabs foley packs, pitch-climbing combo
-   chains, state-driven filters like `Hidden` / `Low HP`, and 5e damage-tag impact layers — not
-   hardcoded UI component beeps)".
+---
 
-How he said to apply it now: "Stay focused on finishing 100% of the Chadwick vertical slice ...
-(don't derail into building the full Lv 1–20 multi-class wizard UI yet), but make sure every store
-command, schema, CRUD editor, rule-warning hook, elastic layout zone, theme token, and audio/FX
-seam is built cleanly for that exact platform — zero Chadwick-only hacks that we'd have to rip out
-in Phase 2."
+## Non-Negotiable Rules & Boundaries
 
-## Hard rules (never violate)
+### 1. Classic 2014 D&D 5e Rules Scope (2014–2023 Only)
+- **Strict 2014 RAW:** PHB/DMG/MM 2014 plus 2014–2023 supplements (*Xanathar's*, *Tasha's*, *VGM*, *MTF*, *FTD*, *MPMM*, *Eberron*, *Strixhaven*, *Acquisitions Incorporated*, etc.). **No 2024 / 5.5e rules** (`XPHB`, `XDMG`, `XMM`, Weapon Mastery, 2024 Surprise/Stealth/Grapple changes).
+- **Spoiler-free:** Never include campaign spoilers for *The Rod of Seven Parts*, *Acquisitions Incorporated*, or *Orrery of the Wanderer* (never mention `Spyder-Fiend`, `Vaati`, or `2e dungeon traps`).
+- **80% Automation + 100% Override + Full Undo:** Rules guardrails warn without blocking; GM/players can override any value, backed by append-only event log Undo/Redo.
+- **Oracle-Locked Character & Engine Invariants:** Preserve Chadwick VonBroson's personal details (`Chaotic Good`, age `38`, `5'11"`, `190 lb` body weight, `Green Hazel` eyes, `Sun Kissed Bronze Tan` skin, `Dirty Blonde` hair, *Shadow-Step Boots* 2 lb hover fly 30 ft, max hit die at every level house rule) and every mechanic verified by `packages/core/tests/oracle.test.ts` against `tests/oracle/fixtures.json` (3d20 Elven Accuracy only on DEX/INT/WIS/CHA attacks; War Caster crit excludes Booming Blade movement dice; Clockwork Amulet preserves disadvantage; Longbow Sneak Attack rules; Cloak of Displacement suppression; Ring of Spell Storing zero V/S/M; Lucky 3-dice disadvantage; Pegasus roll isolation; nat 20/1 only on attacks & death saves).
 
-1. **Rules scope: classic 5e, 2014 to 2023.** PHB/DMG/MM 2014 plus *Xanathar's*, *Tasha's*, *MPMM*,
-   *Candlekeep*, *Book of Many Things*, *Strixhaven*, *Eberron*, *Acquisitions Incorporated* and
-   official errata. **No 2024 / 5.5e rules** (no Weapon Mastery, no 2024 PHB changes, no 2024
-   Surprise/Stealth/Grapple changes). Do not nerf valid supplement content. (Charlie, 2026-12-06:
-   "I mean the full classic 5e era (2014–2023) ... just no 2024 / 5.5e rules.")
-2. **Spoiler-free.** No campaign spoilers for *The Rod of Seven Parts*, *Acquisitions Incorporated*
-   or *Orrery of the Wanderer* (never mention `Spyder-Fiend`, `Vaati`, or `2e dungeon traps`).
-3. **Charlie's personal details never change in a refactor:**
-   - Character name `Chadwick VonBroson`, player `Charlie`, alignment `Chaotic Good`
-   - Age `38`, height `5'11"`, body weight `190` lb (`190 lb (266 lb w/ gear)` with the default
-     gear), eyes `Green Hazel`, skin `Sun Kissed Bronze Tan`, hair `Dirty Blonde`
-   - **Shadow-Step Boots** (2 lb, Uncommon, no attunement, flat 30 ft fly (hover) while load is
-     within the normal STR capacity; a 1-for-1 trade from the DMG Broom of Flying)
-   - House rule: **maximum hit die at every level** (70 HP at level 7). Keep it.
-4. **Mechanics that must not regress** (tested against the old sheet's recorded outputs):
-   - 3d20 Elven Accuracy only on DEX/INT/WIS/CHA attack rolls; skills, tools, saves, initiative
-     and death saves use 2d20 advantage.
-   - War Caster opportunity attack crit doubles weapon, Booming Blade hit and Sneak Attack dice,
-     never the Booming Blade movement dice.
-   - Clockwork Amulet (d20 = 10) keeps disadvantage, which still blocks Sneak Attack.
-   - Longbow needs advantage or an ally within 5 ft for Sneak Attack (no Rakish Audacity at range).
-   - Cloak of Displacement is suppressed by damage, and while grappled, restrained, incapacitated,
-     paralyzed, petrified, stunned, unconscious or at exhaustion 5+.
-   - Ring of Spell Storing spells use no V/S/M components.
-   - Lucky uses the PHB p. 167 three-dice choice under disadvantage; Pegasus rolls are isolated
-     from Chadwick's states and roll mode.
-5. **Rules fixes go through Charlie.** The old engine has 18 flagged deviations
-   (`docs/legacy-maps/rules-engine-and-glossary.md` section 7). The port reproduces the old
-   behaviour first; each fix is a named switch, verified against the books, listed in
-   `docs/RULES-REVIEW.md` and shown to Charlie before it ships. Charlie, 2026-12-06: "Don't strip
-   any existing proficiencies/languages/tools (N2) or change gear weight (T6) without my explicit
-   sign-off on RULES-REVIEW.md." No item on that list is applied until he signs it off.
-6. **2014 natural 20 / natural 1.** Automatic hit or miss applies to attack rolls only (and the
-   death save special cases). Ability checks and ordinary saves never auto-pass or auto-fail.
+### 2. Svelte 5, CSS & WebGL2 Graphics Discipline
+- **Rules stay in `@chadwick/core`:** `.svelte` components only render projections and dispatch typed commands—never embed 5e combat math or encounter state exclusively inside UI stores.
+- **Scoped CSS + `< 1,000` global CSS lines:** Keep global CSS (`apps/web/src/styles/`) strictly under `1,000` lines (`tokens.css`, `fonts.css`, reset/print). Use component-scoped `<style>` blocks, zero `svelte-check` unused-CSS warnings, and **never** use `transition: background` on themed controls.
+- **Offline self-hosted fonts & assets:** Never reference `fonts.googleapis.com`, `fonts.gstatic.com`, `cdn.jsdelivr`, or `unpkg.com`. Verify all 4 themes with `pnpm check:tokens` (`scripts/design/territory-check.mjs` with zero positional path args).
+- **WebGL2 graphics + Zero-`AudioContext` deferred audio facade:** Keep GPU shaders (`arenaMat`, `diceRenderer`, `gpuFxStage`, `reactivePortrait`) cleanly mounted via Svelte actions. Keep `packages/graphics/src/audio/index.ts` as a **zero-`AudioContext`** typed 3-bus facade (`master`, `sfx`, `ambient` defaulting to `0`, no WebAudio synth/stem playback or autoplay errors) until Charlie explicitly requests live audio.
 
-## Art direction (Charlie, 2026-12-06, after rejecting Milestone 1 as "safe, flat, and like a UI I've seen a million times")
+### 3. Portrait & Asset Boundary
+- **Preserve `apps/web/src/assets/chadwick-portrait.webp` verbatim.**
+- **Zero AI-generated images.** Hero portraits use sculpted monogram frames + user image uploads; cards, class crests, enemy standees, and NPCs use deterministic sculpted SVG art (`packages/graphics/src/art/`).
 
-- **Everything in this section is direction, not law.** Charlie, 2026-12-06: "nothing is sacred",
-  "you arent limited to those colors either", and of an earlier wording of these points: "stated
-  too absolutely". The three references "may potentially conflict (BUT NOT NECESSARILY)": they
-  are inspirations, not boxes to tick. The intent behind the yes/no list is "no cheap generic
-  slop, a printed graphic physical character"; a deliberate, good exception beats obedience.
-  Do not turn any line here into a guardrail that caps the work.
-- North star: **physical ink-print physics** pushed to the kinetic audacity of *Spider-Verse*
-  (moving plate misregistration, halftone, stepped impact frames), *Persona 5* (asymmetric
-  composition, heavy charcoal-black slabs with cream type, vermilion at rest, UI that performs)
-  and *Hades II* (fast tactical readability with weighty, juicy feedback).
-- YES: toothy stock, flat solid inks, Ben-Day halftones, misregistration, hard edges, comic impact
-  frames, jagged flat-ink slashes, halftone shockwaves, plate splits, ink-splatter bursts, speed
-  lines. NO: gaussian glows, glass, soft drop shadows, sparkles, glossy 3D, gradients.
-- Not a dashboard: no three equal columns of beige lists, no checkbox forms, no shy beige
-  buttons, no toast over the controls. Colour and mass are present at rest (charcoal, burnt
-  vermilion, cobalt, signal ochre on warm paper) and escalate on events.
-- All tabletop data stays visible, fast and zero-menu at 1280 px half-screen.
-- Marks, VFX and reactive states are driven by universal 5e tags (action kind, damage type, spell
-  school, condition, movement type), never by Chadwick-specific rules.
-- Motion runs on transform / opacity / clip-path at the monitor's native refresh; impacts use
-  deliberate stepped beats. Optional synthesized audio (Web Audio, no assets) behind a toggle.
-- The first paper texture (uniform speckle) was rejected as ugly.
-- `docs/design/DESIGN.md` and `docs/design/COLOR.md` as of 2026-12-06 describe the rejected
-  restrained version ("quiet at rest"); treat them as superseded until rewritten. The contrast
-  and colour-blind checker (`scripts/design/palette-check.mjs`) is still the tool for any palette.
+### 4. Git Hygiene & Protected Branches / Docs
+- **NEVER touch `main` or `legacy/index.html`.**
+- **NEVER overwrite or break branch `rebuild`** (Milestone 6 React checkpoint).
+- Develop V2 cleanly on branch **`v2`**, authored strictly as `argus2968 <argus2968@users.noreply.github.com>` with **zero AI attribution lines** in commits or code.
+- **Protected Spec & Visual References:** Do NOT alter or delete `docs/V2_MASTER_BUILD_SPEC.md` or anything under `docs/reference/**` (including the 7 reference screenshots).
+- Keep the project outside OneDrive (OneDrive corrupts `node_modules`).
 
-## Working rules
+---
 
-- **Any 5e character later.** Nothing in `src/ui` or `src/engine` may hardcode Chadwick: character
-  data lives in the model (`src/model`), the engine keys off ids, effect types and `special` keys.
-- **One state/action layer.** Every change goes through a named store command (`dispatch`), every
-  number comes from `derive`. This is the seam for the planned Cloudflare Worker + MCP/REST link,
-  so commands stay serialisable (name + arguments).
-- **AI-agnostic DM link.** Works with any chat (Claude, ChatGPT, Gemini, Antigravity) through the
-  clipboard first.
-- **Real data only.** What Charlie sees opens on his real character. Sample data is for tests.
-- **Offline.** Fonts and libraries are bundled; no runtime requests to third-party hosts. (The old
-  "single file, zero external URLs" rule was retired by Charlie on 2026-12-06.)
-- **Portraits are not generated.** Portrait is a monogram frame with upload ("I'm very particular
-  about portraits"); items use drawn category icons with optional per-item image upload. Other
-  assets may be made when the work needs them. Charlie, 2026-12-06: "if you need to make more
-  assets, do so. if you need to change stuff do so." (drawn SVG, ornaments, textures, fonts; all
-  bundled offline).
-- **Order of work he set (2026-12-06, evening):** "skip audio for now. start with the colors...
-  then do the rest." Audio is on hold: leave the existing sound toggle and cues alone, build
-  nothing new for sound until he asks. And: "no gamblers fallacy" (the lead's reading: do not
-  repeat an approach that just failed and expect it to come out better; change the approach).
-- **What "done" means to him:** "understand my intent, be smart, have taste, impress me. i should
-  sit down and this be a joy to use, playing with, edit, etc..."
-- Do not open a browser window or app on his screen **while he is at the PC** (he games on it):
-  checks run headless. This rule is about not stealing focus mid-game, nothing more. Charlie,
-  2026-12-07, after an overnight build that left nothing open for him: "i said i was going to bed
-  your you're dumb ass still applied this?" and "LET ME ACCESS WHAT YOU MADE". So when he is
-  away or asleep and work finishes, or whenever he asks to see it: build the single file, copy
-  it to `preview/`, push, open it in his browser (`Start-Process` on the file) and send it with
-  SendUserFile. Agents and checks still stay headless.
-- Commits are credited to his GitHub (argus2968); no AI attribution lines.
-- The project lives outside OneDrive on purpose (OneDrive corrupts `node_modules`).
+## Essential Commands
 
-## Commands
-
-```
-npm run dev          # dev server (does not open a browser)
-npm run build        # site for GitHub Pages -> dist/
-npm run build:single # one self-contained .html -> dist-single/
-npm test             # vitest (unit + parity against tests/oracle/fixtures.json)
-npm run typecheck
-node scripts/oracle/generate.mjs   # re-record the old sheet's outputs (headless, ~55 s)
+```bash
+pnpm install                          # Install workspace dependencies
+pnpm build                            # Build all workspace packages & apps/web
+pnpm typecheck                        # Typecheck TS + svelte-check across all packages
+pnpm test                             # Vitest suite (core, oracle parity, compendium, storage, mcp, server)
+pnpm check:tokens                     # Verify 4-theme CSS tokens & contrast (paper/dark/grimoire/vellum)
+pnpm --filter @chadwick/server start  # Start live host server on http://127.0.0.1:4173
+pnpm dev                              # Concurrent watch mode for @chadwick/server + @chadwick/web
+node scripts/e2e/run-e2e.mjs --tier=1 # Run Tier 1 opaque-box verification (incl. T1-A7 docs check)
 ```

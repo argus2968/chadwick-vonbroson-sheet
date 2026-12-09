@@ -13,6 +13,8 @@
   import { tableClient } from './lib/tableClient.svelte';
   import { configureTooltipSource } from './lib/tooltip.svelte';
   import PlayerArena from './surfaces/arena/PlayerArena.svelte';
+  import CharacterStudio from './surfaces/creator/CharacterStudio.svelte';
+  import { cycleActivePartyHero } from './surfaces/creator/vaultOps';
   import DmWarTable from './surfaces/dm/DmWarTable.svelte';
   import LobbyScreen from './surfaces/lobby/LobbyScreen.svelte';
 
@@ -214,34 +216,30 @@
   let joinName = $state('Traveler');
   let joinHero = $state('');
   let joinImport = $state('');
+  let studioInitialHeroId = $state<string | null>(null);
+
+  function onWindowKeydown(e: KeyboardEvent): void {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'BracketRight' || e.key === ']') {
+      if (cycleActivePartyHero(tableClient, 1)) {
+        e.preventDefault();
+      }
+    } else if (e.code === 'BracketLeft' || e.key === '[') {
+      if (cycleActivePartyHero(tableClient, -1)) {
+        e.preventDefault();
+      }
+    }
+  }
 </script>
+
+<svelte:window onkeydown={onWindowKeydown} />
 
 {#if tableClient.surface === 'arena'}
   <PlayerArena client={tableClient} />
 {:else if tableClient.surface === 'dm'}
   <DmWarTable client={tableClient} />
 {:else if tableClient.surface === 'studio'}
-  <main class="placeholder-surface" data-testid="character-studio">
-    <header class="placeholder-mast">
-      <strong>Character Studio</strong>
-      <button type="button" class="btn" onclick={() => tableClient.openLobby()}>Back to Lobby</button>
-    </header>
-    <div class="placeholder-body">
-      <p>Dual-Mode 5e Character Studio ready for M6 expansion.</p>
-      <button
-        type="button"
-        class="btn"
-        data-tone="offence"
-        data-testid="studio-forge-cta"
-        onclick={() => tableClient.launchTavernAmbush()}
-      >
-        Forge &amp; Enter Arena
-      </button>
-    </div>
-    <footer class="placeholder-statbar" data-testid="studio-mobile-statbar">
-      <span>AC 18 · HP 44 · INIT +4</span>
-    </footer>
-  </main>
+  <CharacterStudio client={tableClient} initialHeroId={studioInitialHeroId} />
 {:else if tableClient.surface === 'join'}
   <main class="placeholder-surface" data-testid="join-room-screen">
     <header class="placeholder-mast">
@@ -315,24 +313,6 @@
     background: var(--slab);
     color: var(--cream);
     border-bottom: 2px solid var(--frame-metal, var(--ink-hard));
-  }
-
-  .placeholder-body {
-    flex: 1 1 auto;
-    display: grid;
-    place-content: center;
-    gap: 12px;
-    padding: 24px;
-    text-align: center;
-  }
-
-  .placeholder-statbar {
-    padding: 10px 16px;
-    background: var(--slab);
-    color: var(--cream);
-    border-top: 2px solid var(--frame-metal, var(--ink-hard));
-    font: 800 12px/1.2 var(--font-m);
-    text-align: center;
   }
 
   .join-card {

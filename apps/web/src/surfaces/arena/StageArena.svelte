@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { derivedOf, signed, type ProjectedCombatant } from '@chadwick/core';
+  import { type ProjectedCombatant } from '@chadwick/core';
   import {
     CLASS_CREST_IDS,
     mountReactivePortrait,
@@ -15,6 +15,7 @@
   import type { TableClient } from '../../lib/tableClient.svelte';
   import { getTheme } from '../../lib/theme.svelte';
   import { tipTrigger } from '../../lib/tooltip.svelte';
+  import ExploreSocialPanel from './dossiers/ExploreSocialPanel.svelte';
 
   interface Props {
     client: TableClient;
@@ -24,7 +25,6 @@
 
   const hero = $derived(client.activeHero);
   const heroCombatant = $derived(client.activeHeroCombatant);
-  const heroDerived = $derived(hero ? derivedOf(hero) : null);
   const scene = $derived(client.activeScene);
   const enemies = $derived(client.visibleEnemies);
   const mood = $derived(client.stageMoodFlags);
@@ -190,18 +190,6 @@
       });
     }
   }
-
-  const exploreSkills = $derived.by(() => {
-    if (!heroDerived) return [];
-    const want = new Set(['perception', 'investigation', 'stealth', 'acrobatics', 'athletics', 'survival']);
-    return Object.values(heroDerived.skills).filter((s) => want.has(s.skill));
-  });
-
-  const socialSkills = $derived.by(() => {
-    if (!heroDerived) return [];
-    const want = new Set(['persuasion', 'deception', 'insight', 'intimidation', 'performance']);
-    return Object.values(heroDerived.skills).filter((s) => want.has(s.skill));
-  });
 </script>
 
 <section class="stage-view" aria-label="Living Combat Stage">
@@ -222,38 +210,8 @@
     {/each}
   </div>
 
-  {#if client.arenaTab === 'explore'}
-    <div class="mode-strip" role="region" aria-label="Exploration checks">
-      <div class="mode-strip__title">EXPLORE · PASSIVE PERC {heroDerived?.passives.perception.total ?? 10}</div>
-      <div class="mode-strip__btns">
-        {#each exploreSkills as sk (sk.skill)}
-          <button
-            type="button"
-            class="btn"
-            data-size="sm"
-            onclick={(e) => client.rollManualDie(20, sk.bonus.total, sk.name, e.currentTarget as HTMLElement)}
-          >
-            {sk.name} {signed(sk.bonus.total)}
-          </button>
-        {/each}
-      </div>
-    </div>
-  {:else if client.arenaTab === 'social'}
-    <div class="mode-strip" role="region" aria-label="Social intrigue checks">
-      <div class="mode-strip__title">SOCIAL · PARTY STANDING &amp; CHECKS</div>
-      <div class="mode-strip__btns">
-        {#each socialSkills as sk (sk.skill)}
-          <button
-            type="button"
-            class="btn"
-            data-size="sm"
-            onclick={(e) => client.rollManualDie(20, sk.bonus.total, sk.name, e.currentTarget as HTMLElement)}
-          >
-            {sk.name} {signed(sk.bonus.total)}
-          </button>
-        {/each}
-      </div>
-    </div>
+  {#if client.arenaTab === 'explore' || client.arenaTab === 'social'}
+    <ExploreSocialPanel {client} mode={client.arenaTab} />
   {/if}
 
   <div class="standee-arena">
@@ -281,6 +239,19 @@
           {/if}
           <span class="hstand__plate">{hero?.identity.name ?? 'Hero'}</span>
         </div>
+
+        <button
+          type="button"
+          class="hstand__respec"
+          data-testid="studio-respec-btn"
+          aria-label="Edit Hero / Respec in Character Studio"
+          onclick={() => {
+            sfx('click');
+            client.openStudio();
+          }}
+        >
+          Edit Hero · Respec
+        </button>
 
         {#if heroCombatant?.conditions.length}
           <div class="standee-conds">
@@ -435,32 +406,6 @@
     color: var(--signal-hot, var(--signal));
   }
 
-  .mode-strip {
-    pointer-events: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    background: color-mix(in srgb, var(--slab) 90%, transparent);
-    color: var(--cream);
-    border: 2px solid var(--frame-metal);
-    box-shadow: var(--shadow-hard-sm);
-  }
-
-  .mode-strip__title {
-    font: 900 11px/1 var(--font-m);
-    letter-spacing: 0.08em;
-    color: var(--signal-hot, var(--signal));
-  }
-
-  .mode-strip__btns {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-  }
-
   .standee-arena {
     width: 100%;
     max-width: 1280px;
@@ -485,6 +430,25 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
+  }
+
+  .hstand__respec {
+    padding: 3px 10px;
+    border: 1.5px solid var(--frame-metal);
+    background: color-mix(in srgb, var(--slab) 90%, transparent);
+    color: var(--cream-2);
+    font: 800 11px/1.15 var(--font-d);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    box-shadow: var(--shadow-hard-sm);
+    cursor: pointer;
+    transition: transform 90ms var(--ease), color 90ms var(--ease);
+  }
+
+  .hstand__respec:hover {
+    transform: translateY(-1px);
+    color: var(--signal);
+    border-color: var(--signal);
   }
 
   .hstand__frame {

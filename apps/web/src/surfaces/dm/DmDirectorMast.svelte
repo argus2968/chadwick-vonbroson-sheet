@@ -17,6 +17,8 @@
 
   let { client, activeDrawer, ontoggledrawer }: Props = $props();
 
+  let mobileMenuOpen = $state(false);
+
   const view = $derived(client.campaignView);
   const scene = $derived(client.activeScene);
   const encounter = $derived(view?.encounter ?? null);
@@ -116,7 +118,7 @@
 
     <button
       type="button"
-      class="btn"
+      class="btn dm-mast__keep"
       data-testid="dm-spatial-mode-toggle"
       aria-pressed={spatialMode === 'zones'}
       onclick={toggleSpatialMode}
@@ -126,11 +128,12 @@
 
     <button
       type="button"
-      class="btn"
+      class="btn dm-mast__keep"
       data-tone={activeDrawer === 'compendium' ? 'offence' : undefined}
       aria-expanded={activeDrawer === 'compendium'}
       onclick={() => {
         sfx('page-turn');
+        mobileMenuOpen = false;
         ontoggledrawer('compendium');
       }}
     >
@@ -139,44 +142,63 @@
 
     <button
       type="button"
-      class="btn"
-      data-tone={activeDrawer === 'world-bible' ? 'arcane' : undefined}
-      aria-expanded={activeDrawer === 'world-bible'}
-      onclick={() => {
-        sfx('page-turn');
-        ontoggledrawer('world-bible');
-      }}
-    >
-      World Bible
-    </button>
-
-    <button
-      type="button"
-      class="btn"
-      data-tone={activeDrawer === 'homebrew' ? 'heal' : undefined}
-      aria-expanded={activeDrawer === 'homebrew'}
-      onclick={() => {
-        sfx('page-turn');
-        ontoggledrawer('homebrew');
-      }}
-    >
-      Homebrew
-    </button>
-
-    <ThemeSwitcher compact={true} class="dm-mast__theme" />
-    <AudioPopover class="dm-mast__audio" />
-
-    <button
-      type="button"
-      class="btn"
-      aria-label="Return to Title Lobby"
+      class="btn dm-mast__mobile-btn"
+      data-testid="dm-mobile-menu"
+      aria-expanded={mobileMenuOpen}
+      aria-label="More DM table actions"
       onclick={() => {
         sfx('click');
-        client.openLobby();
+        mobileMenuOpen = !mobileMenuOpen;
       }}
     >
-      Lobby
+      ⋯
     </button>
+
+    <div class="dm-mast__secondary" data-open={mobileMenuOpen}>
+      <button
+        type="button"
+        class="btn"
+        data-tone={activeDrawer === 'world-bible' ? 'arcane' : undefined}
+        aria-expanded={activeDrawer === 'world-bible'}
+        onclick={() => {
+          sfx('page-turn');
+          mobileMenuOpen = false;
+          ontoggledrawer('world-bible');
+        }}
+      >
+        World Bible
+      </button>
+
+      <button
+        type="button"
+        class="btn"
+        data-tone={activeDrawer === 'homebrew' ? 'heal' : undefined}
+        aria-expanded={activeDrawer === 'homebrew'}
+        onclick={() => {
+          sfx('page-turn');
+          mobileMenuOpen = false;
+          ontoggledrawer('homebrew');
+        }}
+      >
+        Homebrew
+      </button>
+
+      <ThemeSwitcher compact={true} class="dm-mast__theme" />
+      <AudioPopover class="dm-mast__audio" />
+
+      <button
+        type="button"
+        class="btn"
+        aria-label="Return to Title Lobby"
+        onclick={() => {
+          sfx('click');
+          mobileMenuOpen = false;
+          client.openLobby();
+        }}
+      >
+        Lobby
+      </button>
+    </div>
   </div>
 </header>
 
@@ -297,6 +319,14 @@
     padding: 0 9px;
   }
 
+  .dm-mast__mobile-btn {
+    display: none;
+  }
+
+  .dm-mast__secondary {
+    display: contents;
+  }
+
   @media (max-width: 1180px) {
     .dm-mast__brand {
       max-width: 150px;
@@ -326,10 +356,80 @@
       gap: 6px;
     }
 
-    .dm-mast__primary {
+    .dm-mast__primary,
+    .dm-mast__keep {
       min-width: 44px;
       min-height: 44px !important;
-      padding: 0 12px !important;
+      padding: 0 11px !important;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dm-mast {
+      padding: 6px 8px;
+      gap: 6px;
+    }
+
+    .dm-mast__brand {
+      max-width: 145px;
+    }
+
+    .dm-cr {
+      min-width: 102px;
+      padding: 3px 6px;
+    }
+
+    .dm-mast__actions {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .dm-mast__actions :global(.btn) {
+      height: 44px;
+      min-height: 44px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
+    .dm-mast__primary .key {
+      display: none;
+    }
+
+    .dm-mast__mobile-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      height: 44px;
+      flex: none;
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .dm-mast__secondary {
+      display: none;
+    }
+
+    .dm-mast__secondary[data-open='true'] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      position: fixed;
+      top: 108px;
+      right: 8px;
+      left: 8px;
+      z-index: 55;
+      padding: 10px;
+      background: var(--slab);
+      border: 2.5px solid var(--frame-metal, var(--ink-hard));
+      box-shadow: var(--shadow-hard);
+    }
+
+    .dm-mast__secondary[data-open='true'] :global(.btn) {
+      min-height: 44px;
+      min-width: 44px;
     }
   }
 </style>

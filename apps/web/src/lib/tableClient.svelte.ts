@@ -271,6 +271,7 @@ export class TableClient {
   restOpen = $state<boolean>(false);
   dicePadOpen = $state<boolean>(false);
   chronicleOpen = $state<boolean>(false);
+  spotlightOpen = $state<boolean>(false);
   fastMode = $state<boolean>(false);
 
   targetedEnemyId = $state<string | null>(null);
@@ -630,6 +631,21 @@ export class TableClient {
     if (typeof window !== 'undefined') {
       window.history.pushState({}, '', this.isSoloMode ? '/studio?mode=solo' : '/studio');
     }
+  }
+
+  cycleActiveHero(delta = 1): void {
+    const party = this.campaignView?.party;
+    if (!party) return;
+    const keys = Object.keys(party);
+    if (keys.length <= 1) return;
+    const current = this.activeHeroKey;
+    const idx = current ? keys.indexOf(current) : 0;
+    const nextIdx = (Math.max(0, idx) + delta + keys.length) % keys.length;
+    const nextId = keys[nextIdx];
+    if (!nextId) return;
+    this.activeHeroId = nextId;
+    this.localCloakOverride = null;
+    this.localHiddenOverride = null;
   }
 
   setFastMode(enabled: boolean): void {
@@ -2182,6 +2198,45 @@ export class TableClient {
         concentration: nextConc,
       });
     }
+  }
+
+  async updateActiveHero(nextChar: Character): Promise<boolean> {
+    const heroId = this.resolveViewerHeroId();
+    if (!heroId) return false;
+
+    // Immediate optimistic local update so AC / HP / Slots / Attunement reflect <16ms in Mast & Dossiers
+    if (this.campaignView) {
+      const nextDerived = derivedOf(nextChar);
+      const nextParty = { ...this.campaignView.party, [heroId]: nextChar };
+      let nextEncounter = this.campaignView.encounter;
+      if (nextEncounter) {
+        const nextCombatants = { ...nextEncounter.combatants };
+        for (const [cid, c] of Object.entries(nextCombatants)) {
+          if (c.characterId === heroId || c.id === heroId) {
+            nextCombatants[cid] = {
+              ...c,
+              ac: nextDerived.ac.total,
+              hpView:
+                c.hpView.mode === 'exact'
+                  ? { mode: 'exact', cur: nextChar.vitals.hp, max: nextDerived.hp.effectiveMax, temp: nextChar.vitals.temp }
+                  : c.hpView,
+            };
+          }
+        }
+        nextEncounter = { ...nextEncounter, combatants: nextCombatants };
+      }
+      this.campaignView = {
+        ...this.campaignView,
+        party: nextParty,
+        encounter: nextEncounter,
+      };
+    }
+
+    return this.dispatch({
+      type: 'party:update_hero',
+      heroId,
+      character: nextChar,
+    });
   }
 
   spawnDamagePopup(targetId: string, amount: number | string, damageType?: DamageType, isCrit = false, isHeal = false): void {
