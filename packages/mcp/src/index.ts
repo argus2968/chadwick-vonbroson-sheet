@@ -1,9 +1,15 @@
 import { COMPENDIUM_PACKAGE_VERSION } from '@chadwick/compendium';
 import type { Character } from '@chadwick/core';
 import { SQLITE_BACKEND_KIND } from '@chadwick/storage/sqlite';
+import { MCP_PACKAGE_VERSION, MCP_TOOL_COUNT } from './types';
 
-export const MCP_PACKAGE_VERSION = '2.0.0' as const;
-export const MCP_TOOL_COUNT = 17 as const;
+export * from './types';
+export * from './schemas';
+export * from './executor';
+export * from './server';
+export * from './localBackend';
+export * from './adapters';
+export { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 
 export interface McpRuntimeInfo {
   version: typeof MCP_PACKAGE_VERSION;

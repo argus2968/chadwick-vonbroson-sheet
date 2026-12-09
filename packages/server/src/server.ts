@@ -1,0 +1,1887 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import type { Socket } from 'node:net';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import {
+  ALL_COMPENDIUM_KINDS,
+  compendiumSearchQuerySchema,
+  importFiveEToolsJson,
+  importHomebrewPack,
+  type CompendiumEntry,
+  type CompendiumKind,
+  type CompendiumSearchQuery,
+} from '@chadwick/compendium';
+import {
+  createCampaign,
+  createTavernAmbushCampaign,
+  dispatchAction,
+  parseCampaign,
+  projectCampaignForViewer,
+  projectDomainEventForViewer,
+  type ActionActor,
+  type Campaign,
+  type CampaignCommand,
+  type CampaignDomainEvent,
+  type CampaignView,
+  type Character,
+  type DispatchOutcome,
+  type ViewerRole,
+} from '@chadwick/core';
+import {
+  GmToolExecutor,
+  StreamableHTTPServerTransport,
+  createChadwickMcpServer,
+  type GmToolBackend,
+} from '@chadwick/mcp';
+import {
+  exportCampaignBundle,
+  importCampaignBundle,
+  type RoomRecord,
+} from '@chadwick/storage';
+import {
+  DEFAULT_SQLITE_PATH,
+  SqliteCampaignRepository,
+} from '@chadwick/storage/sqlite';
+import QRCode from 'qrcode';
+import { WebSocketServer, WebSocket } from 'ws';
+import { CoDmQueueManager } from './codm';
+import { formatHeroResponse, normalizeHeroInput } from './heroes';
+import { CloudflaredTunnelController, getLanUrls } from './tunnel';
+
+export const SERVER_PACKAGE_VERSION = '2.0.0' as const;
+export const DEFAULT_SERVER_PORT = 4173 as const;
+
+export interface CreateServerOptions {
+  host?: string;
+  port?: number;
+  sqlitePath?: string;
+  repo?: SqliteCampaignRepository;
+  publicBaseUrl?: string;
+  cloudflaredBin?: string;
+  staticDir?: string;
+  version?: string;
+  seedCompendium?: boolean;
+}
+
+export interface StartedChadwickServer {
+  port: number;
+  host: string;
+  url: string;
+  localUrl: string;
+  repo: SqliteCampaignRepository;
+  tunnel: CloudflaredTunnelController;
+  httpServer: http.Server;
+  close(): Promise<void>;
+}
+
+interface WsClientSession {
+  ws: WebSocket;
+  roomCode: string;
+  campaignId: string;
+  viewer: ViewerRole;
+  actor: ActionActor;
+}
+
+interface McpHttpSession {
+  sessionId: string;
+  roomCode: string;
+  campaignId: string;
+  token: string;
+  transport: StreamableHTTPServerTransport;
+  close(): Promise<void>;
+}
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon',
+};
+
+const FALLBACK_SPA_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chadwick Tabletop v2</title>
+</head>
+<body>
+  <div id="root">Chadwick Tabletop v2 Server Online</div>
+</body>
+</html>`;
+
+function resolveDefaultStaticDir(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(here, '../../../apps/web/dist');
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown, extraHeaders?: Record<string, string>): void {
+  if (res.headersSent) return;
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept, Mcp-Session-Id, Mcp-Protocol-Version, x-gm-token',
+    'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version',
+    ...(extraHeaders ?? {}),
+  });
+  res.end(body);
+}
+
+function sendHtml(res: ServerResponse, status: number, html: string): void {
+  if (res.headersSent) return;
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+  });
+  res.end(html);
+}
+
+async function readJsonBody(
+  req: IncomingMessage,
+  maxBytes = 10 * 1024 * 1024,
+): Promise<{ ok: true; body: unknown } | { ok: false; status: number; error: string }> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      return { ok: false, status: 413, error: 'Request payload exceeds limit' };
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) {
+    return { ok: true, body: {} };
+  }
+  try {
+    return { ok: true, body: JSON.parse(raw) };
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON request body' };
+  }
+}
+
+function getHeader(req: IncomingMessage, name: string): string | undefined {
+  const val = req.headers[name.toLowerCase()];
+  if (typeof val === 'string') return val;
+  if (Array.isArray(val)) return val[0];
+  return undefined;
+}
+
+function extractBearerToken(req: IncomingMessage): string | undefined {
+  const auth = getHeader(req, 'authorization');
+  if (!auth) return undefined;
+  const match = /^Bearer\s+(.+)$/i.exec(auth.trim());
+  return match?.[1]?.trim();
+}
+
+function extractGmToken(req: IncomingMessage, url: URL): string | undefined {
+  return (
+    extractBearerToken(req) ??
+    getHeader(req, 'x-gm-token')?.trim() ??
+    url.searchParams.get('gmToken')?.trim() ??
+    url.searchParams.get('token')?.trim() ??
+    undefined
+  );
+}
+
+function toWireView(view: CampaignView): Record<string, unknown> {
+  const partyOut: Record<string, unknown> = {};
+  for (const [heroId, hero] of Object.entries(view.party)) {
+    partyOut[heroId] = {
+      ...hero,
+      id: heroId,
+      name: hero.identity.name,
+      hp: {
+        current: hero.vitals.hp,
+        max: hero.vitals.maxHp,
+        temp: hero.vitals.temp,
+      },
+      deathSaves: {
+        ...hero.vitals.deathSaves,
+      },
+    };
+  }
+
+  let encounterOut: Record<string, unknown> | undefined;
+  if (view.encounter) {
+    const combatantsOut: Record<string, unknown> = {};
+    for (const [cid, c] of Object.entries(view.encounter.combatants)) {
+      const base: Record<string, unknown> = { ...c };
+      if (c.hpView.mode === 'exact') {
+        base.hp = c.hpView.cur;
+        base.maxHp = c.hpView.max;
+        base.tempHp = c.hpView.temp;
+      }
+      combatantsOut[cid] = base;
+    }
+    encounterOut = {
+      ...view.encounter,
+      turnOrder: view.encounter.order,
+      combatants: combatantsOut,
+    };
+  }
+
+  return {
+    ...view,
+    party: partyOut,
+    ...(encounterOut ? { encounter: encounterOut } : {}),
+  };
+}
+
+function asRecord(val: unknown): Record<string, unknown> | undefined {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : undefined;
+}
+
+function normalizeClientCommand(rawCommand: unknown): {
+  command?: CampaignCommand;
+  rng?: () => number;
+  error?: string;
+} {
+  const obj = asRecord(rawCommand);
+  if (!obj) {
+    return { error: 'Command must be an object.' };
+  }
+
+  if (typeof obj.type === 'string' && obj.type.includes(':')) {
+    return { command: obj as unknown as CampaignCommand };
+  }
+
+  const name = typeof obj.name === 'string' ? obj.name : typeof obj.type === 'string' ? obj.type : undefined;
+  const args = asRecord(obj.args) ?? obj;
+  if (!name) {
+    return { error: 'Command must include name or type.' };
+  }
+
+  switch (name) {
+    case 'update_settings': {
+      const patch = asRecord(args.patch) ?? args;
+      return {
+        command: {
+          type: 'campaign:update_settings',
+          patch,
+        } as CampaignCommand,
+      };
+    }
+    case 'undo':
+    case 'undo_last_action': {
+      return {
+        command: {
+          type: 'campaign:undo',
+        },
+      };
+    }
+    case 'redo': {
+      return {
+        command: {
+          type: 'campaign:redo',
+        },
+      };
+    }
+    case 'record_death_save': {
+      const combatantId =
+        typeof args.combatantId === 'string'
+          ? args.combatantId
+          : typeof args.heroId === 'string'
+            ? args.heroId
+            : '';
+      const roll = typeof args.roll === 'number' && Number.isFinite(args.roll) ? args.roll : undefined;
+      const rng =
+        roll !== undefined
+          ? () => Math.max(0, Math.min(0.9999, (roll - 0.5) / 20))
+          : undefined;
+      return {
+        command: {
+          type: 'combat:resolve_check',
+          combatantId,
+          checkKind: 'death_save',
+        } as unknown as CampaignCommand,
+        rng,
+      };
+    }
+    case 'move_combatant': {
+      const combatantId = typeof args.combatantId === 'string' ? args.combatantId : '';
+      const rawKind = typeof args.moveKind === 'string' ? args.moveKind : undefined;
+      const moveKind =
+        rawKind === 'enter_zone' || rawKind === 'move_to_zone'
+          ? 'move_to_zone'
+          : rawKind === 'move_toward' ||
+              rawKind === 'engage' ||
+              rawKind === 'disengage' ||
+              rawKind === 'set_cover' ||
+              rawKind === 'set_elevation' ||
+              rawKind === 'set_band' ||
+              rawKind === 'set_grid_pos'
+            ? rawKind
+            : args.zoneId
+              ? 'move_to_zone'
+              : args.targetCombatantId
+                ? 'engage'
+                : 'move_to_zone';
+      return {
+        command: {
+          type: 'spatial:move_combatant',
+          ...(typeof args.sceneId === 'string' ? { sceneId: args.sceneId } : {}),
+          move: {
+            combatantId,
+            kind: moveKind,
+            ...(typeof args.zoneId === 'string' ? { zoneId: args.zoneId } : {}),
+            ...(typeof args.targetCombatantId === 'string' ? { targetCombatantId: args.targetCombatantId } : {}),
+            ...(typeof args.elevation === 'number'
+              ? { elevation: args.elevation }
+              : typeof args.elevationFt === 'number'
+                ? { elevation: args.elevationFt }
+                : {}),
+            ...(typeof args.override === 'boolean' ? { override: args.override } : {}),
+          },
+        } as unknown as CampaignCommand,
+      };
+    }
+    case 'mutate_combatant': {
+      const combatantId = typeof args.combatantId === 'string' ? args.combatantId : '';
+      const kind = typeof args.kind === 'string' ? args.kind : 'hp';
+      return {
+        command: {
+          type: 'combat:mutate_combatant',
+          combatantId,
+          mutation: {
+            kind,
+            ...args,
+          },
+        } as unknown as CampaignCommand,
+      };
+    }
+    case 'manage_encounter': {
+      const op = typeof args.operation === 'string' ? args.operation : 'next_turn';
+      if (op === 'next_turn') return { command: { type: 'encounter:advance_turn' } };
+      if (op === 'end_encounter') return { command: { type: 'encounter:end' } };
+      if (op === 'roll_initiative') return { command: { type: 'encounter:roll_initiative' } };
+      return { command: { type: 'encounter:advance_turn' } };
+    }
+    case 'narrate': {
+      return {
+        command: {
+          type: 'chronicle:narrate',
+          text: typeof args.text === 'string' ? args.text : '',
+          ...(typeof args.speaker === 'string' ? { speaker: args.speaker } : {}),
+        } as unknown as CampaignCommand,
+      };
+    }
+    default: {
+      return { error: `Unknown WS command '${name}'.` };
+    }
+  }
+}
+
+export async function createChadwickServer(options: CreateServerOptions = {}): Promise<StartedChadwickServer> {
+  const host = options.host ?? process.env.HOST ?? '127.0.0.1';
+  const requestedPort = options.port ?? Number(process.env.PORT ?? DEFAULT_SERVER_PORT);
+  const sqlitePath =
+    options.sqlitePath ??
+    process.env.DB_PATH ??
+    process.env.SQLITE_PATH ??
+    DEFAULT_SQLITE_PATH;
+  const ownsRepo = !options.repo;
+  const repo = options.repo ?? new SqliteCampaignRepository(sqlitePath);
+  const version = options.version ?? SERVER_PACKAGE_VERSION;
+  const staticDir = options.staticDir ?? resolveDefaultStaticDir();
+
+  if (options.seedCompendium !== false) {
+    await repo.seedCoreCompendium();
+  }
+
+  let boundPort = requestedPort;
+  let localUrl = `http://${host}:${boundPort}`;
+
+  const tunnel = new CloudflaredTunnelController({
+    cloudflaredBin: options.cloudflaredBin,
+    getPort: () => boundPort,
+  });
+
+  const wsClients = new Set<WsClientSession>();
+  const mcpSessions = new Map<string, McpHttpSession>();
+  const sockets = new Set<Socket>();
+
+  const getPublicBaseUrl = (): string => {
+    const tunnelStatus = tunnel.getStatus();
+    const envUrl = process.env.CHADWICK_PUBLIC_URL ?? process.env.PUBLIC_BASE_URL;
+    const chosen =
+      (tunnelStatus.state === 'active' && tunnelStatus.url ? tunnelStatus.url : undefined) ??
+      (envUrl && envUrl.trim() ? envUrl.trim() : undefined) ??
+      (options.publicBaseUrl && options.publicBaseUrl.trim() ? options.publicBaseUrl.trim() : undefined) ??
+      localUrl;
+    return chosen.replace(/\/+$/, '');
+  };
+
+  const emitToGm = (campaignId: string, frame: Record<string, unknown>): void => {
+    const raw = JSON.stringify(frame);
+    for (const client of wsClients) {
+      if (client.campaignId === campaignId && client.viewer.role === 'gm' && client.ws.readyState === WebSocket.OPEN) {
+        client.ws.send(raw);
+      }
+    }
+  };
+
+  const broadcastCampaignOutcome = (prevCampaign: Campaign, campaign: Campaign, events: CampaignDomainEvent[]): void => {
+    const prevChronicleLen = prevCampaign.chronicle.length;
+    const newChronicleEntries = campaign.chronicle.slice(prevChronicleLen);
+    const newChronicleIds = new Set(newChronicleEntries.map((c) => c.id));
+
+    for (const client of wsClients) {
+      if (client.campaignId !== campaign.id || client.ws.readyState !== WebSocket.OPEN) continue;
+
+      const projectedView = projectCampaignForViewer(campaign, client.viewer);
+      const wireState = toWireView(projectedView);
+      client.ws.send(
+        JSON.stringify({
+          type: 'state:patch',
+          state: wireState,
+          patch: wireState,
+          seq: campaign.updatedAt,
+        }),
+      );
+
+      for (const ch of projectedView.chronicle) {
+        if (!newChronicleIds.has(ch.id)) continue;
+        if (ch.visibility === 'whisper') {
+          client.ws.send(JSON.stringify({ type: 'cinema:whisper', entry: ch, payload: ch }));
+        } else if (ch.speaker) {
+          client.ws.send(JSON.stringify({ type: 'cinema:dialogue', entry: ch, payload: ch }));
+        } else {
+          client.ws.send(JSON.stringify({ type: 'cinema:scene', entry: ch, payload: ch }));
+        }
+      }
+
+      for (const ev of events) {
+        const projectedEvent = projectDomainEventForViewer(ev, client.viewer, campaign);
+        if (!projectedEvent) continue;
+
+        if (projectedEvent.kind === 'prompt:pushed') {
+          const prompt = projectedView.pendingPrompts.find((p) => p.id === projectedEvent.promptId);
+          if (prompt) {
+            client.ws.send(
+              JSON.stringify({
+                type: 'prompt:push',
+                prompt,
+                eligibleReactions: prompt.eligibleReactions ?? [],
+              }),
+            );
+          }
+        } else if (
+          projectedEvent.kind === 'combat:check' ||
+          projectedEvent.kind === 'combat:attack' ||
+          projectedEvent.kind === 'combat:damage' ||
+          projectedEvent.kind === 'combat:secret_check'
+        ) {
+          client.ws.send(JSON.stringify({ type: 'dice:broadcast', event: projectedEvent, payload: projectedEvent }));
+        }
+      }
+    }
+  };
+
+  const dispatchAndPersist = async (
+    campaignId: string,
+    command: CampaignCommand,
+    actor: ActionActor = { role: 'gm' },
+    rng?: () => number,
+  ): Promise<DispatchOutcome> => {
+    const current = await repo.getCampaign(campaignId);
+    if (!current) {
+      const dummy = createTavernAmbushCampaign();
+      return {
+        ok: false,
+        campaign: dummy,
+        events: [],
+        summary: 'Campaign not found',
+        warnings: [],
+        error: `Campaign '${campaignId}' not found`,
+      };
+    }
+
+    const outcome = dispatchAction(current, actor, command, rng);
+    if (outcome.ok) {
+      await repo.saveCampaign(outcome.campaign);
+      broadcastCampaignOutcome(current, outcome.campaign, outcome.events);
+    }
+    return outcome;
+  };
+
+  const codm = new CoDmQueueManager({
+    getCampaign: (campaignId) => repo.getCampaign(campaignId),
+    dispatchAndPersist: (campaignId, command, actor) => dispatchAndPersist(campaignId, command, actor),
+    emitToGm,
+  });
+
+  const createMcpBackendForCampaign = (campaignId: string): GmToolBackend => ({
+    async getCampaign() {
+      return repo.getCampaign(campaignId);
+    },
+    async dispatchCommand(command, actor) {
+      return dispatchAndPersist(campaignId, command, actor ?? { role: 'gm' });
+    },
+    async searchCompendium(query: CompendiumSearchQuery) {
+      return repo.searchCompendium(query);
+    },
+    async getCompendiumEntry(kind: CompendiumKind, id: string, packId?: string) {
+      return repo.getCompendiumEntry(kind, id, packId);
+    },
+    async getCompendiumEntriesByIds(refs) {
+      return repo.getCompendiumEntriesByIds(refs);
+    },
+    async saveHomebrewPackEntry(cid, packId, entry) {
+      await repo.upsertCompendiumEntry(
+        {
+          id: packId,
+          name: `${cid} Homebrew`,
+          sourceFormat: 'homebrew',
+          campaignId: cid,
+          version: '1.0.0',
+        },
+        entry,
+      );
+    },
+    async searchCampaignMemory(cid, query) {
+      return repo.searchCampaignMemory(cid, query);
+    },
+    async requestCoDmApproval(req) {
+      return codm.requestApproval(campaignId, req);
+    },
+  });
+
+  const findRoomByMcpToken = async (token: string | undefined): Promise<RoomRecord | null> => {
+    if (!token) return null;
+    const row = repo.db
+      .prepare('SELECT room_code FROM rooms WHERE mcp_bearer_token = ? LIMIT 1')
+      .get(token) as { room_code: string } | undefined;
+    if (!row) return null;
+    return repo.getRoom(row.room_code);
+  };
+
+  const findRoomByGmToken = async (token: string | undefined, roomCodeHint?: string): Promise<RoomRecord | null> => {
+    if (!token) return null;
+    if (roomCodeHint) {
+      const room = await repo.getRoom(roomCodeHint);
+      return room && room.gmToken === token ? room : null;
+    }
+    const row = repo.db
+      .prepare('SELECT room_code FROM rooms WHERE gm_token = ? LIMIT 1')
+      .get(token) as { room_code: string } | undefined;
+    if (!row) return null;
+    return repo.getRoom(row.room_code);
+  };
+
+  const resolveRoomViewer = async (
+    roomCode: string,
+    token: string,
+  ): Promise<{ room: RoomRecord; viewer: ViewerRole; actor: ActionActor } | null> => {
+    const room = await repo.getRoom(roomCode);
+    if (!room) return null;
+    if (room.gmToken === token) {
+      return { room, viewer: { role: 'gm' }, actor: { role: 'gm' } };
+    }
+    const seats = await repo.listSeats(roomCode);
+    for (const seat of seats) {
+      if (seat.seatCode === token && seat.role === 'player' && seat.heroId) {
+        return {
+          room,
+          viewer: { role: 'player', heroId: seat.heroId },
+          actor: { role: 'player', heroId: seat.heroId },
+        };
+      }
+    }
+    return null;
+  };
+
+  const buildRoomPublicOrGmPayload = async (room: RoomRecord, includeSecrets: boolean) => {
+    const baseUrl = getPublicBaseUrl();
+    const joinUrl = `${baseUrl}/join/${encodeURIComponent(room.roomCode)}`;
+    const qrSvg = await QRCode.toString(joinUrl, { type: 'svg' });
+    const campaign = await repo.getCampaign(room.campaignId);
+    const partyHeroes = campaign
+      ? Object.entries(campaign.party).map(([heroId, h]) => ({ heroId, name: h.identity.name }))
+      : [];
+
+    const baseInfo = {
+      roomCode: room.roomCode,
+      campaignId: room.campaignId,
+      createdAt: room.createdAt,
+      joinUrl,
+      qrSvg,
+      lanUrls: getLanUrls(boundPort).map((u) => `${u}/join/${encodeURIComponent(room.roomCode)}`),
+      tunnelUrl: tunnel.getStatus().url,
+      partyHeroes,
+    };
+
+    if (!includeSecrets) {
+      return baseInfo;
+    }
+
+    const seats = await repo.listSeats(room.roomCode);
+    const seatCodes: Record<string, string> = {};
+    const playerUrls: Record<string, string> = {};
+    for (const seat of seats) {
+      if (seat.role === 'player' && seat.heroId) {
+        seatCodes[seat.heroId] = seat.seatCode;
+        playerUrls[seat.heroId] = `${baseUrl}/play/${encodeURIComponent(room.roomCode)}?token=${encodeURIComponent(seat.seatCode)}`;
+      }
+    }
+
+    return {
+      ...baseInfo,
+      gmToken: room.gmToken,
+      mcpBearerToken: room.mcpBearerToken,
+      seatCodes,
+      playerSeats: seatCodes,
+      playerUrls,
+      gmUrl: `${baseUrl}/dm/${encodeURIComponent(room.roomCode)}?token=${encodeURIComponent(room.gmToken)}`,
+    };
+  };
+
+  const countCompendiumMatches = (q: CompendiumSearchQuery): number => {
+    const clauses: string[] = [];
+    const args: Array<string | number> = [];
+
+    if (q.kind) {
+      clauses.push('e.kind = ?');
+      args.push(q.kind);
+    }
+    if (q.source) {
+      clauses.push('e.source = ?');
+      args.push(q.source);
+    }
+    if (q.crMin !== undefined) {
+      clauses.push('e.cr >= ?');
+      args.push(q.crMin);
+    }
+    if (q.crMax !== undefined) {
+      clauses.push('e.cr <= ?');
+      args.push(q.crMax);
+    }
+    if (q.spellLevel !== undefined) {
+      clauses.push('e.spell_level = ?');
+      args.push(q.spellLevel);
+    }
+    if (q.school) {
+      clauses.push('LOWER(e.school) = LOWER(?)');
+      args.push(q.school);
+    }
+    if (q.classTag) {
+      clauses.push('LOWER(e.class_tags) LIKE ?');
+      args.push(`%,${q.classTag.toLowerCase()},%`);
+    }
+    if (q.query && q.query.trim()) {
+      const ftsTokens = q.query
+        .trim()
+        .replace(/[^a-zA-Z0-9_\-\s]/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((t: string) => `"${t}"*`);
+      if (ftsTokens.length > 0) {
+        clauses.push("(e.kind || ':' || e.id || ':' || e.pack_id) IN (SELECT entry_key FROM compendium_fts WHERE compendium_fts MATCH ?)");
+        args.push(ftsTokens.join(' '));
+      }
+    }
+
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const sql =
+      q.collapseReprints !== false
+        ? `SELECT COUNT(*) AS cnt FROM (SELECT 1 FROM compendium_entries e ${whereSql} GROUP BY e.kind, e.canonical_slug)`
+        : `SELECT COUNT(*) AS cnt FROM compendium_entries e ${whereSql}`;
+    const row = repo.db.prepare(sql).get(...args) as { cnt: number } | undefined;
+    return row?.cnt ?? 0;
+  };
+
+  const isAllowedMcpOrigin = (originHeader: string | undefined): boolean => {
+    if (!originHeader) return true; // Allow absent Origin (CLI / native MCP clients)
+    let parsed: URL;
+    try {
+      parsed = new URL(originHeader);
+    } catch {
+      return false;
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '[::1]'
+    ) {
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    }
+    const publicBase = getPublicBaseUrl();
+    try {
+      const publicOrigin = new URL(publicBase).origin.toLowerCase();
+      if (parsed.origin.toLowerCase() === publicOrigin) {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  };
+
+  const handleMcpHttp = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const originHeader = getHeader(req, 'origin');
+    if (!isAllowedMcpOrigin(originHeader)) {
+      sendJson(res, 403, {
+        jsonrpc: '2.0',
+        error: { code: -32003, message: 'Forbidden: disallowed Origin header on /mcp.' },
+        id: null,
+      });
+      return;
+    }
+
+    const token = extractBearerToken(req);
+    const room = await findRoomByMcpToken(token);
+    if (!room) {
+      sendJson(res, 401, {
+        jsonrpc: '2.0',
+        error: { code: -32001, message: 'Unauthorized: invalid or missing MCP bearer token.' },
+        id: null,
+      });
+      return;
+    }
+
+    const method = (req.method ?? 'GET').toUpperCase();
+
+    if (method === 'POST') {
+      const accept = (getHeader(req, 'accept') ?? '').toLowerCase();
+      if (!accept.includes('application/json') || !accept.includes('text/event-stream')) {
+        sendJson(res, 406, {
+          jsonrpc: '2.0',
+          error: {
+            code: -32000,
+            message: 'Not Acceptable: Accept header must include both application/json and text/event-stream.',
+          },
+          id: null,
+        });
+        return;
+      }
+
+      const bodyRead = await readJsonBody(req);
+      if (!bodyRead.ok) {
+        sendJson(res, bodyRead.status, {
+          jsonrpc: '2.0',
+          error: { code: -32700, message: bodyRead.error },
+          id: null,
+        });
+        return;
+      }
+
+      const sessionIdHeader = getHeader(req, 'mcp-session-id');
+      if (sessionIdHeader) {
+        const existing = mcpSessions.get(sessionIdHeader);
+        if (!existing) {
+          sendJson(res, 404, {
+            jsonrpc: '2.0',
+            error: { code: -32004, message: 'MCP session not found.' },
+            id: null,
+          });
+          return;
+        }
+        if (existing.token !== token) {
+          sendJson(res, 403, {
+            jsonrpc: '2.0',
+            error: { code: -32003, message: 'Forbidden: session does not belong to token.' },
+            id: null,
+          });
+          return;
+        }
+        await existing.transport.handleRequest(req, res, bodyRead.body);
+        return;
+      }
+
+      const backend = createMcpBackendForCampaign(room.campaignId);
+      const executor = new GmToolExecutor(backend);
+      const mcpServer = createChadwickMcpServer(executor);
+      const sessionId = randomUUID();
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => sessionId,
+        onsessioninitialized: (sid: string) => {
+          mcpSessions.set(sid, {
+            sessionId: sid,
+            roomCode: room.roomCode,
+            campaignId: room.campaignId,
+            token: room.mcpBearerToken,
+            transport,
+            close: async () => {
+              mcpSessions.delete(sid);
+              await mcpServer.close().catch(() => {});
+              await transport.close().catch(() => {});
+            },
+          });
+        },
+        onsessionclosed: (sid: string) => {
+          mcpSessions.delete(sid);
+        },
+      });
+
+      transport.onclose = () => {
+        mcpSessions.delete(sessionId);
+      };
+
+      await mcpServer.connect(transport);
+      await transport.handleRequest(req, res, bodyRead.body);
+      return;
+    }
+
+    if (method === 'GET' || method === 'DELETE') {
+      const sessionIdHeader = getHeader(req, 'mcp-session-id');
+      if (!sessionIdHeader) {
+        sendJson(res, 400, {
+          jsonrpc: '2.0',
+          error: { code: -32000, message: 'Mcp-Session-Id header is required.' },
+          id: null,
+        });
+        return;
+      }
+      const existing = mcpSessions.get(sessionIdHeader);
+      if (!existing) {
+        sendJson(res, 404, {
+          jsonrpc: '2.0',
+          error: { code: -32004, message: 'MCP session not found.' },
+          id: null,
+        });
+        return;
+      }
+      if (existing.token !== token) {
+        sendJson(res, 403, {
+          jsonrpc: '2.0',
+          error: { code: -32003, message: 'Forbidden.' },
+          id: null,
+        });
+        return;
+      }
+      await existing.transport.handleRequest(req, res);
+      if (method === 'DELETE') {
+        await existing.close();
+      }
+      return;
+    }
+
+    sendJson(res, 405, { error: 'Method Not Allowed' });
+  };
+
+  const serveStaticOrSpa = (pathname: string, res: ServerResponse): void => {
+    const cleanPath = pathname === '/' ? '/index.html' : pathname;
+    const rel = cleanPath.replace(/^\/+/, '');
+    const candidate = path.resolve(staticDir, rel);
+
+    if (candidate.startsWith(path.resolve(staticDir)) && existsSync(candidate)) {
+      const st = statSync(candidate);
+      if (st.isFile()) {
+        const ext = path.extname(candidate).toLowerCase();
+        res.writeHead(200, {
+          'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
+          'Content-Length': st.size,
+        });
+        createReadStream(candidate).pipe(res);
+        return;
+      }
+    }
+
+    const indexPath = path.join(staticDir, 'index.html');
+    if (existsSync(indexPath)) {
+      const st = statSync(indexPath);
+      if (st.isFile()) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': st.size,
+        });
+        createReadStream(indexPath).pipe(res);
+        return;
+      }
+    }
+
+    sendHtml(res, 200, FALLBACK_SPA_HTML);
+  };
+
+  const handleHttpRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = (req.method ?? 'GET').toUpperCase();
+    const url = new URL(req.url ?? '/', localUrl);
+    const pathname = url.pathname;
+
+    if (method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept, Mcp-Session-Id, Mcp-Protocol-Version, x-gm-token',
+        'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version',
+      });
+      res.end();
+      return;
+    }
+
+    if (pathname === '/mcp') {
+      await handleMcpHttp(req, res);
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/health') {
+      const tunnelStatus = tunnel.getStatus();
+      const journalMode = repo.getJournalMode().toLowerCase();
+      sendJson(res, 200, {
+        ok: true,
+        version,
+        sqliteWal: journalMode === 'wal',
+        cloudflaredAvailable: tunnelStatus.available,
+      });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/tunnel/status') {
+      sendJson(res, 200, { ok: true, ...tunnel.getStatus() });
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/tunnel/start') {
+      const status = await tunnel.start();
+      sendJson(res, 200, { ok: true, ...status });
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/tunnel/stop') {
+      const status = await tunnel.stop();
+      sendJson(res, 200, { ok: true, ...status });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/mcp/config') {
+      const token = extractGmToken(req, url);
+      if (!token) {
+        sendJson(res, 401, { ok: false, error: 'Unauthorized: GM token required.' });
+        return;
+      }
+      const roomHint = url.searchParams.get('roomCode') ?? url.searchParams.get('room') ?? undefined;
+      const room = await findRoomByGmToken(token, roomHint);
+      if (!room) {
+        sendJson(res, 403, { ok: false, error: 'Forbidden: invalid GM token.' });
+        return;
+      }
+
+      const baseUrl = getPublicBaseUrl();
+      const mcpUrl = `${baseUrl}/mcp`;
+      sendJson(res, 200, {
+        ok: true,
+        roomCode: room.roomCode,
+        campaignId: room.campaignId,
+        baseUrl,
+        localUrl,
+        mcpUrl,
+        bearerToken: room.mcpBearerToken,
+        stdioCommand: 'chadwick-mcp',
+        stdioArgs: ['--server-url', localUrl, '--token', room.mcpBearerToken],
+        claudeDesktopConfig: {
+          mcpServers: {
+            'chadwick-table': {
+              url: mcpUrl,
+              headers: {
+                Authorization: `Bearer ${room.mcpBearerToken}`,
+              },
+            },
+          },
+        },
+        cursorConfig: {
+          mcpServers: {
+            'chadwick-table': {
+              url: mcpUrl,
+              headers: {
+                Authorization: `Bearer ${room.mcpBearerToken}`,
+              },
+            },
+          },
+        },
+      });
+      return;
+    }
+
+    // Heroes CRUD
+    if (method === 'GET' && pathname === '/api/heroes') {
+      const records = await repo.listHeroes();
+      const formatted = records.map((r) => formatHeroResponse(r).hero);
+      sendJson(res, 200, { ok: true, heroes: formatted, items: formatted });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/heroes') {
+      const read = await readJsonBody(req);
+      if (!read.ok) {
+        sendJson(res, read.status, { ok: false, error: read.error });
+        return;
+      }
+      const normalized = normalizeHeroInput(read.body);
+      if (!normalized.ok) {
+        sendJson(res, 400, { ok: false, error: normalized.error });
+        return;
+      }
+      const saved = await repo.saveHero(normalized.value.id, normalized.value.character, {
+        portraitUrl: normalized.value.portraitUrl,
+      });
+      sendJson(res, 201, {
+        ...formatHeroResponse(saved),
+        warnings: normalized.value.warnings,
+      });
+      return;
+    }
+
+    const heroMatch = /^\/api\/heroes\/([^/]+)$/.exec(pathname);
+    if (heroMatch) {
+      const heroId = decodeURIComponent(heroMatch[1]!);
+      if (method === 'GET') {
+        const record = await repo.getHero(heroId);
+        if (!record) {
+          sendJson(res, 404, { ok: false, error: `Hero '${heroId}' not found` });
+          return;
+        }
+        sendJson(res, 200, formatHeroResponse(record));
+        return;
+      }
+
+      if (method === 'PUT' || method === 'PATCH') {
+        const read = await readJsonBody(req);
+        if (!read.ok) {
+          sendJson(res, read.status, { ok: false, error: read.error });
+          return;
+        }
+        const existing = await repo.getHero(heroId);
+        const bodyObj = asRecord(read.body) ?? {};
+
+        let candidateBody: unknown = read.body;
+        if (existing && method === 'PATCH') {
+          candidateBody = {
+            ...existing.character,
+            ...bodyObj,
+            id: heroId,
+          };
+        }
+
+        const normalized = normalizeHeroInput(candidateBody, heroId);
+        if (!normalized.ok) {
+          sendJson(res, 400, { ok: false, error: normalized.error });
+          return;
+        }
+        const saved = await repo.saveHero(heroId, normalized.value.character, {
+          portraitUrl: normalized.value.portraitUrl ?? existing?.portraitUrl,
+        });
+        sendJson(res, 200, {
+          ...formatHeroResponse(saved),
+          warnings: normalized.value.warnings,
+        });
+        return;
+      }
+
+      if (method === 'DELETE') {
+        const existing = await repo.getHero(heroId);
+        if (!existing) {
+          sendJson(res, 404, { ok: false, error: `Hero '${heroId}' not found` });
+          return;
+        }
+        await repo.deleteHero(heroId);
+        sendJson(res, 200, { ok: true, id: heroId });
+        return;
+      }
+    }
+
+    // Campaigns
+    if (method === 'POST' && pathname === '/api/campaigns/demo') {
+      const read = await readJsonBody(req);
+      const bodyObj = read.ok ? asRecord(read.body) : undefined;
+      const campaign = createTavernAmbushCampaign({
+        campaignId: typeof bodyObj?.id === 'string' ? bodyObj.id : undefined,
+      });
+      await repo.saveCampaign(campaign);
+      sendJson(res, 201, { ok: true, id: campaign.id, campaign });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/campaigns/import') {
+      const read = await readJsonBody(req);
+      if (!read.ok) {
+        sendJson(res, read.status, { ok: false, error: read.error });
+        return;
+      }
+      const bodyObj = asRecord(read.body);
+      if (!bodyObj) {
+        sendJson(res, 400, { ok: false, error: 'Campaign import body must be a JSON object.' });
+        return;
+      }
+
+      if (bodyObj.kind === 'chadwick.campaign') {
+        const imported = await importCampaignBundle(bodyObj, repo);
+        if (!imported.ok) {
+          sendJson(res, 400, { ok: false, error: imported.error });
+          return;
+        }
+        sendJson(res, 201, {
+          ok: true,
+          id: imported.campaign.id,
+          campaign: imported.campaign,
+          warnings: [],
+        });
+        return;
+      }
+
+      const rawCampaignCandidate =
+        bodyObj.kind === 'chadwick-campaign-bundle' || bodyObj.campaign !== undefined
+          ? bodyObj.campaign
+          : bodyObj;
+      const parsed = parseCampaign(rawCampaignCandidate);
+      if (!parsed.ok) {
+        sendJson(res, 400, { ok: false, error: `Invalid campaign bundle: ${parsed.errors.join('; ')}` });
+        return;
+      }
+      await repo.saveCampaign(parsed.campaign);
+      sendJson(res, 201, { ok: true, id: parsed.campaign.id, campaign: parsed.campaign });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/campaigns') {
+      const items = await repo.listCampaigns();
+      sendJson(res, 200, { ok: true, campaigns: items, items });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/campaigns') {
+      const read = await readJsonBody(req);
+      if (!read.ok) {
+        sendJson(res, read.status, { ok: false, error: read.error });
+        return;
+      }
+      const bodyObj = asRecord(read.body) ?? {};
+      if (bodyObj.campaign !== undefined || bodyObj.schemaVersion === 4) {
+        const parsed = parseCampaign(bodyObj.campaign ?? bodyObj);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.errors.join('; ') });
+          return;
+        }
+        await repo.saveCampaign(parsed.campaign);
+        sendJson(res, 201, { ok: true, id: parsed.campaign.id, campaign: parsed.campaign });
+        return;
+      }
+
+      let partyMap: Record<string, Character> | undefined;
+      if (Array.isArray(bodyObj.party)) {
+        partyMap = {};
+        bodyObj.party.forEach((char, idx) => {
+          const id = `hero_${idx + 1}`;
+          partyMap![id] = char as Character;
+        });
+      } else if (asRecord(bodyObj.party)) {
+        partyMap = bodyObj.party as Record<string, Character>;
+      }
+
+      const campaign = createCampaign({
+        id: typeof bodyObj.id === 'string' && bodyObj.id.trim() ? bodyObj.id.trim() : `camp_${randomUUID().slice(0, 8)}`,
+        name: typeof bodyObj.name === 'string' && bodyObj.name.trim() ? bodyObj.name.trim() : 'New Campaign',
+        now: Date.now(),
+        party: partyMap,
+        initialScene: asRecord(bodyObj.initialScene) as Parameters<typeof createCampaign>[0]['initialScene'],
+        settings: asRecord(bodyObj.settings) as Partial<Campaign['settings']> | undefined,
+      });
+      await repo.saveCampaign(campaign);
+      sendJson(res, 201, { ok: true, id: campaign.id, campaign });
+      return;
+    }
+
+    const campaignExportMatch = /^\/api\/campaigns\/([^/]+)\/export$/.exec(pathname);
+    if (campaignExportMatch && method === 'GET') {
+      const cid = decodeURIComponent(campaignExportMatch[1]!);
+      const campaign = await repo.getCampaign(cid);
+      if (!campaign) {
+        sendJson(res, 404, { ok: false, error: `Campaign '${cid}' not found` });
+        return;
+      }
+      const bundle = exportCampaignBundle(campaign);
+      sendJson(res, 200, bundle);
+      return;
+    }
+
+    const campaignMatch = /^\/api\/campaigns\/([^/]+)$/.exec(pathname);
+    if (campaignMatch) {
+      const cid = decodeURIComponent(campaignMatch[1]!);
+      if (method === 'GET') {
+        const campaign = await repo.getCampaign(cid);
+        if (!campaign) {
+          sendJson(res, 404, { ok: false, error: `Campaign '${cid}' not found` });
+          return;
+        }
+        sendJson(res, 200, { ok: true, id: campaign.id, campaign });
+        return;
+      }
+      if (method === 'DELETE') {
+        const existing = await repo.getCampaign(cid);
+        if (!existing) {
+          sendJson(res, 404, { ok: false, error: `Campaign '${cid}' not found` });
+          return;
+        }
+        await repo.deleteCampaign(cid);
+        sendJson(res, 200, { ok: true, id: cid });
+        return;
+      }
+    }
+
+    // Rooms
+    if (method === 'POST' && pathname === '/api/rooms') {
+      const read = await readJsonBody(req);
+      if (!read.ok) {
+        sendJson(res, read.status, { ok: false, error: read.error });
+        return;
+      }
+      const bodyObj = asRecord(read.body) ?? {};
+      const campaignId = typeof bodyObj.campaignId === 'string' ? bodyObj.campaignId : '';
+      if (!campaignId) {
+        sendJson(res, 400, { ok: false, error: 'campaignId is required.' });
+        return;
+      }
+      const campaign = await repo.getCampaign(campaignId);
+      if (!campaign) {
+        sendJson(res, 404, { ok: false, error: `Campaign '${campaignId}' not found` });
+        return;
+      }
+      const roomCode =
+        typeof bodyObj.roomCode === 'string' && bodyObj.roomCode.trim()
+          ? bodyObj.roomCode.trim().toUpperCase()
+          : randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+      const room = await repo.createRoom({
+        roomCode,
+        campaignId,
+        gmToken: `gm_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
+        mcpBearerToken: `mcp_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
+      });
+      await repo.upsertSeat({
+        seatCode: room.gmToken,
+        roomCode: room.roomCode,
+        role: 'gm',
+        heroId: null,
+        playerName: null,
+        claimedAt: null,
+      });
+      for (const heroId of Object.keys(campaign.party)) {
+        await repo.upsertSeat({
+          seatCode: `seat_${randomUUID().replace(/-/g, '').slice(0, 8)}`,
+          roomCode: room.roomCode,
+          role: 'player',
+          heroId,
+          playerName: null,
+          claimedAt: null,
+        });
+      }
+      const roomPayload = await buildRoomPublicOrGmPayload(room, true);
+      sendJson(res, 201, {
+        ok: true,
+        ...roomPayload,
+        room: roomPayload,
+      });
+      return;
+    }
+
+    const roomJoinMatch = /^\/api\/rooms\/([^/]+)\/join$/.exec(pathname);
+    if (roomJoinMatch && method === 'POST') {
+      const roomCode = decodeURIComponent(roomJoinMatch[1]!);
+      const room = await repo.getRoom(roomCode);
+      if (!room) {
+        sendJson(res, 404, { ok: false, error: `Room '${roomCode}' not found` });
+        return;
+      }
+      const read = await readJsonBody(req);
+      if (!read.ok) {
+        sendJson(res, read.status, { ok: false, error: read.error });
+        return;
+      }
+      const bodyObj = asRecord(read.body) ?? {};
+      const seatCode =
+        (typeof bodyObj.seatCode === 'string' && bodyObj.seatCode.trim()) ||
+        (typeof bodyObj.token === 'string' && bodyObj.token.trim()) ||
+        (typeof bodyObj.code === 'string' && bodyObj.code.trim()) ||
+        '';
+      if (!seatCode) {
+        sendJson(res, 400, { ok: false, error: 'seatCode is required.' });
+        return;
+      }
+
+      const resolved = await resolveRoomViewer(roomCode, seatCode);
+      if (!resolved || resolved.viewer.role !== 'player') {
+        sendJson(res, 403, { ok: false, error: 'Invalid seat code.' });
+        return;
+      }
+      const campaign = await repo.getCampaign(room.campaignId);
+      if (!campaign) {
+        sendJson(res, 404, { ok: false, error: 'Campaign for room not found.' });
+        return;
+      }
+      const heroId = resolved.viewer.heroId;
+      const projected = projectCampaignForViewer(campaign, { role: 'player', heroId });
+      sendJson(res, 200, {
+        ok: true,
+        roomCode: room.roomCode,
+        campaignId: room.campaignId,
+        role: 'player',
+        heroId,
+        seatCode,
+        token: seatCode,
+        campaign: toWireView(projected),
+      });
+      return;
+    }
+
+    const roomMatch = /^\/api\/rooms\/([^/]+)$/.exec(pathname);
+    if (roomMatch && method === 'GET') {
+      const roomCode = decodeURIComponent(roomMatch[1]!);
+      const room = await repo.getRoom(roomCode);
+      if (!room) {
+        sendJson(res, 404, { ok: false, error: `Room '${roomCode}' not found` });
+        return;
+      }
+      const gmToken = extractGmToken(req, url);
+      const includeSecrets = Boolean(gmToken && gmToken === room.gmToken);
+      const roomPayload = await buildRoomPublicOrGmPayload(room, includeSecrets);
+      sendJson(res, 200, {
+        ok: true,
+        ...roomPayload,
+        room: roomPayload,
+      });
+      return;
+    }
+
+    // Compendium
+    if (method === 'GET' && pathname === '/api/compendium/search') {
+      const rawParams: Record<string, unknown> = {};
+      const q = url.searchParams.get('q') ?? url.searchParams.get('query');
+      if (q !== null) rawParams.query = q;
+      const kind = url.searchParams.get('kind');
+      if (kind !== null && (ALL_COMPENDIUM_KINDS as readonly string[]).includes(kind)) {
+        rawParams.kind = kind;
+      }
+      const source = url.searchParams.get('source');
+      if (source !== null) rawParams.source = source;
+      const school = url.searchParams.get('school');
+      if (school !== null) rawParams.school = school;
+      const cls = url.searchParams.get('class') ?? url.searchParams.get('spellClass') ?? url.searchParams.get('classTag');
+      if (cls !== null) rawParams.classTag = cls;
+
+      const crMin = url.searchParams.get('crMin');
+      if (crMin !== null && crMin !== '' && Number.isFinite(Number(crMin))) {
+        rawParams.crMin = Number(crMin);
+      }
+      const crMax = url.searchParams.get('crMax');
+      if (crMax !== null && crMax !== '' && Number.isFinite(Number(crMax))) {
+        rawParams.crMax = Number(crMax);
+      }
+      const levelParam = url.searchParams.get('level') ?? url.searchParams.get('spellLevel');
+      if (levelParam !== null && levelParam !== '' && Number.isFinite(Number(levelParam))) {
+        rawParams.spellLevel = Number(levelParam);
+      }
+      const offsetParam = url.searchParams.get('offset');
+      if (offsetParam !== null && offsetParam !== '' && Number.isFinite(Number(offsetParam))) {
+        rawParams.offset = Number(offsetParam);
+      }
+      const limitParam = url.searchParams.get('limit');
+      if (limitParam !== null && limitParam !== '') {
+        const n = Number(limitParam);
+        if (Number.isFinite(n)) rawParams.limit = Math.max(1, Math.min(200, Math.round(n)));
+      }
+      const collapse = url.searchParams.get('collapseReprints');
+      if (collapse === 'false' || collapse === '0') {
+        rawParams.collapseReprints = false;
+      }
+
+      const parsedQuery = compendiumSearchQuerySchema.safeParse(rawParams);
+      const query: CompendiumSearchQuery = parsedQuery.success ? parsedQuery.data : {};
+      const hits = await repo.searchCompendium(query);
+      const total = countCompendiumMatches(query);
+      sendJson(res, 200, {
+        ok: true,
+        items: hits,
+        hits,
+        results: hits,
+        total,
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/compendium/import') {
+      const read = await readJsonBody(req);
+      if (!read.ok) {
+        sendJson(res, read.status, { ok: false, error: read.error });
+        return;
+      }
+      const bodyObj = asRecord(read.body);
+      if (!bodyObj) {
+        sendJson(res, 400, { ok: false, error: 'Compendium import payload must be a JSON object.' });
+        return;
+      }
+
+      const format = typeof bodyObj.format === 'string' ? bodyObj.format.toLowerCase() : undefined;
+      const rawData = bodyObj.data ?? bodyObj.pack ?? bodyObj;
+      const packId =
+        typeof bodyObj.packId === 'string' && bodyObj.packId.trim()
+          ? bodyObj.packId.trim()
+          : `import_${randomUUID().slice(0, 8)}`;
+      const packName =
+        typeof bodyObj.packName === 'string' && bodyObj.packName.trim()
+          ? bodyObj.packName.trim()
+          : 'Imported Pack';
+
+      try {
+        let importedBundle;
+        let warnings: string[] = [];
+
+        const dataObj = asRecord(rawData);
+        const looksFiveETools =
+          format === '5etools' ||
+          (dataObj !== undefined &&
+            (Array.isArray(dataObj.monster) ||
+              Array.isArray(dataObj.spell) ||
+              Array.isArray(dataObj.item) ||
+              Array.isArray(dataObj.feat)));
+
+        if (looksFiveETools) {
+          const result = importFiveEToolsJson(rawData, {
+            packId,
+            packName,
+          });
+          importedBundle = result.pack;
+          warnings = result.warnings.map((w) => w.message);
+        } else {
+          const result = importHomebrewPack(rawData, {
+            packId,
+            campaignId: typeof bodyObj.campaignId === 'string' ? bodyObj.campaignId : null,
+          });
+          if (!result.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: result.error,
+              issues: result.issues,
+            });
+            return;
+          }
+          importedBundle = result.bundle;
+          warnings = result.warnings;
+        }
+
+        if (importedBundle.entries.length === 0) {
+          sendJson(res, 400, {
+            ok: false,
+            error: 'No valid compendium entries found in import payload.',
+            warnings,
+          });
+          return;
+        }
+
+        await repo.saveCompendiumPack(importedBundle);
+
+        sendJson(res, 201, {
+          ok: true,
+          packId,
+          importedCount: importedBundle.entries.length,
+          entries: importedBundle.entries.map((e) => ({ kind: e.kind, id: e.id, name: e.name })),
+          warnings,
+        });
+      } catch (err) {
+        sendJson(res, 400, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to import compendium pack.',
+        });
+      }
+      return;
+    }
+
+    const compendiumGetMatch = /^\/api\/compendium\/([^/]+)\/([^/]+)$/.exec(pathname);
+    if (compendiumGetMatch && method === 'GET') {
+      const kind = decodeURIComponent(compendiumGetMatch[1]!) as CompendiumKind;
+      const id = decodeURIComponent(compendiumGetMatch[2]!);
+      if (!(ALL_COMPENDIUM_KINDS as readonly string[]).includes(kind)) {
+        sendJson(res, 400, { ok: false, error: `Unknown compendium kind '${kind}'.` });
+        return;
+      }
+      const packId = url.searchParams.get('packId') ?? undefined;
+      const entry = await repo.getCompendiumEntry(kind, id, packId);
+      if (!entry) {
+        sendJson(res, 404, { ok: false, error: `Compendium entry '${kind}:${id}' not found.` });
+        return;
+      }
+      sendJson(res, 200, { ok: true, entry });
+      return;
+    }
+
+    if (pathname.startsWith('/api/')) {
+      sendJson(res, 404, { ok: false, error: `Not found: ${method} ${pathname}` });
+      return;
+    }
+
+    serveStaticOrSpa(pathname, res);
+  };
+
+  const httpServer = http.createServer((req, res) => {
+    void handleHttpRequest(req, res).catch((err) => {
+      if (!res.headersSent) {
+        sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Internal server error',
+        });
+      }
+    });
+  });
+
+  httpServer.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+
+  const wss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    const reqUrl = new URL(req.url ?? '/', localUrl);
+    if (reqUrl.pathname !== '/ws') {
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  wss.on('connection', (ws, req) => {
+    void (async () => {
+      const reqUrl = new URL(req.url ?? '/', localUrl);
+      const roomCode = (reqUrl.searchParams.get('room') ?? reqUrl.searchParams.get('roomCode') ?? '').trim();
+      const token = (reqUrl.searchParams.get('token') ?? '').trim();
+
+      if (!roomCode || !token) {
+        ws.close(4401, 'Unauthorized: missing room or token');
+        return;
+      }
+
+      const resolved = await resolveRoomViewer(roomCode, token);
+      if (!resolved) {
+        ws.close(4401, 'Unauthorized: invalid room or token');
+        return;
+      }
+
+      const campaign = await repo.getCampaign(resolved.room.campaignId);
+      if (!campaign) {
+        ws.close(4401, 'Campaign not found');
+        return;
+      }
+
+      const session: WsClientSession = {
+        ws,
+        roomCode: resolved.room.roomCode,
+        campaignId: campaign.id,
+        viewer: resolved.viewer,
+        actor: resolved.actor,
+      };
+      wsClients.add(session);
+
+      ws.on('close', () => {
+        wsClients.delete(session);
+      });
+
+      const initialProjected = projectCampaignForViewer(campaign, resolved.viewer);
+      ws.send(
+        JSON.stringify({
+          type: 'state:full',
+          state: toWireView(initialProjected),
+          seq: campaign.updatedAt,
+          role: resolved.viewer.role,
+          ...(resolved.viewer.role === 'player' && resolved.viewer.heroId
+            ? { heroId: resolved.viewer.heroId }
+            : {}),
+        }),
+      );
+
+      ws.on('message', (data) => {
+        void (async () => {
+          let msg: Record<string, unknown>;
+          try {
+            const parsed = JSON.parse(data.toString());
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+              ws.send(JSON.stringify({ type: 'error', code: 'BAD_MESSAGE', message: 'Message must be a JSON object' }));
+              return;
+            }
+            msg = parsed as Record<string, unknown>;
+          } catch {
+            ws.send(JSON.stringify({ type: 'error', code: 'BAD_JSON', message: 'Invalid JSON frame' }));
+            return;
+          }
+
+          const reqId = typeof msg.reqId === 'string' ? msg.reqId : undefined;
+          const msgType = typeof msg.type === 'string' ? msg.type : '';
+
+          if (msgType === 'ping') {
+            ws.send(JSON.stringify({ type: 'pong', ...(reqId ? { reqId } : {}), ts: Date.now() }));
+            return;
+          }
+
+          if (msgType === 'co_dm:decide') {
+            if (resolved.viewer.role !== 'gm') {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: 'FORBIDDEN',
+                  message: 'Only GM can decide Co-DM actions.',
+                }),
+              );
+              return;
+            }
+            const pendingId =
+              (typeof msg.pendingId === 'string' && msg.pendingId) ||
+              (typeof msg.actionId === 'string' && msg.actionId) ||
+              '';
+            const decisionRaw = typeof msg.decision === 'string' ? msg.decision : '';
+            if (
+              !pendingId ||
+              (decisionRaw !== 'approve' && decisionRaw !== 'edit' && decisionRaw !== 'reject')
+            ) {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: 'INVALID_DECISION',
+                  message: 'co_dm:decide requires pendingId and decision (approve|edit|reject).',
+                }),
+              );
+              return;
+            }
+
+            const result = await codm.decide(session.campaignId, {
+              pendingId,
+              decision: decisionRaw,
+              editedArgs: asRecord(msg.editedArgs),
+              reason: typeof msg.reason === 'string' ? msg.reason : undefined,
+            });
+            if (!result.ok) {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: result.code,
+                  message: result.error,
+                }),
+              );
+              return;
+            }
+            ws.send(
+              JSON.stringify({
+                type: 'ack',
+                ...(reqId ? { reqId } : {}),
+                pendingId,
+              }),
+            );
+            return;
+          }
+
+          if (msgType === 'prompt:respond') {
+            const current = await repo.getCampaign(session.campaignId);
+            if (!current) return;
+            const openPrompts = current.pendingPrompts.filter((p) => p.status === 'open');
+            const targetPrompt =
+              (typeof msg.promptId === 'string'
+                ? openPrompts.find((p) => p.id === msg.promptId)
+                : undefined) ?? openPrompts[0];
+            if (!targetPrompt) {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: 'NO_ACTIVE_PROMPT',
+                  message: 'No matching active prompt found.',
+                }),
+              );
+              return;
+            }
+
+            const respObj = asRecord(msg.response);
+            let action: 'accept' | 'decline' = 'accept';
+            let reactionId = typeof msg.reactionId === 'string' ? msg.reactionId : undefined;
+            if (msg.action === 'decline' || respObj?.accept === false) {
+              action = 'decline';
+            }
+            const reactionHint =
+              (typeof respObj?.reaction === 'string' && respObj.reaction) ||
+              (typeof msg.reaction === 'string' && msg.reaction) ||
+              undefined;
+            if (!reactionId && reactionHint) {
+              const matched = targetPrompt.eligibleReactions.find(
+                (r) =>
+                  r.reactionId.toLowerCase() === reactionHint.toLowerCase() ||
+                  r.reactionName.toLowerCase().includes(reactionHint.toLowerCase()),
+              );
+              reactionId = matched?.reactionId ?? targetPrompt.eligibleReactions[0]?.reactionId;
+            }
+            if (!reactionId) {
+              reactionId = targetPrompt.eligibleReactions[0]?.reactionId;
+            }
+
+            const outcome = await dispatchAndPersist(
+              session.campaignId,
+              {
+                type: 'prompt:respond',
+                promptId: targetPrompt.id,
+                action,
+                ...(reactionId ? { reactionId } : {}),
+              } as unknown as CampaignCommand,
+              resolved.actor,
+            );
+            if (!outcome.ok) {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: 'PROMPT_ERROR',
+                  message: outcome.error ?? 'Failed to respond to prompt',
+                }),
+              );
+              return;
+            }
+            ws.send(JSON.stringify({ type: 'ack', ...(reqId ? { reqId } : {}), seq: outcome.campaign.updatedAt }));
+            return;
+          }
+
+          if (msgType === 'dice:launch') {
+            const payload = {
+              type: 'dice:broadcast',
+              from: resolved.viewer.role === 'gm' ? 'GM' : resolved.viewer.heroId ?? 'Player',
+              formula: typeof msg.formula === 'string' ? msg.formula : undefined,
+              result: msg.result,
+              label: typeof msg.label === 'string' ? msg.label : undefined,
+            };
+            const rawOut = JSON.stringify(payload);
+            for (const client of wsClients) {
+              if (client.campaignId === session.campaignId && client.ws.readyState === WebSocket.OPEN) {
+                client.ws.send(rawOut);
+              }
+            }
+            return;
+          }
+
+          if (msgType === 'command') {
+            const normalized = normalizeClientCommand(msg.command);
+            if (!normalized.command) {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: 'BAD_COMMAND',
+                  message: normalized.error ?? 'Invalid command',
+                }),
+              );
+              return;
+            }
+
+            const outcome = await dispatchAndPersist(
+              session.campaignId,
+              normalized.command,
+              resolved.actor,
+              normalized.rng,
+            );
+            if (!outcome.ok) {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  ...(reqId ? { reqId } : {}),
+                  code: 'FORBIDDEN_OR_INVALID',
+                  message: outcome.error ?? 'Command rejected',
+                }),
+              );
+              return;
+            }
+            ws.send(JSON.stringify({ type: 'ack', ...(reqId ? { reqId } : {}), seq: outcome.campaign.updatedAt }));
+            return;
+          }
+
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              ...(reqId ? { reqId } : {}),
+              code: 'UNKNOWN_MESSAGE_TYPE',
+              message: `Unsupported WS message type '${msgType}'`,
+            }),
+          );
+        })();
+      });
+    })();
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      httpServer.off('error', onError);
+      reject(err);
+    };
+    httpServer.once('error', onError);
+    httpServer.listen(requestedPort, host, () => {
+      httpServer.off('error', onError);
+      const addr = httpServer.address();
+      if (addr && typeof addr === 'object') {
+        boundPort = addr.port;
+      }
+      localUrl = `http://${host}:${boundPort}`;
+      resolve();
+    });
+  });
+
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+
+    codm.disposeAll('Server shutting down');
+    await tunnel.stop().catch(() => {});
+
+    for (const mcpSession of Array.from(mcpSessions.values())) {
+      await mcpSession.close().catch(() => {});
+    }
+    mcpSessions.clear();
+
+    for (const client of Array.from(wsClients)) {
+      try {
+        client.ws.close(1001, 'Server shutting down');
+      } catch {
+        // ignore
+      }
+    }
+    wsClients.clear();
+
+    await new Promise<void>((resolve) => {
+      wss.close(() => resolve());
+    });
+
+    for (const socket of sockets) {
+      socket.destroy();
+    }
+    sockets.clear();
+
+    await new Promise<void>((resolve) => {
+      httpServer.close(() => resolve());
+    });
+
+    if (ownsRepo) {
+      repo.close();
+    }
+  };
+
+  return {
+    port: boundPort,
+    host,
+    url: localUrl,
+    localUrl,
+    repo,
+    tunnel,
+    httpServer,
+    close,
+  };
+}
