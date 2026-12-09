@@ -1,7 +1,20 @@
-import type { Character } from '@chadwick/core';
+/**
+ * @chadwick/graphics — Pure-TS WebGL2 NPR Engine, Painterly/Inked Art Pack & Minimal Deferred Audio Facade.
+ * Zero React, zero Three.js, zero Svelte imports.
+ */
+export * from './types';
+export * from './audio';
+export * from './gpu';
+export * from './fx';
+export * from './art';
 
-export const GRAPHICS_PACKAGE_VERSION = '2.0.0' as const;
+// Structured namespace aliases for consumer ergonomics (e.g. `CardArtwork.render(...)`, `Icons.render(...)`)
+import * as CardArtworkNs from './art/cardArtwork';
+import * as ClassCrestsNs from './art/classCrests';
+import * as IconsNs from './art/icons';
+import * as MarksNs from './art/marks';
 
-export type ThemeId = 'dark' | 'paper' | 'grimoire' | 'vellum';
-
-export type GraphicsCharacterRef = Pick<Character, 'identity'>;
+export const CardArtwork = CardArtworkNs;
+export const ClassCrests = ClassCrestsNs;
+export const Icons = IconsNs;
+export const Marks = MarksNs;

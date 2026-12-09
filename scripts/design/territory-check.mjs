@@ -155,7 +155,7 @@ const args = process.argv.slice(2);
 const quiet = args.includes('--quiet');
 const only = args.filter((a) => !a.startsWith('--'));
 try {
-  const b = blocks(readFileSync(resolve(here, '../../src/styles/tokens.css'), 'utf8'));
+  const b = blocks(readFileSync(resolve(here, '../../apps/web/src/styles/tokens.css'), 'utf8'));
   console.log(`thresholds: text ${T.text}:1, a fill against its ground ${T.fill}:1, solids ${T.apart} apart (CIEDE2000, normal vision). * fails. ~ is reported, not enforced.`);
   let failed = 0;
   for (const name of ['paper', 'dark', 'grimoire', 'vellum']) {

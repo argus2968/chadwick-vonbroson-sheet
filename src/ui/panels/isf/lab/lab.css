@@ -1,8 +1,0 @@
-/* The panels lab's styles: the sheet's base and the sheets that come over it, without the play
-   screen's own stylesheets, so the lab keeps working while those are being changed. */
-@layer components;
-@import "../../../../styles/fonts.css";
-@import "../../../../styles/tokens.css";
-@import "../../../../styles/base.css" layer(components);
-@import "../../../../styles/overlay.css" layer(components);
-@import "../../../../styles/territory.css" layer(components);

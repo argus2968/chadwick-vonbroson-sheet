@@ -1,0 +1,138 @@
+/* Baseline reset & shared sculpted typography/keycap/button/term primitives. */
+*, *::before, *::after { box-sizing: border-box; }
+img, svg, canvas { display: block; max-width: 100%; }
+html, body, #app { height: 100%; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-d);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-stretch: 88%;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; background: none; border: 0; padding: 0; }
+button:disabled, [aria-disabled='true'] { cursor: default; }
+h1, h2, h3, h4, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+:focus { outline: none; }
+:focus-visible { box-shadow: var(--focus); position: relative; z-index: 3; }
+::selection { background: var(--signal); color: var(--on-signal); }
+* { scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  font: 600 11px/1 var(--font-m);
+  color: var(--slab);
+  background: var(--cream);
+  box-shadow: inset 0 -2px 0 var(--lip), 0 0 0 1px var(--slab);
+  flex: none;
+}
+
+.btn {
+  --b: var(--paper-2);
+  --c: var(--ink);
+  --e: var(--ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background: var(--b);
+  color: var(--c);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-stretch: 84%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--e), inset 0 0 0 1.5px var(--e);
+  transform: translateY(-1px);
+  transition: transform 80ms var(--ease), box-shadow 80ms var(--ease);
+}
+.btn[data-size='sm'] { height: 22px; padding: 0 8px; font-size: 11px; }
+.btn[data-tone='ink'] { --b: var(--ink); --c: var(--paper); --e: var(--ink-3); }
+.btn[data-tone='offence'], .btn[data-tone='verm'] { --tone: var(--offence); --b: var(--offence); --c: var(--on-offence); }
+.btn[data-tone='defence'], .btn[data-tone='cobalt'] { --tone: var(--defence); --b: var(--defence); --c: var(--on-defence); }
+.btn[data-tone='tempo'], .btn[data-tone='ochre'] { --tone: var(--signal); --b: var(--signal); --c: var(--on-signal); }
+.btn[data-tone='heal'] { --tone: var(--heal); --b: var(--heal); --c: var(--on-heal); }
+.btn[data-tone='arcane'] { --tone: var(--arcane); --b: var(--arcane); --c: var(--on-arcane); }
+.btn:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 5px 0 var(--e), inset 0 0 0 1.5px var(--e); }
+.btn:active:not(:disabled), .btn[aria-pressed='true'] { transform: translateY(2px); box-shadow: 0 0 0 var(--e), inset 0 0 0 1.5px var(--e); }
+.btn:disabled {
+  --b: transparent;
+  --c: var(--ink-3);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--tone, var(--ink-3)) 40%, var(--paper-2)) 0 1.5px, transparent 1.5px 6px);
+  box-shadow: inset 0 0 0 1.5px var(--tone, var(--ink-3));
+  transform: translateY(2px);
+}
+
+.field {
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 3px 0 var(--well);
+  font: 600 13px var(--font-m);
+}
+.field:focus { box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--signal); }
+
+.term {
+  position: relative;
+  cursor: help;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 2.5px;
+}
+.term--quiet { text-decoration: none; }
+.term--quiet:hover, .term[data-note] { text-decoration: underline solid 2px var(--signal); text-underline-offset: 2.5px; }
+.term[data-note]::after {
+  content: attr(data-note);
+  position: absolute;
+  left: 100%;
+  top: -7px;
+  margin-left: 1px;
+  padding: 1px 3px;
+  font: 600 11px/1 var(--font-m);
+  background: var(--signal);
+  color: var(--on-signal);
+  white-space: nowrap;
+  z-index: 4;
+  pointer-events: none;
+}
+.term[data-lock='locked']::after {
+  background: var(--slab);
+  color: var(--cream);
+  box-shadow: 0 0 0 1px var(--cream);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
