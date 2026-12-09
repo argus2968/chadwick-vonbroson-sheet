@@ -112,7 +112,14 @@ describe('art library: CardArtwork, Icons, Marks, ClassCrests, Portraits, Stande
     ];
     for (const f of foes) {
       const svg = renderEnemyStandeeSvg(f);
+      const bodyWithoutDefs = svg.replace(/<defs>[\s\S]*?<\/defs>/, '');
       expect(svg).toContain('data-testid="enemy-standee-art"');
+      expect(svg).toContain('patternTransform="rotate(45)"');
+      expect(svg).toContain('skewX(-12)');
+      expect(svg).toContain('#06070c');
+      expect(svg).toContain('stroke-width="2.5"');
+      // Zero cartoon <circle> or <ellipse> dot-eyes/blobs outside halftone <defs>
+      expect(bodyWithoutDefs).not.toMatch(/<(circle|ellipse)\b/);
       expect(countMatches(svg, /<(path|circle|ellipse|rect|polygon)\b/g)).toBeGreaterThanOrEqual(6);
       expect(countMatches(svg, /<g\b/g)).toBeGreaterThanOrEqual(2);
       expect(countDistinctFills(svg)).toBeGreaterThanOrEqual(3);
@@ -131,9 +138,17 @@ describe('art library: CardArtwork, Icons, Marks, ClassCrests, Portraits, Stande
         role: 'Innkeeper',
         mood,
       });
+      const bodyWithoutDefs = svg.replace(/<defs>[\s\S]*?<\/defs>/, '');
+      expect(svg).toContain('class="hades-bust"');
       expect(svg).toContain('data-testid="hades-dialogue-bust"');
       expect(svg).toContain(`data-speaker-mood="${mood}"`);
       expect(svg).toContain('viewBox="0 0 260 300"');
+      expect(svg).toContain('patternTransform="rotate(45)"');
+      expect(svg).toContain('skewX(-12)');
+      expect(svg).toContain('#06070c');
+      expect(svg).toContain('stroke-width="2.5"');
+      // Zero cartoon <circle> or <ellipse> dot-eyes/blobs outside halftone <defs>
+      expect(bodyWithoutDefs).not.toMatch(/<(circle|ellipse)\b/);
       expect(countMatches(svg, /<(path|circle|ellipse|rect|polygon)\b/g)).toBeGreaterThanOrEqual(10);
       expect(countMatches(svg, /<g\b/g)).toBeGreaterThanOrEqual(3);
       expect(countDistinctFills(svg)).toBeGreaterThanOrEqual(4);
@@ -144,7 +159,7 @@ describe('art library: CardArtwork, Icons, Marks, ClassCrests, Portraits, Stande
     expect(outputs.get('hostile')).not.toBe(outputs.get('calm'));
     expect(outputs.get('arcane')).not.toBe(outputs.get('wounded'));
 
-    // DialogueMood aliases map cleanly
+    // DialogueMood aliases map cleanly & species/roles differentiate silhouettes
     const alarmed = generateNpcBustSvg({
       id: 'npc-vane',
       name: 'Captain Marlowe Vane',
@@ -153,5 +168,16 @@ describe('art library: CardArtwork, Icons, Marks, ClassCrests, Portraits, Stande
       mood: 'alarmed',
     });
     expect(alarmed).toContain('data-speaker-mood="tense"');
+    expect(alarmed.replace(/<defs>[\s\S]*?<\/defs>/, '')).not.toMatch(/<(circle|ellipse)\b/);
+
+    const tiefling = generateNpcBustSvg({
+      id: 'npc-corvus',
+      name: 'Magistrate Corvus',
+      species: 'Tiefling',
+      role: 'Secret Patron',
+      mood: 'mysterious',
+    });
+    expect(tiefling).toContain('data-speaker-mood="arcane"');
+    expect(tiefling.replace(/<defs>[\s\S]*?<\/defs>/, '')).not.toMatch(/<(circle|ellipse)\b/);
   });
 });
