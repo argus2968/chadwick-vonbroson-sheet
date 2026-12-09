@@ -430,7 +430,7 @@ export function mountArenaMat(
   }
 
   const isSoftwareRenderer = detectSoftwareRenderer(gl);
-  const dprCap = isSoftwareRenderer ? 0.5 : 1.5;
+  const dprCap = isSoftwareRenderer ? 0.62 : 1.5;
 
   const prog = compileProgram(gl, FULLSCREEN_VERT, MAT_FRAG);
   if (!prog) {

@@ -32,6 +32,7 @@ import {
   type CombatAttackEvent,
   type CombatCheckEvent,
   type CombatVfxSignature,
+  type ConditionId,
   type DamageType,
   type DialogueMood,
   type LightingTemp,
@@ -109,22 +110,52 @@ export interface RollCeremonyState {
   sides: number;
   d20s: number[];
   keptD20: number;
+  keptIndex?: number;
+  rollMode?: 'normal' | 'advantage' | 'elven-accuracy' | 'disadvantage' | 'flat10';
+  rollReasons?: string[];
   bonus: number;
   total: number;
   targetAc?: number;
   targetId?: string;
   targetName?: string;
+  isAttack?: boolean;
   verdict: 'hit' | 'miss' | 'crit' | 'nat1' | 'pending' | 'save-pass' | 'save-fail';
   stampText?: string | null;
   subText?: string | null;
   damagePopped?: number;
   damageFormula?: string;
   damageType?: DamageType;
+  sneakDice?: number;
+  sneakEligible?: boolean;
+  sneakApplied?: boolean;
+  riderLabel?: string;
+  riderFormula?: string;
+  riderDamageType?: DamageType;
+  riderApplied?: boolean;
+  luckyUsed?: boolean;
+  favoredUsed?: boolean;
+  clockworkUsed?: boolean;
   vfxSignature?: CombatVfxSignature;
   chips: Array<{ id: string; label: string; value: number; tone?: 'flat' | 'add'; tooltipKey?: string }>;
   canRollDamageAnyway: boolean;
   isRemote?: boolean;
   ts: number;
+}
+
+export interface EnemyAcBracket {
+  knownAc?: number | null;
+  minAc?: number | null;
+  maxAc?: number | null;
+}
+
+export interface CustomIncomingClash {
+  attackerId: string | null;
+  attackerName: string;
+  attackName: string;
+  attackRoll: number;
+  damage: number;
+  damageType: DamageType;
+  isCrit: boolean;
 }
 
 export interface DamagePopupItem {
@@ -275,7 +306,21 @@ export class TableClient {
   dicePadOpen = $state<boolean>(false);
   chronicleOpen = $state<boolean>(false);
   spotlightOpen = $state<boolean>(false);
+  conditionsModalOpen = $state<boolean>(false);
+  settingsModalOpen = $state<boolean>(false);
   fastMode = $state<boolean>(false);
+  hoveredCard = $state<ArenaCardDef | null>(null);
+  enemyAcBrackets = $state<Record<string, EnemyAcBracket>>({});
+  customPortraits = $state<Record<string, string>>({});
+  targetSituations = $state<{ grantsAdv: boolean; allyNear: boolean; crowded: boolean }>({
+    grantsAdv: false,
+    allyNear: false,
+    crowded: false,
+  });
+  mountCardOpen = $state<boolean>(false);
+  mountHpLocal = $state<number>(59);
+  mountRidingLocal = $state<boolean>(false);
+  incomingClashDraft = $state<CustomIncomingClash | null>(null);
 
   targetedEnemyId = $state<string | null>(null);
   rollCeremony = $state<RollCeremonyState | null>(null);
@@ -437,6 +482,10 @@ export class TableClient {
         const savedHost = localStorage.getItem(HOST_SESSION_KEY);
         if (savedHost) {
           this.hostSession = JSON.parse(savedHost) as RoomHostSession;
+        }
+        const savedPortraits = localStorage.getItem('chadwick.customPortraits.v2');
+        if (savedPortraits) {
+          this.customPortraits = JSON.parse(savedPortraits) as Record<string, string>;
         }
       } catch {
         /* ignore storage errors */
@@ -928,19 +977,51 @@ export class TableClient {
   }
 
   async launchChadwickSolo(): Promise<void> {
-    const base = createTavernAmbushCampaign({
+    let campaign = createTavernAmbushCampaign({
       now: Date.now(),
       campaignId: `camp-chadwick-${Date.now().toString(36)}`,
     });
+    const gmActor: ActionActor = { role: 'gm', name: 'Solo Table' };
+    // Remove default Lv 5 party heroes so Chadwick is the star solo hero in his own Initiative turn!
+    for (const existingHeroId of Object.keys(campaign.party)) {
+      const rem = dispatchAction(campaign, gmActor, {
+        type: 'party:remove_hero',
+        heroId: existingHeroId,
+      });
+      if (rem.ok) campaign = rem.campaign;
+    }
     const chadwick = makeDefaultCharacter();
     chadwick.identity = { ...chadwick.identity, portrait: chadwickPortrait };
-    const outcome = dispatchAction(base, { role: 'gm', name: 'Solo Table' }, {
+    const added = dispatchAction(campaign, gmActor, {
       type: 'party:add_hero',
       heroId: 'chadwick',
       character: chadwick,
       addToEncounter: true,
     });
-    const campaign = outcome.ok ? outcome.campaign : base;
+    if (added.ok) campaign = added.campaign;
+
+    // Guarantee Chadwick sits at top of Round 1 Initiative ("YOUR TURN") with his +8 Init!
+    if (campaign.encounter) {
+      const orderWithoutChadwick = campaign.encounter.order.filter((e) => e.combatantId !== 'chadwick');
+      const topInit = orderWithoutChadwick.length > 0 ? Math.max(...orderWithoutChadwick.map((e) => e.initiative)) + 3 : 22;
+      const chadEntry = {
+        combatantId: 'chadwick',
+        initiative: Math.max(22, topInit),
+        dexMod: 4,
+        kind: 'pc' as const,
+      };
+      campaign = {
+        ...campaign,
+        name: 'Chadwick VonBroson — The Gilded Anchor',
+        encounter: {
+          ...campaign.encounter,
+          round: 1,
+          turnIndex: 0,
+          order: [chadEntry, ...orderWithoutChadwick],
+        },
+      };
+    }
+
     const idb = this.getIdb();
     if (idb) {
       await idb.saveCampaign(campaign);
@@ -950,6 +1031,7 @@ export class TableClient {
     this.seenChronicleIds.clear();
     this.hasAppliedInitialView = false;
     this.activeHeroId = campaign.party['chadwick'] ? 'chadwick' : Object.keys(campaign.party)[0] ?? null;
+    this.mountHpLocal = chadwick.mount?.maxHp ?? 59;
     this.setActiveSoloCampaignId(campaign.id);
     this.surface = 'arena';
     if (typeof window !== 'undefined') {
@@ -1780,51 +1862,146 @@ export class TableClient {
 
   private handleAttackEvent(ev: CombatAttackEvent): void {
     if (this.shouldDedupeAttackEvent(ev)) return;
-    const verdict: RollCeremonyState['verdict'] = ev.isCrit
+    const hero = this.activeHero;
+    const heroDerived = hero ? derivedOf(hero) : null;
+    const lowerName = ev.attackName.toLowerCase();
+    const hasElvenAcc = Boolean(hero?.features.some((f) => /elven accuracy/i.test(f.name)));
+    const hasAdv = Boolean(this.stageMoodFlags.adv || this.targetSituations.grantsAdv);
+
+    // Upgrade Solo Advantage rolls to real 3d20 Elven Accuracy when applicable
+    let d20s = [...ev.d20s];
+    let keptD20 = ev.keptD20;
+    let attackTotal = ev.attackTotal;
+    let isCrit = ev.isCrit;
+    let isNat1 = ev.isNat1;
+    let isHit = ev.isHit;
+    const rollReasons: string[] = [];
+    let rollMode: RollCeremonyState['rollMode'] = 'normal';
+
+    if (hasAdv) {
+      if (this.stageMoodFlags.unseen) rollReasons.push('Advantage: Hidden');
+      if (this.targetSituations.grantsAdv) rollReasons.push('Advantage: Target grants Adv');
+      if (hero?.combat.selfStates?.includes('steady-aim')) rollReasons.push('Advantage: Steady Aim');
+      if (this.isSoloMode && hasElvenAcc && d20s.length === 2) {
+        const extra = Math.floor(Math.random() * 20) + 1;
+        d20s = [...d20s, extra];
+        keptD20 = Math.max(...d20s);
+        attackTotal = keptD20 + ev.toHitBonus;
+        isCrit = keptD20 === 20;
+        isNat1 = keptD20 === 1;
+        if (ev.targetAc !== undefined) {
+          isHit = isCrit || (!isNat1 && attackTotal >= ev.targetAc);
+        }
+        rollMode = 'elven-accuracy';
+        rollReasons.push('Elven Accuracy: 3d20');
+      } else if (d20s.length >= 2) {
+        rollMode = 'advantage';
+      }
+    } else if (d20s.length >= 2) {
+      rollMode = keptD20 === Math.max(...d20s) ? 'advantage' : 'disadvantage';
+    }
+
+    const keptIndex = Math.max(0, d20s.indexOf(keptD20));
+    const targetCombatant = this.campaignView?.encounter?.combatants[ev.targetId];
+    const targetName = targetCombatant?.name ?? 'Target';
+    const visibleAc = targetCombatant?.ac?.total ?? this.enemyAcBrackets[ev.targetId]?.knownAc ?? undefined;
+    const isSwashbuckler = Boolean(hero?.classes?.some((c) => /swashbuckler/i.test(c.subclass ?? '')));
+    const sneakDice = heroDerived?.sneakAttack.dice ?? 0;
+    const sneakEligible =
+      sneakDice > 0 &&
+      !this.targetSituations.crowded &&
+      (hasAdv || this.targetSituations.allyNear || isSwashbuckler);
+
+    let riderLabel: string | undefined;
+    let riderFormula: string | undefined;
+    let riderDamageType: DamageType | undefined;
+    if (/booming blade/.test(lowerName)) {
+      const lv = hero?.level ?? 7;
+      const moveDice = lv >= 17 ? '4d8' : lv >= 11 ? '3d8' : lv >= 5 ? '2d8' : '1d8';
+      riderLabel = `Move 5 ft → +${moveDice} Thunder`;
+      riderFormula = moveDice;
+      riderDamageType = 'thunder';
+    } else if (/green-flame|green flame/.test(lowerName)) {
+      const lv = hero?.level ?? 7;
+      const cha = heroDerived?.abilities.CHA.mod ?? 3;
+      const leapDice = lv >= 17 ? '3d8' : lv >= 11 ? '2d8' : lv >= 5 ? '1d8' : '';
+      riderLabel = `Leap 5 ft → +${leapDice ? `${leapDice}+` : ''}${Math.max(1, cha)} Fire`;
+      riderFormula = leapDice ? `${leapDice}+${Math.max(1, cha)}` : `${Math.max(1, cha)}`;
+      riderDamageType = 'fire';
+    }
+
+    const verdict: RollCeremonyState['verdict'] = isCrit
       ? 'crit'
-      : ev.isNat1
+      : isNat1
         ? 'nat1'
-        : ev.isHit
+        : isHit
           ? 'hit'
           : 'miss';
+
+    // Decompose modifier chips (DEX/STR + Prof + Weapon/Magic) when hero is attacking
+    const chips: RollCeremonyState['chips'] = [];
+    if (heroDerived && ev.attackerId === this.activeHeroCombatant?.id) {
+      const pb = heroDerived.proficiencyBonus;
+      const dexMod = heroDerived.abilities.DEX.mod;
+      const strMod = heroDerived.abilities.STR.mod;
+      const bestMod = Math.abs(ev.toHitBonus - (dexMod + pb)) <= Math.abs(ev.toHitBonus - (strMod + pb))
+        ? { label: 'DEX', val: dexMod }
+        : { label: 'STR', val: strMod };
+      const magic = ev.toHitBonus - bestMod.val - pb;
+      if (bestMod.val !== 0) chips.push({ id: 'ab-mod', label: bestMod.label, value: bestMod.val, tone: 'add' });
+      chips.push({ id: 'prof', label: 'PROF', value: pb, tone: 'add', tooltipKey: 'prof-bonus' });
+      if (magic !== 0) chips.push({ id: 'magic', label: 'Weapon', value: magic, tone: 'add' });
+    } else {
+      chips.push({
+        id: 'to-hit',
+        label: 'To Hit',
+        value: ev.toHitBonus,
+        tone: ev.toHitBonus >= 0 ? 'add' : 'flat',
+        tooltipKey: 'prof-bonus',
+      });
+    }
 
     this.rollCeremony = {
       id: makeUuid('atk'),
       label: ev.attackName,
       sides: 20,
-      d20s: ev.d20s,
-      keptD20: ev.keptD20,
+      d20s,
+      keptD20,
+      keptIndex,
+      rollMode,
+      rollReasons,
       bonus: ev.toHitBonus,
-      total: ev.attackTotal,
-      targetAc: ev.targetAc,
+      total: attackTotal,
+      targetAc: visibleAc ?? ev.targetAc,
       targetId: ev.targetId,
+      targetName,
+      isAttack: true,
       verdict,
-      stampText: ev.isCrit ? 'CRIT!' : ev.isNat1 ? 'NAT 1' : ev.isHit ? 'HIT' : 'MISS',
-      subText: ev.isCrit
-        ? `${ev.damagePopped} ${ev.damageType}`
-        : ev.isHit
-          ? `${ev.damagePopped} ${ev.damageType}`
-          : 'Whiff — click Roll Damage Anyway to override',
+      stampText: isCrit ? 'CRIT!' : isNat1 ? 'NAT 1' : isHit ? 'HIT' : 'MISS',
+      subText: isCrit
+        ? `${ev.damagePopped} ${ev.damageType} · Critical Strike`
+        : isHit
+          ? `${ev.damagePopped} ${ev.damageType} vs ${targetName}`
+          : 'Miss — trigger Fate or Roll Damage Anyway',
       damagePopped: ev.damagePopped,
       damageType: ev.damageType,
+      sneakDice,
+      sneakEligible,
+      sneakApplied: false,
+      riderLabel,
+      riderFormula,
+      riderDamageType,
+      riderApplied: false,
       vfxSignature: ev.vfxSignature,
-      chips: [
-        {
-          id: 'to-hit',
-          label: 'To Hit',
-          value: ev.toHitBonus,
-          tone: ev.toHitBonus >= 0 ? 'add' : 'flat',
-          tooltipKey: 'prof-bonus',
-        },
-      ],
-      canRollDamageAnyway: ev.isMiss || ev.isNat1,
+      chips,
+      canRollDamageAnyway: !isHit || isNat1,
       ts: Date.now(),
     };
 
     const { from, to } = this.resolveStageEndpoints(ev.attackerId, ev.targetId);
     // CRITICAL Nat 1 / Miss Safety: NEVER fire offensive hit lightning on miss/Nat 1!
-    const fxKind: CombatVfxSignature = ev.isMiss || ev.isNat1 ? 'miss' : ev.isCrit ? 'crit' : ev.vfxSignature;
-    const hitStopMs = ev.isCrit ? 45 : 0;
+    const fxKind: CombatVfxSignature = !isHit || isNat1 ? 'miss' : isCrit ? 'crit' : ev.vfxSignature;
+    const hitStopMs = isCrit ? 45 : 0;
     gpuBus.fireFx({
       kind: fxKind,
       from,
@@ -1834,18 +2011,18 @@ export class TableClient {
       hitStopMs,
     });
 
-    if (ev.isCrit) {
+    if (isCrit) {
       this.triggerCritSplash(`${ev.attackName.toUpperCase()} CRIT!`, `${ev.damagePopped} ${ev.damageType} damage`);
       sfx('crit-boom');
-    } else if (ev.isHit) {
+    } else if (isHit) {
       sfx('slash');
     } else {
       sfx('flap');
     }
 
-    if (ev.isHit && ev.damagePopped > 0) {
+    if (isHit && ev.damagePopped > 0) {
       this.lastPopupAt = Date.now();
-      this.spawnDamagePopup(ev.targetId, ev.damagePopped, ev.damageType, ev.isCrit);
+      this.spawnDamagePopup(ev.targetId, ev.damagePopped, ev.damageType, isCrit);
     }
   }
 
@@ -2071,7 +2248,7 @@ export class TableClient {
       }
 
       // Authoritative engine attack roll (Live WS server resolves AC & broadcasts combat:attack to all peers; Solo resolves locally)
-      const mode = this.stageMoodFlags.adv ? 'advantage' : 'normal';
+      const mode = this.stageMoodFlags.adv || this.targetSituations.grantsAdv ? 'advantage' : 'normal';
       const toHitBonus = card.hitBonus ?? 5;
       const damageFormula = card.damageFormula || '1d8+3';
       const damageType: DamageType = card.damageType ?? 'slashing';
@@ -2539,6 +2716,554 @@ export class TableClient {
 
   dismissWarning(id: string): void {
     this.ruleWarnings = this.ruleWarnings.filter((x) => x.id !== id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Real 5e Combat Mechanics: Fate Triggers, Riders, AC Narrowing, Vitals, Conditions, Mount & Death Saves
+  // ---------------------------------------------------------------------------
+
+  private recomputeRollVerdict(cer: RollCeremonyState): RollCeremonyState {
+    const kept = cer.keptD20;
+    const isCrit = cer.sides === 20 && kept === 20;
+    const isNat1 = cer.sides === 20 && kept === 1;
+    const targetAc = cer.targetAc ?? (cer.targetId ? this.enemyAcBrackets[cer.targetId]?.knownAc ?? undefined : undefined);
+    let verdict: RollCeremonyState['verdict'] = cer.verdict;
+    let stampText = cer.stampText;
+    let canOverride = cer.canRollDamageAnyway;
+
+    if (cer.isAttack) {
+      if (isCrit) {
+        verdict = 'crit';
+        stampText = 'CRIT!';
+        canOverride = false;
+      } else if (isNat1) {
+        verdict = 'nat1';
+        stampText = 'NAT 1';
+        canOverride = true;
+      } else if (targetAc !== undefined) {
+        const hit = cer.total >= targetAc;
+        verdict = hit ? 'hit' : 'miss';
+        stampText = hit ? 'HIT' : 'MISS';
+        canOverride = !hit;
+      } else {
+        verdict = 'pending';
+        stampText = `${cer.total} TO HIT`;
+        canOverride = true;
+      }
+    } else if (isCrit) {
+      verdict = 'crit';
+      stampText = 'NAT 20!';
+    } else if (isNat1) {
+      verdict = 'nat1';
+      stampText = 'NAT 1!';
+    }
+
+    return { ...cer, verdict, stampText, canRollDamageAnyway: canOverride };
+  }
+
+  private async spendHeroResource(matchRe: RegExp): Promise<boolean> {
+    const hero = this.activeHero;
+    if (!hero) return false;
+    const idx = hero.resources.findIndex((r) => matchRe.test(r.id) || matchRe.test(r.name));
+    if (idx < 0) return true; // allow triggering if feature exists without tracked pool
+    const pool = hero.resources[idx]!;
+    if (pool.cur <= 0) {
+      this.pushWarning({ code: 'pool-empty', text: `${pool.name} has 0 charges left (short/long rest to restore).`, severity: 'warning' });
+      return false;
+    }
+    const nextRes = hero.resources.map((r, i) => (i === idx ? { ...r, cur: Math.max(0, r.cur - 1) } : r));
+    await this.updateActiveHero({ ...hero, resources: nextRes });
+    return true;
+  }
+
+  async applyLuckyToRoll(sourceEl?: HTMLElement | null): Promise<void> {
+    const cer = this.rollCeremony;
+    if (!cer || cer.sides !== 20) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, 'fate-lucky');
+    const ok = await this.spendHeroResource(/lucky/i);
+    if (!ok) return;
+    sfx('coin');
+    const extraDie = Math.floor(Math.random() * 20) + 1;
+    const nextD20s = [...cer.d20s, extraDie];
+    // PHB p.167: Lucky adds 1 d20 and player chooses which die to use (even under disadvantage!)
+    const bestDie = Math.max(...nextD20s);
+    const keptIndex = nextD20s.lastIndexOf(bestDie);
+    const extraChipsTotal = cer.chips
+      .filter((c) => c.id === 'favored-2d4')
+      .reduce((s, c) => s + c.value, 0);
+    const total = bestDie + cer.bonus + extraChipsTotal;
+    const nextReasons = [
+      ...(cer.rollReasons ?? []),
+      cer.rollMode === 'disadvantage' ? 'Lucky (PHB p.167): 3 dice, keep best' : `Lucky: +1 d20 (${extraDie})`,
+    ];
+    this.rollCeremony = this.recomputeRollVerdict({
+      ...cer,
+      d20s: nextD20s,
+      keptD20: bestDie,
+      keptIndex,
+      total,
+      luckyUsed: true,
+      rollReasons: nextReasons,
+      subText: `Lucky rolled ${extraDie} · Keeping ${bestDie}`,
+    });
+  }
+
+  async applyFavoredToRoll(sourceEl?: HTMLElement | null): Promise<void> {
+    const cer = this.rollCeremony;
+    if (!cer || cer.favoredUsed) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, 'fate-favored');
+    const ok = await this.spendHeroResource(/favored/i);
+    if (!ok) return;
+    sfx('coin');
+    const d1 = Math.floor(Math.random() * 4) + 1;
+    const d2 = Math.floor(Math.random() * 4) + 1;
+    const bonus = d1 + d2;
+    const nextTotal = cer.total + bonus;
+    const nextChips = [...cer.chips, { id: 'favored-2d4', label: `Favored (${d1}+${d2})`, value: bonus, tone: 'add' as const }];
+    this.rollCeremony = this.recomputeRollVerdict({
+      ...cer,
+      total: nextTotal,
+      chips: nextChips,
+      favoredUsed: true,
+      rollReasons: [...(cer.rollReasons ?? []), `Favored by the Gods: +${bonus} (2d4)`],
+      subText: `Favored +${bonus} (${d1}+${d2}) → Total ${nextTotal}`,
+    });
+  }
+
+  async applyClockworkToRoll(sourceEl?: HTMLElement | null): Promise<void> {
+    const cer = this.rollCeremony;
+    if (!cer || cer.sides !== 20 || cer.clockworkUsed) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, 'fate-clockwork');
+    const ok = await this.spendHeroResource(/clockwork/i);
+    if (!ok) return;
+    sfx('coin');
+    const extraChipsTotal = cer.chips
+      .filter((c) => c.id === 'favored-2d4')
+      .reduce((s, c) => s + c.value, 0);
+    const total = 10 + cer.bonus + extraChipsTotal;
+    this.rollCeremony = this.recomputeRollVerdict({
+      ...cer,
+      d20s: [10],
+      keptD20: 10,
+      keptIndex: 0,
+      rollMode: 'flat10',
+      total,
+      clockworkUsed: true,
+      rollReasons: [...(cer.rollReasons ?? []), 'Clockwork Amulet: d20 treated as 10'],
+      subText: `Clockwork Amulet sets d20 = 10 → Total ${total}`,
+    });
+  }
+
+  async applyInspirationToRoll(sourceEl?: HTMLElement | null): Promise<void> {
+    const cer = this.rollCeremony;
+    const hero = this.activeHero;
+    if (!cer || !hero || !hero.vitals.inspiration) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, 'fate-inspiration');
+    sfx('coin');
+    await this.updateActiveHero({
+      ...hero,
+      vitals: { ...hero.vitals, inspiration: false },
+    });
+    const extraDie = Math.floor(Math.random() * 20) + 1;
+    const nextD20s = [...cer.d20s, extraDie];
+    const bestDie = Math.max(...nextD20s);
+    const extraChipsTotal = cer.chips
+      .filter((c) => c.id === 'favored-2d4')
+      .reduce((s, c) => s + c.value, 0);
+    this.rollCeremony = this.recomputeRollVerdict({
+      ...cer,
+      d20s: nextD20s,
+      keptD20: bestDie,
+      keptIndex: nextD20s.lastIndexOf(bestDie),
+      total: bestDie + cer.bonus + extraChipsTotal,
+      rollReasons: [...(cer.rollReasons ?? []), `Heroic Inspiration: +1 d20 (${extraDie})`],
+      subText: `Inspiration rolled ${extraDie} · Keeping ${bestDie}`,
+    });
+  }
+
+  async triggerSneakOrRider(kind: 'sneak' | 'rider', sourceEl?: HTMLElement | null): Promise<void> {
+    const cer = this.rollCeremony;
+    if (!cer) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, `roll-${kind}`);
+    const targetId = cer.targetId ?? this.targetedEnemyId ?? this.visibleEnemies[0]?.id;
+    const heroCombatant = this.activeHeroCombatant;
+    const isCrit = cer.verdict === 'crit';
+
+    let formula = '3d6';
+    let dmgType: DamageType = cer.damageType ?? 'piercing';
+    let label = 'Sneak Attack';
+    let fxKind: CombatVfxSignature = 'melee';
+
+    if (kind === 'sneak') {
+      const diceCount = Math.max(1, cer.sneakDice ?? 3) * (isCrit ? 2 : 1);
+      formula = `${diceCount}d6`;
+      label = `Sneak Attack (${formula})`;
+      fxKind = isCrit ? 'crit' : 'melee';
+    } else {
+      formula = cer.riderFormula ?? '2d8';
+      dmgType = cer.riderDamageType ?? 'thunder';
+      label = cer.riderLabel ?? 'Spell Rider';
+      fxKind = dmgType === 'fire' ? 'fire' : 'thunder';
+    }
+
+    const rolled = rollDiceFormula(formula, Math.random);
+    const { from, to } = this.resolveStageEndpoints(heroCombatant?.id, targetId);
+    gpuBus.fireFx({ kind: fxKind, from, to, fromStandeeId: heroCombatant?.id, toStandeeId: targetId, hitStopMs: isCrit ? 40 : 0 });
+    sfx(kind === 'rider' ? 'slash' : 'crit-boom');
+    if (targetId) {
+      this.spawnDamagePopup(targetId, rolled.total, dmgType, isCrit);
+      await this.dispatch({
+        type: 'combatant:mutate',
+        combatantId: targetId,
+        damage: { amount: rolled.total, damageType: dmgType },
+        allowOverride: true,
+      });
+    }
+    this.rollCeremony = {
+      ...cer,
+      sneakApplied: kind === 'sneak' ? true : cer.sneakApplied,
+      riderApplied: kind === 'rider' ? true : cer.riderApplied,
+      subText: `${label}: +${rolled.total} ${dmgType} [${rolled.rolls.join('+')}]`,
+    };
+  }
+
+  setEnemyAcEstimate(enemyId: string, ac: number | null): void {
+    const next = { ...this.enemyAcBrackets };
+    if (ac === null || !Number.isFinite(ac)) {
+      delete next[enemyId];
+    } else {
+      const clamped = Math.max(5, Math.min(35, Math.round(ac)));
+      next[enemyId] = { knownAc: clamped, minAc: clamped, maxAc: clamped };
+    }
+    this.enemyAcBrackets = next;
+  }
+
+  recordAcObservation(enemyId: string, rollTotal: number, didHit: boolean): void {
+    const cur = this.enemyAcBrackets[enemyId] ?? {};
+    let minAc = cur.minAc ?? null;
+    let maxAc = cur.maxAc ?? null;
+    if (didHit) {
+      maxAc = maxAc === null ? rollTotal : Math.min(maxAc, rollTotal);
+    } else {
+      minAc = minAc === null ? rollTotal + 1 : Math.max(minAc, rollTotal + 1);
+    }
+    const knownAc = minAc !== null && maxAc !== null && minAc === maxAc ? minAc : cur.knownAc ?? null;
+    this.enemyAcBrackets = {
+      ...this.enemyAcBrackets,
+      [enemyId]: { knownAc, minAc, maxAc },
+    };
+  }
+
+  async applyQuickHp(amount: number, kind: 'damage' | 'heal'): Promise<void> {
+    const amt = Math.max(1, Math.floor(Math.abs(amount)));
+    const combatant = this.activeHeroCombatant;
+    const hero = this.activeHero;
+    if (!hero) return;
+    if (combatant) {
+      sfx(kind === 'heal' ? 'heal-chime' : 'slash');
+      await this.dispatch(
+        kind === 'damage'
+          ? { type: 'combatant:mutate', combatantId: combatant.id, damage: { amount: amt } }
+          : { type: 'combatant:mutate', combatantId: combatant.id, heal: amt },
+      );
+      return;
+    }
+    const maxHp = derivedOf(hero).hp.effectiveMax;
+    const nextHp = kind === 'damage' ? Math.max(0, hero.vitals.hp - amt) : Math.min(maxHp, hero.vitals.hp + amt);
+    await this.updateActiveHero({ ...hero, vitals: { ...hero.vitals, hp: nextHp } });
+  }
+
+  async setHeroTempHp(temp: number): Promise<void> {
+    const hero = this.activeHero;
+    if (!hero) return;
+    const clamped = Math.max(0, Math.min(200, Math.floor(temp) || 0));
+    await this.updateActiveHero({ ...hero, vitals: { ...hero.vitals, temp: clamped } });
+  }
+
+  async setHeroConcentration(spellName: string | null): Promise<void> {
+    const combatant = this.activeHeroCombatant;
+    const hero = this.activeHero;
+    if (!hero) return;
+    if (spellName) gpuBus.pulsePortrait({ kind: 'conc' });
+    await this.updateActiveHero({
+      ...hero,
+      combat: { ...hero.combat, concentration: spellName },
+    });
+    if (combatant) {
+      await this.dispatch({
+        type: 'combatant:mutate',
+        combatantId: combatant.id,
+        concentration: spellName ? { spellId: spellName.toLowerCase().replace(/\s+/g, '-'), spellName } : null,
+      });
+    }
+  }
+
+  async setHeroCover(cover: 0 | 2 | 5): Promise<void> {
+    const hero = this.activeHero;
+    if (!hero) return;
+    sfx('click');
+    await this.updateActiveHero({
+      ...hero,
+      combat: { ...hero.combat, cover },
+    });
+  }
+
+  async toggleHeroCondition(cond: ConditionId): Promise<void> {
+    const hero = this.activeHero;
+    const combatant = this.activeHeroCombatant;
+    if (!hero) return;
+    sfx('click');
+    const has = hero.combat.conditions.includes(cond);
+    const nextConds = has ? hero.combat.conditions.filter((c) => c !== cond) : [...hero.combat.conditions, cond];
+    await this.updateActiveHero({ ...hero, combat: { ...hero.combat, conditions: nextConds } });
+    if (combatant) {
+      await this.dispatch({
+        type: 'combatant:mutate',
+        combatantId: combatant.id,
+        ...(has ? { removeConditions: [cond] } : { addConditions: [cond] }),
+      });
+    }
+  }
+
+  async setHeroExhaustion(level: number): Promise<void> {
+    const hero = this.activeHero;
+    if (!hero) return;
+    sfx('click');
+    const clamped = Math.max(0, Math.min(6, Math.round(level)));
+    await this.updateActiveHero({ ...hero, vitals: { ...hero.vitals, exhaustion: clamped } });
+  }
+
+  async rollDeathSave(sourceEl?: HTMLElement | null): Promise<void> {
+    const hero = this.activeHero;
+    if (!hero) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, 'death-save');
+    const die = Math.floor(Math.random() * 20) + 1;
+    let successes = hero.vitals.deathSaves.successes;
+    let failures = hero.vitals.deathSaves.failures;
+    let nextHp = hero.vitals.hp;
+    let stamp = '';
+    if (die === 20) {
+      nextHp = 1;
+      successes = 0;
+      failures = 0;
+      stamp = 'NAT 20 · REGAIN 1 HP!';
+      sfx('heal-chime');
+    } else if (die === 1) {
+      failures = Math.min(3, failures + 2);
+      stamp = 'NAT 1 · TWO FAILURES';
+      sfx('flap');
+    } else if (die >= 10) {
+      successes = Math.min(3, successes + 1);
+      stamp = successes >= 3 ? 'STABILIZED!' : `SUCCESS (${successes}/3)`;
+      sfx('coin');
+    } else {
+      failures = Math.min(3, failures + 1);
+      stamp = failures >= 3 ? 'FALLEN (3/3)' : `FAILURE (${failures}/3)`;
+      sfx('flap');
+    }
+    await this.updateActiveHero({
+      ...hero,
+      vitals: { ...hero.vitals, hp: nextHp, deathSaves: { successes, failures } },
+    });
+    this.rollCeremony = {
+      id: makeUuid('death'),
+      label: 'Death Saving Throw',
+      sides: 20,
+      d20s: [die],
+      keptD20: die,
+      keptIndex: 0,
+      bonus: 0,
+      total: die,
+      verdict: die >= 10 ? 'save-pass' : 'save-fail',
+      stampText: stamp,
+      subText: `Successes ${successes}/3 · Failures ${failures}/3`,
+      chips: [],
+      canRollDamageAnyway: false,
+      ts: Date.now(),
+    };
+  }
+
+  async stabilizeHero(): Promise<void> {
+    const hero = this.activeHero;
+    if (!hero) return;
+    sfx('heal-chime');
+    await this.updateActiveHero({
+      ...hero,
+      vitals: { ...hero.vitals, hp: Math.max(1, hero.vitals.hp), deathSaves: { successes: 0, failures: 0 } },
+    });
+  }
+
+  async mutateMount(patch: { hp?: number; riding?: boolean }): Promise<void> {
+    const hero = this.activeHero;
+    if (!hero?.mount) return;
+    const nextHp = patch.hp !== undefined ? Math.max(0, Math.min(hero.mount.maxHp, Math.round(patch.hp))) : hero.mount.hp;
+    this.mountHpLocal = nextHp;
+    const nextRiding = patch.riding !== undefined ? patch.riding : this.mountRidingLocal;
+    this.mountRidingLocal = nextRiding;
+    await this.updateActiveHero({
+      ...hero,
+      mount: { ...hero.mount, hp: nextHp },
+      movement: { ...hero.movement, mode: nextRiding ? 'mount' : 'boots' },
+    });
+  }
+
+  rollMountAttack(sourceEl?: HTMLElement | null): void {
+    const mount = this.activeHero?.mount;
+    if (!mount) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, 'mount-atk');
+    const atk = mount.attack;
+    const hitBonus = atk?.toHit ?? 6;
+    const formula =
+      atk?.damage?.map((d) => `${d.count}d${d.sides}`).join('+') +
+      (atk?.flat ? `${atk.flat >= 0 ? '+' : ''}${atk.flat}` : '') || '2d6+4';
+    const die = Math.floor(Math.random() * 20) + 1;
+    const total = die + hitBonus;
+    const dmg = rollDiceFormula(formula, Math.random);
+    sfx('slash');
+    this.rollCeremony = {
+      id: makeUuid('mount-atk'),
+      label: `${mount.name}: ${atk?.name ?? 'Hooves'}`,
+      sides: 20,
+      d20s: [die],
+      keptD20: die,
+      keptIndex: 0,
+      bonus: hitBonus,
+      total,
+      isAttack: true,
+      verdict: die === 20 ? 'crit' : die === 1 ? 'nat1' : 'pending',
+      stampText: die === 20 ? 'CRIT!' : die === 1 ? 'NAT 1' : `${total} TO HIT`,
+      subText: `Mount Roll (independent) · ${dmg.total} ${atk?.damageType ?? 'bludgeoning'}`,
+      damagePopped: dmg.total,
+      damageFormula: formula,
+      damageType: atk?.damageType ?? 'bludgeoning',
+      chips: [{ id: 'mount-hit', label: 'Mount Hit', value: hitBonus, tone: 'add' }],
+      canRollDamageAnyway: true,
+      ts: Date.now(),
+    };
+  }
+
+  rollMountSave(ab: AbilityKey, sourceEl?: HTMLElement | null): void {
+    const mount = this.activeHero?.mount;
+    if (!mount) return;
+    const bonus = mount.saves?.[ab] ?? 0;
+    this.rollManualDie(20, bonus, `${mount.name} ${ab} Save`, sourceEl);
+  }
+
+  setCustomPortrait(targetKey: string, dataUrl: string): void {
+    const next = { ...this.customPortraits, [targetKey]: dataUrl };
+    this.customPortraits = next;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('chadwick.customPortraits.v2', JSON.stringify(next));
+      }
+    } catch {
+      /* ignore quota */
+    }
+    if (targetKey === this.activeHeroKey && this.activeHero) {
+      void this.updateActiveHero({
+        ...this.activeHero,
+        identity: { ...this.activeHero.identity, portrait: dataUrl },
+      });
+    }
+  }
+
+  async playCunningOption(opt: 'dash' | 'disengage' | 'hide', sourceEl?: HTMLElement | null): Promise<void> {
+    const hero = this.activeHero;
+    const combatant = this.activeHeroCombatant;
+    if (!hero) return;
+    sfx('card-play');
+    if (opt === 'hide') {
+      const stealthMod = derivedOf(hero).skills.stealth.bonus.total;
+      await this.rollAbilityOrSkill('skill', 'stealth', 'Cunning Action: Hide (Stealth)', stealthMod, sourceEl);
+      if (!this.stageMoodFlags.unseen) {
+        await this.toggleConditionOrState('hidden');
+      }
+      return;
+    }
+    const pt = standeeCenterOf(combatant?.id) ?? centerOf('[data-testid="hero-standee"]');
+    gpuBus.fireFx({ kind: 'stealth', from: pt, to: pt, hitStopMs: 0 });
+    await this.dispatch({
+      type: 'chronicle:narrate',
+      text:
+        opt === 'dash'
+          ? `${hero.identity.name} uses Cunning Action: Dash (2× movement speed this turn).`
+          : `${hero.identity.name} uses Cunning Action: Disengage (no Opportunity Attacks this turn).`,
+      visibility: 'party',
+      kind: 'system',
+    });
+  }
+
+  async castShieldSource(source: 'slot' | 'ring' | 'scroll', sourceEl?: HTMLElement | null): Promise<void> {
+    const hero = this.activeHero;
+    const combatant = this.activeHeroCombatant;
+    if (!hero) return;
+    if (sourceEl) setRollOriginFromEl(sourceEl, `shield-${source}`);
+    const pt = standeeCenterOf(combatant?.id) ?? centerOf('[data-testid="hero-standee"]');
+
+    if (source === 'slot') {
+      await this.spendHeroResource(/slot-1|1st/i);
+    } else if (source === 'ring') {
+      await this.spendHeroResource(/ring|spell storing/i);
+    } else {
+      const scroll = hero.items.find((i) => /scroll.*shield|shield.*scroll/i.test(i.name) && i.qty > 0);
+      if (scroll) {
+        await this.updateActiveHero({
+          ...hero,
+          items: hero.items.map((i) => (i.id === scroll.id ? { ...i, qty: Math.max(0, i.qty - 1) } : i)),
+        });
+      }
+    }
+    gpuBus.fireFx({ kind: 'shield', from: pt, to: pt, hitStopMs: 0 });
+    gpuBus.pulsePortrait({ kind: 'ward' });
+    sfx('deflect');
+    const baseAc = combatant?.ac?.total ?? derivedOf(hero).ac.total.total;
+    await this.dispatch({
+      type: 'chronicle:narrate',
+      text: `${hero.identity.name} casts Shield via ${source.toUpperCase()} — AC surges ${baseAc} → ${baseAc + 5} until start of next turn!`,
+      visibility: 'party',
+      kind: 'system',
+    });
+  }
+
+  async addSoloFoe(name: string, ac: number, maxHp: number): Promise<void> {
+    if (!this.rawCampaign || !this.isSoloMode) return;
+    const clean = name.trim() || 'Corsair Raider';
+    const gmActor: ActionActor = { role: 'gm', name: 'Solo Table' };
+    const outcome = dispatchAction(this.rawCampaign, gmActor, {
+      type: 'encounter:spawn',
+      side: 'hostile',
+      rollInitiative: true,
+      statblock: {
+        id: makeUuid('foe'),
+        name: clean,
+        size: 'medium',
+        creatureType: 'humanoid',
+        alignment: 'neutral evil',
+        ac: Math.max(8, Math.round(ac)),
+        hp: Math.max(1, Math.round(maxHp)),
+        hitDice: `${Math.max(1, Math.round(maxHp))}`,
+        speed: { walk: 30 },
+        abilities: { STR: 14, DEX: 14, CON: 12, INT: 10, WIS: 10, CHA: 10 },
+        cr: 2,
+        xp: 450,
+        source: 'Solo Table',
+        actions: [
+          {
+            id: 'atk-cutlass',
+            name: 'Cutlass',
+            kind: 'melee',
+            toHit: 5,
+            damage: [{ formula: '1d8+3', damageType: 'slashing' }],
+          },
+        ],
+      },
+    });
+    if (outcome.ok) {
+      this.updateFromRawCampaign(outcome.campaign);
+      const idb = this.getIdb();
+      if (idb) await idb.saveCampaign(outcome.campaign).catch(() => {});
+      sfx('click');
+    }
   }
 }
 

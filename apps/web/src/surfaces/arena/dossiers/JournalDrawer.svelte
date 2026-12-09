@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sfx } from '@chadwick/graphics';
   import type { TableClient } from '../../../lib/tableClient.svelte';
 
   interface Props {
@@ -7,19 +8,76 @@
 
   let { client }: Props = $props();
 
+  const hero = $derived(client.activeHero);
   const world = $derived(client.campaignView?.worldMemory);
   const chronicle = $derived(client.campaignView?.chronicle ?? []);
 
-  let section = $state<'all' | 'quests' | 'npcs' | 'places' | 'chronicle'>('all');
+  let section = $state<'all' | 'quests' | 'npcs' | 'places' | 'chronicle' | 'notes'>('all');
+  let newEntryTitle = $state('');
+  let newEntryText = $state('');
+  let newRuling = $state('');
 
   const quests = $derived(Object.values(world?.quests ?? {}).filter((q) => q.visibility !== 'gm'));
   const npcs = $derived(Object.values(world?.npcs ?? {}).filter((n) => n.visibility !== 'gm'));
   const factions = $derived(Object.values(world?.factions ?? {}).filter((f) => f.visibility !== 'gm'));
   const locations = $derived(Object.values(world?.locations ?? {}).filter((l) => l.visibility !== 'gm'));
+
+  async function addJournalEntry(): Promise<void> {
+    if (!hero || (!newEntryTitle.trim() && !newEntryText.trim())) return;
+    sfx('page-turn');
+    const entry = {
+      id: `jrn-${Date.now().toString(36)}`,
+      at: Date.now(),
+      title: newEntryTitle.trim() || 'Session Note',
+      text: newEntryText.trim(),
+    };
+    await client.updateActiveHero({
+      ...hero,
+      campaign: {
+        ...hero.campaign,
+        journal: [entry, ...(hero.campaign.journal ?? [])],
+      },
+    });
+    newEntryTitle = '';
+    newEntryText = '';
+  }
+
+  async function saveSessionNotes(text: string): Promise<void> {
+    if (!hero) return;
+    await client.updateActiveHero({
+      ...hero,
+      campaign: { ...hero.campaign, sessionNotes: text },
+    });
+  }
+
+  async function addRuling(): Promise<void> {
+    if (!hero || !newRuling.trim()) return;
+    sfx('click');
+    await client.updateActiveHero({
+      ...hero,
+      campaign: {
+        ...hero.campaign,
+        rulings: [...(hero.campaign.rulings ?? []), newRuling.trim()],
+      },
+    });
+    newRuling = '';
+  }
+
+  async function removeRuling(idx: number): Promise<void> {
+    if (!hero) return;
+    sfx('click');
+    await client.updateActiveHero({
+      ...hero,
+      campaign: {
+        ...hero.campaign,
+        rulings: hero.campaign.rulings.filter((_, i) => i !== idx),
+      },
+    });
+  }
 </script>
 
 <div class="jdraw">
-  <div class="jdraw__tabs" role="tablist" aria-label="World Bible sections">
+  <div class="jdraw__tabs" role="tablist" aria-label="World Bible and Session Journal sections">
     <button type="button" role="tab" class="jdraw__tab" aria-selected={section === 'all'} onclick={() => (section = 'all')}>
       All ({quests.length + npcs.length + factions.length + locations.length})
     </button>
@@ -31,6 +89,9 @@
     </button>
     <button type="button" role="tab" class="jdraw__tab" aria-selected={section === 'places'} onclick={() => (section = 'places')}>
       Places ({locations.length})
+    </button>
+    <button type="button" role="tab" class="jdraw__tab" aria-selected={section === 'notes'} onclick={() => (section = 'notes')}>
+      Notes &amp; Rulings ({(hero?.campaign.journal?.length ?? 0) + (hero?.campaign.rulings?.length ?? 0)})
     </button>
     <button type="button" role="tab" class="jdraw__tab" aria-selected={section === 'chronicle'} onclick={() => (section = 'chronicle')}>
       Chronicle ({chronicle.length})
@@ -151,6 +212,58 @@
         </li>
       {/each}
     </ul>
+  {:else if section === 'notes' && hero}
+    <div class="jdraw__notes">
+      <div class="jdraw__card">
+        <strong>Session Notes (Auto-Saved)</strong>
+        <textarea
+          class="field"
+          rows="4"
+          value={hero.campaign.sessionNotes ?? ''}
+          placeholder="Track clues, NPC deals, debts, and campaign hooks..."
+          onchange={(e) => void saveSessionNotes((e.currentTarget as HTMLTextAreaElement).value)}
+        ></textarea>
+      </div>
+
+      <div class="jdraw__card">
+        <strong>Add Journal Entry</strong>
+        <input class="field" bind:value={newEntryTitle} placeholder="Entry headline (e.g. Ambush at The Gilded Anchor)" />
+        <textarea class="field" rows="2" bind:value={newEntryText} placeholder="What happened..."></textarea>
+        <button type="button" class="btn" data-size="sm" data-tone="tempo" onclick={() => void addJournalEntry()}>
+          Log Entry
+        </button>
+      </div>
+
+      {#if hero.campaign.journal?.length}
+        <ul class="jdraw__list">
+          {#each hero.campaign.journal as j (j.id)}
+            <li class="jdraw__card">
+              <header>
+                <strong>{j.title}</strong>
+                <span class="jdraw__tag">{new Date(j.at).toLocaleDateString()}</span>
+              </header>
+              <p>{j.text}</p>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      <div class="jdraw__card">
+        <strong>Active DM Rulings ({hero.campaign.rulings?.length ?? 0})</strong>
+        <ul class="jdraw__rlist">
+          {#each hero.campaign.rulings ?? [] as r, idx (idx)}
+            <li>
+              <span>{r}</span>
+              <button type="button" class="jdraw__x" aria-label="Remove ruling" onclick={() => void removeRuling(idx)}>×</button>
+            </li>
+          {/each}
+        </ul>
+        <div class="jdraw__addrow">
+          <input class="field" bind:value={newRuling} placeholder="Add table ruling..." />
+          <button type="button" class="btn" data-size="sm" onclick={() => void addRuling()}>+ Add</button>
+        </div>
+      </div>
+    </div>
   {:else}
     <ul class="jdraw__list">
       {#each [...chronicle].reverse() as beat (beat.id)}
@@ -180,12 +293,13 @@
   }
 
   .jdraw__tab {
-    padding: 4px 9px;
+    padding: 5px 9px;
     border: 1.5px solid var(--paper-3);
     background: var(--paper-2);
     color: var(--ink);
     font: 800 11px/1 var(--font-d);
     text-transform: uppercase;
+    cursor: pointer;
   }
 
   .jdraw__tab[aria-selected='true'] {
@@ -194,14 +308,15 @@
     border-color: var(--ink-hard);
   }
 
-  .jdraw__sections {
+  .jdraw__sections,
+  .jdraw__notes {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
   .jdraw__sec-title {
-    margin-top: 4px;
+    margin: 4px 0 0;
     font: 900 11px/1 var(--font-m);
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -215,13 +330,14 @@
   }
 
   .jdraw__card {
-    padding: 8px 10px;
+    padding: 9px 11px;
     background: var(--card);
     border: 1.5px solid var(--paper-3);
-    border-left: 3px solid var(--arcane);
+    border-left: 3.5px solid var(--arcane);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
+    box-shadow: var(--shadow-hard-sm);
   }
 
   .jdraw__card header {
@@ -248,6 +364,7 @@
 
   .jdraw__card p,
   .jdraw__empty {
+    margin: 0;
     font: 500 12px/1.4 var(--font-b);
     color: var(--ink-2);
   }
@@ -264,5 +381,41 @@
   .jdraw__objs li[data-done='true'] {
     color: var(--heal-ink);
     text-decoration: line-through;
+  }
+
+  .jdraw__rlist {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font: 500 12px/1.35 var(--font-b);
+    color: var(--ink);
+  }
+
+  .jdraw__rlist li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    background: var(--paper-2);
+  }
+
+  .jdraw__x {
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--paper-3);
+    background: var(--card);
+    color: var(--ink);
+    font: 700 13px/1 var(--font-m);
+    cursor: pointer;
+  }
+
+  .jdraw__addrow {
+    display: flex;
+    gap: 6px;
+  }
+
+  .jdraw__addrow input {
+    flex: 1 1 auto;
   }
 </style>

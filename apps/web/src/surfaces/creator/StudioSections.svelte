@@ -53,10 +53,76 @@
 
   let { draft, mode, activeStep, onchange, onstepchange }: Props = $props();
 
+  let raceFilter = $state('');
+  let bgFilter = $state('');
   let spellFilter = $state('');
   let shopFilter = $state<'all' | 'weapon' | 'armor' | 'gear' | 'potion' | 'magic'>('all');
+  let shopQuery = $state('');
   let customSpellName = $state('');
   let customSpellLevel = $state(1);
+
+  interface CompendiumSpellHit {
+    id: string;
+    name: string;
+    source?: string;
+    level?: number;
+    school?: string;
+    summary?: string;
+  }
+
+  let compSpellQuery = $state('');
+  let compSpellHits = $state<CompendiumSpellHit[]>([]);
+  let compSpellLoading = $state(false);
+  let compSpellError = $state<string | null>(null);
+
+  async function searchCompendiumSpells(): Promise<void> {
+    const q = compSpellQuery.trim();
+    if (q.length < 2) {
+      compSpellHits = [];
+      return;
+    }
+    compSpellLoading = true;
+    compSpellError = null;
+    try {
+      const res = await fetch(`/api/compendium/search?kind=spell&q=${encodeURIComponent(q)}&limit=18`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as { hits?: Array<Record<string, unknown>> };
+      compSpellHits = (json.hits ?? []).map((h) => ({
+        id: String(h.id ?? h.name ?? Math.random()),
+        name: String(h.name ?? 'Spell'),
+        source: typeof h.source === 'string' ? h.source : '2014',
+        level: typeof h.level === 'number' ? h.level : undefined,
+        school: typeof h.school === 'string' ? h.school : undefined,
+        summary: typeof h.summary === 'string' ? h.summary : undefined,
+      }));
+    } catch {
+      compSpellError = 'Local Compendium offline — use the built-in spell catalog above.';
+      compSpellHits = [];
+    } finally {
+      compSpellLoading = false;
+    }
+  }
+
+  function inscribeCompendiumSpell(hit: CompendiumSpellHit): void {
+    const exists = draft.customSpells.some((s) => s.name.toLowerCase() === hit.name.toLowerCase());
+    if (exists) return;
+    sfx('page-turn');
+    update({
+      customSpells: [
+        ...draft.customSpells,
+        {
+          name: hit.name,
+          level: hit.level ?? 1,
+          brief: hit.summary || `${hit.school ? `${hit.school} · ` : ''}${hit.source ?? '2014'} compendium spell.`,
+        },
+      ],
+    });
+  }
+
+  function removeCustomSpell(name: string): void {
+    sfx('click');
+    update({ customSpells: draft.customSpells.filter((s) => s.name !== name) });
+  }
 
   const bookSet = $derived(new Set<BookCode>(draft.enabledBooks));
   const primaryClass = $derived(draft.classes[0]?.className ?? 'Fighter');
@@ -72,12 +138,29 @@
   const ptSpent = $derived(pointBuySpent(draft.baseAbilities));
   const goldSpent = $derived(computeGoldSpent(draft.shopItemIds));
 
-  const visibleRaces = $derived(
-    RACE_CATALOG.filter((r) => bookSet.has(r.book) || r.id === draft.raceId),
-  );
-  const visibleBackgrounds = $derived(
-    BACKGROUND_CATALOG.filter((b) => bookSet.has(b.book) || b.id === draft.backgroundId),
-  );
+  const visibleRaces = $derived.by(() => {
+    const q = raceFilter.trim().toLowerCase();
+    return RACE_CATALOG.filter((r) => {
+      if (!bookSet.has(r.book) && r.id !== draft.raceId) return false;
+      if (q && !r.name.toLowerCase().includes(q) && !r.book.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  });
+  const visibleBackgrounds = $derived.by(() => {
+    const q = bgFilter.trim().toLowerCase();
+    return BACKGROUND_CATALOG.filter((b) => {
+      if (!bookSet.has(b.book) && b.id !== draft.backgroundId) return false;
+      if (
+        q &&
+        !b.name.toLowerCase().includes(q) &&
+        !b.book.toLowerCase().includes(q) &&
+        !b.skills.some((s) => s.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  });
   const visibleFeats = $derived(
     FEAT_CATALOG.filter((f) => bookSet.has(f.book)),
   );
@@ -94,9 +177,14 @@
       return true;
     }).slice(0, 60);
   });
-  const shopItems = $derived(
-    SHOP_CATALOG.filter((item) => shopFilter === 'all' || item.category === shopFilter).slice(0, 48),
-  );
+  const shopItems = $derived.by(() => {
+    const q = shopQuery.trim().toLowerCase();
+    return SHOP_CATALOG.filter((item) => {
+      if (shopFilter !== 'all' && item.category !== shopFilter) return false;
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      return true;
+    }).slice(0, 56);
+  });
 
   function showStep(step: number): boolean {
     return mode === 'expert' || activeStep === step;
@@ -289,20 +377,74 @@
       </header>
 
       <div class="field-row">
-        <label class="fcontrol">
-          <span>Lineage / Race</span>
-          <select
-            value={draft.raceId}
-            onchange={(e) => update({ raceId: (e.currentTarget as HTMLSelectElement).value })}
-          >
-            {#each visibleRaces as r (r.id)}
-              <option value={r.id}>{r.name} ({r.book})</option>
-            {/each}
-            <option value="custom">Custom Lineage / Homebrew</option>
-          </select>
-        </label>
+        <input
+          type="search"
+          class="finput"
+          bind:value={raceFilter}
+          placeholder="Search 2014 lineages (Shadar-kai, Half-Elf, Variant Human, Tiefling…)"
+          aria-label="Search lineage or race"
+        />
 
-        {#if draft.raceId === 'custom'}
+        <button
+          type="button"
+          class="pill-btn"
+          aria-pressed={draft.useTashaOrigin}
+          onclick={() => {
+            sfx('click');
+            update({ useTashaOrigin: !draft.useTashaOrigin });
+          }}
+        >
+          {draft.useTashaOrigin ? "Tasha's Flexible (+2/+1)" : 'Classic PHB ASI'}
+        </button>
+      </div>
+
+      <div class="visual-card-grid" role="group" aria-label="Lineage choices">
+        {#each visibleRaces as r (r.id)}
+          {@const active = draft.raceId === r.id}
+          <button
+            type="button"
+            class="vcard"
+            data-active={active ? 'true' : 'false'}
+            aria-pressed={active}
+            onclick={() => {
+              sfx('click');
+              update({ raceId: r.id });
+            }}
+          >
+            <div class="vcard__top">
+              <strong>{r.name}</strong>
+              <span class="vcard__book">{r.book}</span>
+            </div>
+            <div class="vcard__meta">
+              <span>{r.walkSpeed} ft</span>
+              {#if r.darkvision}
+                <span>DV {r.darkvision} ft</span>
+              {/if}
+            </div>
+          </button>
+        {/each}
+        <button
+          type="button"
+          class="vcard vcard--custom"
+          data-active={draft.raceId === 'custom' ? 'true' : 'false'}
+          aria-pressed={draft.raceId === 'custom'}
+          onclick={() => {
+            sfx('click');
+            update({ raceId: 'custom' });
+          }}
+        >
+          <div class="vcard__top">
+            <strong>Custom Lineage</strong>
+            <span class="vcard__book">HB</span>
+          </div>
+          <div class="vcard__meta">
+            <span>Homebrew / Custom Origin</span>
+          </div>
+        </button>
+      </div>
+
+      {#if draft.raceId === 'custom'}
+        <div class="field-row">
           <label class="fcontrol">
             <span>Custom Species Name</span>
             <input
@@ -312,23 +454,8 @@
               placeholder="e.g. Astral Kitsune"
             />
           </label>
-        {/if}
-
-        <label class="fcontrol">
-          <span>ASI Rule</span>
-          <button
-            type="button"
-            class="pill-btn"
-            aria-pressed={draft.useTashaOrigin}
-            onclick={() => {
-              sfx('click');
-              update({ useTashaOrigin: !draft.useTashaOrigin });
-            }}
-          >
-            {draft.useTashaOrigin ? "Tasha's Flexible (+2/+1 or +1×3)" : 'Classic PHB Racial ASI'}
-          </button>
-        </label>
-      </div>
+        </div>
+      {/if}
 
       {#if draft.useTashaOrigin || selectedRace?.flexibleByDefault}
         <div class="field-row">
@@ -446,18 +573,55 @@
             type="button"
             class="class-pill"
             data-active={active ? 'true' : 'false'}
+            aria-pressed={active}
             onclick={() => {
               sfx('click');
               setPrimaryClass(cls.name);
             }}
           >
             <span class="class-pill__crest" aria-hidden="true">
-              {@html renderClassCrestSvg({ classId: cls.name.toLowerCase(), size: 28 })}
+              {@html renderClassCrestSvg({ classId: cls.name.toLowerCase(), size: 32 })}
             </span>
-            <span>{cls.name}</span>
+            <span class="class-pill__body">
+              <strong>{cls.name}</strong>
+              <small>d{cls.hitDie}{cls.spellcasting ? ` · ${cls.spellcasting}` : ` · ${cls.saves.join('/')}`}</small>
+            </span>
           </button>
         {/each}
       </div>
+
+      {#if draft.classes[0]}
+        {@const pSlice = draft.classes[0]}
+        {@const pSubs = SUBCLASS_CATALOG[pSlice.className] ?? []}
+        {@const pRule = classRuleFor(pSlice.className)}
+        {#if pSlice.level >= (pRule?.subclassLevel ?? 3) && pSubs.length > 0}
+          <div class="sub-block">
+            <span class="chip-group__label">
+              {pSlice.className} Subclass (Unlocked at Lv {pRule?.subclassLevel ?? 3}):
+            </span>
+            <div class="visual-card-grid visual-card-grid--compact">
+              {#each pSubs as sub (sub.name)}
+                {@const subActive = pSlice.subclass === sub.name}
+                <button
+                  type="button"
+                  class="vcard vcard--sub"
+                  data-active={subActive ? 'true' : 'false'}
+                  aria-pressed={subActive}
+                  onclick={() => {
+                    sfx('click');
+                    setClassSlice(0, { subclass: sub.name });
+                  }}
+                >
+                  <div class="vcard__top">
+                    <strong>{sub.name}</strong>
+                    <span class="vcard__book">{sub.book}</span>
+                  </div>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {/if}
 
       <div class="slice-list">
         {#each draft.classes as slice, idx (`slice-${idx}`)}
@@ -610,29 +774,71 @@
       </header>
 
       <div class="field-row">
-        <label class="fcontrol">
-          <span>Background</span>
-          <select
-            value={draft.backgroundId}
-            onchange={(e) => update({ backgroundId: (e.currentTarget as HTMLSelectElement).value })}
+        <input
+          type="search"
+          class="finput"
+          bind:value={bgFilter}
+          placeholder="Search backgrounds by name, book, or skill (Noble, Stealth, Arcana…)"
+          aria-label="Search backgrounds"
+        />
+      </div>
+
+      <div class="visual-card-grid" role="group" aria-label="Background choices">
+        {#each visibleBackgrounds as bg (bg.id)}
+          {@const active = draft.backgroundId === bg.id}
+          <button
+            type="button"
+            class="vcard"
+            data-active={active ? 'true' : 'false'}
+            aria-pressed={active}
+            onclick={() => {
+              sfx('click');
+              update({ backgroundId: bg.id });
+            }}
           >
-            {#each visibleBackgrounds as bg (bg.id)}
-              <option value={bg.id}>{bg.name} ({bg.book})</option>
-            {/each}
-            <option value="custom">Custom Background</option>
-          </select>
-        </label>
-        {#if draft.backgroundId === 'custom'}
+            <div class="vcard__top">
+              <strong>{bg.name}</strong>
+              <span class="vcard__book">{bg.book}</span>
+            </div>
+            <div class="vcard__meta">
+              <span>{bg.skills.map((s) => s.replace('-', ' ')).join(' · ')}</span>
+              <span>{bg.startingGoldGp} gp</span>
+            </div>
+          </button>
+        {/each}
+        <button
+          type="button"
+          class="vcard vcard--custom"
+          data-active={draft.backgroundId === 'custom' ? 'true' : 'false'}
+          aria-pressed={draft.backgroundId === 'custom'}
+          onclick={() => {
+            sfx('click');
+            update({ backgroundId: 'custom' });
+          }}
+        >
+          <div class="vcard__top">
+            <strong>Custom Background</strong>
+            <span class="vcard__book">HB</span>
+          </div>
+          <div class="vcard__meta">
+            <span>Custom origin &amp; skills</span>
+          </div>
+        </button>
+      </div>
+
+      {#if draft.backgroundId === 'custom'}
+        <div class="field-row">
           <label class="fcontrol">
             <span>Custom Background Name</span>
             <input
               type="text"
               value={draft.customBackground}
               oninput={(e) => update({ customBackground: (e.currentTarget as HTMLInputElement).value })}
+              placeholder="e.g. Saltmarsh Corsair"
             />
           </label>
-        {/if}
-      </div>
+        </div>
+      {/if}
 
       {#if selectedBg}
         <p class="trait-note"><strong>{selectedBg.name}:</strong> {selectedBg.brief}</p>
@@ -857,6 +1063,57 @@
         </div>
       {/if}
 
+      <div class="comp-box">
+        <span class="chip-group__label">Local 2014 Compendium Spell Library (7,835-Entry SQLite)</span>
+        <div class="field-row">
+          <input
+            type="search"
+            class="finput"
+            bind:value={compSpellQuery}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void searchCompendiumSpells();
+              }
+            }}
+            placeholder="Search full 2014 spell archive (e.g. Booming Blade, Silvery Barbs, Counterspell…)"
+            aria-label="Search local 2014 compendium spells"
+          />
+          <button type="button" class="pill-btn" onclick={() => void searchCompendiumSpells()}>
+            {compSpellLoading ? 'Searching…' : 'Search Compendium'}
+          </button>
+        </div>
+        {#if compSpellError}
+          <p class="trait-note">{compSpellError}</p>
+        {/if}
+        {#if compSpellHits.length > 0}
+          <div class="spell-grid">
+            {#each compSpellHits as hit (hit.id)}
+              {@const added = draft.customSpells.some((s) => s.name.toLowerCase() === hit.name.toLowerCase())}
+              <button
+                type="button"
+                class="chip-btn"
+                aria-pressed={added}
+                onclick={() => (added ? removeCustomSpell(hit.name) : inscribeCompendiumSpell(hit))}
+              >
+                {added ? '✓ ' : '+ '}{hit.level === 0 ? 'Cantrip' : hit.level ? `Lv${hit.level}` : 'Spell'} · {hit.name} ({hit.source ?? '2014'})
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      {#if draft.customSpells.length > 0}
+        <div class="chip-group">
+          <span class="chip-group__label">Added Compendium / Custom Spells:</span>
+          {#each draft.customSpells as cs (cs.name)}
+            <button type="button" class="chip-btn" aria-pressed="true" onclick={() => removeCustomSpell(cs.name)}>
+              {cs.level === 0 ? 'Cantrip' : `Lv${cs.level}`} · {cs.name} ×
+            </button>
+          {/each}
+        </div>
+      {/if}
+
       <div class="field-row">
         <input
           type="text"
@@ -924,6 +1181,16 @@
         </div>
       {/if}
 
+      <div class="field-row">
+        <input
+          type="search"
+          class="finput"
+          bind:value={shopQuery}
+          placeholder="Filter armory items (Rapier, Breastplate, Shield, Cloak…)"
+          aria-label="Filter equipment catalog"
+        />
+      </div>
+
       <div class="chip-group">
         {#each (['all', 'weapon', 'armor', 'gear', 'potion', 'magic'] as const) as cat (cat)}
           <button
@@ -951,6 +1218,58 @@
             {item.name} ({item.costGp} gp)
           </button>
         {/each}
+      </div>
+
+      <div class="comp-box">
+        <div class="chip-group">
+          <button
+            type="button"
+            class="pill-btn"
+            aria-pressed={draft.customWeaponOn}
+            onclick={() => {
+              sfx('click');
+              update({ customWeaponOn: !draft.customWeaponOn });
+            }}
+          >
+            {draft.customWeaponOn ? '✓ Signature Homebrew Weapon Active' : '+ Forge Signature Custom Weapon'}
+          </button>
+        </div>
+        {#if draft.customWeaponOn}
+          <div class="field-row">
+            <label class="fcontrol">
+              <span>Weapon Name</span>
+              <input
+                type="text"
+                value={draft.customWeaponName}
+                oninput={(e) => update({ customWeaponName: (e.currentTarget as HTMLInputElement).value })}
+                placeholder="e.g. Duskfang Rapier +1"
+              />
+            </label>
+            <label class="fcontrol">
+              <span>Damage Formula</span>
+              <input
+                type="text"
+                value={draft.customWeaponDmg}
+                oninput={(e) => update({ customWeaponDmg: (e.currentTarget as HTMLInputElement).value })}
+                placeholder="1d8+1"
+              />
+            </label>
+            <label class="fcontrol">
+              <span>Attack Stat</span>
+              <select
+                value={draft.customWeaponStat}
+                onchange={(e) =>
+                  update({ customWeaponStat: (e.currentTarget as HTMLSelectElement).value as AbilityKey | 'finesse' })
+                }
+              >
+                <option value="finesse">Finesse (STR/DEX)</option>
+                {#each BUILDER_ABILITIES as ab (ab)}
+                  <option value={ab}>{ab}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+        {/if}
       </div>
     </section>
   {/if}
@@ -1212,30 +1531,149 @@
     color: var(--ink-2);
   }
 
+  .visual-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 8px;
+    max-height: 270px;
+    overflow-y: auto;
+    padding: 3px 2px 6px;
+  }
+
+  .visual-card-grid--compact {
+    grid-template-columns: repeat(auto-fill, minmax(162px, 1fr));
+    max-height: 185px;
+  }
+
+  .vcard {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    text-align: left;
+    border: 2px solid var(--ink-hard, var(--ink));
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 2px 2px 0 var(--ink-hard, #07080e);
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .vcard:hover {
+    transform: translateY(-1px);
+  }
+
+  .vcard[data-active='true'] {
+    background: var(--slab);
+    color: var(--cream);
+    border-color: var(--ochre-hot, var(--ochre));
+    box-shadow: 3px 3px 0 var(--ink-hard, #07080e);
+  }
+
+  .vcard__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .vcard__top strong {
+    font: 900 12.5px/1.15 var(--font-d);
+    text-transform: uppercase;
+  }
+
+  .vcard__book {
+    flex: none;
+    padding: 2px 5px;
+    background: var(--slab-2);
+    color: var(--cream);
+    font: 800 11px/1 var(--font-m);
+    text-transform: uppercase;
+  }
+
+  .vcard[data-active='true'] .vcard__book {
+    background: var(--ochre);
+    color: var(--on-ochre, #191715);
+  }
+
+  .vcard__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font: 700 11px/1.15 var(--font-m);
+    color: var(--ink-2);
+    text-transform: capitalize;
+  }
+
+  .vcard[data-active='true'] .vcard__meta {
+    color: var(--cream-2);
+  }
+
+  .vcard--custom {
+    border-style: dashed;
+  }
+
+  .sub-block,
+  .comp-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--paper) 75%, var(--paper-2));
+    border: 1.5px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  }
+
   .class-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+    gap: 7px;
   }
 
   .class-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 40px;
-    padding: 5px 8px;
+    gap: 8px;
+    min-height: 48px;
+    padding: 6px 9px;
+    text-align: left;
     border: 2px solid var(--ink-hard, var(--ink));
     background: var(--paper);
     color: var(--ink);
-    font: 800 12px/1 var(--font-d);
-    text-transform: uppercase;
+    box-shadow: 2px 2px 0 var(--ink-hard, #07080e);
     cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+
+  .class-pill:hover {
+    transform: translateY(-1px);
   }
 
   .class-pill[data-active='true'] {
     background: var(--slab);
     color: var(--cream);
+    border-color: var(--ochre-hot, var(--ochre));
     box-shadow: 3px 3px 0 var(--ink-hard, #07080e);
+  }
+
+  .class-pill__body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .class-pill__body strong {
+    font: 900 12.5px/1.05 var(--font-d);
+    text-transform: uppercase;
+  }
+
+  .class-pill__body small {
+    font: 700 11px/1 var(--font-m);
+    color: var(--ink-2);
+  }
+
+  .class-pill[data-active='true'] .class-pill__body small {
+    color: var(--ochre-hot, var(--cream-2));
   }
 
   .class-pill__crest {

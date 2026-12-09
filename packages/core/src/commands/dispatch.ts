@@ -2994,7 +2994,11 @@ function executeCommandInDraft(
       draft.party[cmd.heroId] = parsed.character as Draft<Character>;
       if (cmd.addToEncounter !== false && draft.encounter) {
         const c = combatantFromCharacter(parsed.character, { id: cmd.heroId, characterId: cmd.heroId, side: 'party' });
-        const nextEnc = addCombatantToEncounter(current(draft.encounter) as NonNullable<Campaign['encounter']>, c);
+        const nextEnc = addCombatantToEncounter(
+          current(draft.encounter) as NonNullable<Campaign['encounter']>,
+          c,
+          { rng: bag.rng },
+        );
         applyEncounterUpdate(draft, nextEnc);
         placeCombatantInActiveScene(draft, c.id);
       }

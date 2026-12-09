@@ -35,6 +35,43 @@
   });
 
   const baseAc = $derived(client.activeHeroCombatant?.ac?.total ?? 16);
+
+  let clashRollOverride = $state<number | null>(null);
+  let clashDmgOverride = $state<number | null>(null);
+
+  $effect(() => {
+    const p = reactionPrompt;
+    if (p && p.kind === 'incoming_attack') {
+      clashRollOverride = p.attackRoll;
+      clashDmgOverride = p.pendingDamage;
+    } else {
+      clashRollOverride = null;
+      clashDmgOverride = null;
+    }
+  });
+
+  const liveAttackRoll = $derived(
+    reactionPrompt?.kind === 'incoming_attack' ? (clashRollOverride ?? reactionPrompt.attackRoll) : 0,
+  );
+  const liveDamage = $derived(
+    reactionPrompt?.kind === 'incoming_attack' ? (clashDmgOverride ?? reactionPrompt.pendingDamage) : 0,
+  );
+
+  function liveReactionVerdict(rxId: string, fallback: string): string {
+    if (reactionPrompt?.kind !== 'incoming_attack') return fallback;
+    if (rxId === 'shield') {
+      const shieldAc = baseAc + 5;
+      const blocks = liveAttackRoll < shieldAc;
+      return blocks
+        ? `BLOCKS HIT · AC ${baseAc} → ${shieldAc} (vs ${liveAttackRoll})`
+        : `STILL HITS · AC ${baseAc} → ${shieldAc} (vs ${liveAttackRoll})`;
+    }
+    if (rxId === 'uncanny-dodge' || rxId === 'absorb-elements') {
+      const half = Math.floor(liveDamage / 2);
+      return `HALVES HIT · TAKE ${half} (was ${liveDamage})`;
+    }
+    return fallback;
+  }
 </script>
 
 <!-- Urgent Cooperative Reaction Surge (z-index: 44, strictly above Hades dialogue) -->
@@ -46,14 +83,50 @@
     aria-live="assertive"
   >
     <header class="rsurge__head">
-      <span class="rsurge__kicker">REACTION SURGE</span>
+      <span class="rsurge__kicker">INCOMING CLASH · REACTION SURGE</span>
       <strong>{reactionPrompt.title}</strong>
       {#if reactionPrompt.kind === 'incoming_attack'}
         <span class="rsurge__incoming">
-          {reactionPrompt.attackerName}: {reactionPrompt.attackName} ({reactionPrompt.attackRoll} to hit · {reactionPrompt.pendingDamage} {reactionPrompt.damageType})
+          {reactionPrompt.attackerName}: {reactionPrompt.attackName}
         </span>
       {/if}
     </header>
+
+    {#if reactionPrompt.kind === 'incoming_attack'}
+      <div class="rsurge__clash-bar">
+        <label class="rsurge__num-field">
+          <span>ATK ROLL</span>
+          <input
+            type="number"
+            min="1"
+            max="45"
+            value={liveAttackRoll}
+            oninput={(e) => {
+              const v = Number((e.currentTarget as HTMLInputElement).value);
+              if (Number.isFinite(v)) clashRollOverride = v;
+            }}
+          />
+        </label>
+        <span class="rsurge__vs">vs AC <b>{baseAc}</b></span>
+        <label class="rsurge__num-field">
+          <span>DMG</span>
+          <input
+            type="number"
+            min="0"
+            max="300"
+            value={liveDamage}
+            oninput={(e) => {
+              const v = Number((e.currentTarget as HTMLInputElement).value);
+              if (Number.isFinite(v)) clashDmgOverride = v;
+            }}
+          />
+        </label>
+        <span class="rsurge__dtype">{reactionPrompt.damageType.toUpperCase()}</span>
+        <span class="rsurge__status" data-hit={liveAttackRoll >= baseAc ? 'true' : 'false'}>
+          {liveAttackRoll >= baseAc ? `HITS (${liveDamage} DMG)` : 'MISSES AC'}
+        </span>
+      </div>
+    {/if}
 
     <div class="rsurge__cards">
       {#if reactionPartition.own.length > 0}
@@ -68,7 +141,7 @@
             }}
           >
             <span class="rsurge__cname">{rx.combatantName} · {rx.reactionName}</span>
-            <strong class="rsurge__verdict">{rx.verdict}</strong>
+            <strong class="rsurge__verdict">{liveReactionVerdict(rx.reactionId, rx.verdict)}</strong>
           </button>
         {/each}
       {:else}
@@ -276,14 +349,65 @@
     transform: translateX(-50%);
     z-index: 44;
     width: min(680px, calc(100vw - 24px));
-    padding: 10px 14px;
-    background: var(--slab);
+    padding: 12px 14px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--offence) 22%, var(--slab)) 0%, var(--slab) 100%);
     color: var(--cream);
-    border: 2.5px solid var(--signal);
+    border: 2.5px solid var(--offence);
+    outline: 2px solid var(--ink-hard);
     box-shadow: var(--shadow-hard-lg);
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .rsurge__clash-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--slab-2);
+    border: 1.5px solid var(--slab-3);
+    font: 800 11.5px/1 var(--font-m);
+  }
+
+  .rsurge__num-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--cream-2);
+  }
+
+  .rsurge__num-field input {
+    width: 52px;
+    padding: 3px 5px;
+    border: 1.5px solid var(--frame-metal);
+    background: var(--slab);
+    color: var(--cream);
+    font: 900 12.5px/1 var(--font-m);
+    text-align: center;
+  }
+
+  .rsurge__vs b {
+    color: var(--signal-hot, var(--signal));
+  }
+
+  .rsurge__dtype {
+    color: var(--cream-2);
+  }
+
+  .rsurge__status {
+    margin-left: auto;
+    padding: 3px 7px;
+    font: 900 11px/1 var(--font-d);
+    background: var(--heal);
+    color: var(--on-heal);
+    border: 1px solid var(--ink-hard);
+  }
+
+  .rsurge__status[data-hit='true'] {
+    background: var(--offence);
+    color: var(--on-offence);
   }
 
   .rsurge__head {
@@ -596,16 +720,30 @@
 
   .cchron {
     position: fixed;
-    right: 16px;
-    bottom: 14px;
-    z-index: 29;
+    left: 50%;
+    bottom: clamp(274px, 30.8vh, 294px);
+    transform: translateX(-50%);
+    z-index: 26;
     width: fit-content;
-    max-width: min(300px, calc(100vw - 32px));
+    max-width: min(440px, calc(100vw - 780px));
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
     pointer-events: none;
+  }
+
+  @media (max-width: 1120px) {
+    .cchron {
+      left: auto;
+      right: 14px;
+      bottom: auto;
+      top: 66px;
+      transform: none;
+      max-width: min(260px, calc(100vw - 32px));
+      flex-direction: column;
+      align-items: flex-end;
+    }
   }
 
   .cchron__hist-btn {
@@ -627,11 +765,11 @@
 
   .cchron-drawer {
     position: fixed;
-    right: 16px;
-    bottom: 112px;
+    right: 14px;
+    top: 156px;
     z-index: 48;
     width: min(348px, calc(100vw - 24px));
-    max-height: min(420px, calc(100dvh - 180px));
+    max-height: min(420px, calc(100dvh - 200px));
     background: var(--slab);
     color: var(--cream);
     border: 2px solid var(--frame-metal, var(--ink-hard));
@@ -721,7 +859,8 @@
 
   @media (max-width: 1279px) and (min-width: 761px) {
     .cchron {
-      bottom: 238px;
+      top: 68px;
+      max-width: 236px;
     }
   }
 

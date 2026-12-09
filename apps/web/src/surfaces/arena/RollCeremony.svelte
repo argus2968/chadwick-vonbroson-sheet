@@ -17,32 +17,55 @@
 
   const availableFates = $derived.by<FateTriggerItem[]>(() => {
     const list: FateTriggerItem[] = [];
-    if (!hero) return list;
-    const hasLucky = hero.features.some((f) => /lucky/i.test(f.name)) || hero.resources.some((r) => /lucky/i.test(r.name));
+    if (!hero || !ceremony || ceremony.sides !== 20) return list;
+
+    const luckyPool = hero.resources.find((r) => /lucky/i.test(r.id) || /lucky/i.test(r.name));
+    const hasLucky = Boolean(luckyPool ? luckyPool.cur > 0 : hero.features.some((f) => /lucky/i.test(f.name)));
     if (hasLucky) {
       list.push({
         id: 'lucky',
-        name: 'Lucky',
-        detail: 'Reroll d20',
-        hotkey: 'L',
+        name: luckyPool ? `Lucky (${luckyPool.cur})` : 'Lucky',
+        detail: '+1 d20, keep best',
+        hotkey: 'U',
         tooltipKey: 'lucky-feat',
       });
     }
+
+    const favPool = hero.resources.find((r) => /favored/i.test(r.id) || /favored/i.test(r.name));
+    const hasFavored = Boolean(
+      !ceremony.favoredUsed &&
+        (favPool ? favPool.cur > 0 : hero.features.some((f) => /favored by the gods/i.test(f.name))),
+    );
+    if (hasFavored) {
+      list.push({
+        id: 'favored',
+        name: favPool ? `Favored (${favPool.cur})` : 'Favored',
+        detail: '+2d4 to Roll',
+        tooltipKey: 'favored-by-gods',
+      });
+    }
+
+    const cwPool = hero.resources.find((r) => /clockwork/i.test(r.id) || /clockwork/i.test(r.name));
+    const hasClockwork = Boolean(
+      !ceremony.clockworkUsed &&
+        ceremony.isAttack &&
+        (cwPool ? cwPool.cur > 0 : hero.items.some((i) => /clockwork amulet/i.test(i.name))),
+    );
+    if (hasClockwork) {
+      list.push({
+        id: 'clockwork',
+        name: 'Clockwork',
+        detail: 'Treat d20 as 10',
+        tooltipKey: 'clockwork-amulet',
+      });
+    }
+
     if (hero.vitals.inspiration) {
       list.push({
         id: 'inspiration',
         name: 'Inspiration',
-        detail: 'Grant Advantage',
+        detail: '+1 d20 Advantage',
         tooltipKey: 'inspiration-rule',
-      });
-    }
-    const hasFavored = hero.features.some((f) => /favored by the gods/i.test(f.name));
-    if (hasFavored) {
-      list.push({
-        id: 'favored',
-        name: 'Favored',
-        detail: '+2d4 to Roll',
-        tooltipKey: 'favored-by-gods',
       });
     }
     return list;
@@ -50,22 +73,14 @@
 
   function handleFateTrigger(id: FateId, el: HTMLElement): void {
     if (!ceremony) return;
-    sfx('coin');
     if (id === 'lucky') {
-      client.rollManualDie(20, ceremony.bonus, `${ceremony.label} (Lucky)`, el);
+      void client.applyLuckyToRoll(el);
     } else if (id === 'favored') {
-      const b = Math.floor(Math.random() * 4) + 1 + Math.floor(Math.random() * 4) + 1;
-      client.rollCeremony = {
-        ...ceremony,
-        total: ceremony.total + b,
-        chips: [...ceremony.chips, { id: 'favored-2d4', label: 'Favored', value: b, tone: 'add' }],
-        verdict: 'hit',
-        stampText: `FAVORED +${b}`,
-        canRollDamageAnyway: false,
-      };
+      void client.applyFavoredToRoll(el);
+    } else if (id === 'clockwork') {
+      void client.applyClockworkToRoll(el);
     } else {
-      client.localAdvActive = true;
-      client.rollManualDie(20, ceremony.bonus, `${ceremony.label} (Insp)`, el);
+      void client.applyInspirationToRoll(el);
     }
   }
 
@@ -78,19 +93,52 @@
           ? 'bad'
           : 'plain',
   );
+
+  const keptIdx = $derived.by(() => {
+    if (!ceremony) return 0;
+    if (typeof ceremony.keptIndex === 'number' && ceremony.keptIndex >= 0 && ceremony.keptIndex < ceremony.d20s.length) {
+      return ceremony.keptIndex;
+    }
+    return Math.max(0, ceremony.d20s.indexOf(ceremony.keptD20));
+  });
 </script>
 
 {#if ceremony}
   <div class="rceremony" aria-live="polite">
-    <div class="rceremony__row">
-      <StageDie
-        role="primary"
-        size="lg"
-        sides={ceremony.sides}
-        value={ceremony.keptD20}
-        natural={ceremony.keptD20 === 20 ? 'high' : ceremony.keptD20 === 1 ? 'low' : undefined}
-        getPrefs={() => client.graphicsPrefs}
-      />
+    {#if ceremony.rollReasons && ceremony.rollReasons.length > 0}
+      <div class="rceremony__straps">
+        {#each ceremony.rollReasons as r (r)}
+          <span>{r}</span>
+        {/each}
+      </div>
+    {/if}
+
+    <div class="rceremony__panel">
+      <div class="rceremony__dice-col">
+        <StageDie
+          role="primary"
+          size="lg"
+          sides={ceremony.sides}
+          value={ceremony.keptD20}
+          natural={ceremony.sides === 20 ? (ceremony.keptD20 === 20 ? 'high' : ceremony.keptD20 === 1 ? 'low' : undefined) : undefined}
+          getPrefs={() => client.graphicsPrefs}
+        />
+
+        {#if ceremony.d20s.length > 1}
+          <div class="rceremony__pool" aria-label="Rolled dice pool">
+            {#each ceremony.d20s as dieVal, i (i)}
+              <span class="rceremony__pdie" data-kept={i === keptIdx ? 'true' : 'false'}>
+                {dieVal}
+              </span>
+            {/each}
+            {#if ceremony.rollMode && ceremony.rollMode !== 'normal'}
+              <em class="rceremony__pmode">
+                {ceremony.rollMode === 'elven-accuracy' ? '3d20↑' : ceremony.rollMode === 'advantage' ? '2d20↑' : ceremony.rollMode === 'disadvantage' ? '2d20↓' : 'FLAT 10'}
+              </em>
+            {/if}
+          </div>
+        {/if}
+      </div>
 
       <div class="rceremony__readout">
         <button
@@ -106,6 +154,7 @@
         </button>
 
         <ModifierChips chips={ceremony.chips} />
+
         <VerdictSeal
           total={ceremony.total}
           label={ceremony.label}
@@ -115,20 +164,70 @@
           tone={sealTone}
         />
 
-        {#if ceremony.canRollDamageAnyway}
-          <button
-            type="button"
-            class="btn rceremony__override"
-            data-tone="offence"
-            data-testid="roll-damage-anyway-btn"
-            onclick={(e) => {
-              sfx('slash');
-              void client.rollDamageAnyway(e.currentTarget as HTMLElement);
-            }}
-          >
-            Roll Damage Anyway
-          </button>
-        {/if}
+        <!-- Interactive 5e Follow-Up Action Plates: Sneak Attack, Blade Riders, Unknown AC, Override -->
+        <div class="rceremony__actions">
+          {#if ceremony.isAttack && (ceremony.verdict === 'hit' || ceremony.verdict === 'crit') && ceremony.sneakEligible && !ceremony.sneakApplied && (ceremony.sneakDice ?? 0) > 0}
+            <button
+              type="button"
+              class="btn rceremony__act"
+              data-tone="tempo"
+              onclick={(e) => void client.triggerSneakOrRider('sneak', e.currentTarget as HTMLElement)}
+            >
+              +{ceremony.verdict === 'crit' ? (ceremony.sneakDice ?? 3) * 2 : ceremony.sneakDice}d6 Sneak Attack
+            </button>
+          {/if}
+
+          {#if ceremony.isAttack && (ceremony.verdict === 'hit' || ceremony.verdict === 'crit') && ceremony.riderLabel && !ceremony.riderApplied}
+            <button
+              type="button"
+              class="btn rceremony__act"
+              data-tone="arcane"
+              onclick={(e) => void client.triggerSneakOrRider('rider', e.currentTarget as HTMLElement)}
+            >
+              {ceremony.riderLabel}
+            </button>
+          {/if}
+
+          {#if ceremony.isAttack && ceremony.targetId && ceremony.targetAc === undefined && ceremony.verdict === 'pending'}
+            <button
+              type="button"
+              class="btn rceremony__act"
+              data-tone="heal"
+              onclick={() => {
+                if (ceremony.targetId) client.recordAcObservation(ceremony.targetId, ceremony.total, true);
+                client.rollCeremony = { ...ceremony, verdict: 'hit', stampText: 'HIT', canRollDamageAnyway: false };
+              }}
+            >
+              Mark Hit (AC ≤ {ceremony.total})
+            </button>
+            <button
+              type="button"
+              class="btn rceremony__act"
+              data-tone="offence"
+              onclick={() => {
+                if (ceremony.targetId) client.recordAcObservation(ceremony.targetId, ceremony.total, false);
+                client.rollCeremony = { ...ceremony, verdict: 'miss', stampText: 'MISS', canRollDamageAnyway: true };
+              }}
+            >
+              Mark Miss (AC &gt; {ceremony.total})
+            </button>
+          {/if}
+
+          {#if ceremony.canRollDamageAnyway}
+            <button
+              type="button"
+              class="btn rceremony__override"
+              data-tone="offence"
+              data-testid="roll-damage-anyway-btn"
+              onclick={(e) => {
+                sfx('slash');
+                void client.rollDamageAnyway(e.currentTarget as HTMLElement);
+              }}
+            >
+              Roll Damage Anyway
+            </button>
+          {/if}
+        </div>
       </div>
     </div>
 
@@ -141,12 +240,7 @@
 {/if}
 
 {#if client.dicePadOpen}
-  <div
-    class="dpad"
-    data-testid="dice-pad-dialog"
-    role="dialog"
-    aria-label="Manual Dice Pad"
-  >
+  <div class="dpad" data-testid="dice-pad-dialog" role="dialog" aria-label="Manual Dice Pad">
     <header class="dpad__head">
       <strong>Dice Pad [P]</strong>
       <button
@@ -162,12 +256,7 @@
       >
         Fast Mode: {client.fastMode ? 'ON' : 'OFF'}
       </button>
-      <button
-        type="button"
-        class="dpad__close"
-        aria-label="Close Dice Pad"
-        onclick={() => (client.dicePadOpen = false)}
-      >
+      <button type="button" class="dpad__close" aria-label="Close Dice Pad" onclick={() => (client.dicePadOpen = false)}>
         ×
       </button>
     </header>
@@ -190,11 +279,11 @@
 <style>
   .rceremony {
     position: fixed;
-    left: 43.7%;
-    top: 41%;
+    left: 46%;
+    top: 43%;
     transform: translate(-50%, -50%);
-    z-index: 24;
-    max-width: min(278px, calc(100vw - 24px));
+    z-index: 26;
+    max-width: min(400px, calc(100vw - 24px));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -202,23 +291,79 @@
     pointer-events: none;
   }
 
-  .rceremony__row {
+  .rceremony__straps {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 6px;
-    pointer-events: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
   }
 
-  .rceremony__row :global(.sdie),
-  .rceremony__row :global(.mchip),
-  .rceremony__readout :global([data-testid='verdict-crest']) {
+  .rceremony__straps span {
+    padding: 3px 8px;
+    background: color-mix(in srgb, var(--slab) 94%, transparent);
+    border: 1.5px solid var(--signal);
+    color: var(--signal-hot, var(--cream));
+    font: 800 11px/1.1 var(--font-m);
+    box-shadow: var(--shadow-hard-sm);
+  }
+
+  .rceremony__panel {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--slab) 90%, transparent);
+    border: 2px solid var(--frame-metal-hi, var(--signal));
+    box-shadow: var(--shadow-hard-lg);
     pointer-events: auto;
   }
 
-  .rceremony__row :global(.sdie[data-die-role='primary']) {
-    width: clamp(108px, 8vw, 124px) !important;
-    height: clamp(108px, 8vw, 124px) !important;
+  .rceremony__dice-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .rceremony__panel :global(.sdie[data-die-role='primary']) {
+    width: clamp(110px, 8.5vw, 128px) !important;
+    height: clamp(110px, 8.5vw, 128px) !important;
+  }
+
+  .rceremony__pool {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    background: var(--slab-2);
+    border: 1px solid var(--slab-3);
+  }
+
+  .rceremony__pdie {
+    min-width: 24px;
+    padding: 2px 5px;
+    text-align: center;
+    font: 900 12px/1 var(--font-m);
+    border: 1px solid var(--slab-3);
+    background: var(--slab);
+    color: var(--cream-2);
+    text-decoration: line-through;
+    opacity: 0.56;
+  }
+
+  .rceremony__pdie[data-kept='true'] {
+    background: var(--signal);
+    color: var(--on-signal);
+    border-color: var(--ink-hard);
+    text-decoration: none;
+    opacity: 1;
+  }
+
+  .rceremony__pmode {
+    font: 800 11px/1 var(--font-m);
+    font-style: normal;
+    color: var(--signal-hot, var(--signal));
+    padding-left: 3px;
   }
 
   .rceremony__readout {
@@ -226,14 +371,19 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    flex: 0 1 148px;
-    min-width: 0;
     gap: 6px;
-    max-width: 150px;
-    padding-right: 8px;
-    pointer-events: none;
+    min-width: 170px;
+    max-width: 250px;
+    padding-right: 10px;
   }
 
+  .rceremony__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .rceremony__act,
   .rceremony__override {
     pointer-events: auto;
   }
@@ -269,7 +419,7 @@
     background: var(--slab);
     color: var(--cream);
     font: 700 15px/1 var(--font-m);
-    pointer-events: auto;
+    cursor: pointer;
   }
 
   :global(.sdie .sdie__kind) {
@@ -312,6 +462,7 @@
     background: var(--slab-2);
     color: var(--cream);
     font: 700 11px/1 var(--font-m);
+    cursor: pointer;
   }
 
   .dpad__fast[aria-checked='true'] {
@@ -326,6 +477,7 @@
     background: var(--slab-2);
     color: var(--cream);
     font: 700 15px/1 var(--font-m);
+    cursor: pointer;
   }
 
   .dpad__grid {
@@ -339,7 +491,7 @@
       left: 50%;
       top: 44%;
     }
-    .rceremony__row {
+    .rceremony__panel {
       flex-direction: column;
       gap: 8px;
     }

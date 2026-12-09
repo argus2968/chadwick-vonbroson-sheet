@@ -8,6 +8,7 @@
   import type { CodexDrawerId, TableClient } from '../../lib/tableClient.svelte';
   import BoonHand from './BoonHand.svelte';
   import CommandMast from './CommandMast.svelte';
+  import ConditionsModal from './ConditionsModal.svelte';
   import FeaturesDrawer from './dossiers/FeaturesDrawer.svelte';
   import InventoryPaperDoll from './dossiers/InventoryPaperDoll.svelte';
   import JournalDrawer from './dossiers/JournalDrawer.svelte';
@@ -16,6 +17,7 @@
   import SpellbookFolio from './dossiers/SpellbookFolio.svelte';
   import HadesCinema from './HadesCinema.svelte';
   import RollCeremony from './RollCeremony.svelte';
+  import SettingsModal from './SettingsModal.svelte';
   import StageArena from './StageArena.svelte';
 
   interface Props {
@@ -92,6 +94,14 @@
         client.spotlightOpen = false;
         return;
       }
+      if (client.conditionsModalOpen) {
+        client.conditionsModalOpen = false;
+        return;
+      }
+      if (client.settingsModalOpen) {
+        client.settingsModalOpen = false;
+        return;
+      }
       if (client.levelUpOpen) {
         client.levelUpOpen = false;
         return;
@@ -150,9 +160,19 @@
     } else if (k === 'i') {
       e.preventDefault();
       toggleCodex('inventory');
-    } else if (k === 's' || k === 'k') {
+    } else if (k === 's') {
       e.preventDefault();
       toggleCodex('spellbook');
+    } else if (k === 'k') {
+      e.preventDefault();
+      client.conditionsModalOpen = !client.conditionsModalOpen;
+    } else if (k === 'u' && client.rollCeremony) {
+      e.preventDefault();
+      void client.applyLuckyToRoll();
+    } else if (k === 'n') {
+      e.preventDefault();
+      sfx('turn-bell');
+      void client.dispatch({ type: 'encounter:advance_turn' });
     } else if (k === 'f') {
       e.preventDefault();
       toggleCodex('features');
@@ -496,6 +516,8 @@
     </div>
   {/if}
 
+  <ConditionsModal {client} />
+  <SettingsModal {client} />
   <SpotlightSearch open={client.spotlightOpen} onclose={() => (client.spotlightOpen = false)} />
 </main>
 
@@ -507,6 +529,15 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+  }
+
+  @media (max-width: 960px) {
+    .arena-root {
+      height: auto;
+      min-height: 100dvh;
+      overflow-x: clip;
+      overflow-y: visible;
+    }
   }
 
   .stage {

@@ -39,7 +39,7 @@
       }}
     >
       <span class="theme-sw__dot" data-swatch={active} aria-hidden="true"></span>
-      <span>Skin: {active}</span>
+      <span class="theme-sw__tlab">Skin: {active}</span>
     </button>
   {/if}
 
