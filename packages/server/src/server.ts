@@ -611,26 +611,46 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
     const joinUrl = `${baseUrl}/join/${encodeURIComponent(room.roomCode)}`;
     const qrSvg = await QRCode.toString(joinUrl, { type: 'svg' });
     const campaign = await repo.getCampaign(room.campaignId);
+    const seats = await repo.listSeats(room.roomCode);
+    const claimedHeroIds = new Set(
+      seats
+        .filter((s) => s.role === 'player' && s.heroId && s.claimedAt != null)
+        .map((s) => s.heroId!),
+    );
     const partyHeroes = campaign
       ? Object.entries(campaign.party).map(([heroId, h]) => ({ heroId, name: h.identity.name }))
+      : [];
+    const party = campaign
+      ? Object.entries(campaign.party).map(([id, h]) => ({
+          id,
+          name: h.identity.name,
+          classLabel:
+            h.identity.classLabel ||
+            (h.classes?.length ? h.classes.map((c) => `${c.name} ${c.level}`).join(' / ') : 'Adventurer'),
+          level: h.level,
+          claimed: claimedHeroIds.has(id),
+          portrait: h.identity.portrait ?? null,
+        }))
       : [];
 
     const baseInfo = {
       roomCode: room.roomCode,
       campaignId: room.campaignId,
+      campaignName: campaign?.name,
       createdAt: room.createdAt,
       joinUrl,
+      inviteUrl: joinUrl,
       qrSvg,
       lanUrls: getLanUrls(boundPort).map((u) => `${u}/join/${encodeURIComponent(room.roomCode)}`),
       tunnelUrl: tunnel.getStatus().url,
       partyHeroes,
+      party,
     };
 
     if (!includeSecrets) {
       return baseInfo;
     }
 
-    const seats = await repo.listSeats(room.roomCode);
     const seatCodes: Record<string, string> = {};
     const playerUrls: Record<string, string> = {};
     for (const seat of seats) {
@@ -1289,10 +1309,10 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
 
     const roomJoinMatch = /^\/api\/rooms\/([^/]+)\/join$/.exec(pathname);
     if (roomJoinMatch && method === 'POST') {
-      const roomCode = decodeURIComponent(roomJoinMatch[1]!);
-      const room = await repo.getRoom(roomCode);
+      const rawRoomCode = decodeURIComponent(roomJoinMatch[1]!);
+      const room = (await repo.getRoom(rawRoomCode)) ?? (await repo.getRoom(rawRoomCode.toUpperCase()));
       if (!room) {
-        sendJson(res, 404, { ok: false, error: `Room '${roomCode}' not found` });
+        sendJson(res, 404, { ok: false, error: `Room '${rawRoomCode}' not found` });
         return;
       }
       const read = await readJsonBody(req);
@@ -1301,36 +1321,126 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
         return;
       }
       const bodyObj = asRecord(read.body) ?? {};
-      const seatCode =
+      const explicitSeatCode =
         (typeof bodyObj.seatCode === 'string' && bodyObj.seatCode.trim()) ||
         (typeof bodyObj.token === 'string' && bodyObj.token.trim()) ||
         (typeof bodyObj.code === 'string' && bodyObj.code.trim()) ||
         '';
-      if (!seatCode) {
-        sendJson(res, 400, { ok: false, error: 'seatCode is required.' });
-        return;
-      }
+      const requestedPlayerName =
+        typeof bodyObj.playerName === 'string' && bodyObj.playerName.trim()
+          ? bodyObj.playerName.trim()
+          : undefined;
+      const requestedHeroId =
+        typeof bodyObj.heroId === 'string' && bodyObj.heroId.trim()
+          ? bodyObj.heroId.trim()
+          : undefined;
+      const importRawText =
+        typeof bodyObj.importRawText === 'string' && bodyObj.importRawText.trim()
+          ? bodyObj.importRawText.trim()
+          : undefined;
 
-      const resolved = await resolveRoomViewer(roomCode, seatCode);
-      if (!resolved || resolved.viewer.role !== 'player') {
-        sendJson(res, 403, { ok: false, error: 'Invalid seat code.' });
-        return;
-      }
-      const campaign = await repo.getCampaign(room.campaignId);
+      let campaign = await repo.getCampaign(room.campaignId);
       if (!campaign) {
         sendJson(res, 404, { ok: false, error: 'Campaign for room not found.' });
         return;
       }
-      const heroId = resolved.viewer.heroId;
+
+      let heroId: string;
+      let resolvedSeatCode: string;
+
+      if (explicitSeatCode) {
+        const resolved = await resolveRoomViewer(room.roomCode, explicitSeatCode);
+        if (!resolved || resolved.viewer.role !== 'player' || !resolved.viewer.heroId) {
+          sendJson(res, 403, { ok: false, error: 'Invalid seat code.' });
+          return;
+        }
+        heroId = resolved.viewer.heroId;
+        resolvedSeatCode = explicitSeatCode;
+
+        const existingSeat = await repo.getSeat(resolvedSeatCode);
+        if (existingSeat && (requestedPlayerName !== undefined || existingSeat.claimedAt == null)) {
+          await repo.upsertSeat({
+            ...existingSeat,
+            ...(requestedPlayerName !== undefined ? { playerName: requestedPlayerName } : {}),
+            claimedAt: Date.now(),
+          });
+        }
+      } else {
+        const seats = await repo.listSeats(room.roomCode);
+
+        if (importRawText) {
+          let normalized = normalizeHeroInput({ rawText: importRawText }, requestedHeroId);
+          if (!normalized.ok && importRawText.trim().startsWith('{')) {
+            try {
+              const parsedJson = JSON.parse(importRawText) as unknown;
+              const jsonNorm = normalizeHeroInput(parsedJson, requestedHeroId);
+              if (jsonNorm.ok) normalized = jsonNorm;
+            } catch {
+              // preserve original parse error
+            }
+          }
+          if (!normalized.ok) {
+            sendJson(res, 400, { ok: false, error: normalized.error });
+            return;
+          }
+
+          heroId = requestedHeroId ?? normalized.value.id;
+          const heroCmd: CampaignCommand = campaign.party[heroId]
+            ? { type: 'party:update_hero', heroId, character: normalized.value.character }
+            : { type: 'party:add_hero', heroId, character: normalized.value.character, addToEncounter: true };
+          const outcome = await dispatchAndPersist(campaign.id, heroCmd, { role: 'gm' });
+          if (!outcome.ok) {
+            sendJson(res, 400, { ok: false, error: outcome.error ?? 'Failed to upsert imported hero.' });
+            return;
+          }
+          campaign = outcome.campaign;
+        } else if (requestedHeroId) {
+          if (!campaign.party[requestedHeroId]) {
+            sendJson(res, 404, { ok: false, error: `Hero '${requestedHeroId}' not found in campaign party.` });
+            return;
+          }
+          heroId = requestedHeroId;
+        } else {
+          const claimedHeroIds = new Set(
+            seats
+              .filter((s) => s.role === 'player' && s.heroId && s.claimedAt != null)
+              .map((s) => s.heroId!),
+          );
+          const firstUnclaimed = Object.keys(campaign.party).find((hid) => !claimedHeroIds.has(hid));
+          if (!firstUnclaimed) {
+            sendJson(res, 400, {
+              ok: false,
+              error: 'seatCode, heroId, importRawText, or an unclaimed party hero is required.',
+            });
+            return;
+          }
+          heroId = firstUnclaimed;
+        }
+
+        const existingSeat = seats.find((s) => s.role === 'player' && s.heroId === heroId);
+        resolvedSeatCode = existingSeat?.seatCode ?? `seat_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+        await repo.upsertSeat({
+          seatCode: resolvedSeatCode,
+          roomCode: room.roomCode,
+          role: 'player',
+          heroId,
+          playerName: requestedPlayerName ?? existingSeat?.playerName ?? null,
+          claimedAt: Date.now(),
+        });
+      }
+
       const projected = projectCampaignForViewer(campaign, { role: 'player', heroId });
+      const wsBase = getPublicBaseUrl().replace(/^http(s?):/, 'ws$1:');
+      const wsUrl = `${wsBase}/ws?room=${encodeURIComponent(room.roomCode)}&token=${encodeURIComponent(resolvedSeatCode)}&heroId=${encodeURIComponent(heroId)}`;
       sendJson(res, 200, {
         ok: true,
         roomCode: room.roomCode,
         campaignId: room.campaignId,
         role: 'player',
         heroId,
-        seatCode,
-        token: seatCode,
+        seatCode: resolvedSeatCode,
+        token: resolvedSeatCode,
+        wsUrl,
         campaign: toWireView(projected),
       });
       return;
@@ -1338,10 +1448,10 @@ export async function createChadwickServer(options: CreateServerOptions = {}): P
 
     const roomMatch = /^\/api\/rooms\/([^/]+)$/.exec(pathname);
     if (roomMatch && method === 'GET') {
-      const roomCode = decodeURIComponent(roomMatch[1]!);
-      const room = await repo.getRoom(roomCode);
+      const rawRoomCode = decodeURIComponent(roomMatch[1]!);
+      const room = (await repo.getRoom(rawRoomCode)) ?? (await repo.getRoom(rawRoomCode.toUpperCase()));
       if (!room) {
-        sendJson(res, 404, { ok: false, error: `Room '${roomCode}' not found` });
+        sendJson(res, 404, { ok: false, error: `Room '${rawRoomCode}' not found` });
         return;
       }
       const gmToken = extractGmToken(req, url);

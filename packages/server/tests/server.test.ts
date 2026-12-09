@@ -646,4 +646,170 @@ describe('@chadwick/server live table, MCP HTTP, wire security & tunnel', () => 
     await new Promise((r) => setTimeout(r, 300));
     expect(isPidAlive(childPid)).toBe(false);
   }, 20_000);
+
+  it('supports public room UI aliases, seatCode join, heroId claim, importRawText join, and 403/404/400 guards', async () => {
+    const srv = await createChadwickServer({ port: 0, sqlitePath: makeTempDbPath() });
+    ACTIVE_SERVERS.push(srv);
+
+    const demoRes = await fetch(`${srv.url}/api/campaigns/demo`, { method: 'POST' });
+    expect(demoRes.status).toBe(201);
+    const { id: campaignId, campaign } = (await demoRes.json()) as { id: string; campaign: Campaign };
+    const heroIds = Object.keys(campaign.party);
+    expect(heroIds.length).toBeGreaterThanOrEqual(2);
+
+    const roomRes = await fetch(`${srv.url}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ campaignId }),
+    });
+    expect(roomRes.status).toBe(201);
+    const room = (await roomRes.json()) as {
+      roomCode: string;
+      gmToken: string;
+      seatCodes: Record<string, string>;
+      inviteUrl: string;
+      campaignName: string;
+      party: Array<{ id: string; name: string; classLabel: string; level: number; claimed: boolean; portrait: string | null }>;
+    };
+
+    expect(room.inviteUrl).toContain(`/join/${room.roomCode}`);
+    expect(room.campaignName).toBe(campaign.name);
+    expect(room.party.length).toBe(heroIds.length);
+    expect(room.party.every((p) => p.claimed === false)).toBe(true);
+
+    // Public room payload exposes UI aliases without secrets
+    const pubRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}`);
+    expect(pubRes.status).toBe(200);
+    const pub = (await pubRes.json()) as Record<string, unknown>;
+    expect(pub.inviteUrl).toBe(room.inviteUrl);
+    expect(pub.campaignName).toBe(campaign.name);
+    expect(Array.isArray(pub.party)).toBe(true);
+    expect(pub.gmToken).toBeUndefined();
+    expect(pub.mcpBearerToken).toBeUndefined();
+    expect(pub.seatCodes).toBeUndefined();
+    expect(pub.playerSeats).toBeUndefined();
+    expect(pub.playerUrls).toBeUndefined();
+    expect(pub.gmUrl).toBeUndefined();
+
+    // 1. Join by { playerName, heroId } WITHOUT seatCode
+    const hero1 = heroIds[0]!;
+    const claimRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: 'Alice', heroId: hero1 }),
+    });
+    expect(claimRes.status).toBe(200);
+    const claimJson = (await claimRes.json()) as {
+      ok: boolean;
+      role: string;
+      heroId: string;
+      seatCode: string;
+      token: string;
+      wsUrl: string;
+      campaign: Record<string, unknown>;
+    };
+    expect(claimJson.ok).toBe(true);
+    expect(claimJson.role).toBe('player');
+    expect(claimJson.heroId).toBe(hero1);
+    expect(claimJson.seatCode).toBe(room.seatCodes[hero1]);
+    expect(claimJson.token).toBe(claimJson.seatCode);
+    expect(claimJson.wsUrl).toContain(`/ws?room=${room.roomCode}&token=${claimJson.seatCode}`);
+    expect(claimJson.campaign).toBeTruthy();
+
+    // Public party shows hero1 claimed
+    const pubAfterClaim = (await (await fetch(`${srv.url}/api/rooms/${room.roomCode}`)).json()) as {
+      party: Array<{ id: string; claimed: boolean }>;
+    };
+    expect(pubAfterClaim.party.find((p) => p.id === hero1)?.claimed).toBe(true);
+
+    // 2. Join by existing seatCode still succeeds and updates playerName
+    const hero2 = heroIds[1]!;
+    const seatJoinRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seatCode: room.seatCodes[hero2], playerName: 'Bob' }),
+    });
+    expect(seatJoinRes.status).toBe(200);
+    const seatJoinJson = (await seatJoinRes.json()) as {
+      ok: boolean;
+      heroId: string;
+      seatCode: string;
+      wsUrl: string;
+    };
+    expect(seatJoinJson.ok).toBe(true);
+    expect(seatJoinJson.heroId).toBe(hero2);
+    expect(seatJoinJson.seatCode).toBe(room.seatCodes[hero2]);
+    expect(seatJoinJson.wsUrl).toContain(`token=${room.seatCodes[hero2]}`);
+
+    const seatsInDb = await srv.repo.listSeats(room.roomCode);
+    const hero2Seat = seatsInDb.find((s) => s.heroId === hero2);
+    expect(hero2Seat?.playerName).toBe('Bob');
+    expect(hero2Seat?.claimedAt).toBeTypeOf('number');
+
+    // 3. Invalid explicit seatCode (and GM token used as seatCode) still return 403
+    const badSeatRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seatCode: 'seat_bogus_999' }),
+    });
+    expect(badSeatRes.status).toBe(403);
+
+    const gmAsSeatRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seatCode: room.gmToken }),
+    });
+    expect(gmAsSeatRes.status).toBe(403);
+
+    // 4. Unknown heroId returns 404
+    const unknownHeroRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: 'Charlie', heroId: 'hero-does-not-exist' }),
+    });
+    expect(unknownHeroRes.status).toBe(404);
+
+    // 5. Claim remaining unclaimed party heroes by omitting heroId & seatCode, then 400 when none remain
+    for (let i = 2; i < heroIds.length; i++) {
+      const autoClaimRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerName: `Auto ${i}` }),
+      });
+      expect(autoClaimRes.status).toBe(200);
+    }
+
+    const noneLeftRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: 'Latecomer' }),
+    });
+    expect(noneLeftRes.status).toBe(400);
+
+    // 6. Join with importRawText (without seatCode) adds hero to party & creates a valid WS seat
+    const importJoinRes = await fetch(`${srv.url}/api/rooms/${room.roomCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        playerName: 'Dana',
+        importRawText: 'Lyra\nLevel 5 Elf Ranger\nSTR 10 DEX 18 CON 14 INT 12 WIS 16 CHA 10\nHP 42/42 AC 16',
+      }),
+    });
+    expect(importJoinRes.status).toBe(200);
+    const importJoinJson = (await importJoinRes.json()) as {
+      ok: boolean;
+      heroId: string;
+      seatCode: string;
+      wsUrl: string;
+      campaign: { party: Record<string, { name: string }> };
+    };
+    expect(importJoinJson.ok).toBe(true);
+    expect(importJoinJson.seatCode).toMatch(/^seat_/);
+    expect(importJoinJson.campaign.party[importJoinJson.heroId]?.name).toContain('Lyra');
+
+    const importedWs = await connectWs(importJoinJson.wsUrl);
+    const importedState = await importedWs.waitFor((m) => m.type === 'state:full');
+    expect(importedState.heroId).toBe(importJoinJson.heroId);
+    importedWs.ws.close();
+  });
 });
