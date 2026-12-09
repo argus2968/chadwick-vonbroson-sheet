@@ -159,3 +159,27 @@ export type {
 
 // 8. Pure UI-Meta (Semantic Color Territory & Tooltip Provenance)
 export * from './ui-meta';
+
+// 9. V2 Campaign Aggregate, Combat, Spatial, World Memory, Prompts, Command Bus, Wire Projection & Demo
+export * from './combat/auditable';
+export * from './combat/combatant';
+export * from './combat/clock';
+export * from './combat/encounter';
+export * from './combat/reactions';
+export * from './combat/tooltips';
+export * from './spatial/types';
+export * from './spatial/actions';
+export * from './memory/types';
+export * from './memory/world';
+export * from './prompts/types';
+export * from './campaign/types';
+export * from './campaign/schema';
+export * from './commands/undo';
+export * from './commands/dispatch';
+export * from './projection/viewer';
+export * from './demo/tavernAmbush';
+
+// Explicit V2 root types resolve TS2308 cleanly against legacy star exports (kept as CharacterCampaign / CharacterCampaignView)
+export type { Campaign } from './campaign/types';
+export type { CampaignView } from './projection/viewer';
+

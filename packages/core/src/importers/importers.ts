@@ -5,15 +5,17 @@
  *   1. Native App JSON (Schema v3) & Legacy Sheet JSON
  *   2. Portable Single-File HTML (with embedded character JSON)
  *   3. D&D Beyond Character JSON (raw API object or `{ data }` wrapper, any 2014–2023 book or homebrew)
- *   4. Foundry VTT `dnd5e` Actor Export JSON (`type: 'character'`)
- *   5. Markdown / Plain-Text Character Sheets (AI-DM Markdown, ChatGPT/Claude sheets, PDF copy-paste)
+ *   4. Roll20 / VTTES Character Export JSON (`schema_version` / `attribs` envelope or flat)
+ *   5. Foundry VTT `dnd5e` Actor Export JSON (`type: 'character'`)
+ *   6. Markdown / Plain-Text Character Sheets (AI-DM Markdown, ChatGPT/Claude sheets, PDF copy-paste)
  *
  * Never mutates store state; validates every output strictly through `parseCharacter()` (Zod v3)
  * and returns a preview summary + conversion notes so the player can review before adding to Vault.
  */
-import { CLASS_CATALOG, classInfo, classRecord } from '../character/model/catalog/classes';
+import { CLASS_CATALOG, classInfo, classRecord, parseClassLabel } from '../character/model/catalog/classes';
 import { SRD_SKILLS, computeSpellSlots } from '../character/model/catalog/srd5e';
 import { parseCharacter } from '../character/model/schema';
+import { makeCoinItem } from '../character/model/templates';
 import { SCHEMA_VERSION } from '../character/model/types';
 import type {
   AbilityKey,
@@ -34,7 +36,7 @@ import { importJson } from '../character/store/persistence';
 import { IMPORT_MAX_BYTES, embeddedJsonFromHtml } from '../export/portableHtml';
 import type { CharacterFileLike } from '../export/portableHtml';
 
-export type ImportFormat = 'native' | 'legacy' | 'portable-html' | 'dndbeyond' | 'foundry' | 'markdown';
+export type ImportFormat = 'native' | 'legacy' | 'portable-html' | 'dndbeyond' | 'roll20' | 'foundry' | 'markdown';
 
 export interface ImportSummary {
   name: string;
@@ -1352,10 +1354,856 @@ function parseMarkdownOrText(rawText: string): UniversalImportResult {
 }
 
 // -----------------------------------------------------------------------------
+// 4. Roll20 / VTTES Character JSON Parser (5e OGL Sheet)
+// -----------------------------------------------------------------------------
+
+interface Roll20Attrib {
+  name: string;
+  current: unknown;
+  max?: unknown;
+  id?: string;
+}
+
+interface Roll20Root {
+  name?: unknown;
+  bio?: unknown;
+  avatar?: unknown;
+  gmnotes?: unknown;
+  attribs: unknown[];
+}
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function extractRoll20Root(obj: unknown): Roll20Root | null {
+  if (!isPlainRecord(obj)) return null;
+  // Never confuse with Foundry VTT actors (which carry system.abilities + items, never attribs)
+  const foundrySys = obj.system ?? obj.data;
+  if (isPlainRecord(foundrySys) && foundrySys.abilities && Array.isArray(obj.items) && !Array.isArray(obj.attribs)) {
+    return null;
+  }
+
+  let root: Record<string, unknown> | null = null;
+  if (isPlainRecord(obj.character) && Array.isArray(obj.character.attribs)) {
+    root = obj.character;
+  } else if (Array.isArray(obj.attribs)) {
+    root = obj;
+  }
+  if (!root || !Array.isArray(root.attribs)) return null;
+
+  const hasEnvelopeMarker = typeof obj.schema_version === 'number' || obj.type === 'character';
+  if (root.attribs.length === 0) {
+    if (!hasEnvelopeMarker) return null;
+    return {
+      name: root.name,
+      bio: root.bio,
+      avatar: root.avatar,
+      gmnotes: root.gmnotes,
+      attribs: root.attribs,
+    };
+  }
+
+  const hasValidAttrib = root.attribs.some(
+    (entry) => isPlainRecord(entry) && typeof entry.name === 'string' && ('current' in entry || 'max' in entry),
+  );
+  if (!hasValidAttrib) return null;
+  if (!hasEnvelopeMarker && typeof root.name !== 'string') return null;
+
+  return {
+    name: root.name,
+    bio: root.bio,
+    avatar: root.avatar,
+    gmnotes: root.gmnotes,
+    attribs: root.attribs,
+  };
+}
+
+function isRoll20Object(obj: unknown): obj is Record<string, unknown> {
+  return extractRoll20Root(obj) !== null;
+}
+
+function safeDecodeUri(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  if (!raw.includes('%')) return raw;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function normRoll20Ability(raw: string): AbilityKey | null {
+  const s = raw.toLowerCase();
+  if (s.includes('strength') || s === 'str' || s.includes('@{strength_mod}')) return 'STR';
+  if (s.includes('dexterity') || s === 'dex' || s.includes('@{dexterity_mod}')) return 'DEX';
+  if (s.includes('constitution') || s === 'con' || s.includes('@{constitution_mod}')) return 'CON';
+  if (s.includes('intelligence') || s === 'int' || s.includes('@{intelligence_mod}')) return 'INT';
+  if (s.includes('wisdom') || s === 'wis' || s.includes('@{wisdom_mod}')) return 'WIS';
+  if (s.includes('charisma') || s === 'cha' || s.includes('@{charisma_mod}')) return 'CHA';
+  return null;
+}
+
+/**
+ * Matches a Roll20 repeating attribute name by known section prefix AND known trailing field suffix,
+ * ensuring Firebase push row IDs that contain underscores (e.g. `-M9a_2bC4d_eFg`) never break parsing.
+ */
+function matchRepeatingField(
+  attrName: string,
+  sectionPrefix: string,
+  knownFields: readonly string[],
+): { rowId: string; field: string } | null {
+  const lower = attrName.toLowerCase();
+  if (!lower.startsWith(sectionPrefix)) return null;
+  const rest = lower.slice(sectionPrefix.length);
+  for (const field of knownFields) {
+    const suffix = `_${field}`;
+    if (rest.endsWith(suffix) && rest.length > suffix.length) {
+      return { rowId: rest.slice(0, rest.length - suffix.length), field };
+    }
+  }
+  return null;
+}
+
+const R20_ATTACK_FIELDS = [
+  'atkattr_base',
+  'atkname',
+  'atkbonus',
+  'atkflag',
+  'dmgflag',
+  'dmgbase',
+  'dmgtype',
+  'dmgattr',
+  'atkrange',
+  'atkdesc',
+  'saveflag',
+  'saveattr',
+  'savedc',
+] as const;
+
+const R20_SPELL_FIELDS = [
+  'spellcomp_materials',
+  'spellconcentration',
+  'spellcastingtime',
+  'spelldescription',
+  'spellprepared',
+  'spellschool',
+  'spellritual',
+  'spelloutput',
+  'spellcomp_v',
+  'spellcomp_s',
+  'spellcomp_m',
+  'spelllevel',
+  'spellrange',
+  'spellname',
+] as const;
+
+const R20_INVENTORY_FIELDS = [
+  'itemproperties',
+  'itemmodifiers',
+  'itemequipped',
+  'itemcontent',
+  'itemweight',
+  'itemcount',
+  'itemname',
+  'equipped',
+] as const;
+
+const R20_TRAIT_FIELDS = ['source_type', 'description', 'source', 'name'] as const;
+const R20_PROF_FIELDS = ['prof_type', 'name'] as const;
+const R20_RESOURCE_FIELDS = [
+  'resource_left_name',
+  'resource_right_name',
+  'resource_left',
+  'resource_right',
+] as const;
+
+const R20_ABILITY_ATTR: Record<AbilityKey, string> = {
+  STR: 'strength',
+  DEX: 'dexterity',
+  CON: 'constitution',
+  INT: 'intelligence',
+  WIS: 'wisdom',
+  CHA: 'charisma',
+};
+
+const R20_SKILL_ATTRS: ReadonlyArray<{ key: SkillKey; attr: string }> = [
+  { key: 'acrobatics', attr: 'acrobatics' },
+  { key: 'animal-handling', attr: 'animal_handling' },
+  { key: 'arcana', attr: 'arcana' },
+  { key: 'athletics', attr: 'athletics' },
+  { key: 'deception', attr: 'deception' },
+  { key: 'history', attr: 'history' },
+  { key: 'insight', attr: 'insight' },
+  { key: 'intimidation', attr: 'intimidation' },
+  { key: 'investigation', attr: 'investigation' },
+  { key: 'medicine', attr: 'medicine' },
+  { key: 'nature', attr: 'nature' },
+  { key: 'perception', attr: 'perception' },
+  { key: 'performance', attr: 'performance' },
+  { key: 'persuasion', attr: 'persuasion' },
+  { key: 'religion', attr: 'religion' },
+  { key: 'sleight-of-hand', attr: 'sleight_of_hand' },
+  { key: 'stealth', attr: 'stealth' },
+  { key: 'survival', attr: 'survival' },
+];
+
+/** Parses a Roll20 / VTTES 5e OGL Character JSON object (wrapped or flat) into a Schema v3 Character. */
+export function parseRoll20Character(raw: unknown): UniversalImportResult {
+  const root = extractRoll20Root(raw);
+  if (!root) {
+    return {
+      ok: false,
+      errors: ['Input does not match Roll20 / VTTES Character JSON (expected `attribs` array or `{ character: { attribs } }`).'],
+    };
+  }
+
+  const notes: string[] = [];
+  const usedIds = new Set<string>();
+  const attribs: Roll20Attrib[] = [];
+  const byName = new Map<string, Roll20Attrib>();
+
+  for (const entry of root.attribs) {
+    if (!isPlainRecord(entry) || typeof entry.name !== 'string') continue;
+    const rec: Roll20Attrib = {
+      name: entry.name,
+      current: entry.current,
+      max: entry.max,
+      ...(typeof entry.id === 'string' ? { id: entry.id } : {}),
+    };
+    attribs.push(rec);
+    byName.set(entry.name.toLowerCase(), rec);
+  }
+
+  const attrStr = (name: string): string => {
+    const rec = byName.get(name.toLowerCase());
+    if (!rec || rec.current === null || rec.current === undefined) return '';
+    return String(rec.current).trim();
+  };
+  const attrMaxStr = (name: string): string => {
+    const rec = byName.get(name.toLowerCase());
+    if (!rec || rec.max === null || rec.max === undefined) return '';
+    return String(rec.max).trim();
+  };
+  const attrNum = (name: string, fallback = 0): number => {
+    const s = attrStr(name);
+    if (!s) return fallback;
+    const n = Number(s.replace(/[^\d.+-]/g, ''));
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const attrMaxNum = (name: string, fallback = 0): number => {
+    const s = attrMaxStr(name);
+    if (!s) return fallback;
+    const n = Number(s.replace(/[^\d.+-]/g, ''));
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const attrBool = (name: string): boolean => {
+    const s = attrStr(name).toLowerCase();
+    return s === '1' || s === 'on' || s === 'true' || s === 'yes';
+  };
+  const isRoll20Prof = (rawVal: string): boolean => {
+    const s = rawVal.trim().toLowerCase();
+    if (!s || s === '0' || s === 'off' || s === 'false') return false;
+    return s.includes('pb') || s === '1' || s === 'on' || s === 'true' || Number(s) > 0;
+  };
+
+  // Name & Identity
+  const name =
+    (typeof root.name === 'string' && root.name.trim()) ||
+    attrStr('character_name') ||
+    'Roll20 Hero';
+
+  // Classes & Multiclass (Roll20 stores total level in `level`, primary class level in `base_level`)
+  const classes: CharacterClass[] = [];
+  const primaryClassName = attrStr('class');
+  const baseLevelRaw = attrNum('base_level', 0);
+  const totalLevelAttr = attrNum('level', 0);
+  const primarySub = attrStr('subclass') || undefined;
+
+  if (primaryClassName) {
+    const primaryLevel = Math.max(1, Math.min(20, Math.floor(baseLevelRaw > 0 ? baseLevelRaw : totalLevelAttr || 1)));
+    classes.push(classRecord(primaryClassName, primaryLevel, primarySub));
+  }
+
+  for (let i = 1; i <= 4; i++) {
+    const enabled = attrBool(`multiclass${i}_flag`);
+    const mcName = attrStr(`multiclass${i}`);
+    if (!enabled || !mcName) continue;
+    const mcLv = Math.max(1, Math.min(20, Math.floor(attrNum(`multiclass${i}_lvl`, 1))));
+    const mcSub = attrStr(`multiclass${i}_subclass`) || undefined;
+    classes.push(classRecord(mcName, mcLv, mcSub));
+  }
+
+  if (classes.length === 0) {
+    const display = attrStr('class_display');
+    const parsedFromLabel = display ? parseClassLabel(display) : null;
+    if (parsedFromLabel && parsedFromLabel.length > 0) {
+      for (const part of parsedFromLabel) {
+        classes.push(classRecord(part.name, part.level, part.subclass));
+      }
+    } else {
+      classes.push(classRecord('Fighter', Math.max(1, Math.min(20, Math.floor(totalLevelAttr || 1)))));
+    }
+  }
+
+  const totalLevel = Math.max(1, Math.min(20, classes.reduce((sum, c) => sum + c.level, 0)));
+  const primary = classes[0]!;
+  const inferredPb = Math.ceil(totalLevel / 4) + 1;
+  const pb = attrNum('pb', inferredPb) || inferredPb;
+
+  // Race / Subrace / Background / Alignment
+  const rawRace = attrStr('race_display') || attrStr('race');
+  const rawSubrace = attrStr('subrace');
+  const raceName =
+    rawSubrace && rawRace && !rawRace.toLowerCase().includes(rawSubrace.toLowerCase())
+      ? `${rawSubrace} ${rawRace}`
+      : rawRace || rawSubrace || 'Human';
+  const background = attrStr('background') || 'Adventurer';
+  const alignment = attrStr('alignment') || 'Neutral';
+
+  // Abilities & Saving Throws
+  const abilities: Record<AbilityKey, number> = { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 };
+  const saveSet = new Set<AbilityKey>();
+  for (const ab of ABILITIES) {
+    const attrName = R20_ABILITY_ATTR[ab];
+    const score = attrNum(attrName, attrNum(`${attrName}_base`, 10));
+    abilities[ab] = Math.max(1, Math.min(30, Math.floor(score)));
+    if (isRoll20Prof(attrStr(`${attrName}_save_prof`))) {
+      saveSet.add(ab);
+    }
+  }
+  if (saveSet.size === 0) primary.saves.forEach((s) => saveSet.add(s));
+
+  // Skills & Expertise (`*_type === "2"` or `*_expertise` truthy)
+  const skills = Object.fromEntries(SRD_SKILLS.map((s) => [s.key, 0 as ProfRank])) as Record<SkillKey, ProfRank>;
+  for (const { key, attr } of R20_SKILL_ATTRS) {
+    const prof = isRoll20Prof(attrStr(`${attr}_prof`));
+    const typeVal = attrNum(`${attr}_type`, 0);
+    const exp = typeVal >= 2 || attrBool(`${attr}_expertise`);
+    skills[key] = exp ? 2 : prof ? 1 : 0;
+  }
+
+  // Vitals: HP (`hp.current` & `hp.max`), Temp HP, Speed, Hit Dice
+  const conMod = Math.floor((abilities.CON - 10) / 2);
+  const estMaxHp = Math.max(
+    1,
+    classes.reduce((sum, c, idx) => {
+      const avgPerLv = Math.floor(c.hitDie / 2) + 1;
+      const firstLv = idx === 0 ? c.hitDie + conMod + (c.level - 1) * (avgPerLv + conMod) : c.level * (avgPerLv + conMod);
+      return sum + Math.max(c.level, firstLv);
+    }, 0),
+  );
+  const maxHpFromAttr = attrMaxNum('hp', 0) || attrNum('hp_max', 0);
+  const maxHp = Math.max(1, Math.floor(maxHpFromAttr > 0 ? maxHpFromAttr : attrNum('hp', estMaxHp) || estMaxHp));
+  const rawCurHp = attrStr('hp') !== '' ? attrNum('hp', maxHp) : maxHp;
+  const curHp = Math.max(0, Math.min(maxHp, Math.floor(rawCurHp)));
+  const tempHp = Math.max(0, Math.floor(attrNum('hp_temp', 0)));
+  const walkSpeed = Math.max(0, Math.floor(attrNum('speed', 30) || 30));
+
+  const hitDice = buildHitDice(classes);
+  const hdCurStr = attrStr('hit_dice');
+  if (hdCurStr !== '') {
+    const hdCur = Math.max(0, Math.floor(attrNum('hit_dice', 0)));
+    const primaryDie: HitDieSize =
+      primary.hitDie <= 6 ? 'd6' : primary.hitDie <= 8 ? 'd8' : primary.hitDie <= 10 ? 'd10' : 'd12';
+    const pool = hitDice[primaryDie];
+    if (pool) pool.cur = Math.min(pool.max, hdCur);
+  }
+
+  // Group repeating rows without splitting rowId on `_`
+  const attackRows = new Map<string, Record<string, string>>();
+  const spellRows = new Map<string, { levelHint: number; fields: Record<string, string> }>();
+  const inventoryRows = new Map<string, Record<string, string>>();
+  const traitRows = new Map<string, Record<string, string>>();
+  const profRows = new Map<string, Record<string, string>>();
+  const resourceRows = new Map<string, Record<string, { current: string; max: string }>>();
+
+  for (const rec of attribs) {
+    const lname = rec.name.toLowerCase();
+    const curVal = rec.current === null || rec.current === undefined ? '' : String(rec.current).trim();
+    const maxVal = rec.max === null || rec.max === undefined ? '' : String(rec.max).trim();
+
+    if (lname.startsWith('repeating_attack_')) {
+      const m = matchRepeatingField(lname, 'repeating_attack_', R20_ATTACK_FIELDS);
+      if (m) {
+        const row = attackRows.get(m.rowId) ?? {};
+        row[m.field] = curVal;
+        attackRows.set(m.rowId, row);
+      }
+      continue;
+    }
+
+    if (lname.startsWith('repeating_spell-')) {
+      const prefixMatch = /^repeating_spell-(cantrip|[1-9])_/i.exec(lname);
+      if (prefixMatch) {
+        const lvToken = prefixMatch[1]!.toLowerCase();
+        const levelHint = lvToken === 'cantrip' ? 0 : Number(lvToken);
+        const m = matchRepeatingField(lname, prefixMatch[0].toLowerCase(), R20_SPELL_FIELDS);
+        if (m) {
+          const rowKey = `${lvToken}:${m.rowId}`;
+          const row = spellRows.get(rowKey) ?? { levelHint, fields: {} };
+          row.fields[m.field] = curVal;
+          spellRows.set(rowKey, row);
+        }
+      }
+      continue;
+    }
+
+    if (lname.startsWith('repeating_inventory_')) {
+      const m = matchRepeatingField(lname, 'repeating_inventory_', R20_INVENTORY_FIELDS);
+      if (m) {
+        const row = inventoryRows.get(m.rowId) ?? {};
+        row[m.field] = curVal;
+        inventoryRows.set(m.rowId, row);
+      }
+      continue;
+    }
+
+    if (lname.startsWith('repeating_traits_')) {
+      const m = matchRepeatingField(lname, 'repeating_traits_', R20_TRAIT_FIELDS);
+      if (m) {
+        const row = traitRows.get(m.rowId) ?? {};
+        row[m.field] = curVal;
+        traitRows.set(m.rowId, row);
+      }
+      continue;
+    }
+
+    if (lname.startsWith('repeating_proficiencies_')) {
+      const m = matchRepeatingField(lname, 'repeating_proficiencies_', R20_PROF_FIELDS);
+      if (m) {
+        const row = profRows.get(m.rowId) ?? {};
+        row[m.field] = curVal;
+        profRows.set(m.rowId, row);
+      }
+      continue;
+    }
+
+    if (lname.startsWith('repeating_resource_')) {
+      const m = matchRepeatingField(lname, 'repeating_resource_', R20_RESOURCE_FIELDS);
+      if (m) {
+        const row = resourceRows.get(m.rowId) ?? {};
+        row[m.field] = { current: curVal, max: maxVal };
+        resourceRows.set(m.rowId, row);
+      }
+    }
+  }
+
+  // Items (repeating_inventory + coins)
+  const items: Item[] = [];
+  let hasEquippedArmor = false;
+  let hasEquippedShield = false;
+  for (const row of inventoryRows.values()) {
+    const itemName = (row.itemname ?? '').trim();
+    if (!itemName) continue;
+    const qty = Math.max(0, Number(row.itemcount ?? 1) || 1);
+    const wRaw = row.itemweight !== undefined && row.itemweight !== '' ? Number(row.itemweight) : NaN;
+    const weight = Number.isFinite(wRaw) ? Math.max(0, wRaw) : null;
+    const eqRaw = (row.equipped ?? row.itemequipped ?? '').toLowerCase();
+    const equipped = eqRaw === '1' || eqRaw === 'on' || eqRaw === 'true';
+    const mods = (row.itemmodifiers ?? '').trim();
+    const props = (row.itemproperties ?? '').trim();
+    const desc = stripHtml(row.itemcontent).slice(0, 260) || null;
+    const effects: Effect[] = [];
+    let kind: Item['kind'] = 'gear';
+    let loc: Item['loc'] = { carried: true };
+
+    const lowerName = itemName.toLowerCase();
+    const acMatch = /ac\s*[:+]?\s*(\d+)/i.exec(mods);
+    if (lowerName.includes('shield')) {
+      kind = 'shield';
+      if (equipped) {
+        loc = { slot: 'off-hand' };
+        hasEquippedShield = true;
+      }
+      const bonus = acMatch ? Math.max(1, Number(acMatch[1]) || 2) : 2;
+      effects.push({ type: 'ac.bonus', value: bonus, when: ['held'] });
+    } else if (/armor|plate|mail|leather|breastplate|splint|chain|hide|studded/i.test(lowerName) || /item type:\s*(light|medium|heavy)\s*armor/i.test(mods)) {
+      kind = 'armor';
+      if (equipped) {
+        loc = { slot: 'armor' };
+        hasEquippedArmor = true;
+      }
+      if (acMatch) {
+        const baseAc = Number(acMatch[1]) || 11;
+        const dexCap = /heavy|plate|splint|chain mail|ring mail/i.test(`${lowerName} ${mods}`)
+          ? 0
+          : /medium|scale|breastplate|half plate|hide|chain shirt/i.test(`${lowerName} ${mods}`)
+            ? 2
+            : null;
+        effects.push({ type: 'ac.base', base: baseAc, dexCap });
+      }
+    } else if (/potion/i.test(lowerName)) {
+      kind = 'potion';
+    } else if (/scroll/i.test(lowerName)) {
+      kind = 'scroll';
+    } else if (/tools|kit/i.test(lowerName)) {
+      kind = 'tool';
+    } else if (/sword|bow|dagger|rapier|axe|mace|hammer|spear|staff|crossbow|halberd|glaive|flail|scimitar|whip|sling|javelin/i.test(lowerName)) {
+      kind = 'weapon';
+      if (equipped) loc = { slot: 'main-hand' };
+    } else if (equipped) {
+      loc = { slot: 'worn' };
+    }
+
+    items.push({
+      id: uniqueId(usedIds, `r20it-${itemName}`),
+      name: itemName,
+      kind,
+      qty,
+      weight,
+      weightSource: weight !== null ? 'sheet' : 'none',
+      rarity: 'mundane',
+      attunement: null,
+      ck: null,
+      note: [props, desc].filter(Boolean).join(' · ') || null,
+      source: 'Roll20',
+      loc,
+      effects,
+      origin: 'official',
+    });
+  }
+
+  for (const denom of ['pp', 'gp', 'ep', 'sp', 'cp'] as const) {
+    const qty = Math.max(0, Math.floor(attrNum(denom, 0)));
+    if (qty > 0) {
+      const coinItem = makeCoinItem(denom, qty);
+      coinItem.id = uniqueId(usedIds, coinItem.id);
+      coinItem.loc = { carried: true };
+      items.push(coinItem);
+    }
+  }
+
+  // Attacks (repeating_attack)
+  const attacks: AttackEntry[] = [];
+  for (const row of attackRows.values()) {
+    const atkName = (row.atkname ?? '').trim();
+    if (!atkName) continue;
+    const rangeStr = (row.atkrange ?? '').trim();
+    const isSave = !!row.saveflag && row.saveflag !== '0';
+    const isRanged = !isSave && /\d+\s*\/\s*\d+|ranged|ft\b/i.test(rangeStr) && !/^5\s*ft/i.test(rangeStr);
+    const stat = isSave
+      ? 'SAVE'
+      : normRoll20Ability(row.atkattr_base ?? '') ?? normRoll20Ability(row.dmgattr ?? '') ?? (isRanged ? 'DEX' : 'STR');
+    const bonus = Number(String(row.atkbonus ?? '0').replace(/[^\d+-]/g, '')) || 0;
+    const dmgBase = (row.dmgbase ?? '').trim() || '1d6';
+    const dmgType = normDamageType(row.dmgtype, 'slashing');
+    const saveAbility = normRoll20Ability(row.saveattr ?? '') ?? undefined;
+
+    attacks.push({
+      id: uniqueId(usedIds, `r20atk-${atkName}`),
+      name: atkName,
+      kind: isSave ? 'save' : isRanged ? 'ranged' : 'melee',
+      weapon: null,
+      spell: null,
+      cost: 'action',
+      builtin: null,
+      sneak: classes.some((c) => c.id === 'rogue') && (stat === 'DEX' || isRanged),
+      elven: false,
+      ck: null,
+      note: stripHtml(row.atkdesc).slice(0, 140) || 'Roll20 attack',
+      custom: {
+        stat,
+        bonus,
+        damage: dmgBase,
+        proficient: true,
+        damageTypes: [dmgType],
+        ...(rangeStr ? { range: rangeStr } : {}),
+        ...(saveAbility ? { saveAbility } : {}),
+      },
+      origin: 'official',
+    });
+  }
+
+  // Spells (repeating_spell-cantrip, repeating_spell-1..9)
+  const spells: Spell[] = [];
+  for (const { levelHint, fields } of spellRows.values()) {
+    const spName = (fields.spellname ?? '').trim();
+    if (!spName) continue;
+    const lv = Math.max(0, Math.min(9, fields.spelllevel ? Number(fields.spelllevel) || levelHint : levelHint));
+    const ctRaw = (fields.spellcastingtime ?? '1 action').toLowerCase();
+    const castingTime: Spell['castingTime'] = ctRaw.includes('bonus')
+      ? 'bonus'
+      : ctRaw.includes('react')
+        ? 'reaction'
+        : ctRaw.includes('action')
+          ? 'action'
+          : 'long';
+    const desc = stripHtml(fields.spelldescription).slice(0, 260) || null;
+    const compV = fields.spellcomp_v === undefined ? true : fields.spellcomp_v !== '0' && fields.spellcomp_v !== '';
+    const compS = fields.spellcomp_s === undefined ? true : fields.spellcomp_s !== '0' && fields.spellcomp_s !== '';
+    const compM = fields.spellcomp_m !== undefined && fields.spellcomp_m !== '0' && fields.spellcomp_m !== '';
+    const conc = !!fields.spellconcentration && fields.spellconcentration !== '0';
+
+    spells.push({
+      id: uniqueId(usedIds, `r20sp-${spName}`),
+      name: spName,
+      level: lv,
+      school: normSchool(fields.spellschool),
+      known: true,
+      knownVia: primary.name,
+      castingTime,
+      concentration: conc,
+      components: { v: compV, s: compS, m: compM, material: compM ? (fields.spellcomp_materials || null) : null },
+      meta: lv === 0 ? 'Cantrip' : `Level ${lv}`,
+      ck: null,
+      brief: desc,
+      detail: desc,
+      origin: 'official',
+    });
+  }
+
+  // Features / Traits (repeating_traits)
+  const features: Feature[] = [];
+  for (const row of traitRows.values()) {
+    const tName = (row.name ?? '').trim();
+    if (!tName) continue;
+    const desc = stripHtml(row.description).slice(0, 260) || 'Imported Roll20 trait.';
+    const srcLabel = [row.source, row.source_type].filter(Boolean).join(' · ') || 'Roll20 Trait';
+    features.push({
+      id: uniqueId(usedIds, `r20f-${tName}`),
+      name: tName,
+      source: { kind: 'custom', label: srcLabel },
+      ck: null,
+      brief: desc,
+      detail: stripHtml(row.description) || null,
+      effects: [],
+      origin: 'official',
+    });
+  }
+
+  // Spell Slots (`lvl1..9_slots_total` & `lvl1..9_slots_expended` = remaining on OGL sheet)
+  const resources: ResourcePool[] = [];
+  let foundExplicitSlots = false;
+  for (let lv = 1; lv <= 9; lv++) {
+    const total = Math.max(0, Math.floor(attrNum(`lvl${lv}_slots_total`, 0)));
+    if (total <= 0) continue;
+    foundExplicitSlots = true;
+    const remStr = attrStr(`lvl${lv}_slots_expended`);
+    const remaining = remStr !== '' ? Math.max(0, Math.min(total, Math.floor(attrNum(`lvl${lv}_slots_expended`, total)))) : total;
+    resources.push({
+      id: uniqueId(usedIds, `slots-${lv}`),
+      name: `${ORDINAL[lv] ?? `${lv}th`}-level Slots`,
+      owner: { kind: 'feature', id: primary.id },
+      max: total,
+      cur: remaining,
+      recharge: 'long',
+      legacyRest: 'long',
+      legacyKey: '',
+      ck: null,
+      slotLevel: lv,
+      territory: 'arcane',
+    });
+  }
+  if (!foundExplicitSlots) {
+    resources.push(...buildSlotResources(classes, primary.id));
+  }
+
+  // Top-level & repeating class resources
+  const addCustomResource = (rName: string, curStr: string, maxStr: string): void => {
+    const cleanName = rName.trim();
+    const maxVal = Math.max(0, Math.floor(Number(maxStr) || Number(curStr) || 0));
+    if (!cleanName || maxVal <= 0) return;
+    const curVal = Math.max(0, Math.min(maxVal, Math.floor(curStr !== '' ? Number(curStr) || 0 : maxVal)));
+    resources.push({
+      id: uniqueId(usedIds, `r20res-${cleanName}`),
+      name: cleanName,
+      owner: { kind: 'feature', id: primary.id },
+      max: maxVal,
+      cur: curVal,
+      recharge: 'long',
+      legacyRest: 'long',
+      legacyKey: '',
+      ck: null,
+    });
+  };
+  addCustomResource(attrStr('class_resource_name'), attrStr('class_resource'), attrMaxStr('class_resource'));
+  addCustomResource(attrStr('other_resource_name'), attrStr('other_resource'), attrMaxStr('other_resource'));
+  for (const row of resourceRows.values()) {
+    if (row.resource_left_name?.current) {
+      addCustomResource(
+        row.resource_left_name.current,
+        row.resource_left?.current ?? '',
+        row.resource_left?.max ?? '',
+      );
+    }
+    if (row.resource_right_name?.current) {
+      addCustomResource(
+        row.resource_right_name.current,
+        row.resource_right?.current ?? '',
+        row.resource_right?.max ?? '',
+      );
+    }
+  }
+
+  // Proficiencies (repeating_proficiencies)
+  const languages: string[] = [];
+  const armorProfs: string[] = [];
+  const weaponProfs: string[] = [];
+  const toolProfs: Character['proficiencies']['tools'] = [];
+  for (const row of profRows.values()) {
+    const pName = (row.name ?? '').trim();
+    if (!pName) continue;
+    const pType = (row.prof_type ?? '').toUpperCase();
+    if (pType.includes('LANG')) languages.push(pName);
+    else if (pType.includes('ARMOR')) armorProfs.push(pName);
+    else if (pType.includes('WEAPON')) weaponProfs.push(pName);
+    else toolProfs.push({ id: uniqueId(usedIds, `tool-${pName}`), name: pName, rank: 1 });
+  }
+  if (languages.length === 0) languages.push('Common');
+
+  // AC preservation: if Roll20 specifies an explicit AC and we didn't import matching armor/shield math, record acMisc delta
+  const explicitAc = attrNum('ac', 0);
+  const dexMod = Math.floor((abilities.DEX - 10) / 2);
+  let acMisc = 0;
+  if (explicitAc > 0 && !hasEquippedArmor && !hasEquippedShield) {
+    acMisc = explicitAc - (10 + dexMod);
+  }
+
+  const bioText = stripHtml(safeDecodeUri(root.bio ?? attrStr('bio')));
+  const avatar = typeof root.avatar === 'string' && root.avatar.trim() ? root.avatar.trim() : null;
+  const spellLabels = classes.filter((c) => c.spellcasting).map((c) => `${c.name} (${c.spellcasting})`);
+
+  const candidate: Character = {
+    schemaVersion: SCHEMA_VERSION,
+    updatedAt: Date.now(),
+    identity: {
+      name,
+      player: '',
+      alignment,
+      race: raceName,
+      background,
+      classLabel: formatClassLabel(classes),
+      experienceLabel: `Lv ${totalLevel} (PB +${pb})`,
+      spellcastingLabel: spellLabels.length ? spellLabels.join(' / ') : 'None',
+      details: {
+        age: attrStr('age'),
+        height: attrStr('height'),
+        eyes: attrStr('eyes'),
+        skin: attrStr('skin'),
+        hair: attrStr('hair'),
+        bodyWeightLb: Math.max(40, attrNum('weight', 160) || 160),
+      },
+      roleplay: {
+        personality: attrStr('personality_traits'),
+        ideals: attrStr('ideals'),
+        bonds: attrStr('bonds'),
+        flaws: attrStr('flaws'),
+      },
+      ...(avatar ? { portrait: avatar } : {}),
+    },
+    level: totalLevel,
+    classes,
+    abilities,
+    vitals: {
+      hp: curHp,
+      maxHp,
+      temp: tempHp,
+      hitDice,
+      deathSaves: { successes: 0, failures: 0 },
+      exhaustion: 0,
+      inspiration: attrBool('inspiration'),
+    },
+    proficiencies: {
+      saves: [...saveSet],
+      skills,
+      tools: toolProfs,
+      armor: armorProfs.length ? armorProfs : ['Light armor', 'Medium armor', 'Shields'],
+      weapons: weaponProfs.length ? weaponProfs : ['Simple weapons', 'Martial weapons'],
+      languages,
+      tranceTools: ['', ''],
+    },
+    movement: { mode: 'foot', bootsMode: 'standard', speedOverride: '' },
+    combat: {
+      cover: 0,
+      concentration: null,
+      conditions: [],
+      selfStates: [],
+      targetStates: [],
+      rollMode: 'normal',
+      economy: { action: false, bonus: false, reaction: false, sneakAttack: false },
+      effects: [],
+      cloakOn: false,
+      sneakAttackOn: classes.some((c) => c.id === 'rogue'),
+      critNext: false,
+      clockworkArmed: false,
+    },
+    features,
+    attacks,
+    spells,
+    resources,
+    items,
+    places: [],
+    mount: null,
+    campaign: {
+      rodSegments: [0, 0, 0, 0, 0, 0, 0],
+      acqRole: '',
+      acqHq: '',
+      ledger: '',
+      rulings: [],
+      sessionNotes: bioText,
+      combatNotes: '',
+      journal: [],
+    },
+    playbook: [],
+    progression: [],
+    log: [],
+    migrationNotes: ['Imported from Roll20 / VTTES 5e OGL Character JSON'],
+    settings: {
+      theme: 'grimoire',
+      houseRules: { maxHpPerLevel: false },
+      manual: { acMisc, sneakDiceOverride: null, ...(walkSpeed !== 30 ? { walkSpeed } : {}) },
+      upgrades: [],
+    },
+  };
+
+  const validated = parseCharacter(candidate);
+  if (!validated.ok) return { ok: false, errors: validated.errors };
+  notes.push(
+    `Mapped ${classes.length} class(es), ${items.length} items, ${spells.length} spells, ${attacks.length} attacks, and ${features.length} traits from Roll20 JSON.`,
+  );
+  return {
+    ok: true,
+    character: validated.character,
+    format: 'roll20',
+    formatLabel: 'Roll20 / VTTES Character JSON',
+    summary: summaryOf(validated.character),
+    notes,
+  };
+}
+
+// -----------------------------------------------------------------------------
 // Public Entry Points
 // -----------------------------------------------------------------------------
 
-/** Auto-detects and parses raw text (JSON, HTML, D&D Beyond JSON, Foundry JSON, or Markdown/Text). */
+/** Detects the character import format of raw text without mutating state. Returns null on empty/unrecognized JSON. */
+export function detectFormat(rawText: string): ImportFormat | null {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+
+  if (/^<(!doctype|html)/i.test(trimmed)) {
+    return embeddedJsonFromHtml(trimmed) ? 'portable-html' : null;
+  }
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+    const native = importJson(trimmed);
+    if (native.ok) return native.from === 'legacy' ? 'legacy' : 'native';
+    if (isDndBeyondObject(parsed)) return 'dndbeyond';
+    if (isRoll20Object(parsed)) return 'roll20';
+    if (isFoundryObject(parsed)) return 'foundry';
+    return null;
+  }
+
+  return trimmed.length >= 15 ? 'markdown' : null;
+}
+
+/** Auto-detects and parses raw text (JSON, HTML, D&D Beyond JSON, Roll20 JSON, Foundry JSON, or Markdown/Text). */
 export function parseCharacterText(rawText: string): UniversalImportResult {
   const trimmed = rawText.trim();
   if (!trimmed) return { ok: false, errors: ['Input is empty. Paste JSON, Markdown, or drop a character file.'] };
@@ -1378,7 +2226,7 @@ export function parseCharacterText(rawText: string): UniversalImportResult {
     };
   }
 
-  // 2. JSON formats (Native v3, Legacy v1/v2, D&D Beyond, Foundry VTT)
+  // 2. JSON formats (Native v3, Legacy v1/v2, D&D Beyond, Roll20/VTTES, Foundry VTT)
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     let parsed: unknown;
     try {
@@ -1405,6 +2253,11 @@ export function parseCharacterText(rawText: string): UniversalImportResult {
       return parseDndBeyond(parsed);
     }
 
+    // Try Roll20 / VTTES JSON BEFORE Foundry (both can carry `type: 'character'`)
+    if (isRoll20Object(parsed)) {
+      return parseRoll20Character(parsed);
+    }
+
     // Try Foundry VTT dnd5e Actor JSON
     if (isFoundryObject(parsed)) {
       return parseFoundry(parsed);
@@ -1413,7 +2266,7 @@ export function parseCharacterText(rawText: string): UniversalImportResult {
     return {
       ok: false,
       errors: [
-        'Recognized JSON syntax, but it does not match Native Sheet JSON, D&D Beyond JSON, or Foundry VTT dnd5e Actor JSON.',
+        'Recognized JSON syntax, but it does not match Native Sheet JSON, D&D Beyond JSON, Roll20 JSON, or Foundry VTT dnd5e Actor JSON.',
         ...native.errors.slice(0, 3),
       ],
     };
