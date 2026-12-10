@@ -1,0 +1,54 @@
+import * as C from '../engine-core/index.ts';
+let camp = C.createTavernAmbushCampaign();
+const gm = { role: 'gm' } as const;
+function d(cmd: any) {
+  let o: any;
+  try { o = C.dispatchAction(camp, gm, cmd, Math.random); } catch (e: any) { console.log('THROW', cmd.commandName ?? cmd.type, e.message); return null; }
+  if (!o.ok) { console.log('ERR', cmd.commandName ?? cmd.type, o.error); return o; }
+  camp = o.campaign; console.log('>', cmd.commandName ?? cmd.type, JSON.stringify(cmd.args ?? {}).slice(0, 80), '|', o.summary.slice(0, 200), '| data', JSON.stringify(o.data ?? null).slice(0, 300), '| warn', o.warnings.map((w: any) => w.code).join(','));
+  return o;
+}
+d({ type: 'party:remove_hero', heroId: 'hero-vesper' });
+d({ type: 'party:add_hero', heroId: 'chadwick', character: C.makeDefaultCharacter(), addToEncounter: true });
+const cc = (commandName: string, args?: any) => d({ type: 'party:character_command', heroId: 'chadwick', commandName, args });
+const hero = () => camp.party['chadwick'];
+console.log('playbook', JSON.stringify(hero().playbook).slice(0, 900));
+console.log('vitals', JSON.stringify(hero().vitals));
+console.log('selfStates list', JSON.stringify((C as any).SELF_STATE_IDS));
+cc('applyDamage', { amount: 30 });
+cc('secondWind');
+cc('useFeature', { featureId: 'cunning-action', option: 'Hide' });
+console.log('self', hero().combat.selfStates, 'comb hidden', camp.encounter!.combatants['chadwick'].hidden, 'econ', JSON.stringify(hero().combat.economy));
+let p = C.planRoll(hero(), { kind: 'attack', attackId: 'atk-rapier' });
+console.log('plan hidden', p.mode, p.dice, p.advantageReasons, p.consumes);
+cc('newTurn');
+console.log('after newTurn self', hero().combat.selfStates, 'econ', JSON.stringify(hero().combat.economy));
+cc('useFeature', { featureId: 'steady-aim' });
+p = C.planRoll(hero(), { kind: 'attack', attackId: 'atk-rapier' });
+console.log('plan steady', p.mode, p.dice, p.advantageReasons, JSON.stringify(p.consumes));
+cc('newTurn');
+cc('ravenQueenStep');
+console.log('effects', JSON.stringify(hero().combat.effects), 'resist', JSON.stringify(camp.encounter!.combatants['chadwick'].damageResistances));
+cc('toggleSelfState', { id: 'dodging' });
+console.log('dodging', camp.encounter!.combatants['chadwick'].dodging);
+cc('toggleSelfState', { id: 'dodging' });
+cc('useItem', { itemId: 'potion-of-superior-healing' });
+console.log('items potions', hero().items.filter((i: any) => /potion|Potion/.test(i.name)).map((i: any) => JSON.stringify(i).slice(0, 400)).join('\n'));
+cc('castSpell', { spell: 'bless', source: { kind: 'auto' } });
+console.log('conc', hero().combat.concentration, JSON.stringify(camp.encounter!.combatants['chadwick'].concentration));
+p = C.planRoll(hero(), { kind: 'attack', attackId: 'atk-rapier' });
+console.log('plan bless extra', JSON.stringify(p.extraDice));
+cc('castSpell', { spell: 'guidance', source: { kind: 'auto' } });
+const sk = C.planRoll(hero(), { kind: 'skill', skill: 'perception' as any });
+console.log('skill plan', sk.title, sk.mode, sk.dice, sk.bonus.total, JSON.stringify(sk.extraDice), sk.advantageReasons);
+const sv = C.planRoll(hero(), { kind: 'save', ability: 'DEX' as any });
+console.log('save plan', sv.title, sv.mode, sv.bonus.total);
+console.log('SKILLS', JSON.stringify((C as any).SKILLS?.slice(0, 3)));
+const der = C.derive(hero());
+console.log('skills keys', Object.keys(der.skills).join(','));
+console.log('casting shield', JSON.stringify(der.casting.find((c: any) => c.spell === 'shield')));
+console.log('ring', JSON.stringify(der.ring).slice(0, 300));
+console.log('senses', JSON.stringify(der.senses), 'res', JSON.stringify(der.resistances).slice(0, 300));
+console.log('feature sample', JSON.stringify(hero().features.find((f: any) => f.id === 'cunning-action')).slice(0, 700));
+console.log('feature sw', JSON.stringify(hero().features.find((f: any) => f.id === 'second-wind')).slice(0, 500));
+console.log('gear cmds', JSON.stringify((C as any).listCommands().filter((c: any) => ['changeGear', 'useItem', 'moveItem', 'heal'].includes(c.name)).map((c: any) => ({ n: c.name, s: c.summary, a: c.args?.properties }))).slice(0, 1500));

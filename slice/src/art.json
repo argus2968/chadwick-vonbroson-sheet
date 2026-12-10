@@ -1,0 +1,220 @@
+{
+ "fig": {
+  "hero": {
+   "ready": {
+    "w": 1397,
+    "h": 1500,
+    "feetX": 0.241,
+    "headX": 0.514,
+    "srcH": 1902,
+    "srcFull": 1902
+   },
+   "attack": {
+    "w": 1969,
+    "h": 1162,
+    "feetX": 0.372,
+    "headX": 0.394,
+    "srcH": 1197,
+    "srcFull": 1197
+   },
+   "cast": {
+    "w": 1612,
+    "h": 1575,
+    "feetX": 0.586,
+    "headX": 0.593,
+    "srcH": 1898,
+    "srcFull": 1898
+   },
+   "hurt": {
+    "w": 1716,
+    "h": 1575,
+    "feetX": 0.566,
+    "headX": 0.52,
+    "srcH": 1856,
+    "srcFull": 1856
+   }
+  },
+  "harker": {
+   "ready": {
+    "w": 866,
+    "h": 1100,
+    "feetX": 0.486,
+    "headX": 0.422,
+    "srcH": 2239,
+    "srcFull": 2239
+   },
+   "attack": {
+    "w": 1232,
+    "h": 1155,
+    "feetX": 0.474,
+    "headX": 0.492,
+    "srcH": 1897,
+    "srcFull": 1897
+   },
+   "hurt": {
+    "w": 1143,
+    "h": 1155,
+    "feetX": 0.193,
+    "headX": 0.322,
+    "srcH": 1996,
+    "srcFull": 1996
+   }
+  },
+  "cutthroat": {
+   "ready": {
+    "w": 844,
+    "h": 1000,
+    "feetX": 0.549,
+    "headX": 0.41,
+    "srcH": 2052,
+    "srcFull": 2052
+   },
+   "attack": {
+    "w": 948,
+    "h": 1050,
+    "feetX": 0.953,
+    "headX": 0.491,
+    "srcH": 1997,
+    "srcFull": 1997
+   },
+   "hurt": {
+    "w": 1038,
+    "h": 1050,
+    "feetX": 0.623,
+    "headX": 0.39,
+    "srcH": 1903,
+    "srcFull": 1903
+   }
+  },
+  "goblin": {
+   "ready": {
+    "w": 662,
+    "h": 820,
+    "feetX": 0.512,
+    "headX": 0.824,
+    "srcH": 2194,
+    "srcFull": 2194
+   },
+   "attack": {
+    "w": 1010,
+    "h": 861,
+    "feetX": 0.578,
+    "headX": 0.118,
+    "srcH": 1701,
+    "srcFull": 1701
+   },
+   "hurt": {
+    "w": 898,
+    "h": 861,
+    "feetX": 0.248,
+    "headX": 0.857,
+    "srcH": 1944,
+    "srcFull": 1944
+   }
+  },
+  "garrick": {
+   "ready": {
+    "w": 784,
+    "h": 980,
+    "feetX": 0.46,
+    "headX": 0.466,
+    "srcH": 2021,
+    "srcFull": 2021
+   },
+   "attack": {
+    "w": 1019,
+    "h": 1029,
+    "feetX": 0.5,
+    "headX": 0.559,
+    "srcH": 1886,
+    "srcFull": 1886
+   },
+   "hurt": {
+    "w": 1049,
+    "h": 1029,
+    "feetX": 0.422,
+    "headX": 0.704,
+    "srcH": 1848,
+    "srcFull": 1848
+   }
+  },
+  "melanie": {
+   "ready": {
+    "w": 868,
+    "h": 1100,
+    "feetX": 0.551,
+    "headX": 0.553,
+    "srcH": 2240,
+    "srcFull": 2240
+   },
+   "attack": {
+    "w": 1405,
+    "h": 1155,
+    "feetX": 0.431,
+    "headX": 0.339,
+    "srcH": 1679,
+    "srcFull": 1679
+   },
+   "cast": {
+    "w": 1128,
+    "h": 1155,
+    "feetX": 0.582,
+    "headX": 0.576,
+    "srcH": 2023,
+    "srcFull": 2023
+   },
+   "hurt": {
+    "w": 1049,
+    "h": 1155,
+    "feetX": 0.739,
+    "headX": 0.571,
+    "srcH": 2012,
+    "srcFull": 2012
+   }
+  }
+ },
+ "card": [
+  "absorb",
+  "bless",
+  "booming",
+  "boots",
+  "cunning",
+  "dagger",
+  "dash",
+  "disengage",
+  "dodge",
+  "favored",
+  "greenflame",
+  "guidance",
+  "help",
+  "hide",
+  "longbow",
+  "lucky",
+  "mindsliver",
+  "potion",
+  "rapier",
+  "raven",
+  "secondwind",
+  "shield",
+  "steadyaim",
+  "uncanny"
+ ],
+ "bg": {
+  "tavern": {
+   "w": 2400,
+   "h": 1357
+  },
+  "balcony": {
+   "w": 2400,
+   "h": 1357
+  },
+  "prop_lantern": {
+   "w": 456,
+   "h": 937
+  },
+  "prop_table": {
+   "w": 1343,
+   "h": 416
+  }
+ }
+}
