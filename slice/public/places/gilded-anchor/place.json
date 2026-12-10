@@ -1,0 +1,106 @@
+{
+ "id": "gilded-anchor",
+ "title": "The Gilded Anchor",
+ "line": "Red dusk on the docks.",
+ "aspect": 1.7686,
+ "air": {
+  "sheet": "@embers",
+  "cols": 4,
+  "rows": 3,
+  "wind": [
+   0.03,
+   0.02
+  ],
+  "fall": 0.035,
+  "idle": 14,
+  "gust": 150,
+  "size": [
+   0.006,
+   0.034
+  ],
+  "glow": 1,
+  "burst": true,
+  "bias": 0.15
+ },
+ "layers": [
+  {
+   "id": "room",
+   "paint": "room.jpg",
+   "depth": 0.35,
+   "hot": 2,
+   "emitLights": true,
+   "lights": [
+    [
+     0.627,
+     0.864,
+     0.2
+    ],
+    [
+     0.5825,
+     0.724,
+     0.13
+    ],
+    [
+     0.553,
+     0.626,
+     0.09
+    ],
+    [
+     0.647,
+     0.634,
+     0.09
+    ],
+    [
+     0.757,
+     0.582,
+     0.09
+    ],
+    [
+     0.26,
+     0.473,
+     0.1
+    ],
+    [
+     0.39,
+     0.466,
+     0.08
+    ],
+    [
+     0.102,
+     0.56,
+     0.16
+    ]
+   ],
+   "drawn": "room_ink.jpg"
+  }
+ ],
+ "titleAt": [
+  0.0,
+  0.02,
+  3.1
+ ],
+ "edge": {
+  "kind": "burn",
+  "hot": "#ff7a1e"
+ },
+ "zones": {
+  "zone-tavern-floor": {
+   "line": [
+    0.27,
+    0.585,
+    0.7,
+    0.585
+   ],
+   "scale": 1.0
+  },
+  "zone-upper-balcony": {
+   "line": [
+    0.72,
+    0.43,
+    0.86,
+    0.43
+   ],
+   "scale": 0.66
+  }
+ }
+}

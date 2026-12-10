@@ -1,0 +1,73 @@
+{
+  "id": "watch-hill",
+  "title": "Watch Hill",
+  "line": "The road to the old watchtower.",
+  "aspect": 1.7778,
+  "air": {
+    "sheet": "petals.webp",
+    "cols": 4,
+    "rows": 3,
+    "wind": [
+      0.25,
+      -0.03
+    ],
+    "idle": 11,
+    "gust": 170,
+    "size": [
+      0.011,
+      0.085
+    ],
+    "fall": -0.05,
+    "glow": 0,
+    "burst": false,
+    "bias": 0.72
+  },
+  "layers": [
+    {
+      "id": "sky",
+      "paint": "sky.jpg",
+      "depth": 0.0,
+      "drift": 0.0022,
+      "lights": [
+        [
+          0.86,
+          0.8,
+          0.38
+        ]
+      ],
+      "drawn": "sky_ink.jpg"
+    },
+    {
+      "id": "hills",
+      "paint": "hills.webp",
+      "depth": 0.28,
+      "shadows": true,
+      "drawn": "hills_ink.jpg"
+    },
+    {
+      "id": "tree",
+      "paint": "tree.webp",
+      "depth": 0.82,
+      "sway": {
+        "amp": 0.008,
+        "pivot": [
+          0.05,
+          0.3
+        ]
+      },
+      "emit": true,
+      "hot": 1,
+      "bold": 0.13,
+      "drawn": "tree_ink.jpg"
+    }
+  ],
+  "titleAt": [
+    0.36,
+    0.2,
+    3.0
+  ],
+  "edge": {
+    "kind": "bloom",
+    "hot": "#ff7fae"
+  }
+}

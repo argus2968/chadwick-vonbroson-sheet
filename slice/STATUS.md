@@ -1,4 +1,66 @@
-# The lit table: proof of the look (current)
+# The living painting (current, 10 Dec 2026)
+
+Link: https://claude.ai/artifact/NwJPBxyKQKKxudssCcYoT8 (private).
+Code: `src/poc4/` (the painting), `src/poc5/` (the game on top), `public/places/` (two places). Entry: `index.html` loads `src/poc5/main.ts`.
+
+## The rule
+
+The world is paint. The game is paper. A place is a painting that is alive. Everything that belongs to the game
+(your sheet, your cards, the creatures, the offers, the turn order) is paper laid over it. The dice are the one solid thing.
+
+## What it is
+
+- **A place is a folder.** `public/places/<id>/place.json` plus painted layers (far to near), a real pen drawing of each layer,
+  and something for the air (a sheet of petals, or `@embers` drawn in code). Nothing in the code knows which place it is showing.
+- **The scroll is the paint.** Position 0 is a place as a pen drawing, 1 is it painted, 2 is the next place as a drawing, 3 is that
+  painted. The picture follows the scroll and stops when the scroll stops.
+- **Two edges**, chosen per place in `place.json` (`edge.kind`):
+  - `bloom` (Watch Hill): water first, then a pale first wash with a dark tide line and drops that land ahead, then the paint
+    dragged on with a dry brush.
+  - `burn` (The Gilded Anchor): the drawing is a sheet of paper lying over the painting. It toasts, scorches, chars and burns away
+    from the lanterns outward, with a rim that glows where it is alight.
+- **The air is real.** One flock of petals or embers in a wind simulation. Scrolling makes a gust. The pointer stirs it.
+- **The place name stands inside the picture**, behind the near layer, in outline until the paint reaches it.
+- **Your character is a sheet of paper.** A slip at the bottom left (name, hit points, armour, the three marks you spend).
+  Pull it up for the whole sheet; the world falls back to ink while you read.
+- **Your hand is paper cards** with one ink mark each, drawn in code from the card's damage type. Tabs: Ready, Attacks, Spells,
+  Bonus, Reactions, Items, Moves.
+- **Creatures are paper slips standing in the room** (`src/poc5/Figures.ts`). One ink mark for the kind of creature, size from
+  its size, colour from its side. Unseen is a pencil guess, seen is inked, and the colour standing in it is how alive it is.
+  A dead one burns away with the place's burnt edge. No creature has a picture.
+- **The dice** (`src/poc5/Dice.ts`) roll across the painting and land on what the rules already rolled.
+- **The fight runs on the rules engine** through `src/game/referee.ts`, unchanged. `src/poc5/director.ts` only shows what the
+  engine reports. Pick a card, pick a slip, the card crosses the room, dice, number, blot of that colour on the slip.
+  Other turns play themselves; when you can react you are offered paper slips with a fuse. "Say what you do…" is on the screen.
+
+## How it scales
+
+- A new place: a folder with a `place.json`, layers, pen drawings, and where things stand (`zones`: a line across the picture
+  for each zone the rules know).
+- A new edge: one more branch in the layer shader, named in `place.json`.
+- A new creature, spell or item: nothing. Marks come from creature kind and damage type.
+
+## Checked
+
+- `npx vite build` passes.
+- `node scripts/v7.cjs <tag> 9` drives the real page through a whole fight: 5 of my turns, kills, a reaction offer, a choice
+  offer (Lucky), other creatures' turns, victory. No page errors.
+- `node scripts/v6.cjs <tag> <positions>` holds the scroll at fixed positions for stills of both edges.
+
+## Not checked, or weak
+
+- Seen only as stills from a software renderer. Not seen at full speed, and sound not heard.
+- The roll readout beside the dice has not been seen in a still (timing in the capture script).
+- The tavern is one flat layer: no depth, nothing in front.
+- Creature slips do not show who is fighting whom. Zones other than floor and balcony are not drawn.
+- Phone not done.
+
+## Art made for it (Higgsfield credits, no money)
+
+Watch Hill: sky, hills, tree, petals, and a pen drawing of sky, hills and tree. The Gilded Anchor: a pen drawing of the room
+(the painting is the earlier tavern picture). Originals are on Drive, not in git.
+
+# The lit table: proof of the look (earlier, kept)
 
 Saved 10 Dec 2026. Playable link (private to Charlie): https://claude.ai/artifact/FRn6UULFXEYyVVg5ymBkjg
 
