@@ -126,10 +126,10 @@ In a live fight, the hand and the stage answer taps and drags. Whether scroll do
 
 Every picture comes from the image generator, and every 3D thing comes from Blender or code. That is Charlie's rule for production.
 
-- **Image generator.** The model is **GPT-Image-2.6 Sunburst** (id `gpt-image-2.6-sunburst`). Charlie runs it himself: in ChatGPT, where his image generation is unlimited, or with his Higgsfield credits. Claude writes the prompts and does not generate pictures.
+- **Image generator.** The model is **GPT-Image-2.6 Sunburst** (id `gpt-image-2.6-sunburst`). It runs on Charlie's Higgsfield credits through the Higgsfield connector, once that connector's sign-in is finished. The fallback is Charlie running Claude's prompts in ChatGPT, where his image generation is unlimited.
 - **Blender.** Driven headless with Python scripts. It makes the dice, any rigged "living" figure, and 3D scenes. It works in the cloud container, where a headless script exported a d20 model on 10 Dec 2026. Charlie also has Blender at home, with a Higgsfield bridge to it.
 - **Code.** Shaders, particles, paper effects and motion are written by hand.
-- **Spending.** Nothing should cost real money. The one image tool visible in the cloud session belongs to the ElevenLabs connector and bills real credits, so Claude does not use it. No image has been generated yet.
+- **Spending.** Nothing should cost real money. The ElevenLabs connector also has an image tool, and it bills real credits, so Claude does not use it. No image has been generated yet.
 
 ### The prompt behind the Melanie paintings
 
@@ -308,7 +308,7 @@ The stack is sound. What is missing is painted pictures and one layer that plays
 - `apps/web` and `packages/graphics` are open for a total rethink. There is no tech debt to protect.
 - `v2` commits are authored only as `argus2968 <argus2968@users.noreply.github.com>`, with zero AI attribution anywhere.
 - No AI-slop names in any content. The banlist is in the repo's `CLAUDE.md`, and goes beyond what is listed there, those just point to the vibe to avoid.
-- The last session had read-only access and changed nothing in the repo.
+- On 10 Dec 2026 Claude pushed one branch, vision-handoff, which adds only the docs/vision folder. The code branches were not touched.
 - The books are the 2014 core three plus 2014 to 2023 supplements, such as Xanathar's and Tasha's. Nothing from the 2024 books.
 - Spoiler-free. No campaign spoilers for *The Rod of Seven Parts*, *Acquisitions Incorporated* or *Orrery of the Wanderer*. `CLAUDE.md` lists the terms never to mention.
 - 80% automation, 100% override, full undo. Rules warn and never block.
@@ -478,6 +478,16 @@ Everything below is private to Charlie.
 | `shopify-study/` | Seven contact sheets of the site and its transitions |
 | `chadwick-style-frames-kit.zip` | Scripts, fonts and cut-out art used to build the frames |
 
+### Where copies of this page are saved
+
+This live page is the newest copy. The Drive and GitHub copies were saved on 10 Dec 2026.
+
+| Place | What is there |
+| --- | --- |
+| [Drive folder "D&D table app - vision handoff"](https://drive.google.com/drive/folders/1_2vYFAP6jSMcPqgo0O-CyjXjaDlzsaSo) | `START-HERE.md`, `CATALOGUE.md`, `IMAGE-PROMPT.md`, a small zip with the docs and the 11 pictures this page shows, and a folder named slice-art for new pictures. |
+| [GitHub branch `vision-handoff`](https://github.com/argus2968/chadwick-vonbroson-sheet/tree/vision-handoff/docs/vision) | The same docs and pictures under `docs/vision/`. It sits on top of `v2`, is authored as argus2968 with no AI attribution as the repo rules ask, and is not merged. No pull request was opened. |
+| The full 22 MB zip | Sent to Charlie in chat. It is over the Drive connector's 7 MB limit, so Charlie adds it to the Drive folder himself. |
+
 ### Test data
 
 - **Demo hero.** Chadwick VonBroson: Shadar-kai, Divine Soul 1 / Fighter 1 / Swashbuckler 5, level 7, HP 70, AC 21.
@@ -530,11 +540,11 @@ One short playable night at The Gilded Anchor, on a laptop and on a phone, with 
 
 ### Who makes the pictures
 
-Charlie generates every picture, and nothing costs real money. (Decided by Charlie.)
+Pictures come from Charlie's own image tools, and nothing costs real money. (Decided by Charlie.)
 
-- Claude writes the exact prompts and a shot list. Charlie runs them in ChatGPT, where his image generation is unlimited, and drops the files into the Drive folder.
-- His Higgsfield credits are the second option.
-- Claude does not generate pictures. The one image tool visible in the cloud session belongs to the ElevenLabs connector and bills real credits, about $0.28 for 4 pictures.
+- First choice: Claude generates through the Higgsfield connector, on Charlie's Higgsfield credits. The connector is added to his Claude account, but its sign-in was unfinished on 10 Dec 2026, so its tools were not loaded. He finishes it at claude.ai/customize/connectors and starts a new session.
+- Second choice: Claude writes the exact prompts and a shot list, Charlie runs them in ChatGPT, where his image generation is unlimited, and drops the files into the Drive folder named slice-art.
+- Claude does not use the ElevenLabs image tool. It bills real credits, about $0.28 for 4 pictures.
 - The test pack below comes first. The full shot list follows, tuned by what the tests show.
 - Claude cuts figures out of their backgrounds and splits backdrops into layers in code.
 
@@ -556,11 +566,11 @@ Charlie generates every picture, and nothing costs real money. (Decided by Charl
 | Screenshots | Playwright and Chromium are pre-installed. |
 | Repo | A read-only copy of branch `v2`. Node 22 and pnpm 12 are installed. |
 | Cut-outs | The Python `rembg` tool cut Chadwick out of his painting cleanly for the style frames. |
-| Higgsfield | Only its Blender and Cinema 4D bridge showed up. No Higgsfield image tool was visible. |
+| Higgsfield | Two connectors exist. "Higgsfield Blender Bridge" is connected. "Higgsfield", the image one at mcp.higgsfield.ai, is added but its sign-in is unfinished, so it gave no tools. |
 
 ## Art test pack: four prompts to run first
 
-These four pictures test whether the look holds for a place, a foe, a card and a new pose of the hero. Run each once in ChatGPT and save the file under the name given.
+These four pictures test whether the look holds for a place, a foe, a card and a new pose of the hero. Run each once, through Higgsfield or in ChatGPT, and save the file under the name given.
 
 If a result looks like splash art or an oil painting instead of a frame from the show, run it again.
 
@@ -651,8 +661,8 @@ Eight questions are open. The next job is the vertical slice.
 
 ### Next, in order
 
-1. Charlie runs the four test prompts and sends the pictures back.
-2. Claude writes the full shot list, tuned by the tests, and Charlie generates it.
+1. The four test prompts get run: by Claude through Higgsfield if it is connected, or by Charlie in ChatGPT.
+2. Claude writes the full shot list, tuned by the tests, and the pictures get made the same way.
 3. Claude builds the vertical slice: arrive, talk, fight, win.
 4. Charlie judges the slice for style and direction, and the plan is corrected from what he says.
 

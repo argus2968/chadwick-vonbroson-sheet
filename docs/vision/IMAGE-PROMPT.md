@@ -10,11 +10,11 @@ Saved 10 Dec 2026. Part of the handoff for the D&D table app. Read `START-HERE.m
 
 ## Who makes the pictures
 
-- **Charlie generates every picture. Nothing should cost real money.**
-- First choice: ChatGPT, where his image generation is unlimited. Second choice: his Higgsfield credits.
+- **Pictures come from Charlie's own image tools. Nothing should cost real money.**
 - The model he named is **GPT-Image-2.6 Sunburst** (`gpt-image-2.6-sunburst`).
-- Claude writes the exact prompts and a shot list, and Charlie drops the finished files into the Drive folder.
-- Claude does not generate pictures. The one image tool visible in the cloud session belongs to the ElevenLabs connector and bills real credits (about $0.28 for 4 pictures). No Higgsfield image tool was visible, only its Blender and Cinema 4D bridge.
+- **First choice: the Higgsfield connector**, on Charlie's Higgsfield credits. It is the server at mcp.higgsfield.ai. It is added to his Claude account, but its sign-in was unfinished on 10 Dec 2026, so its tools were not loaded. He finishes it at claude.ai/customize/connectors and starts a new session. Then Claude can generate directly.
+- **Second choice: ChatGPT.** Claude writes the exact prompts and a shot list, Charlie runs them in ChatGPT, where his image generation is unlimited, and drops the files into the Drive folder named slice-art.
+- Claude does not use the ElevenLabs image tool. It bills real credits, about $0.28 for 4 pictures.
 - **No image has been generated yet.** The four test prompts are in `START-HERE.md`, under "Art test pack".
 - Claude cuts figures out of their backgrounds (the Python `rembg` tool worked well) and splits backdrops into layers in code.
 
