@@ -126,10 +126,10 @@ In a live fight, the hand and the stage answer taps and drags. Whether scroll do
 
 Every picture comes from the image generator, and every 3D thing comes from Blender or code. That is Charlie's rule for production.
 
-- **Image generator.** The model is **GPT-Image-2.6 Sunburst** (id `gpt-image-2.6-sunburst`). It runs on Charlie's Higgsfield credits through the Higgsfield connector, once that connector's sign-in is finished. The fallback is Charlie running Claude's prompts in ChatGPT, where his image generation is unlimited.
+- **Image generator.** The model is **GPT-Image-2.6 Sunburst** (id `gpt-image-2.6-sunburst`). Claude runs it on Charlie's Higgsfield credits through the Higgsfield connector, where its id is gpt_image_2_6 and a picture costs 1 to 2 credits. The fallback is Charlie running Claude's prompts in ChatGPT, where his image generation is unlimited.
 - **Blender.** Driven headless with Python scripts. It makes the dice, any rigged "living" figure, and 3D scenes. It works in the cloud container, where a headless script exported a d20 model on 10 Dec 2026. Charlie also has Blender at home, with a Higgsfield bridge to it.
 - **Code.** Shaders, particles, paper effects and motion are written by hand.
-- **Spending.** Nothing should cost real money. The ElevenLabs connector also has an image tool, and it bills real credits, so Claude does not use it. No image has been generated yet.
+- **Spending.** Nothing should cost real money. The ElevenLabs connector also has an image tool, and it bills real credits, so Claude does not use it. The first four test pictures were made on 10 Dec 2026.
 
 ### The prompt behind the Melanie paintings
 
@@ -542,7 +542,7 @@ One short playable night at The Gilded Anchor, on a laptop and on a phone, with 
 
 Pictures come from Charlie's own image tools, and nothing costs real money. (Decided by Charlie.)
 
-- First choice: Claude generates through the Higgsfield connector, on Charlie's Higgsfield credits. The connector is added to his Claude account, but its sign-in was unfinished on 10 Dec 2026, so its tools were not loaded. He finishes it at claude.ai/customize/connectors and starts a new session.
+- First choice: Claude generates through the Higgsfield connector, on Charlie's Higgsfield credits. He connected it on 10 Dec 2026 and it works. His balance was about 1,190 credits after the four tests.
 - Second choice: Claude writes the exact prompts and a shot list, Charlie runs them in ChatGPT, where his image generation is unlimited, and drops the files into the Drive folder named slice-art.
 - Claude does not use the ElevenLabs image tool. It bills real credits, about $0.28 for 4 pictures.
 - The test pack below comes first. The full shot list follows, tuned by what the tests show.
@@ -553,7 +553,7 @@ Pictures come from Charlie's own image tools, and nothing costs real money. (Dec
 - **Where.** In its own project folder, outside the repo's code branches. Charlie decides later whether it moves into `apps/web`.
 - **Stack.** Svelte 5, TypeScript and Vite, to match the repo. One WebGL2 canvas sits behind the DOM. Fonts are self-hosted.
 - **Rules.** The real engine in `packages/core` drives the fight if it builds in the session. If it cannot be wired in, a scripted fight emits the same event shapes, and the write-up says so plainly.
-- **Sound.** Made in code with the browser's audio tools, so it costs nothing.
+- **Sound.** Made in code with the browser's audio tools, with Higgsfield sound effects on Charlie's credits where code falls short.
 - **Delivery.** A private page Charlie can open on a laptop and a phone, plus the source as a zip.
 - **Checks before showing it.** Screenshots of every state on desktop and phone, at least three rounds of self-critique, and a look at the published page, not only a local render.
 - **Who builds.** Claude builds it by its own eye and clicks through it the way Charlie would. A list of features that exist is not the test. How it feels is.
@@ -566,13 +566,32 @@ Pictures come from Charlie's own image tools, and nothing costs real money. (Dec
 | Screenshots | Playwright and Chromium are pre-installed. |
 | Repo | A read-only copy of branch `v2`. Node 22 and pnpm 12 are installed. |
 | Cut-outs | The Python `rembg` tool cut Chadwick out of his painting cleanly for the style frames. |
-| Higgsfield | Two connectors exist. "Higgsfield Blender Bridge" is connected. "Higgsfield", the image one at mcp.higgsfield.ai, is added but its sign-in is unfinished, so it gave no tools. |
+| Higgsfield | Both connectors work: "Higgsfield" for pictures, sound and 3D, and "Higgsfield Blender Bridge". Pictures use the model gpt_image_2_6 at 1 to 2 credits each. A reference picture is uploaded first and passed by its id. |
 
-## Art test pack: four prompts to run first
+## Art test pack: four prompts, run and passed
 
-These four pictures test whether the look holds for a place, a foe, a card and a new pose of the hero. Run each once, through Higgsfield or in ChatGPT, and save the file under the name given.
+These four prompts ran through Higgsfield on 10 Dec 2026, and the look held on all four: a place, a foe, a card and a new pose of the hero. They cost 7.25 credits in total. The prompts stay below as the pattern for the full shot list.
 
 If a result looks like splash art or an oil painting instead of a frame from the show, run it again.
+
+### What the tests showed
+
+![Fit check: the new hero and the captain dropped onto the tavern backdrop](slice-art-tests/web/mock-figures-in-tavern.jpg)
+
+The picture above is a quick fit check: the T4 hero and the T2 foe dropped onto the T1 backdrop, with nothing else done to them.
+
+| T4, hero in a new pose | T2, foe | T3, card picture |
+| --- | --- | --- |
+| ![Chadwick in a ready stance](slice-art-tests/web/T4-chadwick-ready.jpg) | ![Captain Harker Brass](slice-art-tests/web/T2-harker.jpg) | ![Green-Flame Blade card picture](slice-art-tests/web/T3-greenflame.jpg) |
+
+- The style holds without a reference picture. The foe, the tavern and the card were made from words alone.
+- The hero keeps his look from the two reference paintings. Charlie is the judge of the likeness.
+- Figures come back with a see-through background, so no cut-out step is needed. This happened even where the prompt asked for flat grey.
+- Crimson rim light and blue fill, written into the prompt, make the figures sit in the backdrop.
+- Still to do in code: figures have no shadow on the floor, and they need one shared scale.
+- For the next figures: ask for more empty space around them. The captain's coat touches the edge.
+- Settings used: model `gpt_image_2_6`, quality high. Backdrops at 16:9 and figures at 4:5, both at 2k, cost 2 credits each. Cards at 1:1 and 1k cost 1.25 credits.
+- The full-size files are in the Drive folder slice-art.
 
 ### T1, a place with no people
 
@@ -651,9 +670,9 @@ Eight questions are open. The next job is the vertical slice.
 ### Open questions
 
 - [ ] Is the table layout the pick?
-- [ ] May sound effects use the ElevenLabs connector's credits, or is sound made in code only? Code only is the default.
+- [ ] What mix of sound is right: made in code, or Higgsfield sound effects on credits? The slice tries both.
 - [ ] With no light and dark mode, do players still get a brightness or contrast setting for comfort?
-- [ ] Does the image prompt hold the style for places, monsters and cards?
+- [ ] Does the hero's likeness in the new pose pass Charlie's eye? The style itself held for a place, a foe and a card.
 - [ ] Where does scroll fit: recap, character screen, travel, or somewhere else?
 - [ ] Is the first slice right? Proposed: turn start, attack roll, hit, miss, natural 20; slashing, fire and lightning; Sneak Attack; a reaction window; killing blow and victory; Red Dusk plus one swap.
 - [ ] Which class and subclass moves come first?
@@ -661,8 +680,8 @@ Eight questions are open. The next job is the vertical slice.
 
 ### Next, in order
 
-1. The four test prompts get run: by Claude through Higgsfield if it is connected, or by Charlie in ChatGPT.
-2. Claude writes the full shot list, tuned by the tests, and the pictures get made the same way.
+1. Done on 10 Dec 2026: the four test prompts ran through Higgsfield and the look held. Charlie checks the hero's likeness.
+2. Claude writes the full shot list, tuned by the tests, and generates it through Higgsfield.
 3. Claude builds the vertical slice: arrive, talk, fight, win.
 4. Charlie judges the slice for style and direction, and the plan is corrected from what he says.
 

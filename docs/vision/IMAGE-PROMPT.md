@@ -10,13 +10,15 @@ Saved 10 Dec 2026. Part of the handoff for the D&D table app. Read `START-HERE.m
 
 ## Who makes the pictures
 
-- **Pictures come from Charlie's own image tools. Nothing should cost real money.**
-- The model he named is **GPT-Image-2.6 Sunburst** (`gpt-image-2.6-sunburst`).
-- **First choice: the Higgsfield connector**, on Charlie's Higgsfield credits. It is the server at mcp.higgsfield.ai. It is added to his Claude account, but its sign-in was unfinished on 10 Dec 2026, so its tools were not loaded. He finishes it at claude.ai/customize/connectors and starts a new session. Then Claude can generate directly.
-- **Second choice: ChatGPT.** Claude writes the exact prompts and a shot list, Charlie runs them in ChatGPT, where his image generation is unlimited, and drops the files into the Drive folder named slice-art.
-- Claude does not use the ElevenLabs image tool. It bills real credits, about $0.28 for 4 pictures.
-- **No image has been generated yet.** The four test prompts are in `START-HERE.md`, under "Art test pack".
-- Claude cuts figures out of their backgrounds (the Python `rembg` tool worked well) and splits backdrops into layers in code.
+- **Claude generates the pictures through the Higgsfield connector, on Charlie's Higgsfield credits.** He connected it on 10 Dec 2026 and it works. Nothing should cost real money.
+- The model is **GPT Image 2.6 Sunburst**. In Higgsfield its id is `gpt_image_2_6`.
+- Settings that worked: quality `high`. Backdrops at 16:9 and 2k, 2 credits. Figures at 4:5 and 2k, 2 credits. Card pictures at 1:1 and 1k, 1.25 credits. Pay from credits (`use_unlim: false`).
+- Figures: ask for a transparent background (`background: transparent`, PNG). They come back already cut out. Describe the light on the figure ("crimson rim light from behind, cool blue fill from the front") so it sits in the backdrop.
+- A reference picture (the hero's paintings) is uploaded to Higgsfield first, then passed by its id with the role `image_references`.
+- Several different pictures go in one batch call. Wait for the jobs, then show them once.
+- Fallback: Claude writes the prompts and Charlie runs them in ChatGPT, where his image generation is unlimited.
+- Claude does not use the ElevenLabs image tool. It bills real credits.
+- The four test prompts and their results are in `START-HERE.md`, under "Art test pack". The full-size files are in the Drive folder slice-art.
 
 ## Blender
 
@@ -68,11 +70,11 @@ Change only the slots:
 | Background colours | "crimson-and-blue-and-black" | The vibe's colours. **Colour codes also work** (Charlie's note) |
 | Shape | "Vertical 4:5" | Wide for stage backdrops, tall for portraits |
 
-## First test to run
+## The first test, run on 10 Dec 2026
 
-The four ready prompts are in `START-HERE.md`, under "Art test pack": a place with no person in it, a foe to cut out, a card picture, and the hero in a new pose. Compare the results with the four paintings in `references/`.
+Four prompts ran through Higgsfield for 7.25 credits: a place with no person in it, a foe, a card picture, and the hero in a new pose. The look held on all four. The prompts and pictures are in `START-HERE.md`, under "Art test pack".
 
-For figures that must be cut out, ask for one flat, even, dark grey background and the whole figure inside the picture, and describe the light on the figure instead of the scene behind it.
+For the next figures, ask for more empty space around them. Shadows on the floor and one shared scale get added in code.
 
 ## What the look must keep
 
