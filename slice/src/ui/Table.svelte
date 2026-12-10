@@ -54,6 +54,13 @@
     else if (!c.options) playPicked();
   }
   function cardClick(c: CardView) { if (dragged) return; pick(c.id); }
+  // a card in the hand leans toward the pointer, and a sheen slides across it
+  function tilt(e: PointerEvent) {
+    const el = e.currentTarget as HTMLElement; const r = el.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width - 0.5, ny = (e.clientY - r.top) / r.height - 0.5;
+    el.style.setProperty('--ry', `${(nx * 14).toFixed(1)}deg`); el.style.setProperty('--rx', `${(-ny * 10).toFixed(1)}deg`); el.style.setProperty('--sx', `${((nx + 0.5) * 100).toFixed(0)}%`);
+  }
+  function untilt(e: PointerEvent) { const el = e.currentTarget as HTMLElement; el.style.setProperty('--ry', '0deg'); el.style.setProperty('--rx', '0deg'); }
   const SHEET_TABS = ['sheet', 'spells', 'inventory', 'features', 'journal'] as const;
 </script>
 
@@ -64,6 +71,7 @@
 
   <!-- who you are -->
   <div class="id">
+    <div class="paper" class:hurt={hero.hp <= hero.maxHp / 2}>
     <span class="f name">{hero.name}</span>
     <div class="hpac">
       <span class="a hp" class:hurt={hero.hp <= hero.maxHp / 2}>{hero.hp}</span><span class="a max">/ {hero.maxHp}</span><span class="lab">HP</span>
@@ -83,12 +91,13 @@
         {/each}
       </div>
     {/if}
+    </div>
     {#if mode === 'turn'}
       <div class="btns">
         {#if v.phase === 'deathsave'}
           <button class="end big" onclick={() => referee.rollDeathSave()}><span class="lab">Roll death save</span></button>
         {:else}
-          <button class="end" disabled={v.phase !== 'player'} onclick={endTurn}><span class="lab">End turn</span><span class="lab k">N</span></button>
+          <button class="end" class:ready={hero.economy.action && v.phase === 'player'} disabled={v.phase !== 'player'} onclick={endTurn}><span class="lab">End turn</span><span class="lab k">N</span></button>
           <button class="undo" disabled={!v.canUndo} onclick={undo} title="Take back your last action"><span class="lab">Undo</span><span class="lab k">Z</span></button>
         {/if}
       </div>
@@ -113,7 +122,7 @@
       {#each hand as c, i (c.id)}
         {@const isPicked = ui.picked === c.id}
         <button class="card" class:off={!c.enabled} class:gone={isPicked} style:left="{i * stepPx}px" style:--rot="{rot(i, hand.length)}deg" style:--dy="{Math.abs(rot(i, hand.length)) * 2.2}px" style:z-index={10 + i}
-          onmouseenter={() => { ui.hoverCard = c.id; sound.play('ui.hover'); }} onmouseleave={() => { if (ui.hoverCard === c.id) ui.hoverCard = null; }} onpointerdown={(e) => cardDown(e, c)} onclick={() => cardClick(c)} title={c.enabled ? '' : c.disabledReason}>
+          onmouseenter={() => { ui.hoverCard = c.id; sound.play('ui.hover'); }} onmouseleave={() => { if (ui.hoverCard === c.id) ui.hoverCard = null; }} onpointerdown={(e) => cardDown(e, c)} onpointermove={tilt} onpointerleave={untilt} onclick={() => cardClick(c)} title={c.enabled ? '' : c.disabledReason}>
           <span class="in">
             <img alt="" src="./art/card/{c.art === 'opportunity' ? 'booming' : c.art}.webp" draggable="false" />
             <span class="shade"></span><span class="bar" style:background={colour(c)}></span>
@@ -390,4 +399,47 @@
   @keyframes deal { from { opacity: 0; transform: translateY(70px) rotate(calc(var(--rot) * 2.5)); } }
   @keyframes lift { from { opacity: 0; transform: translateY(90px) scale(.8) rotate(5deg); } }
   @keyframes sheetin { from { opacity: 0; transform: translateY(14px); } }
+
+  /* ---- the table as a thing: dark walnut boards, your own slip of paper, tokens you spend, a brass plate to end the turn */
+  .glow { background: #150c0d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1100' height='360'%3E%3Cfilter id='w' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.004 0.09' numOctaves='4' seed='11'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.34 0 0 0 0 0.17 0 0 0 0 0.13 1.5 0.6 0 0 -0.62'/%3E%3C/filter%3E%3Cfilter id='k' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0015 0.5' numOctaves='2' seed='3'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.02 0 0 0 0 0.01 0 0 0 0 0.01 0 1.6 0 0 -0.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' fill='%23180d0e'/%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23k)'/%3E%3C/svg%3E") 0 0 / 1100px 360px; }
+  .glow::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 126px, rgba(0,0,0,.55) 126px 128px, rgba(255,214,170,.05) 128px 129px); }
+  .glow img { opacity: .5; mix-blend-mode: screen; filter: blur(34px) brightness(.55) saturate(1.25); }
+  .glow::after { background: linear-gradient(180deg, rgba(14,8,10,.18), rgba(14,8,10,.5) 55%, rgba(8,5,6,.82)), radial-gradient(120% 90% at 50% 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,.5)); }
+
+  .paper { position: relative; margin: -14px -16px 0 -18px; padding: 14px 16px 16px 18px; background: #e9dfc8 url('../../public/art/tooth.png') 0 0 / 220px 220px; background-blend-mode: multiply; color: #1b1114; transform: rotate(-1.3deg); transform-origin: 20% 0;
+    clip-path: polygon(0 1.5%, 5% 0, 14% 2%, 27% 0, 41% 1.5%, 58% 0, 73% 2%, 88% 0, 100% 1.5%, 99% 16%, 100% 34%, 98.6% 52%, 100% 70%, 99% 86%, 100% 100%, 86% 98.5%, 70% 100%, 52% 98.2%, 36% 100%, 20% 98.6%, 8% 100%, 0 98.5%, 1.2% 80%, 0 60%, 1.4% 40%, 0 20%);
+    transition: transform .5s cubic-bezier(.2,.9,.25,1.2); }
+  .id { filter: drop-shadow(0 10px 14px rgba(0,0,0,.55)); }
+  .paper::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(130% 100% at 0% 0%, rgba(255,255,255,.14), rgba(0,0,0,0) 45%), linear-gradient(180deg, rgba(0,0,0,0) 70%, rgba(60,30,20,.16)); }
+  .paper.hurt::before { content: ''; position: absolute; right: -10px; bottom: -14px; width: 120px; height: 90px; pointer-events: none; background: radial-gradient(closest-side, rgba(150,22,34,.5), rgba(150,22,34,.22) 55%, rgba(150,22,34,0)); filter: blur(1.5px); }
+  .paper .name { color: #1b1114; } .paper .hp { color: #1b1114; } .paper .hp.hurt { color: #a8202c; } .paper .ac { color: #1b1114; }
+  .paper .max, .paper .hpac .lab, .paper .pool { color: #6b5a50; } .paper .temp { color: #1f7a6f; }
+  .paper .sh path { stroke: #8a6a2f; }
+  .paper .hpbar { background: rgba(27,17,20,.16); } .paper .hpbar span { background: #1b1114; } .paper .hpbar span.hurt { background: #a8202c; }
+  .paper .st { color: #2a1b1e; } .paper .st i { background: #1f7a6f; } .paper .st.info i { background: #8a6a2f; } .paper .st.bad, .paper .st.bad i { color: #a8202c; } .paper .st.bad i { background: #a8202c; }
+  .paper i.dot, .paper i.diamond { background: #1b1114; } .paper i.spent { background: transparent; box-shadow: inset 0 0 0 1px rgba(27,17,20,.5); }
+  .btns { margin-top: 20px; }
+  .end { border: 0; color: #1b1114; background: linear-gradient(180deg, #ecd096, #c89f55 55%, #a8843f); box-shadow: 0 3px 0 #6b5123, 0 10px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.5); border-radius: 3px; }
+  .end .lab { color: #1b1114; font-weight: 700; } .end .k { opacity: .6; }
+  .end:hover:not(:disabled) { background: linear-gradient(180deg, #f6dfab, #d5ad62 55%, #b28d46); }
+  .end:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #6b5123, 0 4px 8px rgba(0,0,0,.5); }
+  .end:disabled { opacity: .4; filter: saturate(.4); }
+  .end.ready { animation: endready 1.6s ease-in-out infinite; }
+  .undo { border-radius: 3px; background: rgba(0,0,0,.25); }
+  @keyframes endready { 50% { box-shadow: 0 3px 0 #6b5123, 0 0 0 5px rgba(226,193,132,.22), 0 10px 20px rgba(226,160,80,.45), inset 0 1px 0 rgba(255,255,255,.5); } }
+
+  /* what you can still spend: three tokens that turn over when used */
+  .econ { gap: 22px; top: 28px; } .e { gap: 8px; }
+  .econ i.r, .econ i.tri, .econ i.dia { width: 15px; height: 15px; border: 0; transition: transform .45s cubic-bezier(.3,1.4,.4,1), filter .45s; box-shadow: 0 2px 3px rgba(0,0,0,.6); }
+  .econ i.r { border-radius: 50%; background: radial-gradient(circle at 34% 30%, #ff9a8f, #c22a38 55%, #6e121c); box-shadow: 0 2px 3px rgba(0,0,0,.6), inset 0 0 0 2px rgba(255,255,255,.12); }
+  .econ i.tri { background: linear-gradient(160deg, #f3dba6, #b98f48 60%, #7b5c26); clip-path: polygon(50% 4%, 98% 94%, 2% 94%); box-shadow: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
+  .econ i.dia { background: linear-gradient(160deg, #a9e6dc, #3f9c90 60%, #1f5d55); transform: rotate(45deg) scale(.82); }
+  .e.spent { opacity: .5; text-decoration: none; }
+  .e.spent i.r, .e.spent i.tri { transform: rotateY(180deg) scale(.86); filter: grayscale(1) brightness(.42); }
+  .e.spent i.dia { transform: rotate(45deg) rotateY(180deg) scale(.7); filter: grayscale(1) brightness(.42); }
+
+  /* cards lean toward the pointer and catch the light */
+  .card:hover { transform: perspective(700px) rotate(0deg) translateY(-24px) scale(1.07) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .12s ease-out, box-shadow .2s; }
+  .card .in::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; background: linear-gradient(105deg, rgba(255,255,255,0) calc(var(--sx, 50%) - 28%), rgba(255,244,220,.34) var(--sx, 50%), rgba(255,255,255,0) calc(var(--sx, 50%) + 28%)); mix-blend-mode: screen; }
+  .card:hover .in::after { opacity: 1; }
 </style>

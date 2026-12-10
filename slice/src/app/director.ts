@@ -73,6 +73,8 @@ export class StageDirector implements Director {
   private lastZone = '';
   private introDone = false;
   private acting: string | null = null;       // who has stepped out of place and must step back
+  /** a blow that is wound up and waiting for its dice: it is let go the moment they settle */
+  private blow: { actor: string; target: string | null; melee: boolean; released: boolean; heavy: boolean } | null = null;
   private lastView: GameView | null = null;
   constructor(private stage: Stage) {}
 
@@ -205,18 +207,22 @@ export class StageDirector implements Director {
       case 'windup': {
         const melee = b.labels.delivery === 'melee';
         const self = b.labels.delivery === 'self';
-        this.acting = b.actorId;
+        this.acting = b.actorId; this.blow = null;
         if (!st.visible(b.actorId)) { ui.scrapHit = { id: b.actorId, n: ui.id() }; sound.play('cast', { pan: this.pan(b.actorId) }); await this.wait(240); return; }
         if (self) { st.hop(b.actorId, 14); sound.play('potion'); await this.wait(260); return; }
+        const tgtOn = !!b.targetId && st.visible(b.targetId);
+        // the camera leans toward the two of them; the blow is wound up and held until the dice speak
+        const a = st.point(b.actorId, 'chest'), t = tgtOn ? st.point(b.targetId!, 'chest') : a;
+        st.aim({ x: (a.x + t.x) / 2, y: (a.y + t.y) / 2 }, b.actorId === HERO ? 0.06 : 0.04, this.pace(320));
+        this.blow = { actor: b.actorId, target: tgtOn ? b.targetId! : null, melee, released: false, heavy: b.labels.actorSize === 'large' };
         if (melee) {
-          sound.play(b.labels.actorSize === 'large' ? 'swing.heavy' : 'swing', { pan: this.pan(b.actorId) });
-          await st.lunge(b.actorId, b.targetId && st.visible(b.targetId) ? b.targetId : null);
-          st.setPose(b.actorId, 'attack');
+          sound.play('step', { pan: this.pan(b.actorId), gain: 0.7 });
+          await st.coil(b.actorId, this.pace(170));
         } else {
           st.setPose(b.actorId, b.labels.delivery === 'ranged' && !b.labels.school ? 'attack' : 'cast');
           st.hop(b.actorId, 10);
           sound.play('cast', { pan: this.pan(b.actorId) });
-          await this.wait(240);
+          await this.wait(200);
         }
         return;
       }
@@ -227,7 +233,7 @@ export class StageDirector implements Director {
         const ref = b.targetId ?? b.who;
         const s = this.screen(ref, 'top');
         const to = big
-          ? { x: Math.min(st.w - 220, Math.max(260, st.w * 0.52)), y: Math.max(150, st.tableTop * 0.56) }
+          ? { x: Math.min(st.w - 220, Math.max(260, st.w * 0.5)), y: Math.max(170, st.tableTop - 78) }      // along the lip of the table
           : { x: Math.min(st.w - 120, Math.max(120, this.screen(b.who, 'top').x + (this.lastView?.figures[b.who]?.side === 'party' ? 70 : -70))), y: Math.max(120, this.screen(b.who, 'top').y - 34) };
         void s;
         const from = big ? { x: st.w * 0.5, y: st.tableTop + 30 } : this.screen(b.who, 'hand');
@@ -236,7 +242,7 @@ export class StageDirector implements Director {
         const dice: DieSpec[] = b.d20s.map((v) => { const kept = v === b.kept && !used; if (kept) used = true; return { kind: 'd20' as const, value: v, kept, tone: hero ? 'crimson' : this.lastView?.figures[b.who]?.side === 'party' ? 'teal' : 'bone' }; });
         if (hero) st.dice.goldPip = !!this.lastView?.stats.nat20Die;
         sound.play('dice.throw', { gain: big ? 1 : 0.5 });
-        await st.dice.roll({ dice, from, to, size: big ? 46 : 22, ms: this.pace(big ? 1100 : 520), onBounce: (_i, str) => sound.play('dice.bounce', { gain: str * (big ? 1 : 0.5), pan: (to.x / st.w) * 2 - 1 }) });
+        await st.dice.roll({ dice, from, to, size: big ? 46 : 22, ms: this.pace(big ? 820 : 460), onBounce: (_i, str) => sound.play('dice.bounce', { gain: str * (big ? 1 : 0.5), pan: (to.x / st.w) * 2 - 1 }) });
         st.dice.mark();
         sound.play('dice.settle', { gain: big ? 1 : 0.5 });
         const word = b.outcome === 'crit' ? 'Critical' : b.outcome === 'nat1' ? 'Natural 1' : b.outcome === 'hit' ? 'Hit' : b.outcome === 'miss' ? 'Miss' : b.outcome === 'pass' ? (b.purpose === 'save' ? 'Saved' : 'Passed') : b.outcome === 'fail' ? 'Failed' : '';
@@ -254,12 +260,15 @@ export class StageDirector implements Director {
           await this.wait(620);
         } else if (b.outcome === 'nat1') {
           sound.play('nat1'); st.dice.discard();
-          await this.wait(big ? 620 : 380);
+          await this.wait(big ? 520 : 320);
         } else {
           if (b.outcome === 'hit' || b.outcome === 'pass') st.dice.flare(false);
-          await this.wait(big ? 560 : 330);
+          await this.wait(big ? 360 : 220);
         }
-        ui.readout = null; st.dice.clear(260);
+        // the dice have spoken: the blow that was held is let go now, so the hit lands on this beat, not a second later
+        const mine = this.blow && !this.blow.released && b.purpose === 'attack' && b.who === this.blow.actor && (b.outcome === 'hit' || b.outcome === 'crit');   // a miss may still be turned (Lucky), so it is let go by what follows
+        if (mine) { st.dice.clear(180); await this.release(); ui.readout = null; }
+        else { ui.readout = null; st.dice.clear(260); }
         return;
       }
       case 'boost': {
@@ -275,6 +284,7 @@ export class StageDirector implements Director {
       }
 
       case 'miss': {
+        await this.release();
         const pan = this.pan(b.targetId);
         const chest = this.at(b.targetId, 'chest');
         if (b.why === 'shield') {
@@ -352,7 +362,7 @@ export class StageDirector implements Director {
         return;
       }
       case 'move': {
-        if (b.how === 'engage') { sound.play('step', { pan: this.pan(b.who) }); st.hop(b.who, 10); void st.mark(11, this.at(b.who, 'feet'), 220, this.pace(500), '#efe6d2', '#b8aa95'); await this.wait(240); return; }
+        if (b.how === 'engage') { sound.play('step', { pan: this.pan(b.who) }); st.hop(b.who, 10); void st.mark(11, this.at(b.who, 'feet'), 220, this.pace(500), '#efe6d2', '#b8aa95'); await this.wait(110); return; }
         if (b.how === 'disengage') { sound.play('dodge', { pan: this.pan(b.who) }); st.dodge(b.who); await this.wait(260); return; }
         if (b.who === HERO) {
           sound.play(b.how === 'teleport' ? 'teleport' : b.how === 'fly' ? 'fly' : 'step'); sound.play('paint', { gain: 0.6 });
@@ -381,7 +391,12 @@ export class StageDirector implements Director {
         sound.play('tear', { pan });
         st.windGust(1.1);
         this.popAt(b.id, 'Out of the fight', '', 'word', '#efe6d2', this.stage.visible(b.id), 1600);
-        if (st.visible(b.id)) { st.setPose(b.id, 'hurt'); await st.tearAway(b.id); } else await this.wait(600);
+        if (st.visible(b.id)) {
+          st.setPose(b.id, 'hurt');
+          // scraps of the page fly up as the figure is torn out of it
+          void st.mark(17, this.at(b.id, 'chest'), 620, this.pace(1100), '#efe6d2', '#b9ab92', { order: 58 });
+          await st.tearAway(b.id);
+        } else await this.wait(600);
         await this.stepBack();
         return;
       }
@@ -430,8 +445,24 @@ export class StageDirector implements Director {
     }
   }
 
+  /** let the wound-up blow go: the pose changes on the same frame the figure crosses the gap */
+  private async release(): Promise<void> {
+    const bl = this.blow; if (!bl || bl.released) return; bl.released = true;
+    if (!bl.melee || !this.stage.visible(bl.actor)) return;
+    sound.play(bl.heavy ? 'swing.heavy' : 'swing', { pan: this.pan(bl.actor) });
+    this.stage.setPose(bl.actor, 'attack');
+    if (this.stage.onePicture) {
+      // no attack picture: the swing itself is drawn, a crescent of light in front of the figure
+      const st = this.stage; const top = st.point(bl.actor, 'top'), feet = st.point(bl.actor, 'feet'), chest = st.point(bl.actor, 'chest');
+      const hgt = Math.min(520, Math.max(160, top.y - feet.y)); const dir = this.lastView?.figures[bl.actor]?.side === 'party' ? 1 : -1;
+      setTimeout(() => { void st.mark(18, () => { const c = st.point(bl.actor, 'chest'); return { x: c.x + dir * hgt * 0.3, y: c.y + hgt * 0.04 }; }, hgt * 1.05, this.pace(240), '#fff6e6', '#e2c184', { add: true, rot: dir > 0 ? 0 : Math.PI, order: 57 }); }, 30);
+      void chest;
+    }
+    await this.stage.lunge(bl.actor, bl.target);
+  }
   private async stepBack(): Promise<void> {
-    const id = this.acting; this.acting = null;
+    const id = this.acting; this.acting = null; this.blow = null;
+    this.stage.aim(null, 0, 460);
     if (!id) return;
     const alive = !this.lastView?.figures[id]?.dead;
     if (alive) this.stage.setPose(id, 'ready');
@@ -456,12 +487,17 @@ export class StageDirector implements Director {
       await st.bolt(this.at(b.actorId, 'hand'), chest, this.pace(240), r.a, r.b, b.labels.delivery === 'area' ? 240 : 170);
     }
 
-    // the heartbeat: line art, a held frame, the shake
-    if (onStage) { st.flash(b.targetId, this.pace(90 + 60 * power)); st.recoil(b.targetId, 0.5 + power * 0.6); st.setPose(b.targetId, 'hurt'); }
+    await this.release();
+    // the impact: the struck figure is line art for two frames; a big blow turns the whole stage to two tones and holds
+    const big = b.crit || b.killed || b.dropped || power > 0.95;
+    const stop = this.pace(big ? 120 + Math.min(1.5, power) * 45 : 50 + power * 40);
+    if (onStage) { st.flash(b.targetId, big ? stop : 60); st.recoil(b.targetId, 0.5 + power * 0.6); st.setPose(b.targetId, 'hurt'); }
     else ui.scrapHit = { id: b.targetId, n: ui.id() };
-    if (power > 0.75) st.hitstop(this.pace(70 + power * 60));
-    st.kick(0.25 + power * 0.7);
-    if (b.crit) st.flashStage(80);
+    if (onStage && big) st.impactFrame(chest, stop, b.targetId);      // held for exactly as long as time is held
+    if (power > 0.6 || big) st.hitstop(stop);
+    st.punch(0.025 + Math.min(1.4, power) * 0.04);
+    st.kick(0.3 + power * 0.8);
+    if (b.crit) st.flashStage(60);
 
     // each part lands in turn, a few frames apart
     picks.forEach(({ p, m }, i) => {

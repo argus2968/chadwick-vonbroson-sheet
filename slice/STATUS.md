@@ -1,3 +1,51 @@
+# The lit table: proof of the look (current)
+
+Saved 10 Dec 2026. Playable link (private to Charlie): https://claude.ai/artifact/FRn6UULFXEYyVVg5ymBkjg
+
+This replaces the painted-character screen below as the direction for the look. It has no character art at all.
+
+## What it is
+
+One fight at one table, seen from your seat, drawn as a single lit 3D scene (`src/poc3/`). The same rules
+engine decides everything; the screen only reads it.
+
+- A lantern throws real shadows across a painted walnut table. The tavern is a painting far behind it.
+- Your character is a slip of paper: name, hit points, armour, what you have left. Your three tokens
+  (action, bonus action, reaction) lie on it and turn over when spent. Blows burn and cut the paper.
+- Your hand is a fan of cards. Each card's face comes from its damage type, and the card shows that
+  element before you play it (a burnt corner, a blade's nick, slices that slip). Played, it is destroyed
+  by that element: burnt up, cut in two, burst in rings, sliced apart.
+- Every creature is a standing cloth banner. Colour is its side, the sigil is its creature type, the size
+  is its creature size, the name is painted on once it has been seen. Health is how much cloth is left.
+  Blows leave marks that stay. A fallen foe's cloth burns away and the pole snaps.
+- Dice are heavy, coloured by what they roll, and land on the numbers the engine rolled. Other creatures'
+  rolls are thrown too.
+- When the game asks you something (a reaction, Lucky), the answers are cards held up in front of you.
+- Words are few and large, and sit where the thing they are about is.
+
+## How it scales
+
+Nothing is made per spell, monster or item. The whole look is a fixed kit of 22 pictures in `public/kit/`
+(9 card faces by damage type, 3 banner cloths, a sheet of 16 sigils by creature type, table, paper,
+3 tokens) plus one painting of the place. Everything else is live text and code driven by labels the
+engine already has. A new look for another vibe is another kit folder.
+
+## Files
+
+- `src/poc3/Table3D.ts` the scene, `glsl.ts` what elements and blows do to card and cloth,
+  `tex.ts` the words painted onto cards, banners and the slip, `director.ts` engine events to scene,
+  `game.ts` wiring, `Dash3D.svelte` the few words laid over the scene.
+- `src/poc/` the earlier flat version of the same idea (kept for `elements.ts` and the shared state).
+- `concepts/` the three look pictures; the thick paint one was chosen.
+
+## Not done
+
+- Only the Ready hand is shown. The other card groups (spells, items, moves) have no place on the table yet.
+- One look only. A second kit, to prove the look can change with the vibe, has not been made.
+- Phone layout was skipped on purpose.
+
+---
+
 # Player screen slice: where it stands
 
 Saved 10 Dec 2026. Playable link (private to Charlie): https://claude.ai/artifact/QyyMbxzK6DM8WYpQxmCQZq

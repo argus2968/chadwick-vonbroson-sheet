@@ -38,6 +38,8 @@ export interface FigureView {
   displaced: boolean;
   deathSaves: { successes: number; failures: number } | null;
   notches: number;        // kills marked on the banner this fight
+  size: string;           // tiny, small, medium, large, huge, gargantuan (from the engine)
+  kind: string;           // creature type, or its subtype where it has one: humanoid, goblinoid, dragon, undead…
 }
 
 export interface TargetInfo {

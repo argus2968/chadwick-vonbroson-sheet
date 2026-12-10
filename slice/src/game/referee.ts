@@ -45,6 +45,15 @@ interface Snapshot { camp: Camp; aux: Aux; logLen: number; narration: string; se
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
+/** What kind of creature this is, from its stat block: the subtype where it says more (goblinoid), else the type. */
+const BLOCKS: Any[] = [(C as Any).CAPTAIN_VANE_STATBLOCK, (C as Any).RED_SASH_CUTTHROAT_STATBLOCK, (C as Any).DOCKSIDE_GOBLIN_HEXER_STATBLOCK, (C as Any).SHADOWED_BALCONY_LOOKOUT_STATBLOCK].filter(Boolean);
+function creatureKind(c: Any): string {
+  if (c.kind === 'pc') return 'humanoid';
+  const b = BLOCKS.find((x) => x.id === c.statblockId);
+  const sub = String(b?.subtype ?? '');
+  return /goblin/i.test(sub) ? 'goblinoid' : String(b?.creatureType ?? 'humanoid');
+}
+
 export class Referee {
   camp!: Camp;
   cast!: Cast;
@@ -1404,6 +1413,7 @@ export class Referee {
         stealth: !!c.hidden, dodging: !!c.dodging || !!this.aux.foeDodging[id], displaced: !!c.displaced,
         deathSaves: c.usesDeathSaves ? { successes: c.deathSaves.successes, failures: c.deathSaves.failures } : null,
         notches: this.aux.notches[id] ?? 0,
+        size: String(c.size ?? 'medium'), kind: creatureKind(c),
       };
     }
     const heroZone = this.zoneOf(HERO);

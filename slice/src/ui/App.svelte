@@ -9,6 +9,7 @@
   import Prompts from './Prompts.svelte';
   import Panels from './Panels.svelte';
   import Titles from './Titles.svelte';
+  import CardFly from './CardFly.svelte';
   import TitleScreen from './TitleScreen.svelte';
   import EndCard from './EndCard.svelte';
 
@@ -25,6 +26,7 @@
   });
 
   function onResize() { w = window.innerWidth; h = window.innerHeight; if (ui.loaded) stage.resize(w, h, h - tableH); }
+  function onPointer(e: PointerEvent) { if (ui.loaded) stage.pointer((e.clientX / w) * 2 - 1, (e.clientY / Math.max(1, h - tableH)) * 2 - 1); }
   function onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
     const k = e.key.toLowerCase();
@@ -44,7 +46,8 @@
     void init(canvas).then(() => onResize());
     window.addEventListener('resize', onResize);
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); };
+    window.addEventListener('pointermove', onPointer);
+    return () => { window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); window.removeEventListener('pointermove', onPointer); };
   });
 </script>
 
@@ -57,6 +60,7 @@
     <Panels />
     <Prompts />
   {/if}
+  <CardFly />
   <Titles />
   {#if view && (view.phase === 'victory' || view.phase === 'defeat')}<EndCard />{/if}
   {#if !ui.started}<TitleScreen />{/if}

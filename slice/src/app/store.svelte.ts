@@ -15,6 +15,10 @@ class UIState {
   picked = $state<string | null>(null);
   hoverTarget = $state<string | null>(null);
   hoverCard = $state<string | null>(null);
+  /** cards in flight from the hand to the stage */
+  flies = $state.raw<{ id: number; art: string; bar: string; x: number; y: number; w: number; h: number; dx: number; dy: number; ms: number }[]>([]);
+  /** true for the moment between letting a card go and the stage taking over */
+  flying = $state(false);
   /** a card being dragged out over the stage */
   drag = $state.raw<{ x: number; y: number; vx: number } | null>(null);
   tab = $state<Tab>('ready');
@@ -35,7 +39,7 @@ class UIState {
   showMatch = $state(false);
   saying = $state(false);
   hint = $state('');
-  settings = $state({ master: 0.8, sfx: 0.9, music: 0.5, amb: 0.6, drama: 1, speed: 1, art: 'painted' as 'painted' | 'ink', muted: false });
+  settings = $state({ master: 0.8, sfx: 0.9, music: 0.5, amb: 0.6, drama: 1, speed: 1, art: 'painted' as 'painted' | 'ink', poses: false, muted: false });
   tableTop = $state(726);
   private nid = 1;
   private reactionResolve: ((id: string) => void) | null = null;

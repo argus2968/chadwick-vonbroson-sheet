@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ui } from '../app/store.svelte';
-  import { restart, setArt, stage } from '../app/game';
+  import { restart, setArt, setPoses, stage } from '../app/game';
   import { sound } from '../app/audio';
   const v = $derived(ui.view!);
   const party = $derived(Object.values(v.figures).filter((f) => f.side === 'party'));
@@ -52,6 +52,12 @@
           <button class="lab" class:on={ui.settings.art === 'ink'} onclick={() => setArt('ink')}>Ink shadows</button>
         </div>
         <span class="sm help">Ink is what a creature with no art looks like. Every effect works the same on it.</span>
+        <span class="lab sec">Pictures per figure</span>
+        <div class="seg">
+          <button class="lab" class:on={!ui.settings.poses} onclick={() => setPoses(false)}>One picture</button>
+          <button class="lab" class:on={ui.settings.poses} onclick={() => setPoses(true)}>Painted poses</button>
+        </div>
+        <span class="sm help">One picture is the rule: every pose is that picture bent and tipped in code. Painted poses are an extra, where a figure has them.</span>
         <span class="lab sec">Under the hood</span>
         <label class="ck"><input type="checkbox" bind:checked={ui.showMatch} /><span class="f">Show what the matchmaker picked</span></label>
         <span class="lab sec">Keys</span>

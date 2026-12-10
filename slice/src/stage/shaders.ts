@@ -10,11 +10,14 @@ float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p
 `;
 
 export const FIGURE_VERT = /* glsl */ `
-uniform float uTime, uSeed, uSway, uBreath, uSquash, uLean;
+uniform float uTime, uSeed, uSway, uBreath, uSquash, uLean, uTrail, uTilt, uBend, uAspect, uPivot;
 varying vec2 vUv;
 void main(){
   vUv = uv;
   vec3 p = position;
+  // while it lunges the quad widens so after-images have somewhere to be drawn
+  float wide = abs(uTrail) * 0.9;
+  p.x *= 1.0 + wide; vUv.x = (uv.x - 0.5) * (1.0 + wide) + 0.5;
   float h = uv.y;                       // 0 at the feet, 1 at the head
   // paper-cut life: the top sways, the whole figure breathes
   float t = uTime*0.9 + uSeed*6.283;
@@ -23,15 +26,24 @@ void main(){
   p.y *= 1.0 + sin(t*1.3) * uBreath * h;
   // squash and lean for hits and lunges (pivot at the feet)
   p.y *= 1.0 - uSquash * 0.5;
-  p.x *= 1.0 + uSquash * 0.35;
+  p.x = uPivot + (p.x - uPivot) * (1.0 + uSquash * 0.35);
   p.x += uLean * h * h * 0.12;
+  // ONE picture, every pose: the body bends above the hips and the whole cut-out tips on its feet.
+  // Worked in units of the figure's height so a wide picture and a narrow one move alike.
+  float X = (p.x - uPivot) * uAspect, Y = p.y;
+  float up = h*h*(3.0 - 2.0*h);         // the legs stay planted; the bend lives in the upper body
+  X += uBend * 0.11 * up;
+  Y -= abs(uBend) * 0.035 * up;         // bending forward or back also brings the head down a little
+  float c = cos(uTilt), sn = sin(uTilt);
+  p.x = uPivot + (X*c + Y*sn) / max(0.05, uAspect);
+  p.y = -X*sn + Y*c;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
 export const FIGURE_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uMap, uMap2, uDecal;
-uniform float uMix, uTime, uSeed, uTier, uFlash, uDissolve, uHot, uDim, uAlpha, uOutline, uGhost, uPale, uFlip, uDouble, uGrey, uFrost, uSpot;
+uniform float uMix, uTime, uSeed, uTier, uFlash, uDissolve, uHot, uDim, uAlpha, uOutline, uGhost, uPale, uFlip, uDouble, uGrey, uFrost, uSpot, uTrail, uSil;
 uniform vec2 uTexel, uTexel2;
 uniform vec3 uRim, uInk, uPaper, uOutlineCol, uTint;
 varying vec2 vUv;
@@ -121,6 +133,16 @@ void main(){
   rgb = mix(rgb, uPaper, step(alpha, 0.001) * step(0.001, pale));
   alpha = max(alpha, pale);
 
+  // the impact frame: everyone but the one struck is a flat shadow with a chalk edge
+  rgb = mix(rgb, mix(uInk, uPaper, clamp(aedge, 0.0, 1.0)), uSil);
+  // the lunge: after-images strung out behind the figure
+  if(abs(uTrail) > 0.01){
+    float tr = 0.0;
+    for(int i=1;i<=4;i++){ float fi=float(i); float ga = pose(uv + vec2(uTrail*0.11*fi, 0.0)).a; tr = max(tr, ga * (1.0 - fi/5.0) * abs(uTrail) * 0.6); }
+    vec3 trc = mix(uRim, uPaper, 0.45);
+    float keep = clamp(alpha / max(max(alpha, tr), 0.0001), 0.0, 1.0);
+    rgb = mix(trc, rgb, keep); alpha = max(alpha, tr);
+  }
   // the hairline that marks what you may choose
   if(uOutline > 0.001){
     float o = 0.0; vec2 r = uTexel * 5.0;
@@ -142,9 +164,9 @@ void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(p
 export const BACK_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uMap;
-uniform float uTime, uReveal, uFlash, uDark, uSeed, uBlur, uSpotOn;
-uniform vec2 uTexel, uSpot;
-uniform vec3 uGrade, uPaper, uInk, uLift;
+uniform float uTime, uReveal, uFlash, uDark, uSeed, uBlur, uSpotOn, uImpact, uStreak;
+uniform vec2 uTexel, uSpot, uHit;
+uniform vec3 uGrade, uPaper, uInk, uLift, uRim;
 varying vec2 vUv;
 ${NOISE}
 float luma(vec3 c){ return dot(c, vec3(0.299,0.587,0.114)); }
@@ -170,6 +192,24 @@ void main(){
   rgb = rgb * uGrade + uLift;
   float sp = uSpotOn * smoothstep(0.75, 0.05, distance(uv*vec2(1.77,1.0), uSpot*vec2(1.77,1.0)));
   rgb *= 1.0 - uDark * (1.0 - sp*0.85);
+  // the whip: when someone lunges the place smears sideways and streaks
+  if(abs(uStreak) > 0.001){
+    vec3 sm = vec3(0.0); for(int i=0;i<6;i++){ sm += texture2D(uMap, uv + vec2(uStreak*0.010*float(i), 0.0)).rgb; }
+    rgb = mix(rgb, (sm/6.0) * uGrade + uLift, min(1.0, abs(uStreak)) * 0.9);
+    float ln = pow(vnoise(vec2(uv.y*260.0, floor(uTime*24.0) + uSeed)), 7.0);
+    rgb += uPaper * ln * 0.5 * abs(uStreak);
+  }
+  // the impact frame: two flat tones, and lines bursting from the blow
+  if(uImpact > 0.001){
+    vec2 dd = (uv - uHit) * vec2(1.77, 1.0); float ang = atan(dd.y, dd.x), rr = length(dd);
+    float lc = luma(col);
+    vec3 two = mix(uInk*0.45, uRim*0.78, smoothstep(0.07, 0.10, lc)); two = mix(two, mix(uRim, uPaper, 0.55), smoothstep(0.50, 0.54, lc));
+    float cell = ang*30.0/6.2832; float rnd = hash21(vec2(floor(cell), uSeed + 3.0));
+    float wedge = 1.0 - smoothstep(0.10 + rnd*0.25, 0.14 + rnd*0.25, abs(fract(cell)-0.5));
+    float burst = step(0.45, rnd) * wedge * smoothstep(0.05 + rnd*0.22, 0.09 + rnd*0.22, rr);
+    two = mix(two, uPaper, burst);
+    rgb = mix(rgb, two, uImpact);
+  }
   // the hit: one beat of line art
   rgb = mix(rgb, mix(uPaper, uInk, edge), uFlash);
   gl_FragColor = vec4(rgb, 1.0);
@@ -373,8 +413,30 @@ void main(){
     float glint = pow(max(0.0, sin(ang*7.0 + uSeed*3.0)), 30.0) * smoothstep(0.9,0.2,r) * (1.0 - smoothstep(0.0,0.25,t));
     float life = 1.0 - smoothstep(0.7,1.0,t);
     a = max(max(cry*0.92, mist), glint) * life; rgb = mix(uColB, uColA, max(step(0.8, cry), glint)); rgb = mix(rgb, vec3(1.0), glint*0.5);
+  } else if(uKind < 17.5){
+    // torn paper: scraps thrown up from where the figure stood, turning as they fall
+    float m = 0.0; float shade = 0.0;
+    for(int i=0;i<16;i++){ float fi=float(i);
+      float a0 = hash21(vec2(fi,uSeed))*6.283; float sp = 0.35 + hash21(vec2(uSeed,fi))*0.75;
+      vec2 c = vec2(cos(a0)*sp*t*0.95, sin(a0)*sp*t*0.6 + 0.55*t - 1.35*t*t);
+      float rot = uSeed + fi*1.7 + t*(4.0 + 7.0*hash21(vec2(fi+2.0,uSeed)));
+      vec2 d = p - c; d = vec2(d.x*cos(rot) - d.y*sin(rot), d.x*sin(rot) + d.y*cos(rot));
+      float flip = abs(cos(t*9.0 + fi*2.3));                      // a scrap turning shows its edge
+      vec2 sz = vec2(0.05 + 0.05*hash21(vec2(fi+5.0,uSeed)), (0.03 + 0.04*hash21(vec2(fi+8.0,uSeed))) * (0.25 + 0.75*flip));
+      float tri = step(abs(d.x), sz.x) * step(abs(d.y) + d.x*0.35, sz.y);
+      if(tri > m){ m = tri; shade = 0.72 + 0.28*flip; } }
+    a = m * (1.0 - smoothstep(0.72, 1.0, t)); rgb = mix(uColB, uColA, shade);
+  } else if(uKind < 18.5){
+    // the swing: a crescent of light sweeping over and down, for a figure that has no attack picture
+    float r = length(p); float q = -atan(p.y, p.x);                 // clockwise from the right
+    float lead = mix(-2.3, 1.0, smoothstep(0.0, 0.5, t));
+    float tail = mix(-2.3, 1.0, smoothstep(0.18, 0.95, t));
+    float along = clamp((lead - q) / 1.6, 0.0, 1.0);                 // 0 at the leading edge, 1 far behind it
+    float inner = mix(0.56, 0.86, along);                            // the crescent thins toward its tail
+    float band = smoothstep(0.93, 0.88, r) * smoothstep(inner, inner + 0.05, r);
+    a = band * step(tail, q) * step(q, lead) * (1.0 - smoothstep(0.75, 1.0, t));
+    rgb = mix(uColB, uColA, 1.0 - along);
   } else {
-    // (unused)
     a = 0.0;
   }
   a = clamp(a, 0.0, 1.0);

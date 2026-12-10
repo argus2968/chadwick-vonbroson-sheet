@@ -1,6 +1,7 @@
 // The stage: one WebGL canvas behind the DOM. It draws the place, the figures and
 // every paper effect. It knows nothing about rules. It is told what to show.
 import * as THREE from 'three';
+import { Sheet, type Medium, type SheetKind } from './Sheet';
 import artJson from '../art.json';
 import { FIGURE_VERT, FIGURE_FRAG, BACK_VERT, BACK_FRAG, MARK_VERT, MARK_FRAG, MOTE_VERT, MOTE_FRAG } from './shaders';
 import { Dice } from './Dice';
@@ -48,7 +49,7 @@ const ease = {
   lin: (t: number) => t,
 };
 type Ease = keyof typeof ease;
-interface Tween { o: any; k: string; a: number; b: number; t: number; d: number; e: Ease; done: () => void }
+interface Tween { o: any; k: string; a: number; b: number; t: number; d: number; e: Ease; done: () => void; real?: boolean }
 
 export interface FigState {
   id: string; art: string; side: 'party' | 'hostile'; isHero: boolean; inShot: boolean;
@@ -77,10 +78,10 @@ class Fig {
     this.u = {
       uMap: { value: null }, uMap2: { value: null }, uDecal: { value: this.decal }, uMix: { value: 0 }, uTime: { value: 0 }, uSeed: { value: seed },
       uTier: { value: st.tier }, uFlash: { value: 0 }, uDissolve: { value: 0 }, uHot: { value: 0 }, uDim: { value: 0 }, uAlpha: { value: 0 }, uOutline: { value: 0 },
-      uGhost: { value: 0 }, uPale: { value: 0 }, uFlip: { value: 0 }, uDouble: { value: 0 }, uGrey: { value: 0 }, uFrost: { value: 0 }, uSpot: { value: 0 },
+      uGhost: { value: 0 }, uPale: { value: 0 }, uFlip: { value: 0 }, uDouble: { value: 0 }, uGrey: { value: 0 }, uFrost: { value: 0 }, uSpot: { value: 0 }, uTrail: { value: 0 }, uSil: { value: 0 },
       uTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) }, uTexel2: { value: new THREE.Vector2(1 / 512, 1 / 512) },
       uRim: { value: RIM.clone() }, uInk: { value: INK.clone() }, uPaper: { value: PAPER.clone() }, uOutlineCol: { value: BRASS.clone() }, uTint: { value: new THREE.Color(1, 1, 1) },
-      uSway: { value: 0.012 }, uBreath: { value: 0.006 }, uSquash: { value: 0 }, uLean: { value: 0 },
+      uSway: { value: 0.012 }, uBreath: { value: 0.006 }, uSquash: { value: 0 }, uLean: { value: 0 }, uTilt: { value: 0 }, uBend: { value: 0 }, uAspect: { value: 0.6 }, uPivot: { value: 0 },
     };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: FIGURE_VERT, fragmentShader: FIGURE_FRAG, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     const geo = new THREE.PlaneGeometry(1, 1, 8, 12); geo.translate(0, 0.5, 0);
@@ -115,7 +116,12 @@ export class Stage {
   private traces: { mesh: THREE.Mesh; seq: number }[] = [];
   time = 0; private last = 0; timeScale = 1;
   w = 1440; h = 900; tableTop = 726; dpr = 1;
+  /** the stage is drawn once, then put on a sheet: a medium, and a paper body that takes damage */
+  sheet = new Sheet();
   view = { x: 0, y: 250, vh: 900 }; viewTarget = { x: 0, y: 250, vh: 900 };
+  // on top of the shot: a held lean toward the action, a punch that springs back, and a little parallax under the pointer
+  focusZ = 0; punchZ = 0; aimX = 0; aimY = 0; parX = 0; parY = 0;
+  private parT = { x: 0, y: 0 };
   shot: 'wide' | 'push' = 'wide';
   zone = 'tavern';
   private shake = 0; private shakeV = { x: 0, y: 0 };
@@ -159,7 +165,8 @@ export class Stage {
     await this.buildScene();
     this.ready = true;
     this.last = performance.now();
-    const loop = (now: number) => { if (!this.running) return; this.frame(now); requestAnimationFrame(loop); };
+    // one clock for everything: the same one timers use, so motion and waits can never drift apart
+    const loop = () => { if (!this.running) return; const now = performance.now(); if (now > this.last) this.frame(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
 
@@ -169,6 +176,7 @@ export class Stage {
     this.backU = {
       uMap: { value: map }, uTime: { value: 0 }, uReveal: { value: 0 }, uFlash: { value: 0 }, uDark: { value: 0 }, uSeed: { value: 3.1 }, uBlur: { value: 0 }, uSpotOn: { value: 0 },
       uTexel: { value: new THREE.Vector2(1 / 2400, 1 / 1357) }, uSpot: { value: new THREE.Vector2(0.5, 0.5) },
+      uImpact: { value: 0 }, uStreak: { value: 0 }, uHit: { value: new THREE.Vector2(0.5, 0.5) }, uRim: { value: RIM.clone() },
       uGrade: { value: new THREE.Vector3(1, 1, 1) }, uPaper: { value: PAPER.clone() }, uInk: { value: new THREE.Color('#2a1a1e') }, uLift: { value: new THREE.Vector3(0, 0, 0) },
     };
     const bm = new THREE.ShaderMaterial({ uniforms: this.backU, vertexShader: BACK_VERT, fragmentShader: BACK_FRAG, depthTest: false, depthWrite: false });
@@ -232,6 +240,15 @@ export class Stage {
     if (ms <= 0) { o[k] = to; return Promise.resolve(); }
     return new Promise((done) => this.tweens.push({ o, k, a: o[k], b: to, t: 0, d: ms / 1000, e, done }));
   }
+  setMedium(m: Medium): void { this.sheet.setMedium(m); }
+  /** something happens to the paper itself, at a place in the world */
+  paper(kind: SheetKind, at: V2, r: number, o: { rot?: number; power?: number; seq?: number } = {}): void { this.sheet.add(kind, at.x, at.y, r, o); }
+  /** a tween on the wall clock: a held frame (hitstop) does not stretch it */
+  tweenReal(o: any, k: string, to: number, ms: number, e: Ease = 'out'): Promise<void> {
+    this.tweens = this.tweens.filter((t) => !(t.o === o && t.k === k));
+    if (ms <= 0) { o[k] = to; return Promise.resolve(); }
+    return new Promise((done) => this.tweens.push({ o, k, a: o[k], b: to, t: 0, d: ms / 1000, e, done, real: true }));
+  }
   wait(ms: number): Promise<void> { const o = { v: 0 }; return this.tween(o, 'v', 1, ms, 'lin'); }
   hitstop(ms: number): void { this.timeScale = 0.05; setTimeout(() => { this.timeScale = 1; }, ms); }
 
@@ -241,6 +258,7 @@ export class Stage {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(w, h, false);
+    this.sheet.resize(Math.round(w * this.dpr), Math.round(h * this.dpr));
     this.dice.resize(w, h);
     this.aimCamera(false);
   }
@@ -263,19 +281,25 @@ export class Stage {
     this.layout(animate);
   }
 
+  /** the camera as it is this frame: the shot, leaned toward the action, zoomed about the middle of the visible band */
+  eye(): { x: number; y: number; vh: number } {
+    const f = Math.max(0.12, this.tableTop / this.h);
+    const vh = this.view.vh * (1 - this.focusZ - this.punchZ);
+    return { x: this.view.x + this.aimX + this.parX, y: this.view.y + this.aimY + this.parY + ((this.view.vh - vh) * (1 - f)) / 2, vh };
+  }
   /** visible band of the stage, in world units */
   band(): { left: number; right: number; top: number; bottom: number; h: number; w: number } {
-    const vh = this.view.vh, vw = vh * (this.w / this.h);
-    const top = this.view.y + vh / 2, bottom = top - vh * (this.tableTop / this.h);
-    return { left: this.view.x - vw / 2, right: this.view.x + vw / 2, top, bottom, h: top - bottom, w: vw };
+    const e = this.eye(); const vh = e.vh, vw = vh * (this.w / this.h);
+    const top = e.y + vh / 2, bottom = top - vh * (this.tableTop / this.h);
+    return { left: e.x - vw / 2, right: e.x + vw / 2, top, bottom, h: top - bottom, w: vw };
   }
   toScreen(p: V2): V2 {
-    const vh = this.view.vh, vw = vh * (this.w / this.h);
-    return { x: ((p.x - (this.view.x - vw / 2)) / vw) * this.w, y: ((this.view.y + vh / 2 - p.y) / vh) * this.h };
+    const e = this.eye(); const vh = e.vh, vw = vh * (this.w / this.h);
+    return { x: ((p.x - (e.x - vw / 2)) / vw) * this.w, y: ((e.y + vh / 2 - p.y) / vh) * this.h };
   }
   toWorld(p: V2): V2 {
-    const vh = this.view.vh, vw = vh * (this.w / this.h);
-    return { x: this.view.x - vw / 2 + (p.x / this.w) * vw, y: this.view.y + vh / 2 - (p.y / this.h) * vh };
+    const e = this.eye(); const vh = e.vh, vw = vh * (this.w / this.h);
+    return { x: e.x - vw / 2 + (p.x / this.w) * vw, y: e.y + vh / 2 - (p.y / this.h) * vh };
   }
 
   // ------------------------------------------------------------ figures
@@ -337,10 +361,34 @@ export class Stage {
     f.u.uMap.value = f.tex[p];
     f.u.uTexel.value.set(1 / s.meta.w, 1 / s.meta.h);
   }
-  /** Swap the picture at once, on purpose: cut-outs do not morph. A small pop sells it. */
+  /**
+   * One picture per figure is the rule (painting several poses of everything in the game is not possible).
+   * So a "pose" is the same cut-out bent, tipped and stretched in code. Painted poses, where a figure happens
+   * to have them, are an optional extra behind `onePicture = false`.
+   */
+  onePicture = true;
+  setOnePicture(on: boolean): void {
+    this.onePicture = on;
+    for (const f of this.figs.values()) { if (f.gone) continue; const was = f.pose; this.applyPose(f, on ? 'ready' : was); f.pose = was; if (on) this.codePose(f, was, 0); else { f.u.uTilt.value = 0; f.u.uBend.value = 0; } }
+  }
+  private codePose(f: Fig, pose: string, msOverride?: number): void {
+    const dir = f.st.side === 'party' ? 1 : -1;
+    const k = f.foreground > 0.5 ? 0.42 : 1;          // the close figure fills the screen: smaller angles read the same
+    //            tip on the feet, bend at the waist, squash(+) or stretch(-)
+    const P: Record<string, [number, number, number]> = { ready: [0, 0, 0], attack: [0.16, 0.85, -0.09], hurt: [-0.14, -0.9, 0.12], cast: [-0.05, -0.4, -0.12] };
+    const [tilt, bend, sq] = P[pose] ?? P.ready;
+    f.pose = pose;
+    const ms = msOverride ?? (pose === 'ready' ? 420 : pose === 'attack' ? 70 : 90);
+    const e: Ease = pose === 'ready' ? 'back' : 'out';
+    this.tween(f.u.uTilt, 'value', tilt * dir * k, ms, e); this.tween(f.u.uBend, 'value', bend * dir * k, ms, e);
+    if (pose === 'ready') this.tween(f.u.uSquash, 'value', 0, 300, 'back');
+    else { f.u.uSquash.value = sq * 1.6; this.tween(f.u.uSquash, 'value', sq * 0.5, 220, 'out'); }
+  }
+  /** Change the pose. With one picture it is bent in code; with painted poses the picture is swapped at once with a small pop. */
   setPose(id: string, pose: string): void {
     const f = this.figs.get(id); if (!f || f.gone) return;
     if (f.pose === pose) return;
+    if (this.onePicture) { this.codePose(f, pose); return; }
     this.applyPose(f, pose);
     f.u.uSquash.value = pose === 'ready' ? 0.06 : -0.1;
     this.tween(f.u.uSquash, 'value', 0, 260, 'back');
@@ -368,7 +416,7 @@ export class Stage {
     if (which === 'top') return at(f.meta.headX, 0);
     if (which === 'head') return at(f.meta.headX, 0.09);
     if (which === 'centre') return at(0.5, 0.5);
-    const p = f.pose === 'ready' ? POINTS[artKey][which] : which === 'chest' ? { x: 0.5, y: 0.6 } : POINTS[artKey].hand;
+    const p = f.pose === 'ready' || this.onePicture ? POINTS[artKey][which] : which === 'chest' ? { x: 0.5, y: 0.6 } : POINTS[artKey].hand;
     return at(p.x, 1 - p.y);
   }
   screenPoint(id: string, which: 'head' | 'chest' | 'feet' | 'hand' | 'top' | 'centre'): V2 { return this.toScreen(this.point(id, which)); }
@@ -423,21 +471,49 @@ export class Stage {
   }
 
   // ------------------------------------------------------------ motion verbs (used by the director)
+  /** anticipation: the figure pulls back and sinks before the blow */
+  coil(id: string, ms = 170): Promise<void> {
+    const f = this.figs.get(id); if (!f) return Promise.resolve();
+    const dir = f.st.side === 'party' ? 1 : -1;
+    f.front = 1;
+    this.tween(f.u.uLean, 'value', -0.34 * dir, ms, 'out'); this.tween(f.u.uSquash, 'value', 0.07, ms, 'out');
+    return this.tween(f.off, 'x', -30 * dir, ms, 'out');
+  }
+  /** the blow: a few frames of travel with after-images behind it, and the place whipping past */
   async lunge(id: string, towardId: string | null, amount = 1): Promise<void> {
     const f = this.figs.get(id); if (!f) return;
     const dir = f.st.side === 'party' ? 1 : -1;
-    let dx = 150 * dir * amount;
+    let dx = 150 * dir * amount, travel = dir;
     if (towardId && this.figs.get(towardId)?.st.inShot) {
       const t = this.figs.get(towardId)!;
       const gap = (t.pos.x - f.pos.x);
-      dx = Math.sign(gap) * Math.max(60, Math.min(Math.abs(gap) - 150, 520)) * amount;
+      dx = Math.sign(gap) * Math.max(60, Math.min(Math.abs(gap) - 150, 520)) * amount; travel = Math.sign(gap) || dir;
     }
-    if (f.foreground > 0.5) dx = 110 * amount;
-    f.u.uLean.value = -0.25 * dir; f.front = 1;
-    await this.tween(f.off, 'x', -26 * dir, 110, 'out');
-    this.tween(f.u.uLean, 'value', 0.55 * dir, 120, 'out');
-    await this.tween(f.off, 'x', dx, 130, 'in');
+    if (f.foreground > 0.5) { dx = 120 * amount; travel = 1; }
+    f.front = 1;
+    f.u.uSquash.value = 0;
+    f.u.uTrail.value = travel; this.tween(f.u.uTrail, 'value', 0, 320, 'out');
+    this.backU.uStreak.value = -travel * (f.foreground > 0.5 ? 1 : 0.7); this.tween(this.backU.uStreak, 'value', 0, 260, 'out');
+    this.tween(f.u.uLean, 'value', 0.6 * travel, 80, 'out');
+    await this.tween(f.off, 'x', dx, 85, 'in');
   }
+  /** one or two frames where the whole stage is two flat tones and lines burst from the blow */
+  impactFrame(at: V2, ms = 70, targetId?: string): void {
+    this.backU.uHit.value.set((at.x - this.back.position.x) / this.backW + 0.5, (at.y - this.back.position.y) / this.backH + 0.5);
+    this.backU.uImpact.value = 1; this.backU.uSeed.value = Math.random() * 10;
+    for (const [id, f] of this.figs) if (id !== targetId) f.u.uSil.value = 1;
+    setTimeout(() => { this.backU.uImpact.value = 0; for (const f of this.figs.values()) f.u.uSil.value = 0; }, ms);
+  }
+  /** the camera leans toward the action and holds there until released */
+  aim(at: V2 | null, zoom = 0.05, ms = 320): void {
+    const k = 0.16;
+    this.tween(this, 'aimX', at ? (at.x - this.view.x) * k : 0, ms, 'inOut'); this.tween(this, 'aimY', at ? (at.y - (this.view.y + 20)) * k * 0.5 : 0, ms, 'inOut');
+    this.tween(this, 'focusZ', at ? zoom : 0, ms, 'inOut');
+  }
+  /** a punch-in on impact that springs back */
+  punch(amount = 0.05, ms = 420): void { this.punchZ = Math.max(this.punchZ, amount * this.drama); this.tweenReal(this, 'punchZ', 0, ms, 'out'); }
+  /** the pointer nudges the camera, so near things slide over far things */
+  pointer(nx: number, ny: number): void { this.parT.x = nx * 14; this.parT.y = -ny * 7; }
   async settle(id: string): Promise<void> {
     const f = this.figs.get(id); if (!f) return;
     this.tween(f.u.uLean, 'value', 0, 320, 'out');
@@ -461,15 +537,15 @@ export class Stage {
     const f = this.figs.get(id); if (!f) return;
     this.tween(f.off, 'y', h, 140, 'out').then(() => this.tween(f.off, 'y', 0, 220, 'in'));
   }
-  flash(id: string, ms = 110): void {
+  flash(id: string, ms = 60): void {
     const f = this.figs.get(id); if (!f) return;
     f.u.uFlash.value = 1; f.u.uHot.value = 0.35;
-    this.tween(f.u.uHot, 'value', 0, 160);
-    this.wait(ms).then(() => this.tween(f.u.uFlash, 'value', 0, 140));
+    this.tweenReal(f.u.uHot, 'value', 0, 140);
+    setTimeout(() => this.tweenReal(f.u.uFlash, 'value', 0, 80), ms);     // real time: a hold in the action must not stretch the flash
   }
   flashStage(ms = 70): void {
     this.backU.uFlash.value = 0.85;
-    this.wait(ms).then(() => this.tween(this.backU.uFlash, 'value', 0, 160));
+    setTimeout(() => this.tweenReal(this.backU.uFlash, 'value', 0, 130), ms);     // wall clock: held time must not stretch it
   }
   kick(amount = 1): void { this.shake = Math.max(this.shake, 9 * amount * this.drama); }
   ghost(id: string): void { const f = this.figs.get(id); if (!f) return; f.u.uGhost.value = 1; this.tween(f.u.uGhost, 'value', 0, 900, 'out'); }
@@ -635,7 +711,7 @@ export class Stage {
     const dt = rawDt * this.timeScale;
     this.time += dt;
     for (let i = this.tweens.length - 1; i >= 0; i--) {
-      const t = this.tweens[i]; t.t += dt;
+      const t = this.tweens[i]; t.t += t.real ? rawDt : dt;
       const k = Math.min(1, t.t / t.d);
       t.o[t.k] = t.a + (t.b - t.a) * ease[t.e](k);
       if (k >= 1) { this.tweens.splice(i, 1); t.done(); }
@@ -644,13 +720,15 @@ export class Stage {
     this.shake *= Math.pow(0.0025, rawDt);
     const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
     const drift = { x: Math.sin(this.time * 0.21) * 5, y: Math.sin(this.time * 0.17 + 1.3) * 3 };
-    const vh = this.view.vh, vw = vh * (this.w / this.h);
-    const cx = this.view.x + drift.x + sx, cy = this.view.y + drift.y + sy;
+    this.parX += (this.parT.x - this.parX) * Math.min(1, rawDt * 3.2); this.parY += (this.parT.y - this.parY) * Math.min(1, rawDt * 3.2);
+    const eye = this.eye();
+    const vh = eye.vh, vw = vh * (this.w / this.h);
+    const cx = eye.x + drift.x + sx, cy = eye.y + drift.y + sy;
     this.cam.left = cx - vw / 2; this.cam.right = cx + vw / 2; this.cam.top = cy + vh / 2; this.cam.bottom = cy - vh / 2;
     this.cam.updateProjectionMatrix();
 
     // the place sits further away: it moves less than the figures
-    this.back.position.x = (this.view.x + drift.x) * 0.3; this.back.position.y = this.backY + (this.view.y - 250 + drift.y) * 0.3;
+    this.back.position.x = (eye.x + drift.x) * 0.3; this.back.position.y = this.backY + (eye.y - 250 + drift.y) * 0.3;
     this.backU.uTime.value = this.time;
     for (const g of this.glows) {
       g.u.uA.value = g.base * (0.78 + 0.22 * Math.sin(this.time * 9.1 + g.ph) * Math.sin(this.time * 3.7 + g.ph * 2.0)) * (1 - this.backU.uDark.value * 0.6) * (this.backU.uReveal.value);
@@ -658,8 +736,8 @@ export class Stage {
     }
     for (const p of this.props) {
       const ud = p.userData;
-      p.position.x = ud.x - (this.view.x + drift.x) * ud.par + (ud.swing ? Math.sin(this.time * 0.9) * 6 : 0);
-      p.position.y = ud.y - (this.view.y - 250) * ud.par * 0.6;
+      p.position.x = ud.x - (eye.x + drift.x) * ud.par + (ud.swing ? Math.sin(this.time * 0.9) * 6 : 0);
+      p.position.y = ud.y - (eye.y - 250) * ud.par * 0.6;
       if (ud.swing) p.rotation.z = Math.sin(this.time * 0.9) * 0.035;
       (p.material as any).uniforms.uA.value = this.backU.uReveal.value;
     }
@@ -685,7 +763,7 @@ export class Stage {
       f.mesh.scale.set(g.w, g.h, 1);
       f.mesh.position.set(g.x - (f.meta.feetX - 0.5) * g.w, g.y, 0);
       f.mesh.renderOrder = f.foreground > 0.5 ? 55 : order++;
-      f.u.uTime.value = this.time;
+      f.u.uTime.value = this.time; f.u.uAspect.value = g.w / Math.max(1, g.h); f.u.uPivot.value = f.meta.feetX - 0.5;
       f.shadow.position.set(g.x, g.y + 4, 0); f.shadow.scale.set(g.w * 0.7, g.h * 0.085, 1); f.shadow.renderOrder = 5;
       const su = (f.shadow.material as any).uniforms.uA;
       su.value = f.gone ? su.value : f.u.uAlpha.value * 0.7 * (1 - f.foreground) * Math.min(1, Math.max(0, f.u.uTier.value));
@@ -699,8 +777,12 @@ export class Stage {
       if (m.t >= m.d) { this.scene.remove(m.mesh); (m.mesh.material as THREE.Material).dispose(); m.mesh.geometry.dispose(); this.marks.splice(i, 1); }
     }
 
+    // draw the stage into the sheet, then draw the sheet: its medium, its body, what has happened to it
+    this.renderer.setRenderTarget(this.sheet.rt);
     this.renderer.clear();
     this.renderer.render(this.scene, this.cam);
+    const cw = this.cam.right - this.cam.left, ch = this.cam.top - this.cam.bottom;
+    this.sheet.render(this.renderer, rawDt, this.time, (x, y) => ({ u: (x - this.cam.left) / cw, v: (y - this.cam.bottom) / ch }), ch, { u: 0.5, v: 0.96 });
     this.dice.frame(rawDt, this.time);
     this.onFrame?.();
   }
