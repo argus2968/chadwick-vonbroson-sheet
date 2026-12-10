@@ -11,6 +11,8 @@
   let tick = $state(0);
   let now = $state(performance.now());
   let hoverCard = $state<string | null>(null);
+  let look = $state('paint'); let turning = $state(false);
+  async function changeLook() { if (turning || !table) return; turning = true; sound.play('paint'); const next = look === 'paint' ? 'print' : 'paint'; await new Promise((r) => setTimeout(r, 260)); await table.setLook(next); look = next; setTimeout(() => { turning = false; }, 120); }
   const v = $derived(dash.view);
   const picked = $derived(cardById(dash.picked));
   const targeting = $derived(!!picked && picked.enabled && picked.needsTarget);
@@ -67,9 +69,12 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="root" class:held={!!dash.reaction}>
+<div class="root" class:held={!!dash.reaction} class:print={look === 'print'}>
   <canvas bind:this={canvas} onpointermove={(e) => table?.pointerMove(e.clientX, e.clientY)} onclick={() => { if (dash.started) table?.click(); }}></canvas>
   <div class="vig"></div>
+
+  {#if dash.started && !over}<button class="look" onclick={changeLook}>{look === 'paint' ? 'Same table, printed' : 'Same table, painted'}</button>{/if}
+  <div class="turn" class:on={turning}></div>
 
   {#if dash.loadError}<div class="cover"><p class="say">{dash.loadError}</p></div>{/if}
 
@@ -217,6 +222,15 @@
 
   .undo { position: absolute; left: 28px; bottom: 22px; font-size: 21px; font-style: italic; color: #cbbd9c; text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 18px #000; border-bottom: 1px solid rgba(203,189,156,.5); } .undo:hover { color: #fff4dc; }
 
+  .look { position: absolute; right: 28px; bottom: 22px; font-size: 21px; font-style: italic; color: #cbbd9c; text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 18px #000; border-bottom: 1px solid rgba(203,189,156,.5); z-index: 9; } .look:hover { color: #fff4dc; }
+  .turn { position: absolute; inset: 0; background: #f4ecd8; opacity: 0; pointer-events: none; transition: opacity .24s ease-in; z-index: 30; } .turn.on { opacity: 1; transition: opacity .2s ease-out; }
+  /* the printed look: the words are lettered, not painted */
+  .print b, .print i, .print em, .print h1, .print h2, .print p, .print span, .print button { font-family: 'Archivo', 'Arial Narrow', sans-serif; font-stretch: 68%; }
+  .print .pop b, .print .read b, .print .call b, .print .title b, .print .ask h2, .print .cover h1, .print .end h1 { font-weight: 900; color: #ffe24a; -webkit-text-stroke: 5px #0a0508; text-shadow: 6px 6px 0 #e6007e, -3px -3px 0 #00b7eb; letter-spacing: 0; }
+  .print .pop b { color: var(--tone); filter: saturate(1.6) brightness(1.1); }
+  .print .pop i, .print .read i, .print .read em, .print .read span, .print .call i, .print .call span, .print .note p, .print .ask p, .print .cap, .print .whose, .print .title i, .print .hint { font-weight: 800; font-style: italic; color: #fff; -webkit-text-stroke: 3px #0a0508; paint-order: stroke fill; text-shadow: 3px 3px 0 #0a0508; }
+  .print .read em, .print .note .do, .print .whose { color: #ffe24a; }
+  .print .vig { background: radial-gradient(120% 95% at 50% 46%, transparent 62%, rgba(10,5,8,.4) 100%); }
   .cover, .end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 20; background: radial-gradient(90% 80% at 50% 45%, rgba(7,4,10,.18), rgba(7,4,10,.82)); }
   .cover h1, .end h1 { margin: 0; font-size: clamp(64px, 9.5vw, 168px); line-height: .9; font-style: italic; font-weight: 800; color: #e2c184; letter-spacing: -.025em; -webkit-text-stroke: 2px rgba(10,4,6,.6); paint-order: stroke fill; text-shadow: 0 7px 0 rgba(10,4,6,.8), 0 0 90px rgba(226,160,80,.35); }
   .say, .end p { margin: 22px 0 10px; max-width: 30em; font-size: 24px; line-height: 1.35; color: #efe6d2; text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 24px #000; } .dimmer { color: #a2937f; font-style: italic; }

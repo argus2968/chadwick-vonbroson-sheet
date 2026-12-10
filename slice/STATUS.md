@@ -25,9 +25,9 @@ engine decides everything; the screen only reads it.
 
 ## How it scales
 
-Nothing is made per spell, monster or item. The whole look is a fixed kit of 22 pictures in `public/kit/`
+Nothing is made per spell, monster or item. The whole look is a fixed kit of 19 pictures in `public/kit/`
 (9 card faces by damage type, 3 banner cloths, a sheet of 16 sigils by creature type, table, paper,
-3 tokens) plus one painting of the place. Everything else is live text and code driven by labels the
+3 tokens, one picture of the place). Everything else is live text and code driven by labels the
 engine already has. A new look for another vibe is another kit folder.
 
 ## Files
@@ -38,10 +38,18 @@ engine already has. A new look for another vibe is another kit folder.
 - `src/poc/` the earlier flat version of the same idea (kept for `elements.ts` and the shared state).
 - `concepts/` the three look pictures; the thick paint one was chosen.
 
+## Two looks, one table
+
+Bottom right of the screen: "Same table, printed". The whole scene changes from thick paint to a printed
+comic. It is the same code and the same fight. What changes is the folder of pictures (`public/kit2/`,
+19 pictures with the same file names as `public/kit/`) and the lighting preset in `LOOKS` in
+`Table3D.ts`: in print, light falls in three flat steps with dots where one step meets the next, words
+are lettered in a condensed black face with a keyline, and metal is flat yellow ink.
+
 ## Not done
 
 - Only the Ready hand is shown. The other card groups (spells, items, moves) have no place on the table yet.
-- One look only. A second kit, to prove the look can change with the vibe, has not been made.
+- The look is switched by a button for the proof. In the real app it would follow the place or the moment.
 - Phone layout was skipped on purpose.
 
 ---

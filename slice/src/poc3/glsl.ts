@@ -248,6 +248,7 @@ export const CLOTH_MAP = /* glsl */ `
   clGlow += vec3(1.0, 0.85, 0.6) * smoothstep(0.0, 0.05, clPm) * (1.0 - smoothstep(0.05, 0.6, clPm)) * 0.9;
   float clEdge = min(min(vMapUv.x, 1.0 - vMapUv.x) * uAsp, 1.0 - vMapUv.y);
   float clRim = smoothstep(0.06, 0.0, clEdge);
+  if (uMedium > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), smoothstep(0.016, 0.009, clEdge));
   diffuseColor.rgb *= 1.0 + uHot*0.45;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.74), uFlash*0.16);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*clTint*2.2 + clTint*0.06, clamp(clTintA, 0.0, 1.0));

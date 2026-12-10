@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CARD_COMMON, CARD_MAP, CARD_DEPTH_FRAG, UV_DEPTH_VERT, CLOTH_COMMON, CLOTH_MAP, CLOTH_DEPTH_FRAG } from './glsl';
-import { img, got, cardTexture, bannerTexture, sheetTexture, normalFrom } from './tex';
+import { img, got, cardTexture, bannerTexture, sheetTexture, normalFrom, KIT, kp } from './tex';
 import type { GameView, CardView, FigureView } from '../game/types';
 import { elementOf, type El } from '../poc/elements';
 import { HERO } from '../game/setup';
@@ -17,6 +17,31 @@ const SPARK: Record<El, number> = { fire: 0xff7a22, steel: 0xfff0d8, cold: 0xcfe
 const PAD = 1.34, CW = 1.5, CH = 2.25, KEY = qn('key', 760);
 const SIZE: Record<string, number> = { tiny: 0.62, small: 0.78, medium: 1, large: 1.28, huge: 1.55, gargantuan: 1.8 };
 const DIE_TONE: Record<string, { c: number; e: number }> = { crimson: { c: 0x7a0e1e, e: 0x24040a }, ember: { c: 0xa8300a, e: 0x3a0e00 }, storm: { c: 0x18387a, e: 0x040e26 }, violet: { c: 0x4a2380, e: 0x12062a }, teal: { c: 0x136a62, e: 0x04221f }, bone: { c: 0xcbbd9c, e: 0x1a160e }, gold: { c: 0xb08a2a, e: 0x3a2a04 } };
+/** A look is a folder of pictures plus how it is lit. Nothing else changes between looks. */
+export interface Look { dir: string; print: boolean; keyC: number; key: number; hemi: [number, number, number]; fill: [number, number]; rim: [number, number]; table: [number, number, number]; tn: number; back: number; blur: number; glows: boolean; env: number }
+export const LOOKS: Record<string, Look> = {
+  paint: { dir: 'kit', print: false, keyC: 0xffd0a2, key: 760, hemi: [0xffc9a0, 0x241018, 0.42], fill: [0x5f86d8, 0.9], rim: [0xd23a48, 0.9], table: [0.64, 0.56, 0.56], tn: 1.2, back: 0xb4b0b0, blur: 1.3, glows: true, env: 0.3 },
+  print: { dir: 'kit2', print: true, keyC: 0xfff6ea, key: 700, hemi: [0xffffff, 0x6a4a80, 0.42], fill: [0x60d0ff, 0.45], rim: [0xff3a90, 0.5], table: [0.8, 0.78, 0.8], tn: 0.2, back: 0xdcdcdc, blur: 0, glows: false, env: 0.12 },
+};
+const KITFILES = ['table.jpg', 'place.jpg', 'paper.webp', 'tok_seal.webp', 'tok_tri.webp', 'tok_gem.webp', 'sigils.webp', 'cloth_foe.webp', 'cloth_ally.webp', 'cloth_raw.webp', ...['plain', 'fire', 'cold', 'lightning', 'thunder', 'steel', 'psychic', 'acid', 'ward'].map((e) => `card_${e}.webp`)];
+/** In print, light is not smooth: it falls in three flat steps with dots where one step meets the next. */
+const MEDIUM_FRAG = /* glsl */ `
+  if (uMedium > 0.5) {
+    float mla = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.03);
+    float mlf = dot(outgoingLight - totalEmissiveRadiance, vec3(0.299, 0.587, 0.114)) / mla;
+    vec2 mg = mat2(0.7071, -0.7071, 0.7071, 0.7071) * gl_FragCoord.xy / uDot;
+    float md = length(fract(mg) - 0.5) * 1.42;
+    float mb = clamp(mlf / 1.25, 0.0, 0.999) * 3.0;
+    float mq = (floor(mb) + step(md, smoothstep(0.18, 0.82, fract(mb)))) / 3.0;
+    vec3 msh = mix(vec3(0.40, 0.22, 0.58), vec3(1.0), smoothstep(0.0, 0.67, mq));
+    outgoingLight = diffuseColor.rgb * mix(0.40, 1.0, mq) * msh + totalEmissiveRadiance;
+  }
+`;
+const MED = { uMedium: { value: 0 }, uDot: { value: 7 } };
+function medium(sh: { uniforms: Record<string, any>; fragmentShader: string }): void {
+  sh.uniforms.uMedium = MED.uMedium; sh.uniforms.uDot = MED.uDot;
+  sh.fragmentShader = 'uniform float uMedium, uDot;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', MEDIUM_FRAG + '\n#include <opaque_fragment>');
+}
 export interface DieSpec { kind: 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20'; value: number; kept?: boolean; tone?: string }
 export interface Offer { id: string; name: string; big: string; el: El; enabled: boolean }
 export interface Hooks { pickCard(id: string): void; target(id: string): void; endTurn(): void; undo(): void; hover(kind: 'card' | 'fig' | 'coin' | 'offer' | null, id: string | null): void; nothing(): void; offer(id: string): void }
@@ -42,7 +67,7 @@ export class Table3D {
   private coin!: THREE.Group; private coinPress = 0; private coinGlow = 0; private coinOn = false;
   
   private dieGeo = new Map<string, DieGeo>(); private dice: DieObj[] = [];
-  private key!: THREE.SpotLight; private near!: THREE.PointLight; private fill!: THREE.DirectionalLight; private flash = 0; private hold = 0; private holdT = 0;
+  private key!: THREE.SpotLight; private near!: THREE.PointLight; private hemi!: THREE.HemisphereLight; private rim!: THREE.DirectionalLight; private tableMesh!: THREE.Mesh; private look: Look = LOOKS.paint; lookName = 'paint'; private fill!: THREE.DirectionalLight; private flash = 0; private hold = 0; private holdT = 0;
   private dust!: THREE.Points; private parts: Part[] = []; private partPts!: THREE.Points;
   private normals = new Map<string, THREE.Texture>(); private clothN: THREE.Texture | null = null;
   private view: GameView | null = null; private picked: string | null = null; private hoverCard: string | null = null; private hoverFig: string | null = null; private hoverCoin = false;
@@ -66,8 +91,7 @@ export class Table3D {
 
   // ------------------------------------------------------------ building
   async load(): Promise<void> {
-    const kit = ['table.jpg', 'paper.webp', 'tok_seal.webp', 'tok_tri.webp', 'tok_gem.webp', 'sigils.webp', 'cloth_foe.webp', 'cloth_ally.webp', 'cloth_raw.webp', ...Object.keys(EL).map((e) => `card_${e}.webp`)];
-    await Promise.all([...kit.map((k) => img(`./kit/${k}`)), img('./art/bg/tavern.jpg')]);
+    await Promise.all(KITFILES.map((k) => img(kp(k))));
     try { await Promise.all([(document as any).fonts.load('italic 600 80px Fraunces'), (document as any).fonts.load('600 60px Fraunces'), (document as any).fonts.load('italic 500 30px Fraunces')]); } catch { /* fonts fall back */ }
     await Promise.all((['d4', 'd6', 'd8', 'd10', 'd12', 'd20'] as const).map(async (k) => {
       try {
@@ -86,14 +110,14 @@ export class Table3D {
     requestAnimationFrame(loop);
   }
 
-  private std(o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial { return new THREE.MeshStandardMaterial(o); }
+  private std(o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (sh) => medium(sh); return m; }
   private srgb(src: string): THREE.Texture { const t = new THREE.Texture(got(src)!); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }
 
   private build(): void {
     const s = this.scene;
     // light the way a room does: a little from everywhere, so the dark sides are never dead black
     const pm = new THREE.PMREMGenerator(this.renderer); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; (s as any).environmentIntensity = qn('env', 0.3); pm.dispose();
-    s.add(new THREE.HemisphereLight(0xffc9a0, 0x241018, qn('hemi', 0.42)));
+    this.hemi = new THREE.HemisphereLight(0xffc9a0, 0x241018, qn('hemi', 0.42)); s.add(this.hemi);
     // the lantern: warm, above and behind on the left, the one thing that throws shadows
     this.key = new THREE.SpotLight(0xffd0a2, KEY, 60, 0.72, 1.0, 1.7);
     this.key.position.set(-5.0, 10.0, -2.5); this.key.target.position.set(0.2, 0, 1.4); s.add(this.key.target);
@@ -101,22 +125,21 @@ export class Table3D {
     s.add(this.key);
     // cold light from the window side, no shadow
     this.fill = new THREE.DirectionalLight(0x5f86d8, qn('fill', 0.9)); this.fill.position.set(8, 6, 6); s.add(this.fill);
-    const rim = new THREE.DirectionalLight(0xd23a48, 0.9); rim.position.set(-3, 2.2, -9); s.add(rim);
+    const rim = new THREE.DirectionalLight(0xd23a48, 0.9); rim.position.set(-3, 2.2, -9); s.add(rim); this.rim = rim;
     // your own candle: a little light from where you sit, so whatever you pick up is never in the dark
     this.near = new THREE.PointLight(0xffe6c8, 70, 0, 2); s.add(this.near);
 
     // the table top: painted walnut, with the brushwork catching the lantern
-    const tImg = got('./kit/table.jpg')!;
-    const tMap = this.srgb('./kit/table.jpg'); tMap.wrapS = tMap.wrapT = THREE.ClampToEdgeWrapping;
+    const tImg = got(kp('table.jpg'))!;
+    const tMap = this.srgb(kp('table.jpg')); tMap.wrapS = tMap.wrapT = THREE.ClampToEdgeWrapping;
     const table = new THREE.Mesh(new THREE.PlaneGeometry(27, 13.4), this.std({ map: tMap, color: new THREE.Color(qn('tr', 0.64), qn('tg', 0.56), qn('tb', 0.56)), normalMap: normalFrom(tImg, 1024, 2.6), normalScale: new THREE.Vector2(qn('tn', 1.2), qn('tn', 1.2)), roughness: qn('trough', 0.5), metalness: 0.0 }));
-    table.rotation.x = -Math.PI / 2; table.position.set(0, 0, 2.3); table.receiveShadow = true; s.add(table);
+    table.rotation.x = -Math.PI / 2; table.position.set(0, 0, 2.3); table.receiveShadow = true; s.add(table); this.tableMesh = table;
     // the far edge: a worn rounded rail that catches the lantern
     const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 27, 12, 1, false), this.std({ color: 0x5a2a1c, roughness: 0.5 })); lip.rotation.z = Math.PI / 2; lip.position.set(0, -0.13, -4.4); lip.receiveShadow = true; s.add(lip);
 
     // the place, far behind the table: a painting, out of focus
-    const bImg = got('./art/bg/tavern.jpg')!;
-    const bc = document.createElement('canvas'); bc.width = 1600; bc.height = Math.round(1600 * (bImg.height / Math.max(1, bImg.width))); const bg2 = bc.getContext('2d')!; bg2.filter = 'blur(1.3px)'; bg2.drawImage(bImg, -8, -8, bc.width + 16, bc.height + 16);
-    const bMap = new THREE.CanvasTexture(bc); bMap.colorSpace = THREE.SRGBColorSpace;
+    const bImg = got(kp('place.jpg'))!;
+    const bMap = this.placeTex(bImg, this.look.blur);
     this.backW = 36; this.backH = 36 * (bImg.height / Math.max(1, bImg.width));
     this.back = new THREE.Mesh(new THREE.PlaneGeometry(this.backW, this.backH), new THREE.MeshBasicMaterial({ map: bMap, color: 0xb4b0b0, fog: false, toneMapped: true }));
     s.add(this.back);
@@ -126,7 +149,7 @@ export class Table3D {
     }
 
     // your slip of paper
-    const paper = got('./kit/paper.webp')!; const pw = 2.75, ph = pw * (paper.height / Math.max(1, paper.width));
+    const paper = got(kp('paper.webp'))!; const pw = 2.75, ph = pw * (paper.height / Math.max(1, paper.width));
     this.sheetU = this.clothUniforms(pw / ph, false);
     const sm = this.clothMaterial(new THREE.Texture(), this.sheetU, 0.86);
     this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph, 1, 1), sm);
@@ -137,8 +160,8 @@ export class Table3D {
     // three tokens you spend, lying on your slip of paper
     this.sheet.updateMatrixWorld(true);
     (['seal', 'tri', 'gem'] as const).forEach((k, i) => {
-      const im = got(`./kit/tok_${k}.webp`)!; const tw = 0.74, th = tw * (im.height / Math.max(1, im.width));
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), this.std({ map: this.srgb(`./kit/tok_${k}.webp`), alphaTest: 0.5, roughness: 0.42, metalness: 0.1, side: THREE.DoubleSide }));
+      const im = got(kp(`tok_${k}.webp`))!; const tw = 0.74, th = tw * (im.height / Math.max(1, im.width));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), this.std({ map: this.srgb(kp(`tok_${k}.webp`)), alphaTest: 0.5, roughness: 0.42, metalness: 0.1, side: THREE.DoubleSide }));
       const at = this.sheet.localToWorld(new THREE.Vector3((i - 1) * 0.82, -0.16, 0.02));
       m.rotation.set(-Math.PI / 2, 0, 0.06 + (i - 1) * 0.05); m.position.copy(at); m.castShadow = true; m.userData = { y: at.y }; s.add(m);
       this.tokens.push({ mesh: m, spent: false, flip: 0 });
@@ -161,6 +184,34 @@ export class Table3D {
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3), 3));
     this.partPts = new THREE.Points(pg, new THREE.PointsMaterial({ map: this.glowTex(), size: 0.16, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true })); this.partPts.frustumCulled = false; s.add(this.partPts);
   }
+  private placeTex(im: HTMLImageElement, blur: number): THREE.CanvasTexture {
+    const bc = document.createElement('canvas'); bc.width = 1600; bc.height = Math.round(1600 * (im.height / Math.max(1, im.width))); const g = bc.getContext('2d')!;
+    if (blur > 0) g.filter = `blur(${blur}px)`; g.drawImage(im, -8, -8, bc.width + 16, bc.height + 16);
+    const t = new THREE.CanvasTexture(bc); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  /** change the look: another folder of pictures and another way of lighting them. The game underneath is untouched. */
+  async setLook(name: string): Promise<void> {
+    const L = LOOKS[name]; if (!L || !this.ready) return;
+    KIT.dir = L.dir; KIT.print = L.print;
+    await Promise.all(KITFILES.map((k) => img(kp(k))));
+    if (L.print) { try { await Promise.all([(document as any).fonts.load('900 extra-condensed 60px Archivo'), (document as any).fonts.load('italic 900 extra-condensed 60px Archivo')]); } catch { /* falls back */ } }
+    this.look = L; this.lookName = name; MED.uMedium.value = L.print ? 1 : 0;
+    const tm = this.tableMesh.material as THREE.MeshStandardMaterial; tm.map?.dispose(); tm.normalMap?.dispose();
+    const tImg = got(kp('table.jpg'))!; tm.map = this.srgb(kp('table.jpg')); tm.map.wrapS = tm.map.wrapT = THREE.ClampToEdgeWrapping; tm.normalMap = normalFrom(tImg, 1024, 2.6); tm.normalScale.set(L.tn, L.tn); tm.color.setRGB(L.table[0], L.table[1], L.table[2]); tm.needsUpdate = true;
+    const bm = this.back.material as THREE.MeshBasicMaterial; bm.map?.dispose(); bm.map = this.placeTex(got(kp('place.jpg'))!, L.blur); bm.color.set(L.back); bm.needsUpdate = true;
+    for (const g of this.glows) g.visible = L.glows;
+    this.key.color.set(L.keyC); this.hemi.color.set(L.hemi[0]); this.hemi.groundColor.set(L.hemi[1]); this.hemi.intensity = L.hemi[2]; this.fill.color.set(L.fill[0]); this.rim.color.set(L.rim[0]); this.rim.intensity = L.rim[1]; (this.scene as any).environmentIntensity = L.env;
+    this.key.shadow.radius = L.print ? 1.5 : 5;
+    this.tokens.forEach((tk, i) => { const m = tk.mesh.material as THREE.MeshStandardMaterial; m.map?.dispose(); m.map = this.srgb(kp(`tok_${['seal', 'tri', 'gem'][i]}.webp`)); m.needsUpdate = true; });
+    for (const t of this.normals.values()) t.dispose(); this.normals.clear(); this.clothN?.dispose(); this.clothN = null;
+    for (const c of this.cards.values()) { c.key = ''; const m = c.face.material as THREE.MeshStandardMaterial; m.normalMap = this.normalFor(c.el); m.needsUpdate = true; }
+    const cn = got(kp('cloth_foe.webp')); if (cn?.width) this.clothN = normalFrom(cn, 512, 2.4);
+    for (const b of this.banners.values()) { b.key = ''; const m = b.cloth.material as THREE.MeshStandardMaterial; m.normalMap = this.clothN; m.normalScale.setScalar(L.print ? 0.25 : 0.7); m.needsUpdate = true; }
+    // metal: real brass under the lantern, flat yellow ink in print
+    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (!m || !('metalness' in m) || (m as any).isMeshPhysicalMaterial) return; if (m.userData.metal === undefined) m.userData.metal = m.metalness >= 0.9 && !m.map ? m.color.getHex() : false; if (m.userData.metal !== false) { m.metalness = L.print ? 0 : 1; m.color.set(L.print ? 0xffcc2e : (m.userData.metal as number)); } });
+    this.sheetKey = '';
+    if (this.view) this.setView(this.view, this.picked);
+  }
   private gt: THREE.Texture | null = null;
   private glowTex(): THREE.Texture {
     if (this.gt) return this.gt;
@@ -169,14 +220,14 @@ export class Table3D {
   }
   private normalFor(el: El): THREE.Texture {
     let t = this.normals.get(el); if (t) return t;
-    t = normalFrom(got(`./kit/card_${el}.webp`)!, 256, 1.8); t.repeat.set(PAD, PAD); t.offset.set((1 - PAD) / 2, (1 - PAD) / 2); this.normals.set(el, t); return t;
+    t = normalFrom(got(kp(`card_${el}.webp`))!, 256, 1.8); t.repeat.set(PAD, PAD); t.offset.set((1 - PAD) / 2, (1 - PAD) / 2); this.normals.set(el, t); return t;
   }
 
   // ------------------------------------------------------------ materials that take what happens to them
   private cardMaterial(map: THREE.Texture, u: Record<string, { value: any }>, el: El): THREE.MeshStandardMaterial {
     const m = this.std({ map, normalMap: this.normalFor(el), normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.78, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1, side: THREE.DoubleSide });
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u); medium(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + CARD_COMMON).replace('#include <map_fragment>', CARD_MAP)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = cardGlow;');
     };
@@ -191,7 +242,7 @@ export class Table3D {
     const m = this.std({ map, roughness: rough, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1, side: THREE.DoubleSide });
     (m as any).userData.u = u;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u); medium(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHot, uFlash;\n' + CLOTH_COMMON).replace('#include <map_fragment>', CLOTH_MAP)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = clGlow + vec3(1.0, 0.74, 0.36) * uHot * (clRim * 1.6 + 0.03) + diffuseColor.rgb * uFlash * 0.7 + vec3(1.0, 0.7, 0.4) * uFlash * 0.06;');
     };
@@ -269,7 +320,7 @@ export class Table3D {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.12, 20), wood); base.position.y = 0.06; base.castShadow = true;
       const u = this.clothUniforms(w / h, true);
       const mat = this.clothMaterial(new THREE.Texture(), u, 0.86);
-      if (!this.clothN && got('./kit/cloth_foe.webp')?.width) this.clothN = normalFrom(got('./kit/cloth_foe.webp')!, 512, 2.4);
+      if (!this.clothN && got(kp('cloth_foe.webp'))?.width) this.clothN = normalFrom(got(kp('cloth_foe.webp'))!, 512, 2.4);
       if (this.clothN) { mat.normalMap = this.clothN; mat.normalScale = new THREE.Vector2(0.7, 0.7); }
       const geo = new THREE.PlaneGeometry(w, h, 10, 14);
       const cloth = new THREE.Mesh(geo, mat); cloth.customDepthMaterial = this.clothDepth(u, mat); cloth.position.set(0, poleH - 0.12 - h / 2, 0.09); cloth.castShadow = true; cloth.receiveShadow = true; cloth.userData = { pick: 'fig', id: f.id };
@@ -360,8 +411,8 @@ export class Table3D {
     specs.forEach((sp, i) => {
       const geo = this.dieGeo.get(sp.kind) ?? this.dieGeo.get('d20'); if (!geo) return;
       const tone = DIE_TONE[sp.tone ?? 'crimson'] ?? DIE_TONE.crimson;
-      const body = new THREE.Mesh(geo.body, new THREE.MeshPhysicalMaterial({ color: tone.c, emissive: tone.e, emissiveIntensity: 1, roughness: 0.16, metalness: sp.tone === 'gold' ? 0.9 : 0.05, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 4.5, flatShading: true, transparent: true }));
-      const nums = new THREE.Mesh(geo.nums, new THREE.MeshStandardMaterial({ color: 0xf6dc96, emissive: 0x6a4a10, emissiveIntensity: 0.9, metalness: 1, roughness: 0.25, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }));
+      const body = new THREE.Mesh(geo.body, new THREE.MeshPhysicalMaterial({ color: tone.c, emissive: tone.e, emissiveIntensity: 1, roughness: 0.16, metalness: sp.tone === 'gold' ? 0.9 : 0.05, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 4.5, flatShading: true, transparent: true })); body.material.onBeforeCompile = (sh) => medium(sh);
+      const nums = new THREE.Mesh(geo.nums, new THREE.MeshStandardMaterial({ color: this.look.print ? 0xffffff : 0xf6dc96, emissive: this.look.print ? 0x555555 : 0x6a4a10, emissiveIntensity: 0.9, metalness: this.look.print ? 0 : 1, roughness: 0.25, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }));
       body.castShadow = true; const g = new THREE.Group(); g.add(body, nums); g.scale.setScalar(sc); this.scene.add(g);
       const rest = geo.rest * sc + 0.005;
       const spread = (i - (n - 1) / 2) * (sc * 2.6);
@@ -433,9 +484,9 @@ export class Table3D {
     // the lantern never burns evenly, so every shadow on the table is alive
     const fl = 0.9 + 0.1 * Math.sin(t * 9.3) * Math.sin(t * 3.7 + 1.3) + 0.05 * Math.sin(t * 23.0) * Math.sin(t * 1.9);
     this.flash = damp(this.flash, 0, 9, dt);
-    this.key.intensity = KEY * fl * (1 - this.hold * 0.55) * (1 + this.flash * 0.45);
+    this.key.intensity = this.look.key * (KEY / 760) * fl * (1 - this.hold * 0.55) * (1 + this.flash * 0.45);
     this.key.position.set(-5.0 + Math.sin(t * 0.9) * 0.34 + Math.sin(t * 2.3) * 0.08, 10.0 + Math.sin(t * 1.7) * 0.08, -2.5 + Math.cos(t * 0.7) * 0.3);
-    this.fill.intensity = qn('fill', 0.9) + this.hold * 0.5;
+    this.fill.intensity = this.look.fill[1] + this.hold * 0.5;
     // the camera: a slow breath, a lean toward the pointer, a kick when something lands
     this.par.lerp(this.parT, 1 - Math.exp(-3 * dt));
     this.kick = damp(this.kick, 0, 8, dt);
@@ -450,7 +501,7 @@ export class Table3D {
     this.back.quaternion.copy(this.cam.quaternion);
     for (const g of this.glows) { const ud = g.userData as { x: number; y: number; ph: number }; g.position.copy(this.back.position).addScaledVector(right, ud.x * this.backW).addScaledVector(up, -ud.y * this.backH).addScaledVector(dir, -0.5); (g.material as THREE.SpriteMaterial).opacity = (0.34 + 0.14 * Math.sin(t * 7.1 + ud.ph) * Math.sin(t * 2.9 + ud.ph * 2)) * (1 - this.hold * 0.5); }
 
-    this.near.position.copy(this.cam.position).addScaledVector(up, -1.2);
+    this.near.position.copy(this.cam.position).addScaledVector(up, -1.2); this.near.intensity = this.look.print ? 150 : 70;
     this.refreshHover();
     this.handUp = damp(this.handUp, this.offers.some((o) => !o.dying) ? 0 : this.handUpT, 6, dt);
     // the hand: propped at the near edge. A card under the pointer stands up; the one you hold comes to you.

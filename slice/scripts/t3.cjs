@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
   if (steps.includes('init')) { for (let k = 0; k < 6; k++) { await p.waitForTimeout(700); await shot('init' + k); } }
   console.log('phase:', await toPlayer());
   await p.waitForTimeout(2200); await shot('turn'); if (steps.includes('idle')) { await p.waitForTimeout(700); await shot('idle'); }
+  if (steps.includes('look')) { await p.click('.look'); await p.waitForTimeout(2600); await shot('print'); }
   const at = (kind, id) => p.evaluate(([k, i]) => window.__poc.table.screenOf(k, i), [kind, id]);
   const cards = await p.evaluate(() => window.__poc.dash.view.cards.filter((c) => c.tabs.includes('ready')).map((c) => ({ id: c.id, name: c.name, enabled: c.enabled, needsTarget: c.needsTarget, legal: Object.values(c.targets).filter((t) => t.legal).map((t) => t.id) })));
   console.log(cards.map((c, i) => `${i}:${c.name}${c.enabled ? '' : '(off)'}`).join('  '));
