@@ -586,7 +586,7 @@ The picture above is a quick fit check: the T4 hero and the T2 foe dropped onto 
 
 - The style holds without a reference picture. The foe, the tavern and the card were made from words alone.
 - The hero keeps his look from the two reference paintings. Charlie is the judge of the likeness.
-- Figures come back with a see-through background, so no cut-out step is needed. This happened even where the prompt asked for flat grey.
+- Figures come back with a see-through background, so no cut-out step is needed. The background setting gets set on every request: transparent for figures, saved as PNG or WebP, and opaque for backdrops and cards. Left on auto, the model chose transparent by itself for the hero, even though the prompt asked for flat grey.
 - Crimson rim light and blue fill, written into the prompt, make the figures sit in the backdrop.
 - Still to do in code: figures have no shadow on the floor, and they need one shared scale.
 - For the next figures: ask for more empty space around them. The captain's coat touches the edge.

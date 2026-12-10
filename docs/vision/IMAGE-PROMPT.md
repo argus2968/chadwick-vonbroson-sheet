@@ -13,7 +13,7 @@ Saved 10 Dec 2026. Part of the handoff for the D&D table app. Read `START-HERE.m
 - **Claude generates the pictures through the Higgsfield connector, on Charlie's Higgsfield credits.** He connected it on 10 Dec 2026 and it works. Nothing should cost real money.
 - The model is **GPT Image 2.6 Sunburst**. In Higgsfield its id is `gpt_image_2_6`.
 - Settings that worked: quality `high`. Backdrops at 16:9 and 2k, 2 credits. Figures at 4:5 and 2k, 2 credits. Card pictures at 1:1 and 1k, 1.25 credits. Pay from credits (`use_unlim: false`).
-- Figures: ask for a transparent background (`background: transparent`, PNG). They come back already cut out. Describe the light on the figure ("crimson rim light from behind, cool blue fill from the front") so it sits in the backdrop.
+- Figures: ask for a transparent background (`background: transparent`, PNG). They come back already cut out. Set `background` on every request: `transparent` for figures (PNG or WebP keep it), `opaque` for backdrops and cards. Left on `auto`, the model chose transparent by itself for the hero. Describe the light on the figure ("crimson rim light from behind, cool blue fill from the front") so it sits in the backdrop.
 - A reference picture (the hero's paintings) is uploaded to Higgsfield first, then passed by its id with the role `image_references`.
 - Several different pictures go in one batch call. Wait for the jobs, then show them once.
 - Fallback: Claude writes the prompts and Charlie runs them in ChatGPT, where his image generation is unlimited.
