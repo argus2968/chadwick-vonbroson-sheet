@@ -24,7 +24,7 @@ void main(){
   // squash and lean for hits and lunges (pivot at the feet)
   p.y *= 1.0 - uSquash * 0.5;
   p.x *= 1.0 + uSquash * 0.35;
-  p.x += uLean * h * h * 60.0;
+  p.x += uLean * h * h * 0.12;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
@@ -73,11 +73,13 @@ void main(){
   float pencilA = clamp(max(edge*0.9, aedge) + hatch, 0.0, 1.0) * a;
   pencilA *= 0.75 + 0.25*hash21(floor(uv*220.0) + step8);
   vec3 pencilC = uPaper;
-  // ink: a cut-paper shadow with the rim light kept
-  float rim = smoothstep(0.46, 0.78, l);
-  vec3 inkC = mix(uInk, uRim, rim*0.85);
-  inkC = mix(inkC, uPaper, smoothstep(0.80, 0.97, l)*0.55);
-  inkC += edge * 0.05;
+  // ink: a block print. Four flat tones cut from the picture, drawn lines kept, the scene's light on the high side
+  float w1 = smoothstep(0.085, 0.115, l), w2 = smoothstep(0.215, 0.25, l), w3 = smoothstep(0.42, 0.46, l), w4 = smoothstep(0.66, 0.72, l);
+  vec3 inkLo = uInk, inkMid = mix(uInk, uRim, 0.20) + vec3(0.012, 0.0, 0.03), inkHi = mix(uInk, uRim, 0.56), inkTop = mix(uRim, uPaper, 0.42);
+  vec3 inkC = mix(inkLo, inkMid, w1); inkC = mix(inkC, inkHi, w2 * 0.9); inkC = mix(inkC, inkTop, w3 * 0.85); inkC = mix(inkC, uPaper, w4 * 0.7);
+  inkC = mix(inkC, mix(uPaper, uRim, 0.35), edge * 0.34 * (1.0 - w3));          // the drawing shows through the shadow
+  inkC = mix(inkC, uPaper, aedge * 0.42);                                         // a chalk line round the shape
+  inkC *= 0.93 + 0.07 * hash21(floor(uv * 260.0));                                // paper tooth
   // paint: the picture as given
   vec3 paintC = col;
 
@@ -199,11 +201,13 @@ void main(){
     float core = smoothstep(w*0.25, 0.0, abs(p.y)) * step(tail, along) * step(along, head);
     rgb = mix(uColB, uColA, core); a = max(body*0.85, core);
   } else if(uKind < 1.5){
-    // impact ring with sparks
-    float r = length(p); float rr = mix(0.05, 0.95, 1.0-pow(1.0-t, 3.0));
-    float ring = smoothstep(0.09, 0.0, abs(r-rr)) * (1.0-t);
-    float ang = atan(p.y,p.x); float sp = pow(max(0.0, sin(ang*9.0 + uSeed*20.0)), 18.0) * smoothstep(rr+0.25, rr-0.3, r) * step(rr*0.5, r) * (1.0-t);
-    a = max(ring, sp); rgb = mix(uColB, uColA, ring);
+    // impact: a spiky white spark for two frames, then a thin ring leaving
+    float r = length(p); float ang = atan(p.y,p.x);
+    float R = (0.2 + 0.62*pow(abs(sin(ang*2.5 + uSeed*17.0)), 8.0) + 0.25*pow(abs(sin(ang*6.0 + uSeed*5.0)), 12.0)) * smoothstep(0.0, 0.07, t);
+    float star = smoothstep(R, R*0.55, r) * (1.0 - smoothstep(0.16, 0.32, t));
+    float rr = mix(0.2, 0.95, 1.0-pow(1.0-t, 3.0));
+    float ring = smoothstep(0.03, 0.0, abs(r-rr)) * (1.0-t) * (1.0-t) * 0.65;
+    a = max(star, ring); rgb = mix(uColB, uColA, star);
   } else if(uKind < 2.5){
     // fire: a scorch that blooms and licks upward
     vec2 q = p; q.y -= t*0.5;
@@ -236,12 +240,19 @@ void main(){
     float r = length(p); float rip = smoothstep(0.08,0.0,abs(r - (t-0.2)*1.1)) * step(0.2,t) * (1.0-t);
     a = max(spike, rip*0.8); rgb = mix(uColB, uColA, spike);
   } else if(uKind < 6.5){
-    // piercing: a punched hole with little tears, and the thrust line
-    float r = length(p); float hole = smoothstep(0.16,0.12,r);
-    float ang = atan(p.y,p.x); float tears = smoothstep(0.42 + 0.1*sin(ang*7.0+uSeed*9.0), 0.16, r) * pow(max(0.0, sin(ang*5.0+uSeed*30.0)), 6.0);
-    float thrust = smoothstep(0.03,0.0,abs(p.y + p.x*0.0)) * step(p.x, 0.0) * step(mix(-1.4, 0.0, smoothstep(0.0,0.18,t)), p.x) * (1.0-smoothstep(0.15,0.5,t));
+    // piercing: the point goes straight through. A thrust line, a glint where it enters, a small dark hole with tears
+    float r = length(p); float ang = atan(p.y,p.x);
     float life = 1.0 - smoothstep(0.6,1.0,t);
-    a = max(max(hole, tears*0.8)*life, thrust); rgb = mix(uColB, uColA, max(thrust, hole*(1.0-smoothstep(0.0,0.3,t))));
+    float hole = smoothstep(0.10,0.07,r);
+    float tears = smoothstep(0.34 + 0.1*sin(ang*7.0+uSeed*9.0), 0.1, r) * pow(max(0.0, sin(ang*5.0+uSeed*30.0)), 8.0);
+    float flash = 1.0 - smoothstep(0.0,0.22,t);
+    float glint = smoothstep(0.55*flash, 0.0, r + 0.3*abs(sin(ang*2.0 + uSeed*4.0))) * flash;
+    float head = mix(-1.4, 1.0, smoothstep(0.0,0.16,t));
+    float tail = mix(-1.4, 1.0, smoothstep(0.1,0.42,t));
+    float w = 0.04 * smoothstep(-1.4, 0.6, p.x);
+    float thrust = smoothstep(w, w*0.3, abs(p.y)) * step(tail, p.x) * step(p.x, head);
+    a = max(max(hole*0.9, tears*0.7)*life, max(thrust, glint));
+    rgb = mix(vec3(0.05,0.03,0.04), uColA, max(thrust, glint)); rgb = mix(rgb, uColB, tears*(1.0-glint)*0.6);
   } else if(uKind < 7.5){
     // healing: gold motes rising and a stitch drawn across
     float m = 0.0;
@@ -259,22 +270,112 @@ void main(){
     a = sheet * 0.92 * step(0.001, up); rgb = mix(uColB, uColA, rimS) - crack*0.5;
     rgb += (1.0-smoothstep(0.0,0.25,abs(t-0.2)))*0.35;
   } else if(uKind < 9.5){
-    // bludgeoning: a dent, creases radiating
+    // bludgeoning: a blunt flash, broken shock arcs shoved outward, cracks, chips flying
     float r = length(p); float ang = atan(p.y,p.x);
-    float cr = pow(max(0.0, sin(ang*6.0 + uSeed*12.0)), 22.0) * smoothstep(0.95,0.1,r) * smoothstep(0.0,0.2,t);
-    float dent = smoothstep(0.5,0.0,r) * (1.0 - smoothstep(0.0,0.4,t));
-    a = max(cr*0.7, dent*0.8) * (1.0-smoothstep(0.7,1.0,t)); rgb = mix(uColB, uColA, dent);
+    float thud = smoothstep(0.55, 0.0, r) * (1.0 - smoothstep(0.0, 0.22, t));
+    float rr = mix(0.15, 0.9, 1.0 - pow(1.0 - t, 2.5));
+    float gaps = step(0.38, fract(ang*0.95 + uSeed*3.0 + sin(ang*3.0)*0.3));
+    float arc = smoothstep(0.15*(1.0-t)+0.03, 0.0, abs(r-rr)) * gaps * (1.0-t*t);
+    float jag = ang + 0.12*sin(r*18.0 + uSeed*9.0);
+    float cr = pow(max(0.0, sin(jag*5.0 + uSeed*12.0)), 40.0) * smoothstep(rr+0.05, 0.05, r) * step(0.06, r) * (1.0 - smoothstep(0.5,1.0,t));
+    float chips = 0.0;
+    for(int i=0;i<8;i++){ float fi=float(i); float aa = hash21(vec2(fi,uSeed))*6.283; float sp = 0.5 + hash21(vec2(uSeed,fi))*0.6;
+      vec2 c = vec2(cos(aa),sin(aa))*sp*t*1.05 - vec2(0.0, t*t*0.5);
+      vec2 d = p - c; float sz = 0.045 + 0.04*hash21(vec2(fi+4.0,uSeed));
+      chips = max(chips, step(max(abs(d.x)+abs(d.y)*0.6, abs(d.y)), sz)); }
+    chips *= (1.0-t) * step(0.04, t);
+    a = max(max(thud*0.9, arc), max(cr*0.85, chips)); rgb = mix(uColB, uColA, max(thud, max(arc, cr)));
   } else if(uKind < 10.5){
     // a bolt in flight (fire bolt, dagger glint): bright head, tapering tail
     float head = smoothstep(0.22,0.0,length((p-vec2(0.75,0.0))*vec2(1.0,1.6)));
     float tail = smoothstep(0.16*(p.x*0.5+0.5),0.0,abs(p.y + 0.05*sin(p.x*14.0 - uT*30.0))) * smoothstep(-1.0,0.7,p.x) * step(p.x,0.78);
     a = max(head, tail*0.8); rgb = mix(uColB, uColA, max(head, tail*tail));
-  } else {
+  } else if(uKind < 11.5){
     // dust and leaves kicked up
     float m = 0.0;
     for(int i=0;i<12;i++){ float fi=float(i); vec2 v = vec2(hash21(vec2(fi,uSeed))-0.5, hash21(vec2(uSeed,fi))*0.9) * 2.0;
       vec2 c = v * t + vec2(0.0, -0.9 + 0.0) - vec2(0.0, t*t*0.6); m = max(m, smoothstep(0.06,0.0,length(p-c))); }
     a = m * (1.0-t); rgb = mix(uColB, uColA, m);
+  } else if(uKind < 12.5){
+    // acid: holes eaten through the paper, bright rims, drips running down
+    float m = 0.0, rim = 0.0;
+    for(int i=0;i<7;i++){ float fi=float(i);
+      vec2 c = (vec2(hash21(vec2(fi,uSeed)), hash21(vec2(uSeed,fi+2.0)))-0.5)*1.25;
+      float born = hash21(vec2(fi+7.0,uSeed))*0.3;
+      float g = smoothstep(born, born+0.45, t);
+      float rad = (0.07 + 0.15*hash21(vec2(fi+3.0,uSeed))) * g;
+      float d = length(p-c) + (fbm(p*6.0 + fi)-0.5)*0.07;
+      m = max(m, smoothstep(rad, rad-0.02, d) * step(0.001, g));
+      rim = max(rim, smoothstep(0.035, 0.0, abs(d-rad)) * step(0.001, g));
+      float run = 0.55*smoothstep(born+0.2, 1.0, t)*hash21(vec2(fi,uSeed+3.0));
+      float dl = smoothstep(0.018, 0.0, abs(p.x-c.x)) * step(p.y, c.y - rad*0.8) * step(c.y - rad - run, p.y);
+      rim = max(rim, dl*0.8*g); }
+    float life = 1.0 - smoothstep(0.75,1.0,t);
+    a = max(m*0.92, rim) * life; rgb = mix(vec3(0.05,0.035,0.02), uColB, rim); rgb = mix(rgb, uColA, rim*rim);
+  } else if(uKind < 13.5){
+    // poison: a stain that blooms like ink in wet paper, veins inside it, bubbles rising
+    float n = fbm(p*2.6 + uSeed*4.0);
+    float grow = smoothstep(0.0, 0.55, t);
+    float edge = length(p*vec2(1.0,1.1)) + (n-0.5)*0.75;
+    float stain = smoothstep(grow*0.85, grow*0.85-0.14, edge) * step(0.02, grow);
+    float ringE = smoothstep(0.04, 0.0, abs(edge - grow*0.85)) * step(0.02, grow);
+    float v = smoothstep(0.035, 0.0, abs(fbm(p*5.0 + uSeed) - 0.5)) * stain;
+    float bub = 0.0;
+    for(int i=0;i<7;i++){ float fi=float(i); float ph = fract(hash21(vec2(fi,uSeed)) + t*1.1);
+      vec2 c = vec2((hash21(vec2(uSeed,fi))-0.5)*1.1 + 0.05*sin(ph*12.0+fi), -0.5 + ph*1.4);
+      float rr = 0.03 + 0.035*hash21(vec2(fi+5.0,uSeed));
+      bub = max(bub, smoothstep(0.014, 0.0, abs(length(p-c)-rr)) * sin(3.14159*ph)); }
+    float life = 1.0 - smoothstep(0.7,1.0,t);
+    a = max(max(stain*0.34, ringE*0.5), max(v*0.7, bub)) * life;
+    rgb = mix(uColB*0.6, uColA, max(ringE, bub)); rgb = mix(rgb, uColB*0.22, v*0.8);
+  } else if(uKind < 14.5){
+    // necrotic: black veins creep out from the wound, ash falls
+    float r = length(p); float ang = atan(p.y,p.x);
+    float reach = smoothstep(0.0, 0.6, t) * 0.95 + 0.001;
+    float veins = 0.0;
+    for(int i=0;i<6;i++){ float fi=float(i); float a0 = fi*1.047 + uSeed*6.0 + hash21(vec2(fi,uSeed))*0.5;
+      float wob = a0 + 0.35*sin(r*7.0 + fi*2.0 + uSeed) + 0.15*sin(r*17.0 + fi);
+      float da = abs(atan(sin(ang-wob), cos(ang-wob)));
+      float w = 0.05*(1.0 - r/reach);
+      veins = max(veins, smoothstep(max(w,0.0)+0.006, 0.0, da*r) * step(r, reach) * step(0.0, w)); }
+    float core = smoothstep(0.3, 0.0, r) * (1.0 - smoothstep(0.0,0.35,t));
+    float ash = 0.0;
+    for(int i=0;i<10;i++){ float fi=float(i); float ph = fract(hash21(vec2(fi,uSeed)) + t*0.8);
+      vec2 c = vec2((hash21(vec2(uSeed,fi))-0.5)*1.5 + 0.08*sin(ph*9.0+fi), 0.6 - ph*1.5);
+      ash = max(ash, smoothstep(0.03,0.0,length((p-c)*vec2(1.0,0.6))) * sin(3.14159*ph)); }
+    float life = 1.0 - smoothstep(0.72,1.0,t);
+    a = max(max(veins*0.95, core*0.8), ash*0.7) * life;
+    rgb = mix(vec3(0.035,0.025,0.045), uColA, max(core*0.7, ash*0.8));
+  } else if(uKind < 15.5){
+    // radiant: light breaks through. Long rays, a white core, a shaft from above
+    float r = length(p); float ang = atan(p.y,p.x);
+    float open = smoothstep(0.0,0.15,t), close = 1.0 - smoothstep(0.45,1.0,t);
+    float rays = pow(abs(sin(ang*6.0 + uSeed*9.0 + t*0.6)), 22.0) + 0.6*pow(abs(sin(ang*11.0 - uSeed*4.0 - t*0.9)), 34.0);
+    float rayA = rays * smoothstep(open, 0.08, r) * open * close;
+    float core = smoothstep(0.42*open + 0.02, 0.0, r) * close;
+    float shaft = smoothstep(0.16, 0.0, abs(p.x)) * step(0.0, p.y) * smoothstep(1.0, 0.1, p.y) * open * close * 0.55;
+    float halo = smoothstep(0.06, 0.0, abs(r - mix(0.2,0.9,t))) * (1.0-t) * 0.6;
+    a = max(max(rayA, core), max(shaft, halo)); rgb = mix(uColB, uColA, max(core, rayA*0.7));
+  } else if(uKind < 16.5){
+    // cold: sharp crystals shoot out and hang, a breath of mist
+    float r = length(p); float ang = atan(p.y,p.x);
+    float grow = 1.0 - pow(1.0 - smoothstep(0.0,0.4,t), 3.0);
+    float cry = 0.0;
+    for(int i=0;i<7;i++){ float fi=float(i);
+      float a0 = fi*0.898 + uSeed*6.283 + (hash21(vec2(fi,uSeed))-0.5)*0.5;
+      float len = (0.45 + 0.5*hash21(vec2(uSeed,fi))) * grow + 0.001;
+      vec2 dir = vec2(cos(a0), sin(a0)); vec2 nrm = vec2(-dir.y, dir.x);
+      float along = dot(p, dir); float side = dot(p, nrm);
+      float w = 0.075 * (1.0 - along/len);
+      float shard = step(0.0, along) * step(along, len) * smoothstep(w, w-0.012, abs(side));
+      cry = max(cry, shard * (0.62 + 0.38*step(0.0, side))); }
+    float mist = fbm(p*2.2 + vec2(0.0, -t*0.8) + uSeed) * smoothstep(1.0, 0.2, r) * smoothstep(0.0,0.3,t) * 0.3;
+    float glint = pow(max(0.0, sin(ang*7.0 + uSeed*3.0)), 30.0) * smoothstep(0.9,0.2,r) * (1.0 - smoothstep(0.0,0.25,t));
+    float life = 1.0 - smoothstep(0.7,1.0,t);
+    a = max(max(cry*0.92, mist), glint) * life; rgb = mix(uColB, uColA, max(step(0.8, cry), glint)); rgb = mix(rgb, vec3(1.0), glint*0.5);
+  } else {
+    // (unused)
+    a = 0.0;
   }
   a = clamp(a, 0.0, 1.0);
   gl_FragColor = vec4(rgb*a, a);

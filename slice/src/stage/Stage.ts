@@ -35,6 +35,11 @@ const BALCONY_SLOT: Record<string, { x: number; y: number; s: number }> = {
   goblin: { x: 300, y: 0, s: 1.25 }, harker: { x: 120, y: 0, s: 1 }, cutthroat: { x: 520, y: 10, s: 1 },
 };
 
+const PUSH_SLOT: Record<string, { x: number; y: number; s: number }> = {
+  melanie: { x: 92, y: 126, s: 0.7 }, hero: { x: -405, y: 0, s: 1 }, garrick: { x: 185, y: 38, s: 0.84 },
+  harker: { x: 395, y: 0, s: 1 }, cutthroat: { x: 640, y: 10, s: 0.98 }, goblin: { x: 800, y: 28, s: 1 },
+};
+
 const ease = {
   out: (t: number) => 1 - Math.pow(1 - t, 3),
   inOut: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
@@ -59,6 +64,7 @@ class Fig {
   u: Record<string, { value: any }>;
   w = 100; h = 100; meta: PoseMeta;
   foreground = 0;        // 0 on the floor line, 1 pulled toward the camera
+  front = 0;             // 1 while lunging, so the attacker is drawn over whoever stands between
   st: FigState;
   marks: { seq: number; draw: (ctx: CanvasRenderingContext2D, W: number, H: number) => void }[] = [];
   gone = false;
@@ -242,12 +248,15 @@ export class Stage {
   setShot(shot: 'wide' | 'push', animate = true): void { this.shot = shot; this.aimCamera(animate); }
 
   private aimCamera(animate: boolean): void {
-    const f = Math.max(0.3, this.tableTop / this.h);
+    const f = Math.max(0.12, this.tableTop / this.h);
     const aspect = this.w / this.h;
-    const box = this.shot === 'push' ? { cx: 90, cy: 262, w: 1230, h: 470 } : { cx: 0, cy: 268, w: 1560, h: 610 };
+    const box = this.shot === 'push' ? { cx: 215, cy: 262, w: 1290, h: 470 } : { cx: 0, cy: 268, w: 1560, h: 610 };
     if (this.zone === 'balcony') { box.cx -= 20; }
-    const vh = Math.max(box.h / f, box.w / aspect);
-    const y = box.cy - (vh * (1 - f)) / 2;
+    let vh = Math.max(box.h / f, box.w / aspect), cy = box.cy;
+    // never show past the edge of the painted place: when the stage is a thin strip, crop to the upper bodies instead
+    const vhMax = (this.backW - Math.abs(box.cx) * 1.4 - 60) / aspect;
+    if (vh > vhMax) { vh = vhMax; cy = box.cy + Math.max(0, box.h - vh * f) * 0.3; }
+    const y = cy - (vh * (1 - f)) / 2;
     const ms = animate ? 900 : 0;
     this.tween(this.viewTarget, 'x', box.cx, 0); this.viewTarget.x = box.cx; this.viewTarget.y = y; this.viewTarget.vh = vh;
     this.tween(this.view, 'x', box.cx, ms, 'inOut'); this.tween(this.view, 'y', y, ms, 'inOut'); this.tween(this.view, 'vh', vh, ms, 'inOut');
@@ -275,8 +284,7 @@ export class Stage {
     const m = set[pose] ?? set.ready;
     const ready = set.ready;
     const k = pose === 'ready' ? 1 : (POSE_K[art]?.[pose] ?? 1);
-    const ratio = pose === 'ready' ? 1 : ((m.srcH / m.srcFull) / (ready.srcH / ready.srcFull)) * k;
-    const hgt = (BASE_H[art] ?? 380) * ratio;
+    const hgt = (BASE_H[art] ?? 380) * (pose === 'ready' ? 1 : (m.srcH * k) / ready.srcH);
     return { w: hgt * (m.w / m.h), h: hgt, meta: m };
   }
 
@@ -317,7 +325,7 @@ export class Stage {
   setArtMode(m: 'painted' | 'ink'): void { this.artMode = m; for (const f of this.figs.values()) this.tween(f.u.uTier, 'value', this.tierFor(f.st), 900, 'inOut'); }
 
   private slotOf(f: Fig): { x: number; y: number; s: number } {
-    const table = this.zone === 'balcony' ? BALCONY_SLOT : SLOT;
+    const table = this.zone === 'balcony' ? BALCONY_SLOT : this.shot === 'push' ? PUSH_SLOT : SLOT;
     return table[f.st.art] ?? { x: f.st.side === 'party' ? -300 : 300, y: 0, s: 1 };
   }
 
@@ -364,6 +372,8 @@ export class Stage {
     return at(p.x, 1 - p.y);
   }
   screenPoint(id: string, which: 'head' | 'chest' | 'feet' | 'hand' | 'top' | 'centre'): V2 { return this.toScreen(this.point(id, which)); }
+  /** where a figure stands when it is not mid-lunge: nameplates sit here so they do not chase the action */
+  screenHome(id: string): V2 { const f = this.figs.get(id); if (!f || f.foreground > 0.5) return this.screenPoint(id, 'feet'); return this.toScreen({ x: f.pos.x, y: f.pos.y }); }
   screenBox(id: string): { x: number; y: number; w: number; h: number } | null {
     const f = this.figs.get(id); if (!f) return null;
     const g = this.geom(f);
@@ -376,10 +386,14 @@ export class Stage {
   private geom(f: Fig): { x: number; y: number; w: number; h: number; s: number } {
     let x = f.pos.x + f.off.x, y = f.pos.y + f.off.y, s = f.scale;
     if (f.foreground > 0.001) {
+      // pulled toward the camera: big, at the left, cut off by the table. Other poses hang from the same head height.
       const b = this.band();
-      const fx = b.left + b.w * 0.215, fs = (b.h * 1.62) / (BASE_H[f.st.art] ?? 400), fy = b.bottom - b.h * 0.56;
+      const base = BASE_H[f.st.art] ?? 400;
+      const fs = (b.h * 1.5) / base, fx = b.left + b.w * 0.15, fy = b.bottom - b.h * 0.5;
+      const top = fy + base * fs;
+      const py = top - (base * fs - f.h * fs) * 0.35 - f.h * fs;
       const k = f.foreground;
-      x = x + (fx + f.off.x * 1.3 - x) * k; y = y + (fy + f.off.y - y) * k; s = s + (fs - s) * k;
+      x = x + (fx + f.off.x * 1.3 - x) * k; y = y + (py + f.off.y - y) * k; s = s + (fs - s) * k;
     }
     return { x, y, w: f.w * s, h: f.h * s, s };
   }
@@ -387,19 +401,22 @@ export class Stage {
   private addWeb(f: Fig): void {
     const can = document.createElement('canvas'); can.width = 256; can.height = 256;
     const c = can.getContext('2d')!;
-    c.strokeStyle = 'rgba(239,230,210,0.85)'; c.lineCap = 'round';
-    const pts: [number, number][] = [[128, 40], [30, 250], [226, 250], [10, 130], [246, 120], [128, 250]];
-    for (let i = 0; i < 26; i++) {
-      const a = pts[i % pts.length], b = pts[(i * 3 + 1) % pts.length];
-      c.lineWidth = 0.8 + Math.random() * 1.6; c.globalAlpha = 0.35 + Math.random() * 0.5;
-      c.beginPath(); c.moveTo(a[0] + (Math.random() - 0.5) * 60, a[1] + (Math.random() - 0.5) * 40);
-      c.quadraticCurveTo(128 + (Math.random() - 0.5) * 120, 150 + (Math.random() - 0.5) * 90, b[0] + (Math.random() - 0.5) * 60, b[1] + (Math.random() - 0.5) * 40); c.stroke();
+    c.strokeStyle = 'rgba(239,230,210,0.9)'; c.lineCap = 'round';
+    // strands from a few anchor points, crossing the body, with short ties between them
+    const anchors: [number, number][] = [[20, 30], [236, 44], [8, 150], [248, 170], [40, 250], [216, 250], [128, 8]];
+    const ends: [number, number][] = [];
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i], b = anchors[(i + 3) % anchors.length];
+      c.lineWidth = 1.1; c.globalAlpha = 0.55;
+      const mx = 128 + (Math.random() - 0.5) * 50, my = 140 + (Math.random() - 0.5) * 60;
+      c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(mx, my, b[0], b[1]); c.stroke(); ends.push([mx, my]);
     }
+    for (let i = 0; i < ends.length; i++) { const a = ends[i], b = ends[(i + 1) % ends.length]; c.lineWidth = 0.7; c.globalAlpha = 0.4; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
     const t = new THREE.CanvasTexture(can); t.premultiplyAlpha = true;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: t }, uA: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uMap: { value: t }, uA: { value: 0 }, uK: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: 'precision highp float; uniform sampler2D uMap; uniform float uA; varying vec2 vUv; void main(){ vec4 c=texture2D(uMap,vUv); gl_FragColor=c*uA; }',
+      fragmentShader: 'precision highp float; uniform sampler2D uMap; uniform float uA, uK; varying vec2 vUv; void main(){ vec4 c=texture2D(uMap,vUv); gl_FragColor=c*uA*uK; }',
     }));
     f.webMesh = m; this.scene.add(m);
     this.tween((m.material as any).uniforms.uA, 'value', 1, 600);
@@ -413,10 +430,10 @@ export class Stage {
     if (towardId && this.figs.get(towardId)?.st.inShot) {
       const t = this.figs.get(towardId)!;
       const gap = (t.pos.x - f.pos.x);
-      dx = Math.sign(gap) * Math.max(60, Math.min(Math.abs(gap) - 150, 330)) * amount;
+      dx = Math.sign(gap) * Math.max(60, Math.min(Math.abs(gap) - 150, 520)) * amount;
     }
     if (f.foreground > 0.5) dx = 110 * amount;
-    f.u.uLean.value = -0.25 * dir;
+    f.u.uLean.value = -0.25 * dir; f.front = 1;
     await this.tween(f.off, 'x', -26 * dir, 110, 'out');
     this.tween(f.u.uLean, 'value', 0.55 * dir, 120, 'out');
     await this.tween(f.off, 'x', dx, 130, 'in');
@@ -426,6 +443,7 @@ export class Stage {
     this.tween(f.u.uLean, 'value', 0, 320, 'out');
     this.tween(f.off, 'y', 0, 320, 'out');
     await this.tween(f.off, 'x', 0, 380, 'inOut');
+    f.front = 0;
   }
   recoil(id: string, power = 1): void {
     const f = this.figs.get(id); if (!f || f.gone) return;
@@ -456,6 +474,8 @@ export class Stage {
   kick(amount = 1): void { this.shake = Math.max(this.shake, 9 * amount * this.drama); }
   ghost(id: string): void { const f = this.figs.get(id); if (!f) return; f.u.uGhost.value = 1; this.tween(f.u.uGhost, 'value', 0, 900, 'out'); }
   doublePrint(id: string): void { const f = this.figs.get(id); if (!f) return; f.u.uDouble.value = 1; this.tween(f.u.uDouble, 'value', 0, 1000, 'out'); }
+  /** necrotic: the colour leaves the figure for a moment */
+  drain(id: string): void { const f = this.figs.get(id); if (!f) return; f.u.uGrey.value = 1; this.tween(f.u.uGrey, 'value', f.st.down ? 0.85 : 0, 1700, 'in'); }
   frost(id: string): void { const f = this.figs.get(id); if (!f) return; f.u.uFrost.value = 1; this.tween(f.u.uFrost, 'value', 0, 2400, 'in'); }
   outline(id: string, on: number, col?: string): void { const f = this.figs.get(id); if (!f) return; if (col) f.u.uOutlineCol.value.set(col); this.tween(f.u.uOutline, 'value', on, 160); }
   focus(on: boolean, at?: V2): void {
@@ -511,7 +531,7 @@ export class Stage {
     const artKey = POINTS[f.st.art] ? f.st.art : 'ink';
     const c = at ?? POINTS[artKey].chest;
     const cx = (c.x + (Math.random() - 0.5) * 0.16), cy = (1 - c.y) + (Math.random() - 0.5) * 0.14;
-    const r = 0.06 + power * 0.1;
+    const r = 0.05 + power * 0.07;
     const seed = Math.random() * 1000;
     const rnd = (i: number) => { const x = Math.sin(seed + i * 12.9898) * 43758.5453; return x - Math.floor(x); };
     const draw = (ctx: CanvasRenderingContext2D, W: number, H: number) => {
@@ -520,17 +540,17 @@ export class Stage {
       if (type === 'slashing') {
         const a = -0.6 + rnd(1) * 0.5, L = R * 2.6;
         ctx.translate(x, y); ctx.rotate(a);
-        ctx.strokeStyle = 'rgba(18,10,13,0.95)'; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+        ctx.strokeStyle = 'rgba(18,10,13,0.92)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
         ctx.strokeStyle = 'rgba(239,230,210,0.9)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-L, -2.4); ctx.quadraticCurveTo(0, -4.2, L, -2.2); ctx.stroke();
       } else if (type === 'piercing') {
-        ctx.fillStyle = 'rgba(14,8,10,0.96)'; ctx.beginPath(); ctx.arc(x, y, R * 0.42, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(14,8,10,0.9)'; ctx.beginPath(); ctx.arc(x, y, R * 0.2, 0, 7); ctx.fill();
         ctx.strokeStyle = 'rgba(239,230,210,0.85)'; ctx.lineWidth = 1;
-        for (let i = 0; i < 5; i++) { const a = rnd(i) * 6.28; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * R * 0.42, y + Math.sin(a) * R * 0.42); ctx.lineTo(x + Math.cos(a) * R * (0.7 + rnd(i + 9) * 0.5), y + Math.sin(a) * R * (0.7 + rnd(i + 9) * 0.5)); ctx.stroke(); }
+        ctx.lineWidth = 0.7; for (let i = 0; i < 4; i++) { const a = rnd(i) * 6.28; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * R * 0.2, y + Math.sin(a) * R * 0.2); ctx.lineTo(x + Math.cos(a) * R * (0.34 + rnd(i + 9) * 0.22), y + Math.sin(a) * R * (0.34 + rnd(i + 9) * 0.22)); ctx.stroke(); }
       } else if (type === 'fire') {
         const g = ctx.createRadialGradient(x, y, 0, x, y, R * 1.7);
-        g.addColorStop(0, 'rgba(10,6,6,0.92)'); g.addColorStop(0.55, 'rgba(48,22,10,0.8)'); g.addColorStop(0.8, 'rgba(180,80,20,0.55)'); g.addColorStop(1, 'rgba(180,80,20,0)');
+        g.addColorStop(0, 'rgba(10,6,6,0.6)'); g.addColorStop(0.5, 'rgba(40,18,10,0.45)'); g.addColorStop(0.82, 'rgba(190,90,24,0.38)'); g.addColorStop(1, 'rgba(190,90,24,0)');
         ctx.fillStyle = g; ctx.beginPath();
-        for (let i = 0; i <= 14; i++) { const a = (i / 14) * 6.283, rr = R * (1.2 + rnd(i) * 0.6); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.9; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+        for (let i = 0; i <= 14; i++) { const a = (i / 14) * 6.283, rr = R * (0.75 + rnd(i) * 0.6); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.9; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
         ctx.fill();
       } else if (type === 'lightning') {
         ctx.strokeStyle = 'rgba(24,14,30,0.9)'; ctx.lineWidth = 1.8; let px = x - R * 1.6, py = y - R * 1.4; ctx.beginPath(); ctx.moveTo(px, py);
@@ -610,7 +630,7 @@ export class Stage {
 
   // ------------------------------------------------------------ frame
   private frame(now: number): void {
-    const rawDt = Math.min(0.05, (now - this.last) / 1000);
+    const rawDt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const dt = rawDt * this.timeScale;
     this.time += dt;
@@ -656,10 +676,9 @@ export class Stage {
     }
     pa.needsUpdate = true;
     this.moteU.uTime.value = this.time; this.moteU.uPx.value = (this.h / vh) * this.dpr;
-    this.motes.material.opacity = 1;
 
     // figures
-    const sorted = [...this.figs.values()].sort((a, b) => (a.foreground - b.foreground) || (b.pos.y - a.pos.y));
+    const sorted = [...this.figs.values()].sort((a, b) => (a.foreground - b.foreground) || (a.front - b.front) || (b.pos.y - a.pos.y));
     let order = 10;
     for (const f of sorted) {
       const g = this.geom(f);
@@ -670,7 +689,7 @@ export class Stage {
       f.shadow.position.set(g.x, g.y + 4, 0); f.shadow.scale.set(g.w * 0.7, g.h * 0.085, 1); f.shadow.renderOrder = 5;
       const su = (f.shadow.material as any).uniforms.uA;
       su.value = f.gone ? su.value : f.u.uAlpha.value * 0.7 * (1 - f.foreground) * Math.min(1, Math.max(0, f.u.uTier.value));
-      if (f.webMesh) { f.webMesh.position.set(g.x - (f.meta.feetX - 0.5) * g.w, g.y + g.h * 0.5, 0); f.webMesh.scale.set(g.w * 1.25, g.h * 1.1, 1); f.webMesh.renderOrder = f.mesh.renderOrder + 0.5; }
+      if (f.webMesh) { f.webMesh.position.set(g.x - (f.meta.feetX - 0.5) * g.w, g.y + g.h * 0.42, 0); f.webMesh.scale.set(g.w * 0.95, g.h * 0.9, 1); f.webMesh.renderOrder = f.mesh.renderOrder + 0.5; (f.webMesh.material as any).uniforms.uK.value = f.u.uAlpha.value * (1 - Math.min(1, f.u.uDissolve.value)); }
     }
     // marks
     for (let i = this.marks.length - 1; i >= 0; i--) {

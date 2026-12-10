@@ -5,33 +5,37 @@
     "w": 1397,
     "h": 1500,
     "feetX": 0.241,
-    "headX": 0.514,
+    "headX": 0.507,
     "srcH": 1902,
-    "srcFull": 1902
+    "srcFull": 1902,
+    "cx": 0.413
    },
    "attack": {
     "w": 1969,
     "h": 1162,
-    "feetX": 0.372,
-    "headX": 0.394,
+    "feetX": 0.368,
+    "headX": 0.422,
     "srcH": 1197,
-    "srcFull": 1197
+    "srcFull": 1197,
+    "cx": 0.368
    },
    "cast": {
     "w": 1612,
     "h": 1575,
-    "feetX": 0.586,
-    "headX": 0.593,
+    "feetX": 0.463,
+    "headX": 0.586,
     "srcH": 1898,
-    "srcFull": 1898
+    "srcFull": 1898,
+    "cx": 0.463
    },
    "hurt": {
     "w": 1716,
     "h": 1575,
-    "feetX": 0.566,
-    "headX": 0.52,
+    "feetX": 0.426,
+    "headX": 0.498,
     "srcH": 1856,
-    "srcFull": 1856
+    "srcFull": 1856,
+    "cx": 0.426
    }
   },
   "harker": {
@@ -39,25 +43,28 @@
     "w": 866,
     "h": 1100,
     "feetX": 0.486,
-    "headX": 0.422,
+    "headX": 0.424,
     "srcH": 2239,
-    "srcFull": 2239
+    "srcFull": 2239,
+    "cx": 0.446
    },
    "attack": {
     "w": 1232,
     "h": 1155,
-    "feetX": 0.474,
-    "headX": 0.492,
+    "feetX": 0.549,
+    "headX": 0.494,
     "srcH": 1897,
-    "srcFull": 1897
+    "srcFull": 1897,
+    "cx": 0.549
    },
    "hurt": {
     "w": 1143,
     "h": 1155,
-    "feetX": 0.193,
-    "headX": 0.322,
+    "feetX": 0.474,
+    "headX": 0.33,
     "srcH": 1996,
-    "srcFull": 1996
+    "srcFull": 1996,
+    "cx": 0.474
    }
   },
   "cutthroat": {
@@ -65,25 +72,28 @@
     "w": 844,
     "h": 1000,
     "feetX": 0.549,
-    "headX": 0.41,
+    "headX": 0.387,
     "srcH": 2052,
-    "srcFull": 2052
+    "srcFull": 2052,
+    "cx": 0.56
    },
    "attack": {
     "w": 948,
     "h": 1050,
-    "feetX": 0.953,
-    "headX": 0.491,
+    "feetX": 0.474,
+    "headX": 0.459,
     "srcH": 1997,
-    "srcFull": 1997
+    "srcFull": 1997,
+    "cx": 0.474
    },
    "hurt": {
     "w": 1038,
     "h": 1050,
-    "feetX": 0.623,
-    "headX": 0.39,
+    "feetX": 0.53,
+    "headX": 0.374,
     "srcH": 1903,
-    "srcFull": 1903
+    "srcFull": 1903,
+    "cx": 0.53
    }
   },
   "goblin": {
@@ -91,25 +101,28 @@
     "w": 662,
     "h": 820,
     "feetX": 0.512,
-    "headX": 0.824,
+    "headX": 0.827,
     "srcH": 2194,
-    "srcFull": 2194
+    "srcFull": 2194,
+    "cx": 0.512
    },
    "attack": {
     "w": 1010,
     "h": 861,
-    "feetX": 0.578,
-    "headX": 0.118,
+    "feetX": 0.531,
+    "headX": 0.12,
     "srcH": 1701,
-    "srcFull": 1701
+    "srcFull": 1701,
+    "cx": 0.531
    },
    "hurt": {
     "w": 898,
     "h": 861,
-    "feetX": 0.248,
-    "headX": 0.857,
+    "feetX": 0.495,
+    "headX": 0.83,
     "srcH": 1944,
-    "srcFull": 1944
+    "srcFull": 1944,
+    "cx": 0.495
    }
   },
   "garrick": {
@@ -117,25 +130,28 @@
     "w": 784,
     "h": 980,
     "feetX": 0.46,
-    "headX": 0.466,
+    "headX": 0.47,
     "srcH": 2021,
-    "srcFull": 2021
+    "srcFull": 2021,
+    "cx": 0.495
    },
    "attack": {
     "w": 1019,
     "h": 1029,
-    "feetX": 0.5,
-    "headX": 0.559,
+    "feetX": 0.545,
+    "headX": 0.58,
     "srcH": 1886,
-    "srcFull": 1886
+    "srcFull": 1886,
+    "cx": 0.545
    },
    "hurt": {
     "w": 1049,
     "h": 1029,
-    "feetX": 0.422,
-    "headX": 0.704,
+    "feetX": 0.547,
+    "headX": 0.693,
     "srcH": 1848,
-    "srcFull": 1848
+    "srcFull": 1848,
+    "cx": 0.547
    }
   },
   "melanie": {
@@ -143,33 +159,37 @@
     "w": 868,
     "h": 1100,
     "feetX": 0.551,
-    "headX": 0.553,
+    "headX": 0.529,
     "srcH": 2240,
-    "srcFull": 2240
+    "srcFull": 2240,
+    "cx": 0.43
    },
    "attack": {
     "w": 1405,
     "h": 1155,
-    "feetX": 0.431,
-    "headX": 0.339,
+    "feetX": 0.376,
+    "headX": 0.368,
     "srcH": 1679,
-    "srcFull": 1679
+    "srcFull": 1679,
+    "cx": 0.376
    },
    "cast": {
     "w": 1128,
     "h": 1155,
-    "feetX": 0.582,
-    "headX": 0.576,
+    "feetX": 0.448,
+    "headX": 0.599,
     "srcH": 2023,
-    "srcFull": 2023
+    "srcFull": 2023,
+    "cx": 0.448
    },
    "hurt": {
     "w": 1049,
     "h": 1155,
-    "feetX": 0.739,
-    "headX": 0.571,
+    "feetX": 0.576,
+    "headX": 0.593,
     "srcH": 2012,
-    "srcFull": 2012
+    "srcFull": 2012,
+    "cx": 0.576
    }
   }
  },

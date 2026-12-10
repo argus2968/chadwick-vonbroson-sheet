@@ -43,9 +43,9 @@ export const DAMAGE_WORD: Record<DamageType, string> = {
 };
 
 export const ZONE_NAMES: Record<string, { name: string; note: string }> = {
-  'zone-tavern-floor': { name: 'Tavern floor', note: 'Tables, stools, the long bar' },
-  'zone-upper-balcony': { name: 'Balcony', note: '15 ft up · half cover behind the rail' },
-  'zone-smugglers-cellar': { name: 'Cellar', note: 'Under a locked trapdoor' },
+  'zone-tavern-floor': { name: 'Tavern floor', note: 'Ground level' },
+  'zone-upper-balcony': { name: 'Balcony', note: '15 ft up' },
+  'zone-smugglers-cellar': { name: 'Cellar', note: 'Locked trapdoor' },
 };
 
 const pick = <T,>(arr: T[], rng: () => number): T => arr[Math.floor(rng() * arr.length)];

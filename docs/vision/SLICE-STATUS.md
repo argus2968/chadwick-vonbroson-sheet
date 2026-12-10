@@ -1,40 +1,66 @@
-# Vertical slice: where it stands
+# Player screen slice: where it stands
 
-Saved 10 Dec 2026, mid-build. Read `docs/vision/START-HERE.md` first.
+Saved 10 Dec 2026. Playable link (private to Charlie): https://claude.ai/artifact/QyyMbxzK6DM8WYpQxmCQZq
 
-## Direction (from Charlie, 10 Dec)
+## What it is
 
-- Stop focusing on characters. Focus on the UI, the animation and everything else.
-- No more character or card art. Use what exists. A plain ink shadow is the default figure.
-- Painting everything in D&D is impossible. One fight took about 55 pictures and 95 credits.
-- The female elf uses Charlie's own reference sheet (the Melanie look).
-- Phone is skipped for now. Desktop only.
+One fight (the Gilded Anchor tavern), seen from one player's seat, on desktop. The real rules engine
+(`@chadwick/core`, copied untouched into `engine-core/`) decides everything. The screen only reads it.
 
-## What is done
+## What works (checked by driving the real page)
 
-- **Rules layer on the real engine** (`src/game/`). It drives one fight through `@chadwick/core`:
-  turns, attacks, Sneak Attack, Lucky, reactions (Shield, Uncanny Dodge), foes and allies acting,
-  zones, undo. Forty test fights ran start to finish: `npx tsx scripts/sim.ts 40`.
-- **Dice modelled in Blender** (`public/dice/*.json`, script in `tools/make_dice.py`).
-- **Art packed for the web** (`public/art/`): 2 places, 6 figures with poses, 24 card pictures.
-- **Stage renderer written but never run** (`src/stage/Stage.ts`, `shaders.ts`). Expect bugs.
+- Title screen. The tavern paints in from an engraving. Initiative is rolled with 3D dice.
+- Your turn: the stage pushes in, the table rises, a fanned hand of cards (Ready, Attacks, Spells, Bonus,
+  Reactions, Items, Moves). Click a card to lift it, or drag it onto a target.
+- Targeting: odds, advantage and why, Sneak Attack and why, "you step in first", what the foe can still do.
+- The strike: lunge, 3D d20 that lands on the engine's number, hit flash (the figure is line art on paper
+  for a heartbeat), damage dice, the number, a trace left on the figure.
+- Every damage type has its own response (cut, thrust, blunt shock, fire, lightning, thunder, ice crystals,
+  acid holes, poison stain, necrotic veins, radiant burst, psychic split, force rings).
+- Reaction window: time holds, a torn strip offers Shield, Uncanny Dodge, Absorb Elements, an ally's
+  Protection, or "take the hit", with a burning fuse.
+- "Turn a miss": Lucky or Favored by the Gods offered when a roll misses.
+- Watching: the stage goes wide, the table drops low and shows your armed reactions.
+- Zones: fly up to the balcony and the shot cuts there; the floor fight carries on in a torn scrap pinned
+  to the corner. Things you cannot see are a shadow until revealed.
+- Undo, death (torn from the page, a pale shape stays), down and death saves, the win card with numbers.
+- Full sheet (5 tabs) pulls up over the stage. Quick rolls from the table. Log, party and menu panels.
+- "Say what you do": type anything; a stand-in picks a fitting check and narrates (no AI DM is connected).
+- Ink mode (menu): every figure becomes a four-tone block print. This is what a creature with no painting
+  looks like. Every effect works the same on it.
+- Sound: 63 sounds made in code. Levels were set by measurement (`scripts/sound.cjs`), not by ear.
 
-## What is not started
+## Checks run
 
-- `src/stage/Dice.ts` (the 3D dice on screen)
-- The director that turns game events into motion and sound
-- Sound
-- The whole Svelte UI: table, hand, targeting, sheet, log, menus
-- Publishing a page Charlie can open
+- `npx tsx scripts/sim.ts 20`: 20 of 20 fights finish, no errors.
+- `npx svelte-check`: no errors in `src/`.
+- `scripts/play.cjs`, `scripts/tour.cjs`, `scripts/finish.cjs`: drive the real page and take screenshots.
+- `scripts/fx.cjs`: contact sheet of every damage response.
+- The published page starts in the real viewer (title, fonts, styles). The checker has WebGL off, so the
+  stage itself was only seen on the local copy.
 
-## To run it
+## Not done, or weak
 
-1. `npm install`
-2. Copy the repo's `packages/core/src` to `slice/engine-core` (the build aliases `@chadwick/core` to it).
-3. `npx tsx scripts/sim.ts 5 -v` plays five fights in the terminal.
+- Nobody has heard the sound. Levels are measured; character is unjudged.
+- Motion was judged from still frames on a slow software renderer, never at real speed on a real GPU.
+- The spider-web effect on a restrained figure is thin.
+- Pale shapes left by the dead overlap into a muddle after three kills.
+- No phone layout (skipped on purpose). No DM screen. No real AI DM.
+- Encounter was tuned so the fight is a fight: Captain Brass has 78 HP and +7 to hit, the goblin +6.
 
-## Encounter changes worth knowing
+## Art
 
-The fight is the engine's Tavern Ambush demo with changes made in `src/game/setup.ts`:
-Chadwick replaces the demo rogue, the captain is renamed Harker Brass, the hidden fourth foe is left out,
-and two foes have a higher attack bonus so a level-7 hero with AC 21 can be hit.
+No more character or card art is being made. What is here: 6 figures (3 or 4 poses each), 24 card
+pictures, 2 places. Originals are in Charlie's Higgsfield library. About 95 credits were spent.
+
+## Run it
+
+```bash
+npm install
+```
+
+```bash
+npx vite
+```
+
+Copy `packages/core/src` from the repo into `slice/engine-core` first (it is not stored here twice).

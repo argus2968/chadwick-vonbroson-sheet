@@ -3,7 +3,7 @@
 // calls the engine in the right order, and reports what happened as beats.
 import * as C from '@chadwick/core';
 import { buildCampaign, HERO, GARRICK, ELF, FLOOR, BALCONY, CELLAR, GM, type Camp, type Cast } from './setup';
-import { figureArt, narrate, ZONE_NAMES, SPELL_SCHOOL } from './content';
+import { figureArt, narrate, ZONE_NAMES, SPELL_SCHOOL, ATTACK_CARDS } from './content';
 import { buildCards, buildHeroView } from './cards';
 import type {
   Beat, ChoicePrompt, DamagePart, DamageType, DicePart, Director, FigureView, GameView, HealthTier, Labels,
@@ -512,8 +512,14 @@ export class Referee {
   }
 
   private plainVerdict(v: string): string {
-    return String(v).replace(/\s*·\s*/g, '. ').replace(/->/g, 'to').replace(/\bAC (\d+) vs next attacks/i, 'AC $1 until your next turn')
-      .toLowerCase().replace(/(^|\. )([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bac\b/g, 'AC').replace(/\bhp\b/g, 'HP');
+    let t = String(v).replace(/\s*·\s*/g, '. ').replace(/->/g, 'to').replace(/\bAC (\d+) vs next attacks/i, 'AC $1 until your next turn')
+      .toLowerCase().replace(/(^|\. )([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bac\b/gi, 'AC').replace(/\bhp\b/gi, 'HP').replace(/\bvs\b/g, 'against');
+    // the engine writes full names; lower-casing flattened them, so put short names back
+    for (const id of Object.keys(this.enc.combatants)) {
+      const full = this.name(id).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      t = t.replace(new RegExp(full + "(’s|'s)?", 'gi'), (_m, poss) => (id === HERO ? (poss ? 'your' : 'you') : this.short(id) + (poss ? '’s' : '')));
+    }
+    return t.replace(/(^|\. )([a-z])/g, (_, a, b) => a + b.toUpperCase());
   }
 
   private reactionOption(r: Any): ReactionOption {
@@ -892,8 +898,9 @@ export class Referee {
 
   /** Makes one attack roll for the hero. Returns true on a hit. */
   async heroStrike(attackId: string, targetId: string, opts: { reaction?: boolean } = {}): Promise<boolean> {
-    const row: Any = C.derive(this.hero()).attacks.find((a: Any) => a.id === attackId);
-    if (!row || !this.alive(targetId)) return false;
+    const row0: Any = C.derive(this.hero()).attacks.find((a: Any) => a.id === attackId);
+    if (!row0 || !this.alive(targetId)) return false;
+    const row: Any = { ...row0, name: ATTACK_CARDS[attackId]?.name ?? row0.name };
     const melee = row.kind === 'melee';
     const { hero: staged } = this.heroAgainst(targetId, attackId);
     const plan: Any = (C as Any).planRoll(staged, { kind: 'attack', attackId });
@@ -970,7 +977,7 @@ export class Referee {
 
     if (!hit) {
       this.cc(HERO, 'commitRoll', { roll: first });
-      const T = this.short(targetId), w = String(row.name).replace(/^\+1 /, '').toLowerCase();
+      const T = this.short(targetId), w = String(row.name).replace(/^\+1 /, '').replace(/^Booming Blade$/, 'blade').replace(/^Green-Flame Blade$/, 'burning blade').toLowerCase();
       this.nar(cur.natural1 ? 'nat1' : melee ? 'miss.melee' : 'miss.ranged', { A: 'Your', T, w }).replace(/^Your's/, 'Your');
       this.say(this.narration.replace(/^Your's/, 'Your'));
       this.addLog('You', `${row.name} misses ${T}.`, 'miss', `${cur.detail} = ${cur.total}${known ? ` against AC ${ac}` : ''}`);
@@ -995,9 +1002,9 @@ export class Referee {
     });
     const sneak = !!dp.sneakAttack?.eligible && (dp.terms as Any[]).some((x) => x.label === 'SA');
     this.cc(HERO, 'commitRoll', { roll: first, damage: dr });
-    const T = this.short(targetId), w = String(row.name).replace(/^\+1 /, '').toLowerCase();
+    const T = this.short(targetId), w = String(row.name).replace(/^\+1 /, '').replace(/^Booming Blade$/, 'blade').replace(/^Green-Flame Blade$/, 'burning blade').toLowerCase();
     this.say(narrate(cur.critical ? 'crit' : melee ? 'hit.melee' : 'hit.ranged', { A: 'Your', T, w }, this.rng).replace(/^Your's/, 'Your').replace(/^Your could/, 'You could').replace(/^Your lands the/, 'You land the'));
-    this.addLog('You', `${row.name}: ${cur.detail} = ${cur.total}${known ? ` against AC ${ac}` : ''}.`, cur.critical ? 'crit' : 'hit');
+    this.addLog('You', `${row.name}: ${cur.total}${known ? ` against AC ${ac}` : ''}.`, cur.critical ? 'crit' : 'hit', cur.detail);
     await this.applyDamage(targetId, HERO, parts, labels, row.name, { crit: cur.critical, sneak, melee });
     await this.maybeLearnAc(targetId);
 
