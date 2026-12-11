@@ -23,6 +23,9 @@
   let phase = $state<Phase>('ink'); let ready = $state(false); let touched = $state(false); let line = $state(''); let err = $state('');
   let seated = $state(false); let sheetOpen = $state(false); let tick = $state(0);
   let overCard = $state(false);
+  let winH = $state(typeof window === 'undefined' ? 720 : window.innerHeight);
+  // the words over your hand sit just above the tops of your cards, at any size of window (the same measure HandGL lays the cards out by)
+  const pileLift = $derived(230*Math.max(0.72, Math.min(1.45, winH/720)) + 8);
   let here = $state(false);          // you are in the room where the fight is, and it is painted
   let toldBack = $state(false);
   const waiting: (() => void)[] = []; const sleepers: { at: number; go: () => void }[] = [];
@@ -120,7 +123,7 @@
       if (/[?&]tavern/.test(location.search)) { touched = true; p.travel(1); }
     }).catch((e) => { err = 'This picture is drawn with WebGL and this browser would not start it.'; console.error(e); });
     const loop = () => { if (!alive) return; tick++; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
-    const rs = () => p.resize(window.innerWidth, window.innerHeight); window.addEventListener('resize', rs);
+    const rs = () => { p.resize(window.innerWidth, window.innerHeight); winH = window.innerHeight; }; window.addEventListener('resize', rs);
     return () => { alive = false; window.removeEventListener('resize', rs); p.dispose(); };
   });
 </script>
@@ -134,7 +137,7 @@
   {#if view && seated && figs && dice}
     {#key dash.struck[HERO]}{#if dash.struck[HERO]}<div class="hurt"></div>{/if}{/key}
     {#if !sheetOpen && here}<Fight v={view} {figs} {dice} {tick} {picked} drawn={drawnNow} onend={endTurn} onundo={undo} onplay={() => play(null)} onoption={(o) => play(null, o)} onsay={(t) => void referee.sayWhatYouDo(t)} />{/if}
-    <Hand cards={view.cards} {tab} up={handUp} quiet={!!dash.picked || overCard} ontab={(t) => { tab = t; drop(); }} />
+    <Hand cards={view.cards} {tab} up={handUp} quiet={!!dash.picked || overCard} lift={pileLift} ontab={(t) => { tab = t; drop(); }} />
     {#if here || sheetOpen}<Paper hero={view.hero} open={sheetOpen} ontoggle={toggleSheet} hit={dash.struck[HERO] ?? 0} />{/if}
     {#if here && !sheetOpen && view.phase === 'player' && !toldBack}<p class="back" onanimationend={() => (toldBack = true)}>Scroll up to step back out. The fight waits.</p>{/if}
   {/if}

@@ -95,7 +95,7 @@ export class HandGL {
   frame(dt: number, t: number): void {
     const lp = this.lp; if (!this.ready) return;
     // laid out in the window's own measure, so the hand sits where a hand sits at any size of window
-    const px = (2*lp.hw/lp.cam.zoom)/lp.w; const s = Math.max(0.85, Math.min(1.45, lp.h/720));
+    const px = (2*lp.hw/lp.cam.zoom)/lp.w; const s = Math.max(0.72, Math.min(1.45, lp.h/720));
     this.cw = 160*s*px; this.ch = 240*s*px;
     const left = Math.min(500, lp.w*0.42); const avail = lp.w - left; const n = Math.max(1, this.n);
     const stepPx = Math.min(150*s, (avail - 200*s)/Math.max(1, n - 1)); const cxPx = left + avail/2;
