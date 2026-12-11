@@ -35,20 +35,22 @@ export class Dice {
     }));
   }
   /** where the dice come to rest, in the window */
-  restAt(): { x: number; y: number } { return this.lp.toScreen(this.lp.hw*0.06, -this.lp.hh*0.46); }
+  /** the big roll lands in the middle of the room, but never over your sheet */
+  private midX(): number { const lp = this.lp; return lp.toScene(Math.max(lp.w/2, Math.min(455, lp.w*0.38) + 330), 0)[0]; }
+  restAt(): { x: number; y: number } { return this.lp.toScreen(this.midX(), -this.lp.hh*0.10); }
   /** throw dice across the painting. size: 1 is the big roll that decides something, smaller for the dice that follow it. */
   roll(specs: DieSpec[], o: { size?: number; quick?: boolean; onBounce?: (s: number) => void } = {}): Promise<void> {
     const n = specs.length; const size = (o.size ?? 1)*(n > 2 ? 0.8 : 1); const jobs: Promise<void>[] = []; const lp = this.lp;
-    const small = o.size != null && o.size < 0.6;       // the dice that follow the big roll land beside it
-    const cx = lp.hw*(small ? -0.30 : 0.06), cy = -lp.hh*(small ? 0.50 : 0.46);
+    const small = o.size != null && o.size < 0.6;       // the dice that follow the big roll land low, out of its way
+    const cx = small ? this.midX() + lp.hw*0.04 : this.midX(), cy = -lp.hh*(small ? 0.58 : 0.10);
     specs.forEach((sp, i) => {
       const geo = this.geo.get(sp.kind) ?? this.geo.get('d20'); if (!geo) return;
-      const tone = TONE[sp.tone ?? 'crimson'] ?? TONE.crimson; const sc = 0.17*size/geo.r;
+      const tone = TONE[sp.tone ?? 'crimson'] ?? TONE.crimson; const sc = (n === 1 ? 0.25 : 0.20)*size/geo.r;
       const body = new THREE.Mesh(geo.body, new THREE.MeshPhysicalMaterial({ color: tone.c, emissive: tone.e, emissiveIntensity: 1, roughness: 0.2, metalness: sp.tone === 'gold' ? 0.9 : 0.08, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 2.2, flatShading: true, transparent: true })); body.renderOrder = 201;
       const nums = new THREE.Mesh(geo.nums, new THREE.MeshStandardMaterial({ color: 0xfbe6a8, emissive: 0x7a5a18, emissiveIntensity: 1.1, metalness: 0.9, roughness: 0.3, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide })); nums.renderOrder = 202;
       const g = new THREE.Group(); g.add(body, nums); g.scale.setScalar(sc); g.position.z = 3; this.group.add(g);
       const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uOpacity: { value: 0 } }, vertexShader: PLAIN_VERT, fragmentShader: SHADOW_FRAG, transparent: true, depthTest: false, depthWrite: false })); shadow.renderOrder = 200; this.group.add(shadow);
-      const spread = (i - (n - 1)/2)*0.40*size;
+      const spread = (i - (n - 1)/2)*0.50*size;
       const to = new THREE.Vector2(cx + spread + (Math.random() - 0.5)*0.05, cy + (Math.random() - 0.5)*0.06 - Math.abs(spread)*0.08);
       const from = new THREE.Vector2(lp.hw + 0.3 + Math.random()*0.2, to.y + 0.25 + Math.random()*0.5 - (o.quick ? 0.2 : 0));
       // it comes to rest with the rolled number facing you, upright
@@ -57,7 +59,7 @@ export class Dice {
       const q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(rt, up, nrm)).invert();
       q1.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (Math.random() - 0.5)*0.5));
       const dir = new THREE.Vector2().subVectors(to, from).normalize();
-      jobs.push(new Promise<void>((resolve) => this.dice.push({ group: g, body, nums, shadow, t: 0, d: o.quick ? 0.6 : 1.05, delay: i*0.08, from, to, q1, axis: new THREE.Vector3(-dir.y, dir.x, (Math.random() - 0.5)*0.5).normalize(), spin: -(11 + Math.random()*6), done: false, kept: sp.kept !== false, resolve, bounced: [], sc, rad: 0.17*size, onBounce: o.onBounce, fade: 1, fadeT: 1, glow: 1.3 })));
+      jobs.push(new Promise<void>((resolve) => this.dice.push({ group: g, body, nums, shadow, t: 0, d: o.quick ? 0.7 : 1.7, delay: i*0.09, from, to, q1, axis: new THREE.Vector3(-dir.y, dir.x, (Math.random() - 0.5)*0.5).normalize(), spin: -(11 + Math.random()*6), done: false, kept: sp.kept !== false, resolve, bounced: [], sc, rad: (n === 1 ? 0.25 : 0.20)*size, onBounce: o.onBounce, fade: 1, fadeT: 1, glow: 1.3 })));
     });
     return Promise.all(jobs).then(() => undefined);
   }
@@ -71,11 +73,17 @@ export class Dice {
     for (let i = this.dice.length - 1; i >= 0; i--) {
       const d = this.dice[i]; const m = d.body.material as THREE.MeshPhysicalMaterial; let hgt = 0;
       if (!d.done) {
-        d.t += dt; const k = Math.max(0, Math.min(1, (d.t - d.delay)/d.d)); const e = 1 - Math.pow(1 - k, 2.4);
+        d.t += dt; const k = Math.max(0, Math.min(1, (d.t - d.delay)/d.d));
+        // it comes in fast and has done most of its travelling in the first half; the second half is the die making up its mind
+        const e = 1 - Math.pow(1 - Math.min(1, k/0.62), 2.6);
         hgt = Math.abs(Math.sin(e*Math.PI*3.2))*Math.pow(1 - e, 1.4);
         const ph = Math.floor(e*3.2); if (ph > 0 && !d.bounced.includes(ph)) { d.bounced.push(ph); d.onBounce?.(Math.pow(1 - e, 0.8)); }
         d.group.position.set(d.from.x + (d.to.x - d.from.x)*e, d.from.y + (d.to.y - d.from.y)*e + hgt*0.10, 3);
-        d.group.quaternion.copy(d.q1).premultiply(new THREE.Quaternion().setFromAxisAngle(d.axis, d.spin*Math.pow(1 - e, 1.5)));
+        // rolling, then rocking on an edge: each rock smaller than the last, until it drops flat
+        const tau = Math.max(0, (k - 0.55)/0.45); const rock = k > 0.55 ? 0.62*Math.exp(-4.2*tau)*Math.cos(tau*17.0)*(1 - tau*tau) : 0;
+        const roll = d.spin*Math.pow(1 - e, 1.5);
+        d.group.quaternion.copy(d.q1).premultiply(new THREE.Quaternion().setFromAxisAngle(d.axis, roll + (k > 0.55 ? rock : 0)));
+        if (k > 0.55) { const beat = Math.floor(tau*17.0/Math.PI); if (beat > 0 && beat < 5 && !d.bounced.includes(100 + beat)) { d.bounced.push(100 + beat); d.onBounce?.(0.35*Math.exp(-2.5*tau)); } hgt = Math.abs(rock)*0.25; }
         d.group.visible = k > 0;
         if (k >= 1) { d.done = true; d.group.quaternion.copy(d.q1); d.group.position.set(d.to.x, d.to.y, 3); d.resolve(); }
       } else {

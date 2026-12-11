@@ -72,6 +72,24 @@
     ]
    ],
    "drawn": "room_ink.jpg"
+  },
+  {
+   "id": "near",
+   "paint": "near.webp",
+   "drawn": "near_ink.jpg",
+   "depth": 0.95,
+   "sway": {
+    "amp": 0.007,
+    "pivot": [
+     0.2,
+     1.0
+    ],
+    "hang": true
+   },
+   "shift": [
+    -0.36,
+    0.1
+   ]
   }
  ],
  "titleAt": [
@@ -86,21 +104,21 @@
  "zones": {
   "zone-tavern-floor": {
    "line": [
-    0.27,
-    0.585,
+    0.385,
+    0.59,
     0.7,
-    0.585
+    0.59
    ],
    "scale": 1.0
   },
   "zone-upper-balcony": {
    "line": [
-    0.72,
-    0.43,
+    0.74,
+    0.42,
     0.86,
-    0.43
+    0.42
    ],
-   "scale": 0.66
+   "scale": 0.62
   }
  }
 }

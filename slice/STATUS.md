@@ -33,6 +33,39 @@ The world is paint. The game is paper. A place is a painting that is alive. Ever
   engine reports. Pick a card, pick a slip, the card crosses the room, dice, number, blot of that colour on the slip.
   Other turns play themselves; when you can react you are offered paper slips with a fuse. "Say what you do…" is on the screen.
 
+## Added 11 Dec 2026
+
+- **Creature cards** (the cards standing in the room, one per enemy or ally; earlier notes call them "slips") are now small
+  living paintings: a real painting and a real pen drawing per KIND of creature, in `public/kit/kinds/` (`humanoid`,
+  `goblinoid`, `party` so far; other kinds borrow `humanoid` until theirs is made). They arrive as drawings and paint in with
+  the room's own edge. Lettering and the stroke of side colour are drawn in code.
+- **Damage is on the card, and it is red.** No enemy shows hit points. Every hit bleeds and leaves the mark of its kind:
+  a blade slits, a point punches a hole, a blow crumples, thunder rings, fire burns a hole, radiance bleaches one, cold frosts,
+  acid eats, poison seeps, lightning brands, rot blackens, the mind pulls the picture out of true. Corners tear off as it
+  nears zero. It dies by what killed it: burnt, cut in two, or eaten away. All in `src/poc5/Figures.ts`, no pictures.
+- **A foreground piece** hangs in front of the tavern (`near.webp`, `near_ink.jpg`): ropes, net, lantern. It sways and gives
+  the flat painting depth. This is the first piece of a shared kit: the same piece can hang in front of any dockside place.
+- **The dice**: one big roll in the middle, everything else steps back, the die rocks before it settles, and the sum is built
+  up in order under it.
+- **While you are asked to react, or read your sheet, the room goes back to its drawing** by its own edge, cards included.
+- **You can scroll back out of the room.** The fight waits (`director.gate`) and is there when you scroll back in.
+- The fight's clock now follows the painting's frames (`director.clock`), so a stepped capture shows exactly what a player sees.
+- **Your hand of cards** is drawn in the picture with the same card as the creatures (`src/poc5/HandGL.ts`, shared drawing code
+  in `src/poc5/cardGL.ts`). Nine pairs of pictures in `public/kit/faces/` cover every card, by its kind of damage. A card
+  rests as a pen drawing, paints in when you reach for it, and when played crosses the room and is destroyed by its own kind
+  of damage. `Hand.svelte` is now only the words over the hand (Ready, Attacks, Spells…).
+- Checks: `node scripts/v10.cjs <tag>` is the card lab (every kind of damage, worn states, three deaths, the drawing state).
+  `v11` is the roll and the react offer on their own. `v12` steps back out of the fight to the hill and in again and checks
+  the fight waited. `v13` is your hand at rest, reached for, held, aimed and played.
+
+## What art costs (from the credit record)
+
+A big picture is 2 credits, a small one 1.25, about 2 minutes each. A place like Watch Hill (3 depth layers) is 8 pictures,
+about 15 credits. A place like the tavern (painting + pen drawing) is 2 pictures, 4 credits. A foreground piece is 2 pictures,
+4 credits. A creature kind is 2 small pictures, 2.5 credits. 200 tavern-style places + 25 foreground pieces + 15 creature
+kinds is about 940 credits. Not yet solved: lights and standing spots are placed by hand per place; places made on the fly
+need an online AI DM spending credits; places are 2 to 4 MB each.
+
 ## How it scales
 
 - A new place: a folder with a `place.json`, layers, pen drawings, and where things stand (`zones`: a line across the picture

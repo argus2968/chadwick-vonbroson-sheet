@@ -26,7 +26,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
   for (let guard = 0; guard < 400 && turns < TURNS; guard++) {
     const s = await st(); if (!s) break;
     if (s.phase === 'victory' || s.phase === 'defeat') { await run(1500); await shot(s.phase); break; }
-    if (s.reaction) { await run(500); if (!seen.has('reaction')) { seen.add('reaction'); await shot('reaction'); } await p.evaluate(() => { const d = window.__play.dash; const o = d.reaction.options.find((x) => x.enabled); d.answerReaction(o ? o.id : 'pass'); }); await run(400); continue; }
+    if (s.reaction) { await run(1400); if (!seen.has('reaction')) { seen.add('reaction'); await shot('reaction'); } await p.evaluate(() => { const d = window.__play.dash; const o = d.reaction.options.find((x) => x.enabled); d.answerReaction(o ? o.id : 'pass'); }); await run(400); continue; }
     if (s.choice) { if (!seen.has('choice')) { seen.add('choice'); await shot('choice'); } await p.evaluate(() => { const d = window.__play.dash; d.answerChoice(d.choice.options[0].id); }); await run(400); continue; }
     if (s.phase === 'player' && s.mine) {
       await run(700);
@@ -40,7 +40,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       console.log('turn', turns, 'play', pickd.name, '->', pickd.target);
       await p.evaluate((id) => window.__play.aim(id), pickd.target);
       await run(260); if (turns === 0) await shot('card-flies');
-      await run(9000, () => !!window.__play.dash.readout); if (turns < 2) await shot('roll');
+      await run(40000, () => !!window.__play.dash.readout); if (turns < 2) { await shot('roll'); await run(1500, () => false); await shot('roll-sum'); }
       await run(2600, () => window.__play.dash.pops.length > 0 && !window.__play.dash.readout); await run(200); if (turns < 2) await shot('lands');
       await run(2500, () => window.__play.dash.view.phase === 'player');
       console.log('  after', JSON.stringify(await st()));

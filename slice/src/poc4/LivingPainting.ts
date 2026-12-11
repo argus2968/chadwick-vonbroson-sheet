@@ -5,7 +5,7 @@
 // Nothing in this file knows which place it is showing: a place is a folder and a small settings file.
 import * as THREE from 'three';
 
-export interface LayerDef { id: string; paint: string; drawn?: string; depth: number; ink?: { eps?: number; p?: number; sigma?: number; hatch?: number }; drift?: number; lights?: [number, number, number][]; shadows?: boolean; sway?: { amp: number; pivot: [number, number] }; emit?: boolean; emitLights?: boolean; hot?: number; bold?: number }
+export interface LayerDef { id: string; paint: string; drawn?: string; depth: number; ink?: { eps?: number; p?: number; sigma?: number; hatch?: number }; drift?: number; lights?: [number, number, number][]; shadows?: boolean; sway?: { amp: number; pivot: [number, number]; hang?: boolean }; shift?: [number, number]; emit?: boolean; emitLights?: boolean; hot?: number; bold?: number }
 export interface AirDef { sheet: string; cols: number; rows: number; wind: [number, number]; fall?: number; idle: number; gust: number; size: [number, number]; glow?: number; burst?: boolean; bias?: number }
 /** where things can stand in a place: a line across the picture for each zone the rules know about (x and y from the top left, 0 to 1) */
 export interface ZoneSpot { line: [number, number, number, number]; scale: number }
@@ -21,12 +21,14 @@ vec2 rot2(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(p.x*c-p.y*s, p
 `;
 
 const LAYER_VERT = /* glsl */ `
-uniform float uTime, uWind, uSwayAmp; uniform vec2 uPivot;
+uniform float uTime, uWind, uSwayAmp, uHang; uniform vec2 uPivot;
 varying vec2 vUv;
 void main(){
   vUv = uv; vec3 p = position;
   // branches move more the further they are from where the trunk meets the ground
   float w = smoothstep(0.10, 0.95, distance(uv, uPivot)) * smoothstep(uPivot.y + 0.06, uPivot.y + 0.42, uv.y);
+  // a thing that hangs swings more the further it is below where it is tied
+  if(uHang > 0.5) w = smoothstep(0.0, 0.75, uPivot.y - uv.y);
   float s1 = sin(uTime*1.15 + uv.x*5.0 + uv.y*3.0), s2 = sin(uTime*2.6 + uv.x*13.0 - uv.y*8.0), s3 = sin(uTime*0.41 + 1.7);
   p.xy += vec2(0.62*s1 + 0.22*s2 + 0.55*s3 + 0.5, 0.22*s2 - 0.18*s1) * uSwayAmp * w * (0.35 + uWind);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -37,7 +39,7 @@ precision highp float;
 uniform sampler2D uPaint, uField, uInk, uDrawn;
 uniform vec2 uRes, uTexel;
 uniform vec3 uLights[8];
-uniform float uTime, uQuiet, uShadows, uDrift, uAsp, uHot, uGust, uBold, uGone, uSkyTone, uHatch, uHasDrawn, uPaperL, uS, uR, uEdgeKind;
+uniform float uTime, uQuiet, uHush, uShadows, uDrift, uAsp, uHot, uGust, uBold, uGone, uSkyTone, uHatch, uHasDrawn, uPaperL, uS, uR, uEdgeKind;
 uniform vec3 uEdgeHot;
 varying vec2 vUv;
 ${NOISE}
@@ -172,7 +174,7 @@ void main(){
     col = mix(mix(dry, washed, wash), paint, full);
     col *= 1.0 - 0.10*exp(-pow(ef/0.006, 2.0))*wash;                                  // wet paint is a shade darker at its lip
   }
-  col = mix(col, ink, uQuiet);
+  col *= 1.0 - 0.5*uHush;       // everything steps back while the dice decide something
   gl_FragColor = vec4(col, pc.a);
 }`;
 
@@ -302,7 +304,7 @@ export class LivingPainting {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
   places: PlaceRt[] = []; cur = 0; w = 100; h = 100; time = 0; phase: Phase = 'ink'; painted = 0; wind = 1; gust = 0; gustT = 0; quiet = 0; quietT = 0;
   /** where you are: 0 is the first place as a drawing, 1 is it painted, 2 is the next place as a drawing, 3 is that painted, and so on */
-  T = 0; Tt = 0; minT = 0;
+  T = 0; Tt = 0; minT = 0; hush = 0; hushT = 0;
   onPhase: ((p: Phase) => void) | null = null;
   /** other things that live in the picture (the fight, the dice) are moved here, just before each frame is drawn */
   onFrame: ((dt: number, t: number) => void) | null = null;
@@ -362,7 +364,7 @@ export class LivingPainting {
       let paperL = 0.86; if (dr) { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(dr, 0, 0, 64, 36); const d = g.getImageData(0, 0, 64, 36).data; const ls: number[] = []; for (let k = 0; k < 64*36; k++) ls.push((d[k*4]*0.299 + d[k*4 + 1]*0.587 + d[k*4 + 2]*0.114)/255); ls.sort((x, y) => x - y); paperL = ls[Math.floor(ls.length*0.8)]; }
       const u = { uPaint: { value: t }, uInk: { value: inkT }, uDrawn: { value: dr ? this.tex(dr) : inkT }, uHasDrawn: { value: dr ? 1 : 0 }, uPaperL: { value: paperL }, uHatch: { value: ld.ink?.hatch ?? 0.5 }, uField: { value: fieldTex }, uS: { value: 0 }, uR: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2(1/im.width, 1/im.height) }, uLights: { value: lights },
         uTime: { value: 0 }, uQuiet: { value: 0 }, uShadows: { value: ld.shadows ? 1 : 0 }, uDrift: { value: 0 }, uAsp: { value: A }, uHot: { value: ld.hot ?? 0 }, uGust: { value: 0 }, uBold: { value: ld.bold ?? 0 }, uGone: { value: 0 }, uSkyTone: { value: ld.depth < 0.1 ? 0.5 : 1 },
-        uWind: { value: 1 }, uEdgeKind: { value: def.edge?.kind === 'burn' ? 1 : 0 }, uEdgeHot: { value: new THREE.Color(def.edge?.hot ?? '#ff86b0') }, uSwayAmp: { value: ld.sway?.amp ?? 0 }, uPivot: { value: new THREE.Vector2(...(ld.sway?.pivot ?? [0.5, 0.5])) } };
+        uWind: { value: 1 }, uEdgeKind: { value: def.edge?.kind === 'burn' ? 1 : 0 }, uEdgeHot: { value: new THREE.Color(def.edge?.hot ?? '#ff86b0') }, uSwayAmp: { value: ld.sway?.amp ?? 0 }, uHang: { value: ld.sway?.hang ? 1 : 0 }, uHush: { value: 0 }, uPivot: { value: new THREE.Vector2(...(ld.sway?.pivot ?? [0.5, 0.5])) } };
       const s = 1.07 + ld.depth*0.03;
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2*A*s, 2*s, ld.sway ? 48 : 1, ld.sway ? 27 : 1), new THREE.ShaderMaterial({ uniforms: u, vertexShader: LAYER_VERT, fragmentShader: LAYER_FRAG, transparent: true, depthTest: false, depthWrite: false }));
       mesh.renderOrder = Math.round(ld.depth*100) + 1; group.add(mesh); rt.layers.push({ def: ld, mesh, u });
@@ -410,6 +412,8 @@ export class LivingPainting {
   blow(s: number): void { this.gustT = Math.min(2.4, this.gustT + s); }
   /** the world goes quiet, back to ink, while you read something */
   setQuiet(on: boolean): void { this.quietT = on ? 1 : 0; }
+  /** everything in the picture steps back a little (the dice are about to decide something) */
+  setHush(on: boolean): void { this.hushT = on ? 1 : 0; }
   resize(w: number, h: number): void {
     this.w = w; this.h = h; const dpr = Math.min(window.devicePixelRatio || 1, 1.5); this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.fit();
     for (const p of this.places) { for (const l of p.layers) l.u.uRes.value.set(w*dpr, h*dpr); p.titleU.uRes.value.set(w*dpr, h*dpr); }
@@ -440,7 +444,9 @@ export class LivingPainting {
     const maxV = this.auto ? 0.36 : 2.4; const want = Math.max(-maxV, Math.min(maxV, (this.Tt - this.T)*(this.auto ? 3 : 7)));
     this.Tv = damp(this.Tv, want, 9, dt); this.T += this.Tv*dt; if (Math.abs(this.Tt - this.T) < 0.0006 && Math.abs(this.Tv) < 0.002) { this.T = this.Tt; this.Tv = 0; }
     const c = Math.min(n - 1, Math.floor(this.T/2 + 1e-6)); const lt = this.T - c*2;
-    const S = Math.max(0, Math.min(1, lt)), R = Math.max(0, Math.min(1, (lt - 1)/0.5)), gone = Math.max(0, Math.min(1, (lt - 1.5)/0.5));
+    this.quiet = damp(this.quiet, this.quietT, 3.4, dt); this.hush = damp(this.hush, this.hushT, 7, dt);
+    // while you read or are being asked something, the paint leaves by the same edge it came by
+    const S = Math.max(0, Math.min(1, lt))*(1 - this.quiet), R = Math.max(0, Math.min(1, (lt - 1)/0.5)), gone = Math.max(0, Math.min(1, (lt - 1.5)/0.5));
     if (c !== this.cur) this.show(c);
     const P = this.places[c]; const N = gone > 0 && c + 1 < n ? this.places[c + 1] : null; const a = P.def.air;
     for (let i = 0; i < n; i++) {
@@ -457,7 +463,6 @@ export class LivingPainting {
     // ---- the air: the harder you scroll, the harder it blows
     this.gustT = damp(this.gustT, 0, 1.1, dt); this.gust = damp(this.gust, Math.max(this.gustT, Math.min(1.7, Math.abs(this.Tv)*1.5)), 3.5, dt);
     this.wind = 0.8 + this.gust + 0.16*Math.sin(t*0.37) + 0.08*Math.sin(t*1.13 + 2);
-    this.quiet = damp(this.quiet, this.quietT, 3.2, dt);
     const aw = N && gone > 0.5 ? N.def.air : a; this.windV.lerp(new THREE.Vector2(aw.wind[0], aw.wind[1]), 1 - Math.exp(-1.5*dt)); const toKind = N && gone > 0.35 ? (N.def.air.glow ? 1 : 0) : this.kindNow; if (N && gone > 0.35) this.fall = N.def.air.fall ?? -0.05;
     this.idleAcc += a.idle*(0.55 + this.gust*1.6)*dt; while (this.idleAcc >= 1) { this.idleAcc -= 1; this.spawn(); }
     // where the edge of the paint is right now, things take to the air: they are what carries it
@@ -503,8 +508,8 @@ export class LivingPainting {
       if (!pl.group.visible) continue;
       for (const l of pl.layers) {
         const d = l.def.depth - 0.35;
-        l.mesh.position.set(this.par.x*0.085*d, this.par.y*0.045*d, 0);
-        l.u.uTime.value = t; l.u.uQuiet.value = this.quiet; l.u.uWind.value = this.wind; l.u.uGust.value = Math.min(1, this.gust*0.5);
+        l.mesh.position.set(this.par.x*0.085*d + (l.def.shift?.[0] ?? 0), this.par.y*0.045*d + (l.def.shift?.[1] ?? 0), 0);
+        l.u.uTime.value = t; l.u.uQuiet.value = this.quiet; l.u.uHush.value = this.hush; l.u.uWind.value = this.wind; l.u.uGust.value = Math.min(1, this.gust*0.5);
         l.u.uDrift.value = l.def.drift ? Math.sin(t*0.05)*l.def.drift*8 : 0;
       }
     }
