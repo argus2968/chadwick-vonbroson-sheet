@@ -2,7 +2,7 @@
  * Compact `~25-token` 1-line summary formatter for compendium search hits.
  * Keeps `summary <= 100 chars` so 6 hits stay well under 400 tokens for AI-GM MCP calls.
  */
-import type { MonsterStatblock } from '@chadwick/core';
+import type { MonsterStatblock } from '@table/engine';
 import type {
   CompendiumBackground,
   CompendiumClass,

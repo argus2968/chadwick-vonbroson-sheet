@@ -1,28 +1,25 @@
 {
-  "name": "chadwick-vonbroson-sheet",
+  "name": "solo-tabletop-5e",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
-  "description": "Chadwick V2: universal 2014 D&D 5e tabletop platform (Player Arena, DM Console, Live Multiplayer, SQLite FTS5 Compendium, Subscription MCP AI-GM)",
+  "description": "Solo Player + AI DM 2014 D&D 5e Tabletop (Living Painting stage, local SQLite FTS5 compendium, 9-tool compound MCP AI-DM, Electron 45 desktop wrapper)",
   "packageManager": "pnpm@12.21.0",
   "engines": {
     "node": ">=22.12.0",
     "pnpm": ">=12.0.0"
   },
   "scripts": {
-    "dev": "pnpm --parallel --stream --filter @chadwick/server --filter @chadwick/web dev",
-    "start": "tsx packages/server/src/cli.ts",
+    "start": "tsx apps/desktop/src/backend.ts",
+    "dev:host": "tsx watch apps/desktop/src/backend.ts",
+    "mcp:stdio": "tsx packages/ai-dm/src/stdio.ts",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run --config ./vitest.config.ts",
-    "test:watch": "vitest --config ./vitest.config.ts",
-    "test:e2e": "playwright test",
-    "check:tokens": "node scripts/design/territory-check.mjs"
+    "test:watch": "vitest --config ./vitest.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.7",
-    "playwright": "^1.65.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.4.2",

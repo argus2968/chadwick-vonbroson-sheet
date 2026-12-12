@@ -2,21 +2,21 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { combatantFromStatblock } from '@chadwick/core';
-import type { MonsterStatblock } from '@chadwick/core';
+import { combatantFromStatblock } from '@table/engine';
+import type { MonsterStatblock } from '@table/engine';
 import {
   BUILTIN_PLAYER_OPTIONS_PACK_ID,
   MAX_SUMMARY_CHARS,
   buildBuiltinPlayerOptionsPack,
   compendiumEntrySchema,
-} from '@chadwick/compendium';
-import { SRD51_PACK_ID, loadSrd51CorePack } from '@chadwick/compendium/srd-data';
+} from '@table/compendium';
+import { SRD51_PACK_ID, loadSrd51CorePack } from '@table/compendium/srd-data';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(here, '..');
 
 describe('SRD 5.1 Core Pack & 18-Book Built-In Player Options', () => {
-  it('loads the complete offline SRD 5.1 Core Pack via @chadwick/compendium/srd-data', async () => {
+  it('loads the complete offline SRD 5.1 Core Pack via @table/compendium/srd-data', async () => {
     const bundle = await loadSrd51CorePack();
     expect(bundle.pack.id).toBe(SRD51_PACK_ID);
     expect(bundle.pack.sourceFormat).toBe('srd51');
@@ -56,7 +56,7 @@ describe('SRD 5.1 Core Pack & 18-Book Built-In Player Options', () => {
     expect((dragon?.data as unknown as MonsterStatblock).legendaryActions?.actions.length).toBeGreaterThanOrEqual(3);
     expect((mage?.data as unknown as MonsterStatblock).spellcasting?.saveDc).toBe(14);
 
-    // Every single SRD monster must instantiate cleanly into @chadwick/core Combatant
+    // Every single SRD monster must instantiate cleanly into @table/engine Combatant
     for (const m of monsters) {
       const combatant = combatantFromStatblock(m.data as unknown as MonsterStatblock);
       expect(combatant.name).toBe(m.name);
@@ -76,7 +76,7 @@ describe('SRD 5.1 Core Pack & 18-Book Built-In Player Options', () => {
     expect(fireball?.classTags).toContain('sorcerer');
   });
 
-  it('programmatically indexes the 18-book built-in player options from @chadwick/core', () => {
+  it('programmatically indexes the 18-book built-in player options from @table/engine', () => {
     const bundle = buildBuiltinPlayerOptionsPack();
     expect(bundle.pack.id).toBe(BUILTIN_PLAYER_OPTIONS_PACK_ID);
     expect(bundle.pack.sourceFormat).toBe('builtin');
@@ -103,7 +103,7 @@ describe('SRD 5.1 Core Pack & 18-Book Built-In Player Options', () => {
     expect((rogue?.data.features as unknown[])?.length).toBeGreaterThan(5);
   });
 
-  it('enforces the critical bundle-size guardrail: root @chadwick/compendium never imports SRD JSON or src/srd/data', () => {
+  it('enforces the critical bundle-size guardrail: root @table/compendium never imports SRD JSON or src/srd/data', () => {
     const pkgJson = JSON.parse(readFileSync(resolve(pkgRoot, 'package.json'), 'utf8')) as {
       exports: Record<string, unknown>;
     };
