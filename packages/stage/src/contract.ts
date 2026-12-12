@@ -156,7 +156,8 @@ export interface ZoneView {
   here: boolean;
   figures: string[];
   reachable: boolean; locked: boolean; how: string;
-  /** NEW. Which standing place of the current picture this zone uses (see PlaceSummary.stands). Null: the stage picks. */
+  /** NEW. Which standing place of the current picture this zone uses (see PlaceSummary.stands). Null: the stage picks.
+   *  Zones that name the same stand share its line. */
   stand: string | null;
 }
 
@@ -179,7 +180,8 @@ export interface ChoicePrompt extends PromptBase {
   kind: 'boost' | 'option' | 'target';
   options: { id: string; label: string; note: string; tone?: 'good' | 'plain' }[];
 }
-/** NEW. */
+/** NEW. You are asked to roll: by the director (a check or a save in a scene), or by the rules when you are down.
+ *  A death save is one of these: phase 'deathsave', purpose 'save', dc 10. Either way the answer is `respond_roll`. */
 export interface RollPrompt extends PromptBase { purpose: 'check' | 'save'; ability?: string; skill?: string; dc: number | null; label: string; reason: string }
 
 export interface GameView {
@@ -274,8 +276,10 @@ export type Beat =
 
 // ---------------------------------------------------------------- over the wire
 
-/** NEW. Any key present replaces that key of the view. Applied by the screen when the beat it rides on has finished playing,
- *  so nothing on screen runs ahead of what has been shown. */
+/** NEW. Any key present replaces that key of the view. It is what the view looks like once this beat has happened.
+ *  The screen applies it at the moment the beat STARTS to play, so a wound appears as the blow lands and a place changes
+ *  as the journey to it begins. (An earlier draft of this comment said "when it has finished playing". That was wrong:
+ *  a damage beat takes a second to play, and the mark must not arrive a second after the blow.) */
 export type ViewPatch = Partial<GameView>;
 /** NEW. One beat in order, with what it changed. */
 export interface Frame { seq: number; beat: Beat; patch?: ViewPatch }
