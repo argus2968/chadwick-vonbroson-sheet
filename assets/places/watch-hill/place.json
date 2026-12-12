@@ -1,0 +1,119 @@
+{
+ "v": 2,
+ "id": "watch-hill",
+ "title": "Watch Hill",
+ "line": "The road to the old watchtower.",
+ "aspect": 1.7778,
+ "edge": {
+  "kind": "bloom"
+ },
+ "titleAt": [
+  0.36,
+  0.2,
+  3.0
+ ],
+ "vibes": [
+  "day",
+  "dawn",
+  "dusk",
+  "storm",
+  "night"
+ ],
+ "air": {
+  "sheet": "petals.webp",
+  "cols": 4,
+  "rows": 3,
+  "light": false,
+  "wind": [
+   0.25,
+   -0.03
+  ],
+  "fall": -0.05,
+  "idle": 11,
+  "size": [
+   0.011,
+   0.085
+  ],
+  "emit": [
+   {
+    "from": "tint",
+    "layer": "tree",
+    "tint": [
+     236,
+     128,
+     160
+    ],
+    "tol": 70
+   }
+  ]
+ },
+ "layers": [
+  {
+   "id": "sky",
+   "paint": "sky.jpg",
+   "drawn": "sky_ink.jpg",
+   "depth": 0.0,
+   "drift": 0.0022,
+   "lights": [
+    [
+     0.86,
+     0.8,
+     0.38
+    ]
+   ]
+  },
+  {
+   "id": "hills",
+   "paint": "hills.webp",
+   "drawn": "hills_ink.jpg",
+   "depth": 0.28,
+   "shadows": true
+  },
+  {
+   "id": "tree",
+   "paint": "tree.webp",
+   "drawn": "tree_ink.jpg",
+   "depth": 0.82,
+   "sway": {
+    "amp": 0.008,
+    "pivot": [
+     0.05,
+     0.3
+    ]
+   }
+  }
+ ],
+ "stands": {
+  "road": {
+   "line": [
+    0.4,
+    0.7,
+    0.74,
+    0.66
+   ],
+   "scale": 0.9,
+   "label": "On the road"
+  },
+  "rise": {
+   "line": [
+    0.72,
+    0.5,
+    0.88,
+    0.48
+   ],
+   "scale": 0.6,
+   "label": "Up the rise"
+  }
+ },
+ "cardGround": {
+  "layer": "hills",
+  "box": [
+   0.42,
+   0.6,
+   0.1465,
+   0.3886
+  ],
+  "soft": 1.6,
+  "dim": 0.7
+ }
+}

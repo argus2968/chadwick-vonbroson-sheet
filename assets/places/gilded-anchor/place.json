@@ -1,0 +1,145 @@
+{
+ "v": 2,
+ "id": "gilded-anchor",
+ "title": "The Gilded Anchor",
+ "line": "Red dusk on the docks.",
+ "aspect": 1.7686,
+ "edge": {
+  "kind": "burn"
+ },
+ "titleAt": [
+  0.0,
+  0.02,
+  3.1
+ ],
+ "vibes": [
+  "dusk",
+  "night",
+  "firelit",
+  "storm"
+ ],
+ "air": {
+  "sheet": "@embers",
+  "cols": 4,
+  "rows": 3,
+  "light": true,
+  "wind": [
+   0.03,
+   0.02
+  ],
+  "fall": 0.035,
+  "idle": 14,
+  "size": [
+   0.006,
+   0.034
+  ],
+  "burst": true,
+  "emit": [
+   {
+    "from": "lights",
+    "layer": "room"
+   }
+  ]
+ },
+ "layers": [
+  {
+   "id": "room",
+   "paint": "room.jpg",
+   "drawn": "room_ink.jpg",
+   "depth": 0.35,
+   "lights": [
+    [
+     0.627,
+     0.864,
+     0.2
+    ],
+    [
+     0.5825,
+     0.724,
+     0.13
+    ],
+    [
+     0.553,
+     0.626,
+     0.09
+    ],
+    [
+     0.647,
+     0.634,
+     0.09
+    ],
+    [
+     0.757,
+     0.582,
+     0.09
+    ],
+    [
+     0.26,
+     0.473,
+     0.1
+    ],
+    [
+     0.39,
+     0.466,
+     0.08
+    ],
+    [
+     0.102,
+     0.56,
+     0.16
+    ]
+   ]
+  },
+  {
+   "id": "near",
+   "paint": "near.webp",
+   "drawn": "near_ink.jpg",
+   "depth": 0.95,
+   "sway": {
+    "amp": 0.007,
+    "pivot": [
+     0.2,
+     1.0
+    ],
+    "hang": true
+   },
+   "shift": [
+    -0.36,
+    0.1
+   ]
+  }
+ ],
+ "stands": {
+  "floor": {
+   "line": [
+    0.36,
+    0.59,
+    0.73,
+    0.59
+   ],
+   "scale": 1.0,
+   "label": "The tavern floor"
+  },
+  "balcony": {
+   "line": [
+    0.74,
+    0.42,
+    0.86,
+    0.42
+   ],
+   "scale": 0.62,
+   "label": "The balcony"
+  }
+ },
+ "cardGround": {
+  "layer": "room",
+  "box": [
+   0.3,
+   0.03,
+   0.15,
+   0.398
+  ],
+  "soft": 1.8,
+  "dim": 0.66
+ }
+}

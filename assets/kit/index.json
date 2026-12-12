@@ -1,0 +1,10 @@
+{
+ "v": 1,
+ "subjects": {
+  "humanoid": { "fit": [0.5, 0.52, 0.94] },
+  "goblinoid": { "fit": [0.5, 0.51, 0.9] },
+  "party": { "fit": [0.5, 0.51, 0.92] }
+ },
+ "faces": ["steel", "fire", "cold", "lightning", "thunder", "acid", "psychic", "ward", "plain"],
+ "tokens": { "action": "tok_seal", "bonus": "tok_tri", "reaction": "tok_gem" }
+}
