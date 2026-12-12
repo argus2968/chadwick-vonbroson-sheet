@@ -125,19 +125,21 @@ export class Figures {
     for (const c of this.old) inUse.add(c.subject);
     this.kit.trim(inUse);
   }
-  /** where a card stands on its line. Both sides stand in one row while they fit; when they do not, each side stands in rows,
-   *  the ones behind higher up, smaller, and half a place across, the way a crowd is drawn. */
+  /** where a card stands on its line. Both sides stand in one row for as long as they fit, a little smaller if they must.
+   *  When they cannot, each side stands in tiers, like a crowd on steps: the ones behind stand a whole card higher and a
+   *  little smaller, so that nobody's name is ever hidden behind somebody else. */
   private place(c: Card, st: StandDef, aspect: number): { u: number; v: number; scale: number; row: number } {
     const L = st.line; const len = Math.hypot((L[2] - L[0])*2*aspect*1.085, (L[3] - L[1])*2*1.085); const [a, b] = c.cols; const gap = a && b ? 0.55 : 0;
     const slot = W*st.scale*0.84;      // a card may cover the edge of its neighbour, no more
-    let rows = 1, fit = 1;
-    for (; rows <= 4; rows++) { const cols = Math.ceil(a/rows) + Math.ceil(b/rows); fit = Math.min(1, len/Math.max(0.001, (Math.max(1, cols) - 1 + gap)*slot + slot*0.2)); if (fit >= 0.78 || rows === 4) break; }
-    fit = Math.max(0.5, fit); const row = c.col % rows, col = Math.floor(c.col/rows);
+    const fits = (rows: number) => len/Math.max(0.001, (Math.max(1, Math.ceil(a/rows) + Math.ceil(b/rows)) - 1 + gap + 0.2)*slot);
+    let rows = 1; while (rows < 3 && fits(rows) < (rows === 1 ? 0.62 : 0.72)) rows++;
+    const fit = Math.max(0.42, Math.min(rows === 1 ? 1 : 0.72, fits(rows))); const row = c.col % rows, col = Math.floor(c.col/rows);
     const along = ((col + row*0.5)*slot*fit)/Math.max(0.001, len);          // how far along the line, from this side's own end
     // one side on its own spreads along the whole line; two sides each hold their own end of it
     const n = Math.ceil((a + b)/rows); const alone = (col + row*0.5)/Math.max(1, n - 1 + (rows > 1 ? 0.5 : 0));
-    const k = a + b === 1 ? 0.5 : !a || !b ? Math.min(alone, Math.max(along, alone*0.999)) : c.far ? 1 - along : along;
-    return { u: L[0] + (L[2] - L[0])*k, v: L[1] + (L[3] - L[1])*k - row*0.115*st.scale*fit - (col % 2 ? 0.014 : -0.008)*st.scale, scale: fit*(1 - 0.08*row)*(col % 2 ? 0.97 : 1.03), row };
+    const k = a + b === 1 ? 0.5 : !a || !b ? alone : c.far ? 1 - along : along;
+    const tier = row*(H*st.scale*fit*0.9)/(2*1.085);                        // a whole card higher for each tier back, as a share of the picture's height
+    return { u: L[0] + (L[2] - L[0])*k, v: L[1] + (L[3] - L[1])*k - tier - (col % 2 ? 0.014 : -0.008)*st.scale, scale: fit*(1 - 0.07*row)*(col % 2 ? 0.97 : 1.03), row };
   }
   private wound(id: string, m: { seq: number; type: string; frac: number; crit: boolean }, old: boolean): Wound {
     const r = dice(`${id}:${m.seq}`); const power = Math.min(1.5, 0.35 + m.frac*3)*(m.crit ? 1.4 : 1);
