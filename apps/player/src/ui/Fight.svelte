@@ -177,7 +177,7 @@
   @keyframes total { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
   @keyframes stamp { from { opacity: 0; transform: scale(1.8) rotate(-8deg); } to { opacity: 1; transform: rotate(-3deg); } }
 
-  .note { position: absolute; left: 26px; bottom: 196px; width: min(400px, 34vw); padding: 14px 18px 16px; background: linear-gradient(#f8f0dd, #e6dabf); color: #1b1114; border-radius: 3px 6px 4px 7px; box-shadow: 0 14px 30px rgba(10,4,8,.6); transform: rotate(-.6deg); pointer-events: auto; animation: chit .2s both; border-top: 6px solid var(--paint); }
+  .note { position: absolute; left: 26px; bottom: 196px; width: min(340px, 27vw); padding: 14px 18px 16px; background: linear-gradient(#f8f0dd, #e6dabf); color: #1b1114; border-radius: 3px 6px 4px 7px; box-shadow: 0 14px 30px rgba(10,4,8,.6); transform: rotate(-.6deg); pointer-events: auto; animation: chit .2s both; border-top: 6px solid var(--paint); }
   .note h3 { margin: 0 0 4px; font-size: 26px; font-style: italic; letter-spacing: -.01em; }
   .note p { margin: 3px 0; font-size: 16.5px; line-height: 1.28; } .note .warn { color: #8a1420; font-weight: 700; } .note .do { font-style: italic; font-weight: 700; margin-top: 8px; }
   .note .go, .opts button { margin-top: 9px; padding: 7px 18px 8px; font: italic 700 20px var(--serif); color: #f6efdc; background: #1b1114; border: 0; border-radius: 3px; cursor: pointer; }

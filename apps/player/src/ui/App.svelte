@@ -17,7 +17,7 @@
 
   let canvas: HTMLCanvasElement;
   let stage = $state.raw<Stage | null>(null);
-  let tab = $state<Tab>('ready'); let paint = $state<PaintPhase>('ink'); let touched = $state(false); let err = $state('');
+  let wanted = $state<Tab>('ready'); let paint = $state<PaintPhase>('ink'); let touched = $state(false); let err = $state('');
   let sheetOpen = $state(false); let tick = $state(0); let overCard = $state(false); let toldBack = $state(false); let said = $state('');
   let here = $state(false);          // you are in the place where the game is, and it is painted
   let busy = $state(false);          // something that happened is still being played
@@ -65,7 +65,7 @@
     const c = recording?.next(), s = stage; if (!c || !s || !view || busy || table.flying) return;
     if (c.t !== 'play_card') { drop(); void send(c.t === 'say_action' ? { t: 'say_action', text: 'I head down to the docks.' } : c); return; }
     const card = view.cards.find((x) => x.id === c.cardId); if (!card) return;
-    if (!card.tabs.includes(tab)) tab = card.tabs[0] ?? 'ready';
+    if (!card.tabs.includes(tab)) wanted = card.tabs[0] ?? 'ready';
     table.picked = c.cardId; await settled(); await new Promise((r) => setTimeout(r, 620));
     if (table.picked === c.cardId) play(c.targetId ?? null, c.option ?? null);
   }
@@ -109,6 +109,9 @@
   const drawnNow = $derived(sheetOpen || asked);
   $effect(() => { stage?.lp.setQuiet(drawnNow); });
   $effect(() => { if (view && picked === null && table.picked) table.picked = null; });
+  // the pile you are looking at is the one you chose, for as long as there is anything in it; otherwise the first that has something
+  const PILES: Tab[] = ['ready', 'attacks', 'spells', 'bonus', 'reactions', 'items', 'moves'];
+  const tab = $derived<Tab>(!view || view.cards.some((c) => c.tabs.includes(wanted)) ? wanted : PILES.find((t) => view.cards.some((c) => c.tabs.includes(t))) ?? wanted);
 
   onMount(() => {
     let alive = true; let off = () => {};
@@ -154,7 +157,7 @@
     {/if}
     {#if view.aiStatus.state === 'thinking' || view.aiStatus.state === 'acting'}<p class="thinking">{view.aiStatus.label ?? 'The table is thinking.'}</p>{/if}
     {#if here && !sheetOpen}<Fight v={view} {table} {stage} {tick} {picked} drawn={drawnNow} onend={endTurn} onundo={undo} onplay={() => play(null)} onoption={(o) => play(null, o)} onsay={(t) => void send({ t: 'say_action', text: t })} onanswer={answer} />{/if}
-    <Piles cards={view.cards} {tab} up={handUp} quiet={!!table.picked || overCard} {lift} ontab={(t) => { tab = t; drop(); }} />
+    <Piles cards={view.cards} {tab} up={handUp} quiet={!!table.picked || overCard} {lift} ontab={(t) => { wanted = t; drop(); }} />
     {#if here || sheetOpen}<Sheet hero={view.hero} open={sheetOpen} ontoggle={() => { sheetOpen = !sheetOpen; if (sheetOpen) drop(); }} hit={table.struck} assets={host.assetBase} />{/if}
     {#if here && !sheetOpen && view.phase === 'player' && !toldBack}<p class="back" onanimationend={() => (toldBack = true)}>Scroll up to step back out. The game waits.</p>{/if}
     {#if recording && here && !sheetOpen && !busy && !table.flying && view.phase !== 'victory' && view.phase !== 'defeat'}
