@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MonsterStatblock } from '@chadwick/core';
+import type { MonsterStatblock } from '@table/engine';
 import {
   CR_TO_XP,
   HOMEBREW_PACK_FORMAT,
@@ -11,8 +11,8 @@ import {
   importHomebrewPack,
   partyXpThresholds,
   suggestBalancedEncounters,
-} from '@chadwick/compendium';
-import { loadSrd51CorePack } from '@chadwick/compendium/srd-data';
+} from '@table/compendium';
+import { loadSrd51CorePack } from '@table/compendium/srd-data';
 
 describe('Homebrew Pack Importer/Exporter & DMG 2014 Monster CR Calculator', () => {
   it('estimates Monster CR accurately across low, mid, and high CR tiers per DMG 2014 pp. 274–278', () => {

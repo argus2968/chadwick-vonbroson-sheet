@@ -10,7 +10,7 @@ import type {
   Effect,
   MonsterStatblock,
   StatblockActionInput,
-} from '@chadwick/core';
+} from '@table/engine';
 import { STANDARD_CR_LADDER, xpForCr } from '../encounter/balancer';
 import { formatCompendiumSummary, formatCrLabel } from '../search/summary';
 import {

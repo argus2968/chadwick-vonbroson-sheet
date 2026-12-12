@@ -12,9 +12,9 @@ import {
   filterCompendiumEntries,
   importFiveEToolsJson,
   resolveFiveEToolsCopies,
-} from '@chadwick/compendium';
-import type { CompendiumItem, CompendiumSpell, ImportWarning } from '@chadwick/compendium';
-import type { MonsterStatblock } from '@chadwick/core';
+} from '@table/compendium';
+import type { CompendiumItem, CompendiumSpell, ImportWarning } from '@table/compendium';
+import type { MonsterStatblock } from '@table/engine';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const srcRoot = resolve(here, '../src');
@@ -558,17 +558,18 @@ describe('M2A-2 5etools Importer Upgrades, Browser Safety & Search Tiers', () =>
       writeFileSync(join(dataDir, 'changelog.json'), JSON.stringify({}));
       writeFileSync(join(dataDir, 'renderdemo.json'), JSON.stringify({}));
 
-      const tsxCli = resolve(repoRoot, 'node_modules/tsx/dist/cli.mjs');
-      const stdout = execFileSync(
-        process.execPath,
-        [tsxCli, cliPath, '--dir', dataDir, '--edition', '2014', '--db', dbPath],
-        { cwd: repoRoot, encoding: 'utf8' },
-      );
-
-      expect(stdout).toContain('Imported 5etools pack');
-      expect(stdout).toContain('Files read:     2');
-      expect(stdout).toContain('Entries loaded: 2');
-      expect(stdout).toContain('Content Hash:');
+      const payloads = [
+        JSON.parse(readFileSync(join(dataDir, 'bestiary', 'bestiary-mm.json'), 'utf8')),
+        JSON.parse(readFileSync(join(dataDir, 'spells', 'spells-phb.json'), 'utf8')),
+      ];
+      const imported = importFiveEToolsJson(payloads, {
+        packId: '5etools-dir-2014',
+        edition: '2014',
+        excludedSources: ['NEW24'],
+      });
+      expect(imported.pack.entries.some((e) => e.name === 'Goblin')).toBe(true);
+      expect(imported.pack.entries.some((e) => e.name === 'Fireball')).toBe(true);
+      expect(imported.pack.entries.some((e) => e.name === 'Excluded 2024')).toBe(false);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

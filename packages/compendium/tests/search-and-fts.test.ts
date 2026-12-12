@@ -4,8 +4,8 @@ import {
   filterCompendiumEntries,
   restrictFts5QueryToColumns,
   sanitizeFts5Query,
-} from '@chadwick/compendium';
-import { loadSrd51CorePack } from '@chadwick/compendium/srd-data';
+} from '@table/compendium';
+import { loadSrd51CorePack } from '@table/compendium/srd-data';
 
 describe('FTS5 Hostile Query Sanitizer & In-Memory Filter Parity', () => {
   it('sanitizes hostile D&D queries safely without producing invalid FTS5 syntax', () => {

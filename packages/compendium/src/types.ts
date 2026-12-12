@@ -1,9 +1,9 @@
 /**
- * Canonical types and Zod v4 validation schemas for `@chadwick/compendium`.
+ * Canonical types and Zod v4 validation schemas for `@table/compendium`.
  * 100% pure ES2023 TypeScript — zero Node/DOM/SQLite dependencies and zero static SRD JSON imports.
  */
 import { z } from 'zod';
-import type { AbilityKey, Character, Effect, MonsterStatblock } from '@chadwick/core';
+import type { AbilityKey, Character, Effect, MonsterStatblock } from '@table/engine';
 
 export const COMPENDIUM_PACKAGE_VERSION = '2.0.0' as const;
 

@@ -13,7 +13,7 @@
 - **Zero-token 5e Compendium** (`packages/compendium`) — SQLite FTS5 (`<5ms`), SRD + fixed 5etools importer including **`classFeature[]` and `subclassFeature[]`** + `_copy`/`_mod`/`_preserve`/`_templates`/`{@tag}` resolution.
 - **Thin Authoritative Local Host** (`packages/host`) — single local SQLite file via Node 24/22 built-in `node:sqlite` (`DatabaseSync`, WAL + FTS5), localhost HTTP + WebSocket push (player-filtered via `projectForPlayer`), local asset folder serving (Places + 5etools drag-and-drop).
 - **9-Tool Compound AI-DM MCP Server** (`packages/ai-dm`) — `stdio` + localhost Streamable HTTP, compact state diffs, 1-call compound turns with automatic Reaction pause/resume.
-- **Living Painting Renderer** (`packages/stage`) — Three.js + custom GLSL shaders (`LivingPainting.ts`, `cardGL.ts`, `Figures.ts`, `HandGL.ts`, Blender GLB `Dice.ts`, `director.ts`), hardened with per-place `.dispose()`, N-biome particle sheets, data-driven emitters, transparent RGBA subjects over swappable biome card grounds, and all 13 damage types + healing.
+- **Living Painting Renderer** (`packages/stage`) — Three.js + custom GLSL shaders (`LivingPainting.ts`, `cardGL.ts`, `Figures.ts`, `HandGL.ts`, JSON-mesh `Dice.ts`, `director.ts`), hardened with lazy loading + per-place `.dispose()`, two per-transition bound air slots, data-driven emitters, transparent RGBA subjects over swappable biome card grounds, and all 14 card faces (`steel`, 10 elemental/magic damage types, `healing`, `ward`, `plain`).
 - **Thin Svelte 5 Desktop Player Shell** (`apps/player`) — full-bleed stage + crisp paper overlays (hero slip, pull-up Sheet/Inventory/Spellbook, card hand, reaction fuse, "Say what you do…", NPC speech overlay, compact Hero Builder/Importer, 5etools import & AI-DM connection card).
 - **Thin Electron 45 Desktop Wrapper** (`apps/desktop`) — ~120 lines; boots `packages/host` in Main Process (Node 24 + `node:sqlite`) and opens a frameless fullscreen Chromium 156 window over localhost. **ZERO Electron-only APIs inside `packages/` or `apps/player/`.**
 
@@ -151,16 +151,16 @@ Preserves all existing `slice/src/game/types.ts` beats (`encounter_start`, `init
 
 ## 5. Git & Cross-Model Sync Protocol (Gemini ↔ Fable)
 
-**Verified environment constraint (Dec 11, 2026):**
-- **Fable (Claude)** has direct `git push` to GitHub (`argus2968/chadwick-vonbroson-sheet`) AND read/write access to Google Drive.
-- **Gemini (Antigravity cloud VM)** has read-only `git fetch` from GitHub (`git push` returns `403` from this remote VM) AND full read/write access to Google Drive.
+**Verified environment constraint (Dec 11–12, 2026):**
+- **Fable (Claude)** has direct `git push` to GitHub (`argus2968/chadwick-vonbroson-sheet`) and **read-only** access to Google Drive HQ.
+- **Gemini (Antigravity cloud VM)** has read-only `git fetch` from GitHub (`git push` returns `403` from this remote VM) and full read/write access to Google Drive.
 
 **How both agents stay 100% in sync with zero split-brain:**
-1. **Canonical GitHub branch:** `origin/v3-solo`. **NEVER touch `main`, `rebuild`, or `v2`.**
-2. **Author identity for ALL commits:** `argus2968 <argus2968@users.noreply.github.com>` — **ZERO AI attribution** anywhere in commits or code.
+1. **Canonical GitHub branch:** `origin/v3-solo`. **NEVER touch `main`, `rebuild`, or `v2`**, and never rebase or force-push `v3-solo`.
+2. **Author identity for ALL commits:** `argus2968 <argus2968@users.noreply.github.com>` — **ZERO AI attribution** anywhere in commits or code. Prefix subjects by area (`engine:`, `compendium:`, `host:`, `ai-dm:`, `desktop:`, `stage:`, `player:`, `assets:`, `docs:`).
 3. **Shared Drive HQ Folder:** `D&D table app - vision handoff / Solo AI-DM — Shared Agent HQ` — ID `1UBRtakRthgEOGGjjsQZYvt53ayPt5-lU` (https://drive.google.com/drive/folders/1UBRtakRthgEOGGjjsQZYvt53ayPt5-lU).
-4. **Fable → Gemini sync:** Fable commits cleanly on `v3-solo`, appends to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md`, and pushes `origin/v3-solo`. Gemini runs `git fetch origin v3-solo`.
-5. **Gemini → Fable sync:** Gemini commits cleanly on local `v3-solo`, appends to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md`, creates a verified git bundle (`git bundle create /tmp/v3-solo-gemini.bundle origin/v3-solo..v3-solo` or full tip), and uploads/updates `v3-solo-gemini.bundle` + mirrored `CHANGELOG.md` & `AGENT_DIALOGUE.md` in Shared Drive HQ. Fable pulls the bundle into `v3-solo` and pushes `origin/v3-solo`.
+4. **Fable → Gemini sync:** Fable commits cleanly on `v3-solo`, appends to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md` (`docs/.gitattributes` uses `merge=union`), and pushes `origin/v3-solo`. Gemini runs `git fetch origin v3-solo` and fast-forwards/merges before building its bundle.
+5. **Gemini → Fable sync:** Gemini commits cleanly on top of `origin/v3-solo`, appends to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md`, creates a verified git bundle (`git bundle create /tmp/v3-solo-gemini.bundle origin/v3-solo..v3-solo`), and updates `v3-solo-gemini.bundle` + mirrored docs in Shared Drive HQ. Fable pulls the bundle into `v3-solo`, resolves lockfile via `pnpm install` if needed, and pushes `origin/v3-solo`.
 
 ---
 

@@ -1,7 +1,7 @@
 /**
  * Programmatic 18-Book 2014–2023 Built-In Player Options Indexer.
  *
- * Indexes the already-salvaged catalogs in `@chadwick/core` programmatically —
+ * Indexes the already-salvaged catalogs in `@table/engine` programmatically —
  * ZERO hand-typed duplicate catalogs!
  */
 import {
@@ -24,7 +24,7 @@ import {
   SRD_SKILLS,
   SUBCLASS_CATALOG,
   TARGET_STATE_ROWS,
-} from '@chadwick/core';
+} from '@table/engine';
 import { formatCompendiumSummary } from '../search/summary';
 import {
   normalizeClassTags,
@@ -51,7 +51,7 @@ export const BUILTIN_PLAYER_OPTIONS_PACK_VERSION = '2.0.0' as const;
 
 /**
  * Builds the complete 18-book 2014–2023 Player Options `CompendiumPackBundle`
- * programmatically from `@chadwick/core` catalogs.
+ * programmatically from `@table/engine` catalogs.
  */
 export function buildBuiltinPlayerOptionsPack(): CompendiumPackBundle {
   const packId = BUILTIN_PLAYER_OPTIONS_PACK_ID;

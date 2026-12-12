@@ -33,7 +33,7 @@ import type {
   MonsterStatblock,
   SkillKey,
   StatblockActionInput,
-} from '@chadwick/core';
+} from '@table/engine';
 import { xpForCr } from '../encounter/balancer';
 import { formatCompendiumSummary } from '../search/summary';
 import {
@@ -2358,7 +2358,7 @@ function normalize5etoolsItem(
     armorCategory = 'shield';
   }
 
-  // Build `@chadwick/core` Effect[] union
+  // Build `@table/engine` Effect[] union
   const effects: Effect[] = [];
   const attuneWhen: EffectWhen[] = raw.reqAttune ? ['attuned'] : [];
 
@@ -2526,7 +2526,7 @@ function normalize5etoolsItem(
     }
   }
 
-  // Structured metadata outside `@chadwick/core` Effect[] union
+  // Structured metadata outside `@table/engine` Effect[] union
   const spellAttackBonus = parseSignedInt(raw.bonusSpellAttack);
   const spellSaveDcBonus = parseSignedInt(raw.bonusSpellSaveDc);
   const concentrationSaveBonus = parseSignedInt(raw.bonusSavingThrowConcentration);
@@ -2829,7 +2829,77 @@ function normalize5etoolsRule(
   };
 }
 
-function normalize5etoolsClass(raw: Record<string, unknown>, packId: string, warnings: ImportWarning[]): CompendiumEntry<CompendiumClass> | null {
+interface IndexedClassFeature {
+  name: string;
+  className: string;
+  classSource: string;
+  source: string;
+  level: number;
+  summary: string;
+  subclassShortName?: string;
+  subclassSource?: string;
+}
+
+function normalizeFeatureKeyPart(v: unknown, fallback = ''): string {
+  return typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : fallback;
+}
+
+function indexClassFeatureRecord(raw: Record<string, unknown>, isSubclass: boolean): IndexedClassFeature | null {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  const className = typeof raw.className === 'string' ? raw.className.trim() : '';
+  if (!name || !className) return null;
+  const level = typeof raw.level === 'number' && Number.isFinite(raw.level) ? Math.max(1, Math.min(20, Math.round(raw.level))) : 1;
+  const source = typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : '5etools';
+  const classSource = typeof raw.classSource === 'string' && raw.classSource.trim() ? raw.classSource.trim() : 'PHB';
+  const parsed = parseFiveEToolsEntries(raw.entries ?? '');
+  const summary = parsed.text.trim() || `${name} (level ${level}).`;
+  const base: IndexedClassFeature = {
+    name,
+    className,
+    classSource,
+    source,
+    level,
+    summary,
+  };
+  if (isSubclass) {
+    const scShort = typeof raw.subclassShortName === 'string' ? raw.subclassShortName.trim() : '';
+    const scSrc = typeof raw.subclassSource === 'string' && raw.subclassSource.trim() ? raw.subclassSource.trim() : source;
+    if (scShort) {
+      base.subclassShortName = scShort;
+      base.subclassSource = scSrc;
+    }
+  }
+  return base;
+}
+
+function parseClassFeatureUid(ref: unknown, defaultClass: string, defaultClassSource: string): {
+  name: string;
+  className: string;
+  classSource: string;
+  level: number;
+} | null {
+  const rawStr = typeof ref === 'string' ? ref : ref && typeof ref === 'object' && typeof (ref as Record<string, unknown>).classFeature === 'string' ? String((ref as Record<string, unknown>).classFeature) : '';
+  if (!rawStr) return null;
+  const parts = rawStr.split('|');
+  const name = (parts[0] ?? '').trim();
+  if (!name) return null;
+  const className = (parts[1] ?? '').trim() || defaultClass;
+  const classSource = (parts[2] ?? '').trim() || defaultClassSource;
+  const level = Number.parseInt((parts[3] ?? '').trim(), 10);
+  return {
+    name,
+    className,
+    classSource,
+    level: Number.isFinite(level) ? level : 1,
+  };
+}
+
+function normalize5etoolsClass(
+  raw: Record<string, unknown>,
+  packId: string,
+  warnings: ImportWarning[],
+  indexedClassFeatures: readonly IndexedClassFeature[] = [],
+): CompendiumEntry<CompendiumClass> | null {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   if (!name) {
     warnings.push({ code: 'validation_failed', kind: 'class', message: 'Class missing valid name' });
@@ -2841,12 +2911,59 @@ function normalize5etoolsClass(raw: Record<string, unknown>, packId: string, war
   const saves: AbilityKey[] = Array.isArray(raw.proficiency)
     ? raw.proficiency.map((p) => ABILITY_MAP[String(p).toLowerCase()]).filter((a): a is AbilityKey => Boolean(a))
     : [];
+
+  // Match classFeature[] records either by explicit classFeatures[] UIDs or by className + classSource
+  const classKey = normalizeFeatureKeyPart(name);
+  const srcKey = normalizeFeatureKeyPart(source, 'phb');
+  const byUid = new Map<string, IndexedClassFeature>();
+  for (const cf of indexedClassFeatures) {
+    if (normalizeFeatureKeyPart(cf.className) !== classKey) continue;
+    const cfKey = `${normalizeFeatureKeyPart(cf.name)}|${cf.level}|${normalizeFeatureKeyPart(cf.classSource, 'phb')}`;
+    if (!byUid.has(cfKey) || normalizeFeatureKeyPart(cf.source) === srcKey) {
+      byUid.set(cfKey, cf);
+    }
+  }
+
+  const attached: Array<{ level: number; name: string; summary: string }> = [];
+  const seen = new Set<string>();
+  const pushFeat = (level: number, featName: string, summary: string): void => {
+    const k = `${level}|${featName.toLowerCase()}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    attached.push({ level, name: featName, summary });
+  };
+
+  if (Array.isArray(raw.classFeatures)) {
+    for (const ref of raw.classFeatures) {
+      const parsed = parseClassFeatureUid(ref, name, source);
+      if (!parsed) continue;
+      const exact =
+        byUid.get(`${normalizeFeatureKeyPart(parsed.name)}|${parsed.level}|${normalizeFeatureKeyPart(parsed.classSource, 'phb')}`) ??
+        indexedClassFeatures.find(
+          (cf) =>
+            normalizeFeatureKeyPart(cf.className) === normalizeFeatureKeyPart(parsed.className) &&
+            normalizeFeatureKeyPart(cf.name) === normalizeFeatureKeyPart(parsed.name) &&
+            cf.level === parsed.level,
+        );
+      pushFeat(parsed.level, exact?.name ?? parsed.name, exact?.summary ?? `${parsed.name} (level ${parsed.level}).`);
+    }
+  }
+  // Also attach any remaining classFeature[] rows targeting this class/source directly
+  for (const cf of indexedClassFeatures) {
+    if (normalizeFeatureKeyPart(cf.className) !== classKey) continue;
+    if (normalizeFeatureKeyPart(cf.classSource, 'phb') !== srcKey && attached.length > 0) continue;
+    pushFeat(cf.level, cf.name, cf.summary);
+  }
+  attached.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+
+  const featureSearch = attached.map((f) => `${f.name} ${f.summary.slice(0, 180)}`).join(' ');
   const data: CompendiumClass = {
     id,
     name,
     hitDie: hd,
     saves,
     ...(typeof raw.subclassTitle === 'string' ? { subclassTitle: raw.subclassTitle } : {}),
+    ...(attached.length > 0 ? { features: attached } : {}),
     source,
   };
   return {
@@ -2857,12 +2974,17 @@ function normalize5etoolsClass(raw: Record<string, unknown>, packId: string, war
     source,
     summary: formatCompendiumSummary({ kind: 'class', name, source, data: data as unknown as Record<string, unknown> }),
     classTags: [id],
-    searchText: `${name} d${hd} ${saves.join(' ')} ${source}`,
+    searchText: `${name} d${hd} ${saves.join(' ')} ${source} ${featureSearch}`.trim(),
     data,
   };
 }
 
-function normalize5etoolsSubclass(raw: Record<string, unknown>, packId: string, warnings: ImportWarning[]): CompendiumEntry<CompendiumSubclass> | null {
+function normalize5etoolsSubclass(
+  raw: Record<string, unknown>,
+  packId: string,
+  warnings: ImportWarning[],
+  indexedSubclassFeatures: readonly IndexedClassFeature[] = [],
+): CompendiumEntry<CompendiumSubclass> | null {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   const className = typeof raw.className === 'string' ? raw.className.trim() : '';
   if (!name || !className) {
@@ -2870,10 +2992,64 @@ function normalize5etoolsSubclass(raw: Record<string, unknown>, packId: string, 
     return null;
   }
   const source = typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : '5etools';
+  const shortName = typeof raw.shortName === 'string' && raw.shortName.trim() ? raw.shortName.trim() : name;
   const classId = slugifyCompendiumId(className, 'class');
   const id = `${classId}-${slugifyCompendiumId(name, 'subclass')}`;
-  const brief = parseFiveEToolsEntries(raw.entries ?? raw.shortName ?? '').text || `${className} subclass (${source}).`;
-  const data: CompendiumSubclass = { id, name, className, classId, brief, source };
+
+  const classKey = normalizeFeatureKeyPart(className);
+  const shortKey = normalizeFeatureKeyPart(shortName);
+  const nameKey = normalizeFeatureKeyPart(name);
+  const srcKey = normalizeFeatureKeyPart(source);
+
+  const attached: Array<{ level: number; name: string; summary: string }> = [];
+  const seen = new Set<string>();
+  const pushFeat = (level: number, featName: string, summary: string): void => {
+    const k = `${level}|${featName.toLowerCase()}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    attached.push({ level, name: featName, summary });
+  };
+
+  // Match subclassFeature[] entries by className + subclassShortName (+ source preference)
+  const matching = indexedSubclassFeatures.filter((sf) => {
+    if (normalizeFeatureKeyPart(sf.className) !== classKey) return false;
+    const sfShort = normalizeFeatureKeyPart(sf.subclassShortName);
+    if (sfShort !== shortKey && sfShort !== nameKey) return false;
+    const sfSrc = normalizeFeatureKeyPart(sf.subclassSource ?? sf.source);
+    return sfSrc === srcKey || !sfSrc;
+  });
+
+  if (Array.isArray(raw.subclassFeatures)) {
+    for (const ref of raw.subclassFeatures) {
+      const refStr = typeof ref === 'string' ? ref : ref && typeof ref === 'object' && typeof (ref as Record<string, unknown>).subclassFeature === 'string' ? String((ref as Record<string, unknown>).subclassFeature) : '';
+      if (!refStr) continue;
+      const parts = refStr.split('|');
+      const featName = (parts[0] ?? '').trim();
+      if (!featName) continue;
+      const lvl = Number.parseInt((parts[5] ?? parts[4] ?? '').trim(), 10);
+      const level = Number.isFinite(lvl) ? lvl : 3;
+      const match = matching.find((sf) => normalizeFeatureKeyPart(sf.name) === normalizeFeatureKeyPart(featName) && sf.level === level)
+        ?? matching.find((sf) => normalizeFeatureKeyPart(sf.name) === normalizeFeatureKeyPart(featName));
+      pushFeat(match?.level ?? level, match?.name ?? featName, match?.summary ?? `${featName} (level ${level}).`);
+    }
+  }
+  for (const sf of matching) {
+    pushFeat(sf.level, sf.name, sf.summary);
+  }
+  attached.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+
+  const parsedBrief = parseFiveEToolsEntries(raw.entries ?? '').text.trim();
+  const brief = parsedBrief || (attached[0]?.summary.slice(0, 220) ?? `${className} subclass (${source}).`);
+  const featureSearch = attached.map((f) => `${f.name} ${f.summary.slice(0, 180)}`).join(' ');
+  const data: CompendiumSubclass = {
+    id,
+    name,
+    className,
+    classId,
+    brief,
+    ...(attached.length > 0 ? { features: attached } : {}),
+    source,
+  };
   return {
     id,
     kind: 'subclass',
@@ -2883,7 +3059,7 @@ function normalize5etoolsSubclass(raw: Record<string, unknown>, packId: string, 
     canonicalSlug: id,
     summary: formatCompendiumSummary({ kind: 'subclass', name, source, data: data as unknown as Record<string, unknown> }),
     classTags: normalizeClassTags([className, classId]),
-    searchText: `${name} ${className} ${source} ${brief}`,
+    searchText: `${name} ${shortName} ${className} ${source} ${brief} ${featureSearch}`.trim(),
     data,
   };
 }
@@ -3171,6 +3347,8 @@ export function importFiveEToolsJson(
     item: [] as Record<string, unknown>[],
     class: [] as Record<string, unknown>[],
     subclass: [] as Record<string, unknown>[],
+    classFeature: [] as Record<string, unknown>[],
+    subclassFeature: [] as Record<string, unknown>[],
     race: [] as Record<string, unknown>[],
     feat: [] as Record<string, unknown>[],
     background: [] as Record<string, unknown>[],
@@ -3216,6 +3394,8 @@ export function importFiveEToolsJson(
     collect(doc.magicvariant, buckets.item, expandMagicVariantRaw);
     collect(doc.class, buckets.class);
     collect(doc.subclass, buckets.subclass);
+    collect(doc.classFeature, buckets.classFeature);
+    collect(doc.subclassFeature, buckets.subclassFeature);
     collect(doc.race, buckets.race);
     collect(doc.feat, buckets.feat);
     collect(doc.background, buckets.background);
@@ -3230,6 +3410,27 @@ export function importFiveEToolsJson(
 
   const filterResolvedEdition = (resolved: Record<string, unknown>[]): Record<string, unknown>[] =>
     resolved.filter((rec) => !isEntryExcludedByEdition(rec, edition, excludedSources));
+
+  // Resolve and index classFeature[] and subclassFeature[] before normalizing classes/subclasses
+  const resolvedClassFeatureRecs =
+    buckets.classFeature.length > 0
+      ? filterResolvedEdition(
+          resolveFiveEToolsCopies(buckets.classFeature, 'class', warnings, [], { externalTemplates: pooledTemplates }),
+        )
+      : [];
+  const indexedClassFeatures: IndexedClassFeature[] = resolvedClassFeatureRecs
+    .map((rec) => indexClassFeatureRecord(rec, false))
+    .filter((x): x is IndexedClassFeature => x !== null);
+
+  const resolvedSubclassFeatureRecs =
+    buckets.subclassFeature.length > 0
+      ? filterResolvedEdition(
+          resolveFiveEToolsCopies(buckets.subclassFeature, 'subclass', warnings, [], { externalTemplates: pooledTemplates }),
+        )
+      : [];
+  const indexedSubclassFeatures: IndexedClassFeature[] = resolvedSubclassFeatureRecs
+    .map((rec) => indexClassFeatureRecord(rec, true))
+    .filter((x): x is IndexedClassFeature => x !== null);
 
   const processBucket = <T>(
     bucketKey: keyof typeof buckets,
@@ -3258,8 +3459,18 @@ export function importFiveEToolsJson(
     opts.externalBases?.spell,
   );
   processBucket('item', 'item', normalize5etoolsItem, opts.externalBases?.item);
-  processBucket('class', 'class', normalize5etoolsClass, opts.externalBases?.class);
-  processBucket('subclass', 'subclass', normalize5etoolsSubclass, opts.externalBases?.subclass);
+  processBucket(
+    'class',
+    'class',
+    (rec, pid, w) => normalize5etoolsClass(rec, pid, w, indexedClassFeatures),
+    opts.externalBases?.class,
+  );
+  processBucket(
+    'subclass',
+    'subclass',
+    (rec, pid, w) => normalize5etoolsSubclass(rec, pid, w, indexedSubclassFeatures),
+    opts.externalBases?.subclass,
+  );
   processBucket('race', 'race', normalize5etoolsRace, opts.externalBases?.race);
   processBucket('feat', 'feat', normalize5etoolsFeat, opts.externalBases?.feat);
   processBucket('background', 'background', normalize5etoolsBackground, opts.externalBases?.background);

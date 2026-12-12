@@ -1,8 +1,8 @@
 /**
- * Dedicated lazy-loaded subpath entrypoint (`@chadwick/compendium/srd-data`) for the full
+ * Dedicated lazy-loaded subpath entrypoint (`@table/compendium/srd-data`) for the full
  * offline 2014 SRD 5.1 Core Pack.
  *
- * Kept strictly out of `@chadwick/compendium` root barrel so `apps/web` initial JS stays lean;
+ * Kept strictly out of `@table/compendium` root barrel so `apps/web` initial JS stays lean;
  * server loads it into SQLite FTS5 on startup, and offline solo mode lazy-imports it on demand.
  */
 import type { CompendiumEntry, CompendiumPackBundle } from '../types';

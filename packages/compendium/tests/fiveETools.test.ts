@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { combatantFromStatblock } from '@chadwick/core';
-import type { MonsterStatblock } from '@chadwick/core';
+import { combatantFromStatblock } from '@table/engine';
+import type { MonsterStatblock } from '@table/engine';
 import {
   importFiveEToolsJson,
   parseFiveEToolsEntries,
   parseFiveEToolsString,
-} from '@chadwick/compendium';
+} from '@table/compendium';
 
 describe('Deterministic 5etools Importer (0 AI tokens)', () => {
   it('parses all 5etools {@tags} cleanly into readable text AND structured rules metadata', () => {
@@ -155,7 +155,7 @@ describe('Deterministic 5etools Importer (0 AI tokens)', () => {
     expect(nova?.recharge).toEqual({ min: 5, max: 6, ready: true });
     expect(nova?.save).toEqual({ ability: 'CON', dc: 14, halfOnSuccess: false });
 
-    // Instantiates cleanly in @chadwick/core
+    // Instantiates cleanly in @table/engine
     const combatant = combatantFromStatblock(stat);
     expect(combatant.maxHp).toBe(45);
   });
