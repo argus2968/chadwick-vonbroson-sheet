@@ -9,10 +9,11 @@ const out = path.resolve(process.argv[2] || 'shots-live'); const turns = Number(
   fs.mkdirSync(out, { recursive: true });
   const exe = process.env.CHROME_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
   const b = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const clean = process.env.CLEAN === '1';
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: clean ? 2 : 1 });
   const logs = []; p.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|willReadFrequently/.test(m.text())) logs.push(`${m.type()}: ${m.text().slice(0, 500)}`); });
   p.on('pageerror', (e) => logs.push('PAGEERR ' + String(e.stack || e.message).slice(0, 900))); p.on('response', (r) => { if (r.status() >= 400) logs.push(`${r.status()} ${r.url()}`); });
-  await p.goto(url + '?step&perf'); await p.waitForFunction(() => window.__table && window.__table.stage.view, null, { timeout: 60000 });
+  await p.goto(url + (clean ? '?step' : '?step&perf')); await p.waitForFunction(() => window.__table && window.__table.stage.view, null, { timeout: 60000 });
   await p.evaluate(() => {
     const T = window.__table, lp = T.stage.lp;
     window.__run = async (seconds, dt = 1/20) => { const n = Math.max(1, Math.round(seconds/dt)); for (let i = 0; i < n; i++) { lp.frame(dt); await new Promise((r) => setTimeout(r, 0)); } };

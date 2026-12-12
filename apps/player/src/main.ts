@@ -15,7 +15,9 @@ async function faces(base: string): Promise<void> {
 }
 async function open(): Promise<SessionHost | null> {
   const q = new URLSearchParams(location.search);
-  if (q.has('fixture')) return FixtureHost.open(q.get('fixture') || 'fight');      // a recorded fight, for building and checking the screen
+  // a recorded fight, for building and checking the screen: asked for in the address, or built in on purpose
+  // (`VITE_RECORDED=1 vite build` makes a copy that can be shown where no host can run)
+  if (q.has('fixture') || import.meta.env.VITE_RECORDED) return FixtureHost.open(q.get('fixture') || 'fight');
   const real = new HostClient(); return (await real.alive()) ? real : null;
 }
 

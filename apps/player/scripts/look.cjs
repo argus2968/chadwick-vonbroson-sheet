@@ -4,10 +4,12 @@
 //   node scripts/look.cjs stills <outdir>     the opening, the journey, the first turn, the first blows
 //   node scripts/look.cjs full <outdir>       the whole recorded fight, to the end
 //   node scripts/look.cjs mem <outdir>        walk between places and count what is held
+//   node scripts/look.cjs away <outdir>       end a turn, step back out of the place while the others act, and see that the game waits
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' };
 const mode = process.argv[2] || 'stills'; const out = path.resolve(process.argv[3] || 'shots'); const fixture = process.argv[4] || 'fight';
 const W = mode === 'full' ? 960 : 1280, H = mode === 'full' ? 540 : 720;
+const clean = process.env.CLEAN === '1';      // pictures to show a person: sharper, and without the cost read-out in the corner
 (async () => {
   const root = path.resolve(__dirname, '../dist'); fs.mkdirSync(out, { recursive: true });
   const srv = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/') || !path.extname(f)) f = path.join(root, 'index.html'); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
@@ -15,10 +17,10 @@ const W = mode === 'full' ? 960 : 1280, H = mode === 'full' ? 540 : 720;
   // a browser other than the one this version of the driver would fetch can be named in CHROME_PATH
   const exe = process.env.CHROME_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
   const b = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: W, height: H } });
+  const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: clean ? 2 : 1 });
   const logs = []; p.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|willReadFrequently/.test(m.text())) logs.push(`${m.type()}: ${m.text().slice(0, 700)}`); }); p.on('pageerror', (e) => logs.push('PAGEERR ' + String(e.stack || e.message).slice(0, 900)));
   p.on('response', (r) => { if (r.status() >= 400) logs.push(`${r.status()} ${r.url()}`); });
-  await p.goto(`http://127.0.0.1:${port}/?fixture=${fixture}&step&perf`); await p.waitForFunction(() => window.__table && window.__table.stage.view, null, { timeout: 60000 });
+  await p.goto(`http://127.0.0.1:${port}/?fixture=${fixture}&step${clean ? '' : '&perf'}`); await p.waitForFunction(() => window.__table && window.__table.stage.view, null, { timeout: 60000 });
   await p.evaluate(() => {
     const T = window.__table, lp = T.stage.lp;
     // the page's clock, driven from here: so many seconds of the picture, one frame at a time, letting everything else breathe between frames
@@ -57,6 +59,18 @@ const W = mode === 'full' ? 960 : 1280, H = mode === 'full' ? 540 : 720;
       }
       await until(() => window.__table.stage.lp.cur === 1 && window.__table.stage.lp.atHome, 90, 1/20); await run(1.0, 1/20); await say('arrived'); await shot('07-arrived');
       await until(() => window.__table.table.view.phase === 'player' && !window.__table.stage.director.busy, 120, 1/20); await run(1.6); await say('your turn'); await shot('08-your-turn');
+      if (mode === 'away') {
+        const seq = () => p.evaluate(() => window.__table.table.view.seq);
+        const done = () => until(() => !window.__table.stage.director.busy && !window.__table.table.flying, 400, 1/15);
+        for (let k = 0; k < 3; k++) { const before = await seq(); await p.evaluate(() => window.__table.doRecorded()); await until(`() => window.__table.table.view.seq > ${before}`, 30, 1/15); await done(); }
+        console.log('next in the recording:', await p.evaluate(() => window.__table.host.nextInWords()));
+        const s0 = await seq(); await p.evaluate(() => window.__table.doRecorded()); await until(`() => window.__table.table.view.seq > ${s0} + 2`, 30, 1/15);
+        const sLeft = await seq(); await p.evaluate(() => { window.__table.stage.lp.step(-1); }); await run(4, 1/15); const sAway1 = await seq(); await run(8, 1/15); const sAway2 = await seq(); await say('away'); await shot('away');
+        console.log(`shown up to frame ${sLeft} when I stepped out; ${sAway1} four seconds later; ${sAway2} eight seconds after that. The game waited: ${sAway2 === sAway1}`);
+        await p.evaluate(() => { window.__table.stage.lp.step(1); }); await until(() => window.__table.stage.lp.atHome, 90, 1/15); await run(2, 1/15); const sBack = await seq(); await done(); const sEnd = await seq(); await say('back'); await shot('back');
+        console.log(`back in the place it went on: ${sBack > sAway2 || sEnd > sAway2} (frame ${sEnd}, phase ${await p.evaluate(() => window.__table.table.view.phase)})`);
+        throw Object.assign(new Error('done'), { fine: true });
+      }
       const steps = mode === 'full' ? 400 : 3; let n = 0, lastPhase = '';
       for (let k = 0; k < steps; k++) {
         const st = await p.evaluate(() => ({ phase: window.__table.table.view.phase, next: window.__table.host.nextInWords(), left: !!window.__table.host.next() }));
@@ -73,7 +87,7 @@ const W = mode === 'full' ? 960 : 1280, H = mode === 'full' ? 540 : 720;
       }
       await run(2.5); await say('the end'); await shot('99-end');
     }
-  } catch (e) { console.log('FAILED', String(e.stack || e).slice(0, 900)); await shot('zz-failed').catch(() => {}); }
+  } catch (e) { if (!e.fine) { console.log('FAILED', String(e.stack || e).slice(0, 900)); await shot('zz-failed').catch(() => {}); } }
   console.log(`took ${((Date.now() - t0)/1000).toFixed(0)} s`);
   console.log(logs.length ? [...new Set(logs)].slice(0, 12).join('\n---\n') : 'no errors or warnings');
   await b.close(); srv.close();
