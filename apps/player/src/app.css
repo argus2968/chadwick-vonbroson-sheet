@@ -1,0 +1,10 @@
+/* The few things every part of the screen shares. The lettering faces are fetched when the app starts, from wherever the
+   pictures are served, so nothing here names a file. */
+:root {
+  --cream: #efe6d2; --ink: #1b1114; --paper: #e7dcc4;
+  --serif: 'Fraunces', Georgia, serif; --sans: 'Archivo', 'Arial Narrow', Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #e9dfc6; color: var(--cream); font-family: var(--serif); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+button:disabled { cursor: default; }
