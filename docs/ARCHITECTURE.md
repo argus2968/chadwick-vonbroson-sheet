@@ -1,218 +1,172 @@
-# Architecture
+# Architecture — Solo Player + AI DM Tabletop (PC/Mac, Living Painting)
 
-## What this grows into (Charlie, 2026-12-06)
+**Canonical Branch:** `v3-solo`  
+**Phase 1 Scope:** Solo Player + AI DM on **PC & Mac Desktop ONLY** (16:9 / 16:10, mouse + keyboard, hardware WebGL2 GPU).  
+**North Star:** *"The world is paint. The game is paper. The dice are solid."* Pure 2014 D&D 5e RAW rules engine driving a Living Painting Three.js/GLSL stage, directed by an AI DM over MCP using the player's existing AI subscription (\$0 API cost).
 
-"Chadwick is ONLY the vertical-slice prototype." The product is "a complete, AAA GoTY-quality,
-AI-native D&D 5e Character System": any player builds, levels (1 to 20), multiclasses, customises
-and plays any character, with first-class homebrew, "zero paywalls, zero locked content". His full
-message is the addendum in `docs/design/BRIEF-M3.md`. The slice has to grow into that "without a
-rewrite", so these hold for every piece built now:
+---
 
-1. **Commands are the only way state changes, and they are a public surface.** Every mutation is a
-   named command with schema-checked, JSON-serialisable arguments (`dispatch({ name, args })`). The
-   UI and a remote caller use the same commands: "An AI DM will plug directly into this character
-   system via a live command/state bridge (MCP / REST / WebSocket)", and an AI must be able to build
-   a whole character from a description or an uploaded sheet with nothing but commands. A command
-   result carries its receipt (the DM line) and any rule warnings. The command catalogue (names,
-   argument schemas, descriptions) is data that a bridge can list.
-2. **Content is data.** Classes, subclasses, races, backgrounds, feats, features, spells, items,
-   attacks and pools are records with effects (`src/model`), never branches on an id in
-   `src/engine` or `src/ui`. Homebrew is the same record types with a source tag. Level, class mix
-   and spell lists are data too: nothing assumes one class split, level 7, or Chadwick's ids.
-3. **Rulesets are configuration.** "Campaign rules and table rulings are configurable." The
-   switches in `src/engine/rulings.ts` are the first ruleset: stored with the character (later a
-   campaign), each with what the books say and what the table does.
-4. **Guardrails warn, they never block.** "When a player or AI manually overrides a stat,
-   proficiency, attunement cap, slot, or rule, it never blocks them — it allows the override and
-   surfaces a clean, non-blocking rule warning explaining what bends RAW." Schema validation rejects
-   malformed data only. Anything that is merely against the active ruleset is applied, and the
-   engine reports a rule warning (what it bends, the source page, which record) that the UI shows
-   without interrupting and that command results return to an AI caller.
-5. **Editors are generated from field lists**, so the same editor works for any record of a type.
-6. **Layout zones are elastic**: any number of attacks, pools, spells, classes and features.
-7. **Theme tokens are semantic** (meaning, not colour names), so a theme is a token set.
-8. **Feedback is event- and state-reactive.** Components and the adapter emit semantic play events
-   (kind, outcome, 5e tags such as damage type) and publish play state (Hidden, low hit points,
-   concentration); the effects layer and the audio engine subscribe. No component plays a sound
-   directly. The audio engine is to have `Master`, `SFX & Foley` and `Adaptive Music Stems` buses,
-   state-driven filters, pitch-climbing combo chains, damage-tag impact layers, and loadable sample
-   packs with the synthesized cues as fallback. State on 2026-12-06: the bus (`src/ui/view/feedback.ts`)
-   is live; `src/ui/audio/bridge.ts` maps play events to the synth's cues and the play state to a
-   master low-pass (Hidden, low HP, 0 HP). Buses, stems and sample packs are not built yet. Some
-   components still call `sfx('click')` on press; those calls predate the bus.
+## 1. Strict Phase 1 Scope — What Is IN vs. CUT / DEFERRED
 
-Scope now: finish 100% of the Chadwick slice in `docs/design/BRIEF-M3.md`. Do not build the level
-1 to 20 builder or the bridge yet. "Zero Chadwick-only hacks that we'd have to rip out in Phase 2."
+### IN (Build to 10/10)
+- **2014 D&D 5e RAW headless rules engine** (`packages/engine`) — zero Chadwick hardcoding, zero legacy HTML parity shackles, all active combat mechanics absorbed from `referee.ts` `Aux`.
+- **Zero-token 5e Compendium** (`packages/compendium`) — SQLite FTS5 (`<5ms`), SRD + fixed 5etools importer including **`classFeature[]` and `subclassFeature[]`** + `_copy`/`_mod`/`_preserve`/`_templates`/`{@tag}` resolution.
+- **Thin Authoritative Local Host** (`packages/host`) — single local SQLite file via Node 24/22 built-in `node:sqlite` (`DatabaseSync`, WAL + FTS5), localhost HTTP + WebSocket push (player-filtered via `projectForPlayer`), local asset folder serving (Places + 5etools drag-and-drop).
+- **9-Tool Compound AI-DM MCP Server** (`packages/ai-dm`) — `stdio` + localhost Streamable HTTP, compact state diffs, 1-call compound turns with automatic Reaction pause/resume.
+- **Living Painting Renderer** (`packages/stage`) — Three.js + custom GLSL shaders (`LivingPainting.ts`, `cardGL.ts`, `Figures.ts`, `HandGL.ts`, Blender GLB `Dice.ts`, `director.ts`), hardened with per-place `.dispose()`, N-biome particle sheets, data-driven emitters, transparent RGBA subjects over swappable biome card grounds, and all 13 damage types + healing.
+- **Thin Svelte 5 Desktop Player Shell** (`apps/player`) — full-bleed stage + crisp paper overlays (hero slip, pull-up Sheet/Inventory/Spellbook, card hand, reaction fuse, "Say what you do…", NPC speech overlay, compact Hero Builder/Importer, 5etools import & AI-DM connection card).
+- **Thin Electron 45 Desktop Wrapper** (`apps/desktop`) — ~120 lines; boots `packages/host` in Main Process (Node 24 + `node:sqlite`) and opens a frameless fullscreen Chromium 156 window over localhost. **ZERO Electron-only APIs inside `packages/` or `apps/player/`.**
 
-State on 2026-12-06 (Milestone 3, integration): the engine is ported and the play screen runs on the
-real store through the adapter (`src/ui/view/adapter`, see `docs/ADAPTER.md`); the Milestone 2
-stand-in controller is deleted. Panel C (classic sheet and exports) is wired; the other panels and
-the new play widgets are still to be built. The old sheet is `legacy/index.html`, unchanged.
+### CUT / DEFERRED (Do NOT build, carry, or maintain in `v3-solo`)
+- **Mobile / Phone / Tablet layout (`390×844`, touch gestures, iOS Safari workarounds)** — CUT. PC/Mac desktop only.
+- **4 static CSS themes (`Dark`, `Grimoire`, `Paper`, `Vellum`) & `territory-check`** — CUT. Living Painting Places & Vibes replace static CSS themes.
+- **IndexedDB & dual storage** — CUT. Single local SQLite file via `node:sqlite`.
+- **PWA / Service Worker (`vite-plugin-pwa`)** — CUT. Desktop/localhost only.
+- **Multiplayer lobbies, seat claiming, QR codes, LAN URLs, `cloudflared` tunnels, Co-DM approval queues** — DEFERRED to future `modules/multiplayer` (Cloudflare Durable Objects).
+- **Human DM Console / War Table / Battlemap Editor / Visual Homebrew Forge** — DEFERRED to future `apps/dm`.
+- **Legacy v1/v2 baggage** — CUT: ~4,100 `legacy/index.html` parity tests, `legacy/` migration files, `ui-meta/`, old v2 CSS-box Arena, superseded `slice/src/{ui,poc,poc3}` prototypes, duplicate `slice/engine-core/`, and all AI-slop names (`Vane`, `Thorne`, `Vesper`, `Vance`, `Corvus`, `Kaelen`, `Lyra`, `Elara`).
 
-## Layout
+---
 
-| Path | What it is |
-|---|---|
-| `src/model/types.ts` | The Character, schema version 3. One record per thing. |
-| `src/model/schema.ts` | zod schema for the same shape (a compile-time check keeps the two in step). `parseCharacter(data)`. |
-| `src/model/templates.ts` | The known items, features, spells, attacks, pools and the Pegasus, with their effects. |
-| `src/model/seed.ts` | `makeDefaultCharacter()`: Chadwick's real defaults. |
-| `src/model/inventory.ts` | Pure helpers: load, capacity, container contents, coins, location labels. |
-| `src/model/catalog/` | Rule tables: abilities, skills, the 15 conditions, 11 self states, 6 target states, concentration options, trance presets, PHB weights, the level 7 to 17 roadmap and what each level adds. Texts come verbatim from the old sheet through `legacy-catalog.json` (written by `scripts/oracle/extract-legacy-data.mjs`). |
-| `src/legacy/` | `migrateLegacyState(raw)`: any old save to a Character. `defaults.ts` ports the old sheet's own load-time repair. `parse.ts` reads its free-text boxes. |
-| `src/store/` | zustand store, commands, undo/redo, log, persistence, JSON import/export. |
-| `src/engine/types.ts` | The engine contract (types only). |
-| `scripts/oracle/generate.mjs`, `tests/oracle/` | Records the old sheet's outputs into `fixtures.json`; `load.ts` reads them. See `tests/oracle/README.md`. |
-| `tests/unit/` | 70 tests: seed invariants, migration (every recorded old state converts and validates), parsers, store, fixtures. |
+## 2. Target Monorepo Layout & Strict Dependency Graph
 
-## The model
+```text
+chadwick-vonbroson-sheet/ (branch: v3-solo)
+├── packages/
+│   ├── engine/       # [GEMINI] Pure 2014 5e rules, Campaign/Combat/Zones, dispatch(),
+│   │                 #          projectForPlayer(), Undo/Redo, frozen shared contracts.ts
+│   │                 #          Imports: immer, zod ONLY (zero I/O, zero DOM, zero UI)
+│   │
+│   ├── compendium/   # [GEMINI] SRD + fixed 5etools importer (w/ classFeature & subclassFeature)
+│   │                 #          + Homebrew JSON + FTS5 query builder
+│   │                 #          Imports: @table/engine, zod
+│   │
+│   ├── host/         # [GEMINI] Thin authoritative SQLite Host (~350L) + HTTP/WS/asset server
+│   │                 #          Imports: @table/engine, @table/compendium, ws, node:sqlite
+│   │
+│   ├── ai-dm/        # [GEMINI] 9-tool compound MCP server (stdio + localhost Streamable HTTP)
+│   │                 #          Imports: @table/engine, @table/host, @modelcontextprotocol/sdk, zod
+│   │
+│   └── stage/        # [FABLE]  Living Painting Three.js + GLSL renderer + Blender GLB dice
+│                     #          + Director (read-only over Beat[] & GameView)
+│                     #          Imports: @table/engine (types ONLY), three
+│
+├── apps/
+│   ├── player/       # [FABLE]  Thin Svelte 5 (runes) PC/Mac Player Shell
+│   │                 #          Imports: @table/engine (types), @table/stage, thin WS hostClient
+│   │                 #          ZERO Electron APIs, ZERO D&D math, files <350L each
+│   │
+│   └── desktop/      # [GEMINI] Thin ~120L Electron 45 wrapper (Main boots @table/host,
+│                     #          Renderer loads apps/player over 127.0.0.1)
+│
+├── assets/           # [SHARED] Canonical compressed WebP/GLB Places, biome card grounds,
+│                     #          transparent creature/icon atlases, 13+1 damage faces, dice GLBs
+│
+└── docs/             # [SHARED] Canonical truth in git (mirrored to Drive HQ)
+    ├── ARCHITECTURE.md
+    ├── DECISIONS.md
+    ├── OPEN_DECISIONS.md
+    ├── CHANGELOG.md
+    ├── AGENT_DIALOGUE.md
+    └── IMAGE-PROMPT.md
+```
 
-- **Items.** `Item` has `qty`, unit `weight`, `weightSource`, `rarity`, `attunement`, `ck` (key of its
-  rules text), `effects` and `loc`.
-- **Locations.** `loc` is exactly one of `{slot}`, `{carried}`, `{container: itemId}`, `{stash: placeId}`,
-  `{unplaced}`. Slots: main-hand, off-hand, armor, cloak, neck, finger, feet, belt, pocket, worn, skin.
-  Containers are items with a `container` block (Bag of Holding: 500 lb, contents do not count toward
-  load, 1 action to retrieve). Stashes are `places` (seed: Waterdeep stable).
-- **Load** = everything in a slot or carried (`carriedLoadLb`), 76 lb by default; capacity = STR x 15.
-- **Territory.** An item, a feature and a resource pool may carry `territory` (`RecordTerritory`:
-  heal, arcane, defence, offence, tempo; null or absent = decided by what the record does). It is
-  the record's own say over the ink it prints in, for homebrew whose effects tell nothing; it is
-  set by `update:items`, `update:features` and `update:resources` like any other field.
-- **Features.** One record each (25 by default), with `source {kind, label, level}`. A pick among
-  options is `choice` (Fighting Style).
-- **Spells.** One record per spell. Where a spell can be cast from is data elsewhere: the Sorcerer
-  slot pool, the ring's `storage.stored` list, scroll items and tattoo items with a `cast` effect.
-- **Attacks.** Rows point at a weapon item and/or a spell; `builtin` names the engine behaviour.
-  Rows Charlie adds carry `custom {stat, bonus, damage}`. Ids are the old sheet's (`atk-bb` ...).
-- **Resources.** One pool per limited-use thing, owned by a feature or item, `max` a number or `'pb'`.
-- **Live state.** `vitals`, `combat` (conditions, self states, target states, cover, concentration,
-  turn economy, roll mode, timed `effects`), `movement`, `mount`.
-- **Classes** (fix pass, 2026-12-06). `classes: {id, name, subclass?, level, hitDie, spellcasting,
-  saves}[]` is the truth for class levels, hit points per level, the spellcasting ability and the
-  first class's saving throws (`src/model/catalog/classes.ts` fills a record from a class name).
-  An older save without the list gets it once at load (upgrade `m3-class-list`: from its label when
-  every part is a known class, else the old sheet's split). Commands: `addClass`, `updateClass`,
-  `setClassLevel`, `removeClass`; editing the class label moves the list; `applyLevel` keeps it in
-  step. **Mount** is nullable (`addMount`, `updateMount`, `removeMount`); riding is movement mode
-  `mount`. **Features** may carry `activation {cost, pool?, heal?, roll?, options?}`: bonus-action
-  and reaction cards are built from it and `useFeature` carries it out for any character. **Pools**
-  may state `slotLevel` (spell slots named any way). `setField` checks the whole Character against
-  the schema and refuses a value of the wrong shape; a failure inside any command is a refusal,
-  never a throw; a save with a bad field is mended field by field at load and the screen says which.
-- **Campaign, progression, settings, log, migrationNotes.**
+### Non-Negotiable Import & Boundary Rules
+1. `packages/engine` imports **nothing** from other workspace packages or Node/DOM.
+2. `packages/stage` imports **types only** from `@table/engine` + `three`. Never imports `host`, `ai-dm`, `compendium`, or `electron`.
+3. `apps/player` talks to `packages/host` strictly via HTTP/WebSocket (`HostClient`, `<250` lines) — **never** imports `node:sqlite`, `electron`, or `ipcRenderer`. Future Cloudflare Durable Object multiplayer swaps `HostClient`'s base URL with zero UI changes.
+4. No God files: keep modules under ~350 lines where practical; split state, transport, and views cleanly.
 
-### Effect vocabulary
+---
 
-`ac.base`, `ac.bonus`, `save.bonus`, `check.bonus`, `initiative.bonus`, `advantage`, `speed`, `sense`,
-`resistance`, `resource`, `attack`, `cast`, `consumable`, `special {key}`, and two provenance-only
-types, `proficiency` and `ability.increase`.
+## 3. Strict Division of Labor (Zero Overlapping File Edits)
 
-**When effects apply.** A feature's effects always apply. An item's effects apply while the item is
-in a slot and, if it needs attunement, attuned. An effect's own `when` adds requirements: `held`,
-`attuned`, `armored`, `load-within-capacity`. Rules key off ids, effect types and `special` keys,
-never off names or list positions.
+| Lane | Owner | Exclusive Directories | Responsibility |
+|---|---|---|---|
+| **Lane A — Core, Data, Host, AI-DM, Desktop** | **Gemini (Antigravity)** | `packages/engine/`, `packages/compendium/`, `packages/host/`, `packages/ai-dm/`, `apps/desktop/`, root `package.json` / `tsconfig` | Clean 5e engine (absorbing `referee.ts` `Aux` mechanics + purging Vane/Chadwick hacks), fixed 5etools importer (`classFeature`/`subclassFeature`), single-SQLite local Host + player secret redaction, 9-tool compound MCP server, Electron 45 shell, real-data/MCP/security tests, and \$0 Nano Banana 3 art generation on request. |
+| **Lane B — Living Painting Stage & Player Shell** | **Fable (Claude)** | `packages/stage/`, `apps/player/`, `assets/` (places, kits, shaders, GLBs) | Port & harden `poc4`/`poc5` onto Svelte 5.60 / Vite 8 / TS 5.9 (`LivingPainting.ts` lazy load + `.dispose()` + N-biome air sheets + data-driven emitters; `cardGL.ts` transparent RGBA subjects + swappable biome grounds + all 13 damage types + healing), thin desktop Svelte 5 Player Shell, live GPU/visual QA. |
+| **Shared Docs & Contracts** | **Both** | Append-only to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md`; proposals in `docs/OPEN_DECISIONS.md` | `packages/engine/src/contracts.ts` is owned by Gemini and **frozen once Fable signs off in `AGENT_DIALOGUE.md`**. Any contract change requires a dialogue entry first + changelog entry. |
 
-**Single sources of truth.** `proficiencies` and `abilities` hold the totals; `proficiency` and
-`ability.increase` effects only say where they came from and are never added again. The ring's
-stored spells are the truth for its levels (there is no ring pool). An item's attunement and
-location replace the old `luckstone` and `shieldHeld` flags.
+---
 
-## Store
+## 4. Frozen Shared Contracts (`packages/engine/src/contracts.ts`)
 
-`dispatch(command)` runs a named function on an immer draft. The store keeps the patches (undo and
-redo, 200 steps, memory only), appends one readable `LogEntry` (400 kept, saved with the game) and
-saves to `localStorage['chadwick_vonbroson_v3']`. A command refuses by throwing `CommandError`; a
-command that changes nothing logs nothing. Undo removes the log line with the change.
+Both lanes build against **one single contract** modeled directly on Fable's `slice/src/game/types.ts` so `director.ts` drops straight in with minimal rewrite:
 
-Load order: this app's save, else the old sheet's save (`chadwick_vonbroson_solo_v1`, read only,
-never written or removed) migrated, else the seed. A v3 save that fails validation is copied to
-`chadwick_vonbroson_v3_rejected` and reported in `problems`.
+### 4.1 Read Model (`GameView`)
+- Server projects canonical `Campaign` state through `projectForPlayer(campaign, heroId)` before sending over WebSocket.
+- Guarantees **zero DM secret leaks** even in Solo + AI DM mode: hidden monster HP is converted to `HealthTier` (`unhurt | bruised | bloodied | critical | down | dead`), unrevealed combatants have `reveal: 0 | 1 | 2`, unknown AC is `null` or inferred `[acLo, acHi]`, and GM-only World Bible notes never cross the wire.
+- Carries: `phase`, `round`, `place`, `zoneLabel`, `vibe`, `activeId`, `isPlayerTurn`, `order`, `figures`, `hero`, `cards`, `zones`, `heroZone`, `log`, `narration`, `reaction`, `choice`, `pendingRoll`, `speaker`, `aiStatus`, `canUndo`, `stats`.
 
-Generic commands exist now: `moveItem` (whole stack or part, merge, single-occupancy slots swap to
-carried), `setItemQty`, `addItem`, `updateItem`, `removeItem`, `setAttuned`, add/update/remove for
-features, spells and attacks, `spendResource`, `restoreResource`, `setResource`, `setField`.
-Rules commands (`RulesCommands` in `src/engine/types.ts`) are built with the same `defineCommand`
-and receive `ctx.now` and `ctx.rng`; all dice must come from `ctx.rng`.
+### 4.2 Event Stream (`Beat`)
+Preserves all existing `slice/src/game/types.ts` beats (`encounter_start`, `initiative`, `round_start`, `turn_start`, `turn_end`, `windup`, `d20`, `boost`, `miss`, `damage`, `heal`, `condition`, `reaction_used`, `feature`, `move`, `reveal`, `learn`, `narrate`, `death`, `down`, `death_save`, `victory`, `defeat`, `undo`, `idle`) **plus 4 Solo + AI DM additions**:
+```ts
+| { k: 'scene_change'; placeId: string; title: string; line?: string; vibe?: string; narration?: string }
+| { k: 'speak'; speaker: string; mood?: string; portrait?: string; text: string }
+| { k: 'roll_requested'; promptId: string; purpose: 'check' | 'save'; ability?: string; skill?: string; dc?: number | null; label: string; reason: string }
+| { k: 'ai_status'; state: 'thinking' | 'acting' | 'idle'; label?: string }
+```
 
-Every command is registered in `src/engine/registry.ts` with a summary and a zod schema for its
-JSON arguments; `listCommands()` returns the catalogue as JSON Schema (the seam for the AI DM
-bridge) and `run(name, args)` dispatches one call. The rulings switches are stored with the
-character (`settings.rulings`); `rulingsOf(character)` is the default for derive, rolls, receipts,
-rules texts and every registered rules command, so `setRuling` takes effect on the next command.
-The registry wraps every command so its result carries the rule warnings it introduced
-(`ruleWarnings(character)` in `src/engine/warnings.ts`); bending a rule is applied and warned, never
-refused. Import and reset are the undoable commands `importCharacter` and `resetCharacter`;
-`replace()` (which clears the history) is no longer used by the screens.
+### 4.3 Player → Host Commands (`PlayerCommand`)
+- `play_card` (`cardId`, `targetId?`, `option?`, `upcastLevel?`)
+- `move_zone` (`zoneId`, `how?`)
+- `end_turn`
+- `respond_reaction` (`promptId`, `optionId | 'pass'`)
+- `respond_choice` (`promptId`, `optionId`)
+- `respond_roll` (`promptId`) — player clicks to launch requested check/save die
+- `quick_roll` (`kind: 'ability' | 'skill' | 'save' | 'custom'`, `key`, `mode?`)
+- `say_action` (`text`) — freeform "Say what you do…" routed to AI DM queue/log
+- `character_edit` (hero sheet updates, equip, attune, spell prep, rest, level-up)
+- `undo` / `redo`
 
-## Engine contract
+### 4.4 Host HTTP + WebSocket Interface (`SessionHost`, port `4173` default)
+- `GET /api/health` — status, active campaign ID, AI-DM MCP connection status
+- `GET /api/state` — current player-filtered `GameView`
+- `POST /api/command` — executes `PlayerCommand`, returns `{ ok, view, beats, error? }`
+- `GET /api/compendium/search?q=...&kind=...` — `<5ms` FTS5 search
+- `POST /api/compendium/import` — imports 5etools JSON directory/files or Homebrew JSON into local SQLite FTS5
+- `GET /api/assets/*` — serves bundled + user-dropped local Place folders and art
+- `WS /ws` — real-time push of `{ type: 'snapshot', view }`, `{ type: 'beats', beats, view }`, `{ type: 'ai_status', ... }`
+- `POST /mcp` (+ `stdio` entrypoint) — 9-tool AI-DM MCP server backed by the exact same `SessionHost` (unredacted GM view).
 
-- `derive(character): Derived`. Every number is `{ total, parts: [{ label, value, sourceId }] }`.
-  `Derived` lists what the screens need; `LegacyDerivedView` lists every old field name the port
-  must reproduce.
-- `RollEngine`: `evaluateRoll` (advantage, disadvantage, reasons), `planRoll`, `rollD20`,
-  `planDamage`, `rollDamage`, `applyLucky`, `applyFavored`, `rollReceipt`, `stateSnapshot`.
-- `RulesCommands`: damage, healing, casting from a chosen source, rests, new turn, conditions,
-  level-up and the rest.
+### 4.5 9 Compound AI-DM MCP Tools (`packages/ai-dm`)
+1. `get_table_state` — compact GM snapshot or delta since `lastSeq` (`<= 1,100` tokens)
+2. `lookup_rules` — FTS5 exact lookup across monsters, spells, items, classes, subclasses, class/subclass features, conditions, feats
+3. `memory` — search/upsert World Bible entries (NPCs, factions, locations, quests, GM-only secrets)
+4. `set_scene` — switch Place ID/tags, vibe, weather/air, chapter title, and opening narration in 1 call
+5. `speak` — push NPC speech bust/mood/dialogue line to player stage
+6. `manage_encounter` — start/end encounter, spawn/reveal/hide/move combatants across zones, roll/set initiative
+7. `run_turn` — **compound monster/NPC turn**: move + attack/spell/ability + narration in 1 call; engine pauses and awaits player response if an eligible Reaction triggers
+8. `request_roll` — request a player check/save (player rolls on stage, engine resolves and returns result)
+9. `modify_table` — loot, XP, rests, conditions, HP/slot overrides, homebrew tweaks, undo (zero handcuffs)
 
-## How parity is tested
+### 4.6 Renderer Asset & Place Contracts (`packages/stage`)
+- **Places (`PlaceDef` v2):** Replace pink-pixel heuristic with explicit `emitZones` (normalized boxes/masks or tint range) and per-place `air.sheet` (dynamic texture binding, removing the 2-slot `uSheetA`/`uSheetB` cap). Strict `unloadPlace(id)` disposing all textures, geometries, and materials.
+- **Cards & Creatures (`cardGL.ts` v2):** Split opaque baked backdrops into:
+  - `uGround` + `uGroundDrawn` (reusable biome card backs: tavern planks, sunlit parchment, crypt stone, frost slate, etc.)
+  - `uPaint` + `uDrawn` (transparent RGBA subjects — creatures, items, marks — composited in-shader with an alpha-offset halftone drop shadow + vibe rim tint)
+  - Support all **13 5e damage types + healing** (`slashing`, `piercing`, `bludgeoning`, `fire`, `cold`, `lightning`, `thunder`, `acid`, `poison`, `necrotic`, `radiant`, `psychic`, `force`, `healing`).
 
-1. For each oracle case: `c = migrateLegacyState(case.state)`, `d = derive(c)`, then compare
-   `toLegacyDerivedView(d, c)` with `case.derived` field by field, the roll verdicts with
-   `case.rollMods`, and the rendered values with `case.dom` (save and skill rows, attack hit and
-   damage labels, notes and averages, speed, AC formula, the `[STATE]` line).
-2. For each oracle transition: run the matching command on `migrateLegacyState(before.state)` with
-   `ctx.rng` fed from `randoms`, and compare with `migrateLegacyState(after.state)` and with `dock`.
-3. Port first, fix second. `docs/legacy-maps/rules-engine-and-glossary.md` section 7 lists 18 places
-   where the old sheet is not strict 2014 rules or contradicts itself. The port reproduces the old
-   behaviour; each fix is a named switch, verified against the books and shown to Charlie before
-   it is turned on.
+---
 
-## Decisions, and where the new model differs from the old sheet on purpose
+## 5. Git & Cross-Model Sync Protocol (Gemini ↔ Fable)
 
-1. **Bag of Holding weight is the sum of its items: 67.0 lb.** The old sheet showed about 65.5 from
-   a typed-in 45 lb lump plus four counters and coins. Do not compare `bagEstWt` in parity tests.
-2. **Weights.** A number the old sheet states is kept (including 0.5 potion, 0.25 antitoxin, 1 holy
-   water, 0.05 silvered arrow, 50 coins per lb). Items it gave no weight get the 2014 PHB table
-   weight (`weightSource: 'phb'`). The row "Clockwork Amulet + Masque + Shiftweave" (3 lb) is split
-   1/1/1 and "Component Pouch + Thieves' Tools" (2 lb) 1/1 (`'split'`), so the load stays 76 lb and
-   "190 lb (266 lb w/ gear)" holds. The PHB lists the pouch at 2 lb and the tools at 1 lb; the old
-   row's total was kept.
-3. **No invented numbers.** Weight is `null` (counts as 0, flagged in `Derived.load.unknownWeightIds`)
-   for the Potion of Invulnerability, Potion of Superior Healing, Oil of Slipperiness and the 12
-   scrolls. The Pegasus has only the stats the old sheet states. Bless has no material text.
-4. **Locations as the old sheet states them.** Longbow, arrows, daggers, kits and coins are in the
-   Bag (the old attack rows treated bow and dagger as ready; `DerivedAttack.readiness` reports the
-   truth). The 12 scrolls are in the Bag (old header "Scribed Scrolls (Bag of Holding)"; its
-   glossary suggests keeping one or two on the belt). The three loose consumables are `unplaced`.
-5. **Death Ward tattoos** are one record with `qty: 2`. A used consumable keeps its record at `qty: 0`.
-6. **Coins are items** (one per denomination) so they can be moved and split like anything else.
-7. **Recharge.** Clockwork Amulet `recharge: 'dawn'` (old glossary tag "1/Dawn") and Masque Charm
-   `'dusk'` (old label "1/Sunset"), but the old sheet refilled both on a Long Rest: `legacyRest:
-   'long'` records that for parity. Which one the rest command follows is a rules-review item.
-8. **Timed effects have their own durations.** The old flags `combat.shield`, `resist`, `absorb`,
-   `deathWard` and `supplies.antitoxinOn` become entries in `combat.effects`. The old sheet used one
-   `resist` flag for Raven Queen (one turn) and the Potion of Invulnerability (one minute); a
-   migrated `resist` becomes `potion-of-invulnerability` if that potion's row was ticked, else
-   `resistance-all-unknown`.
-9. **Derived, no longer stored:** speed text, "w/ gear" text, hit dice strings, Sneak Attack dice
-   (from the roadmap or Rogue level; `settings.manual.sneakDiceOverride` only when the save
-   differed). Petrified body weight x10 is an engine rule.
-10. **Fighting Style** is `features[fighting-style].choice` ('blind-fighting' or 'defense').
-11. **Session notes** starting with "DM Rulings Check:" become `campaign.rulings`, one per entry.
-    The old `backstory` box (labelled as the Waterdeep / Acq Inc / Rod ledger) is `campaign.ledger`.
-12. **Theme is not migrated.** The new default is dark; Paper is the other theme.
-13. **Spells reachable only through items** have records with `known: false` (Find Greater Steed,
-    Wall of Force, Death Ward, Greater Restoration, Disguise Self) so items can point at them.
-14. **Old-save text is never dropped.** Anything the parsers cannot turn into a record goes to
-    `migrationNotes` verbatim; custom rows become records without effects (gear rows keep the AC
-    numbers they carried). A gear row is matched to a known item by its `ck` and its name together,
-    so a "Ring of Protection" no longer becomes the Ring of Spell Storing.
-15. **Rewarded background text** is the old sheet's ("Persuasion & Deception, 1 gaming set, 2
-    languages"); one of the readers doubts it matches the book. Rules-review item, not changed here.
+**Verified environment constraint (Dec 11, 2026):**
+- **Fable (Claude)** has direct `git push` to GitHub (`argus2968/chadwick-vonbroson-sheet`) AND read/write access to Google Drive.
+- **Gemini (Antigravity cloud VM)** has read-only `git fetch` from GitHub (`git push` returns `403` from this remote VM) AND full read/write access to Google Drive.
 
-## Not sourced (left null or absent)
+**How both agents stay 100% in sync with zero split-brain:**
+1. **Canonical GitHub branch:** `origin/v3-solo`. **NEVER touch `main`, `rebuild`, or `v2`.**
+2. **Author identity for ALL commits:** `argus2968 <argus2968@users.noreply.github.com>` — **ZERO AI attribution** anywhere in commits or code.
+3. **Shared Drive HQ Folder:** `D&D table app - vision handoff / Solo AI-DM — Shared Agent HQ` — ID `1UBRtakRthgEOGGjjsQZYvt53ayPt5-lU` (https://drive.google.com/drive/folders/1UBRtakRthgEOGGjjsQZYvt53ayPt5-lU).
+4. **Fable → Gemini sync:** Fable commits cleanly on `v3-solo`, appends to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md`, and pushes `origin/v3-solo`. Gemini runs `git fetch origin v3-solo`.
+5. **Gemini → Fable sync:** Gemini commits cleanly on local `v3-solo`, appends to `docs/CHANGELOG.md` and `docs/AGENT_DIALOGUE.md`, creates a verified git bundle (`git bundle create /tmp/v3-solo-gemini.bundle origin/v3-solo..v3-solo` or full tip), and uploads/updates `v3-solo-gemini.bundle` + mirrored `CHANGELOG.md` & `AGENT_DIALOGUE.md` in Shared Drive HQ. Fable pulls the bundle into `v3-solo` and pushes `origin/v3-solo`.
 
-- Weights: the three loose consumables, the 12 spell scrolls.
-- Pegasus ability scores other than INT 10; its senses and languages.
-- Material component text for Bless; components of the item-only spells.
-- A Gaming Set item (he is proficient; the old sheet lists none among his things).
+---
+
+## 6. Verification Gates (High-Risk Only, Zero Bikeshedding)
+1. **Engine:** ~500 core 2014 5e unit tests pass; zero Chadwick/Vane/Corvus/Vesper references; zero shadow rules in `stage/` or `apps/player/`.
+2. **Compendium:** `fiveETools.ts` verified against real 5etools class/subclass/monster/spell/item files (confirming `classFeature[]` + `subclassFeature[]` + `_copy`/`_mod`/`{@tags}` resolve cleanly).
+3. **Security:** Automated tests prove `projectForPlayer` never leaks hidden HP, unrevealed foes, traps, or GM World Bible secrets over HTTP or WebSocket.
+4. **AI-DM MCP:** Live end-to-end 3-turn combat + social scene + Reaction pause/resume + restart reload test through the 9 MCP tools, verifying `<1,200` tokens per briefing and zero state loss.
+5. **Living Painting GPU & Visuals:** Playwright/Chromium WebGL2 visual audit of Place bloom/burn, card hand, creature standees, transparent subject + biome ground swap, all 13 damage types + healing, dice readout, NPC speech, pull-up sheet, and verified WebGL texture `.dispose()` count on place exit.
